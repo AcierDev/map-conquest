@@ -6471,13 +6471,13 @@ function depChunk(cx, cy, s, ver) {
   for (const [k, old] of depCache) { if (depMem <= 12e6) break; depMem -= old.mem; depCache.delete(k); }   // keep it under ~48 MB
   return e;
 }
-// Uranium glows: a soft green halo that slowly pulses over every deposit (big enough to spot from the whole-disk
-// view), and up close a sparkle that twinkles on its tiles now and then. Drawing only; there are only a few deposits.
+// Uranium glows: a soft green halo that slowly pulses over every deposit (it scales with the map, so it stays
+// in proportion zoomed out), and up close a sparkle that twinkles on its tiles now and then. Drawing only; there are only a few deposits.
 function drawUraniumGlow(z) {
   ctx.globalCompositeOperation = 'lighter';
   for (const d of deposits) {
     if (d.type !== 'uranium' || !d.tiles.length) continue;   // (a nuked deposit has no tiles left)
-    const [sx, sy] = toScreen(d.cx + 0.5, d.cy + 0.5), close = z >= CFG.detailZoom, r = Math.max(16, Math.sqrt(d.tiles.length) * (close ? 1.2 : 2.4) * z);
+    const [sx, sy] = toScreen(d.cx + 0.5, d.cy + 0.5), close = z >= CFG.detailZoom, r = Math.max(2, Math.sqrt(d.tiles.length) * (close ? 1.2 : 2.4) * z);   // (no bigger minimum: zooming out, it shrinks with the map)
     if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
     const pulse = (0.5 + 0.5 * Math.sin(game.time * 2.4 + d.cx * 0.37)) * (close ? 0.6 : 1);
     const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
@@ -6914,7 +6914,12 @@ const PIXEL = {
 // new level, when the view slides past its margin, when the camera turns, or when a building comes or goes or a
 // town grows. The settlements' own centre pixels (red while under fire) are drawn fresh on top every frame.
 const FAR_MARK = 1.5;                             // below this zoom a port, station or pad is a few pixels, not an icon
-const TOWN_BLOCK_BELOW = 1.2;                      // below this zoom a town is one block instead of a pixel per house
+// A city's levels of detail, by zoom (screen pixels per tile):
+//   below 0.15         nothing: from orbit the disk is only a few pixels
+//   0.15 to TOWN_DOT   one small dot in a dark shade of its country's colour: the territories are what stand out
+//   TOWN_DOT to city   a pixel per house, and a pale centre pixel (the far layer: drawn once, then moved)
+//   cityZoom and up    the houses' own sprites
+const TOWN_DOT_BELOW = 2.5;
 const FARL = { c: null, z: 0, rot: 0, tier: -1, sig: 0, dpr: 0, cw: 0, ch: 0, M: 0, ax: 0, ay: 0, at: 0, miss: false,
   tsig: 0, tAt: -1e9, zSeen: 0, zAt: 0 };
 // house pixel size, its dark edge, and a settlement's centre pixel at zoom z
@@ -6953,21 +6958,7 @@ function paintFar(g, z, m, tier) {
     for (const t in core) { g.fillStyle = BLD_COLOR[t]; g.fill(core[t]); }
   }
   if (z < 0.15) return miss;                       // from orbit the whole disk is only a few pixels
-  if (z < TOWN_BLOCK_BELOW) {                      // far out: each town one block, sized by its houses, coloured by its level
-    const edges = new Path2D(), fills = {}, mn = housePx(z) * 1.6;   // (a few hundred shapes, not tens of thousands)
-    for (const b of game.buildings) {
-      if (b.type !== 'settlement') continue;
-      const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy, cx = dx * zc - dy * zs + hw, cy = dx * zs + dy * zc + hh;
-      if (off(cx, cy, 60)) continue;
-      const n = sprawlOf(b).length, lvl = b._lvl, sz = Math.max(mn, (2.5 + Math.sqrt(n) * 1.3) * z), h = sz / 2;
-      const col = lvl >= 3 ? PIXEL.house3[0] : lvl >= 2 ? PIXEL.house2[0] : PIXEL.house[0];
-      edges.rect(cx - h - 1, cy - h - 1, sz + 2, sz + 2);
-      (fills[col] || (fills[col] = new Path2D())).rect(cx - h, cy - h, sz, sz);
-    }
-    g.fillStyle = 'rgba(20,26,37,0.85)'; g.fill(edges);
-    for (const c in fills) { g.fillStyle = c; g.fill(fills[c]); }
-    return miss;
-  }
+  if (z < TOWN_DOT_BELOW) return miss;             // far out a town is a dot, drawn fresh each frame (drawTownCentres)
   // Every house goes into one shape per colour, filled once at the end: a handful of fills instead of
   // two rectangles and two colour changes per house.
   const px = housePx(z), edge = px >= 4 ? 1 : 0.5, edges = new Path2D(), fills = {};
@@ -7032,22 +7023,43 @@ function drawFar(z) {
   ctx.imageSmoothingEnabled = smooth;
   drawTownCentres(z);
 }
-// each settlement's own centre pixel, on top of its houses: gold, or red while it's being shelled
+// a town's dot far out: its country's colour, darkened, so it sits quietly on its own territory
+function townDotCol(i) {
+  const c = owner[i] ? playerCol(owner[i] - 1) : aiOf[i] ? game.nations[aiOf[i] - 1].col : [110, 110, 110];
+  return `rgb(${(c[0] * 0.4) | 0},${(c[1] * 0.4) | 0},${(c[2] * 0.4) | 0})`;
+}
+// Each settlement on top of the far layer. Far out: a small dot (a little bigger for bigger cities), red and
+// blinking while it's being shelled. Closer: its centre pixel on top of its houses, pale gold or red.
 function drawTownCentres(z) {
   if (z < 0.15) return;
-  const px = housePx(z), edge = px >= 4 ? 1 : 0.5, s = px * 1.5;
-  const cEdges = new Path2D(), cCalm = new Path2D(), cHit = new Path2D();
   const zc = z * cam.cos, zs = z * cam.sin, hw = cw / 2, hh = ch / 2, ox = cam.x - 0.5, oy = cam.y - 0.5;
+  const dots = z < TOWN_DOT_BELOW, hit = new Path2D(), byCol = {};
+  const px = housePx(z), edge = px >= 4 ? 1 : 0.5, cs = px * 1.5, cEdges = new Path2D(), cCalm = new Path2D();
   for (const b of game.buildings) {
     if (b.type !== 'settlement') continue;
     const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy, cx = dx * zc - dy * zs + hw, cy = dx * zs + dy * zc + hh;
-    if (cx < -60 || cy < -60 || cx > cw + 60 || cy > ch + 60) continue;
-    const sx = cx - s / 2, sy = cy - s / 2;
-    cEdges.rect(sx - edge, sy - edge, s + edge * 2, s + edge * 2); (underFire(b) ? cHit : cCalm).rect(sx, sy, s, s);
+    if (cx < -20 || cy < -20 || cx > cw + 20 || cy > ch + 20) continue;
+    if (dots) {
+      const d = clamp(1.6 + z * 0.8 + (cityLevel(b) - 1) * 0.4, 2, 4.5), x = Math.round(cx - d / 2), y = Math.round(cy - d / 2);
+      if (underFire(b)) hit.rect(x - 0.5, y - 0.5, d + 1, d + 1);
+      else {
+        const k = owner[b.i] * 1000 + aiOf[b.i];   // (its colour, worked out again only when the city changes hands)
+        if (b._dk !== k) { b._dk = k; b._dc = townDotCol(b.i); }
+        (byCol[b._dc] || (byCol[b._dc] = new Path2D())).rect(x, y, d, d);
+      }
+      continue;
+    }
+    const sx = cx - cs / 2, sy = cy - cs / 2;
+    cEdges.rect(sx - edge, sy - edge, cs + edge * 2, cs + edge * 2); (underFire(b) ? hit : cCalm).rect(sx, sy, cs, cs);
+  }
+  if (dots) {
+    for (const c in byCol) { ctx.fillStyle = c; ctx.fill(byCol[c]); }
+    ctx.fillStyle = `rgba(255,122,107,${0.6 + 0.4 * Math.sin(performance.now() / 160)})`; ctx.fill(hit);
+    return;
   }
   ctx.fillStyle = 'rgba(20,26,37,0.85)'; ctx.fill(cEdges);
   ctx.fillStyle = '#f2d98a'; ctx.fill(cCalm);
-  ctx.fillStyle = '#ff7a6b'; ctx.fill(cHit);
+  ctx.fillStyle = '#ff7a6b'; ctx.fill(hit);
 }
 function reachRing(i, color, z, dash = [7, 6], R = CFG.settlement.reach) {
   const [sx, sy] = toScreen(...tileCenter(i));
