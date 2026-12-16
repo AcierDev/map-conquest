@@ -137,7 +137,7 @@ const CFG = {
     // a nuclear plant: huge power from a little uranium, but it needs the sea to cool it. 8,000 MW: a Megalopolis
     // needs (10,000 - 300) / 12.5 = 776 MW to fill, so one plant powers 10 of them with a little to spare.
     nuclear: { cat: 'Energy', name: 'Nuclear plant', cap: 0, unlock: 1500, cost: { stone: 400, iron: 250 }, gen: 8000, coast: true,
-               desc: 'Makes 8,000 MW from uranium, enough to fill 10 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it. Mine uranium with a miner\'s camp or rig on its rare dark deposits, and ships and trains bring it to the plant.' },
+               desc: 'Makes 8,000 MW from uranium, enough to fill 10 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it. Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant.' },
     // collectors: a deposit only produces once something works it. Early on that's people.
     cabin:   { cat: 'Resources', name: "Logger's cabin", cap: 0, unlock: 0, cost: { wood: 5, stone: 10 }, workers: 5, on: ['forest'],
                desc: 'Cuts the forest within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. Two close together share the same trees.' },
@@ -541,7 +541,8 @@ const SHAPES = {
   uranium: `<ellipse cx="1" cy="4" rx="8" ry="3.5" fill="#000" opacity="0.2"/>
     <path d="M-8 2 L-5 -5 L1 -7 L6 -4 L8 2 L4 6 L-4 5 Z" fill="#3f4a38" stroke="#20281c" stroke-width="1"/>
     <path d="M-5 -5 L1 -7 L6 -4 L2 0 L-4 -1 Z" fill="#5b6b4c"/>
-    <circle cx="-3" cy="2" r="1.4" fill="#9dff7a"/><circle cx="3" cy="-2.5" r="1.1" fill="#9dff7a"/><circle cx="4.5" cy="2.5" r="0.8" fill="#c8ffb0"/>`,
+    <path d="M-4 3 L-2 -1 L0 3 Z M2 0 L4 -4 L5.5 0 Z" fill="#9dff7a"/>
+    <circle cx="-3" cy="2" r="1.8" fill="#b8ff8a"/><circle cx="3" cy="-2.5" r="1.5" fill="#b8ff8a"/><circle cx="4.5" cy="2.5" r="1.1" fill="#f2ffe8"/>`,
   nuclear: `<rect x="-12" y="-4" width="26" height="17" fill="#000" opacity="0.2"/>
     <path d="M2 11 C3.5 4 3.5 -2 1.5 -9 L10.5 -9 C8.5 -2 8.5 4 10 11 Z" fill="#d9dee3" stroke="#59636d" stroke-width="1"/>
     <path d="M1.8 -6 L10.2 -6" stroke="#aab3bc" stroke-width="1"/>
@@ -652,7 +653,7 @@ function drawFx(fx, f, sx, sy, size, cy = 0.5, rot = 0, alpha = 1) {
 const DEP_SPRITE = { forest: 'tree', stone: 'rock', iron: 'ore' };
 const DEP_RES = { forest: 'wood', stone: 'stone', iron: 'iron', uranium: 'uranium' };
 const DEP_TYPES = ['forest', 'stone', 'iron', 'uranium'];
-const DEP_COLOR = { forest: '#3f7a35', stone: '#a7adb3', iron: '#a8654a', uranium: '#56664a' };
+const DEP_COLOR = { forest: '#3f7a35', stone: '#a7adb3', iron: '#a8654a', uranium: '#7dff5a' };
 const BLD_CODE = { settlement: 1, station: 3, port: 4, burner: 6, rig: 7, solar: 8, cabin: 9, camp: 10, silo: 11, mortar: 12, airdef: 13, turret: 14, drill: 15, pad: 16, nuclear: 17, nuke: 18 };
 const BLD_COLOR = { settlement: '#de6d4c', station: '#8f979f', port: '#a67c52',
   burner: '#8a5a44', rig: '#e0a93a', solar: '#1d3e78', cabin: '#a0683e', camp: '#c9a66b', silo: '#6c7480', mortar: '#8f7a52', airdef: '#4f7f8c', turret: '#6f7a4a', drill: '#7fb8d8', pad: '#c9ced3', nuclear: '#cfd6dc', nuke: '#4a5a3a' };
@@ -970,6 +971,17 @@ function generateWorld() {
     while (made < count && tries++ < count * 60) {
       const i = (rng() * N) | 0;
       if (!ok(biome[i]) || depositOf[i] >= 0 || building[i] || d2(i) < 70 ** 2) continue;
+      const before = deposits.length;
+      addDeposit('uranium', growBlob(i % W, (i / W) | 0, 5 + ((rng() * 5) | 0), j => ok(biome[j]) && depositOf[j] < 0 && !building[j]));
+      if (deposits.length > before) made++;
+    }
+    // v62: half as many again, a little closer in (50 tiles from the start, not 70). Added after the deposits above,
+    // with nothing drawing on rng after it, so every map (and every save) keeps its old uranium and gains these.
+    const extra = Math.ceil(count / 2);
+    made = 0; tries = 0;
+    while (made < extra && tries++ < extra * 60) {
+      const i = (rng() * N) | 0;
+      if (!ok(biome[i]) || depositOf[i] >= 0 || building[i] || d2(i) < 50 ** 2) continue;
       const before = deposits.length;
       addDeposit('uranium', growBlob(i % W, (i / W) | 0, 5 + ((rng() * 5) | 0), j => ok(biome[j]) && depositOf[j] < 0 && !building[j]));
       if (deposits.length > before) made++;
@@ -4514,7 +4526,8 @@ function paintTerrain() {
       const t = deposits[dep].type;
       if (t === 'forest') c = hash2(x, y, SEED + 1) > 0.5 ? FOREST_A : FOREST_B;
       else if (t === 'stone') c = mix(STONE, [120, 124, 128], hash2(x, y, SEED + 2) * 0.5);
-      else if (t === 'uranium') c = mix([78, 90, 66], [62, 84, 58], hash2(x, y, SEED + 4));   // dark and quiet: easy to miss
+      else if (t === 'uranium') c = hash2(x, y, SEED + 4) < 0.45 ? mix([150, 255, 90], [200, 255, 120], hash2(x, y, SEED + 5))   // glowing green ore
+        : mix([46, 52, 50], [64, 70, 66], hash2(x, y, SEED + 5));   // in near-black rock: nothing else on the map looks like it
       else c = mix(IRON, [110, 66, 50], hash2(x, y, SEED + 3) * 0.5);
     }
     const j = (hash2(x, y, SEED + 9) - 0.5) * (b === OCEAN ? 4 : 10);
@@ -6005,6 +6018,7 @@ function render() {
   drawBridges(z);
   drawRoads(z);
   drawPipes(z);
+  drawUraniumGlow(z);
   // rail lines (sea routes aren't drawn: the ships sailing them are enough)
   for (const L of game.links) if (L.kind === 'rail') strokeRoute(L.path, 'rail', z);
 
@@ -6115,7 +6129,7 @@ function render() {
 // and one to three pieces picked by the tile's own hash: mixed trees with stands of conifers, boulders and
 // rubble, ore chunks with bright flecks. Thick in the middle of a deposit, thinner and smaller at its edge.
 const GROUND = { forest: 'rgba(32,62,30,0.36)', stone: 'rgba(118,122,126,0.38)', iron: 'rgba(120,66,44,0.42)', uranium: 'rgba(44,58,38,0.5)' };
-const ROCKS = { stone: ['rockA', 'rockB', 'rockC'], iron: ['oreA', 'oreB', 'oreC'], uranium: ['rockA', 'rockB', 'rockC'] };
+const ROCKS = { stone: ['rockA', 'rockB', 'rockC'], iron: ['oreA', 'oreB', 'oreC'], uranium: ['uranium', 'uranium', 'rockC'] };   // uranium: its own green-crystal rock, with a few plain ones
 // Paint the deposits of tiles x0..x1, y0..y1 into context g: `s` = g pixels per tile, `devK` = device pixels per
 // g pixel, map(wx, wy) = where a world point lands in g. Used straight onto the screen, and for the chunk cache.
 function paintDeposits(g, x0, y0, x1, y1, s, devK, map) {
@@ -6153,10 +6167,13 @@ function paintDeposits(g, x0, y0, x1, y1, s, devK, map) {
       } else {
         const big = inner && k === 0, name = ROCKS[t][big ? (h3 < 0.6 ? 0 : 1) : h3 < 0.3 ? 0 : h3 < 0.65 ? 1 : 2];
         sprite(name, wx, wy, s * (big ? 2.1 + h1 * 0.6 : 1.35 + h1 * 0.7));
-        if (t === 'uranium') {                     // a few faint green flecks in the rock: the only hint it's there
-          const [fx, fy] = map(wx + (h2 - 0.5) * 0.4, wy - 0.1), r = Math.max(0.8, s * 0.07);
-          g.fillStyle = 'rgba(157,255,122,0.75)'; g.fillRect(fx - r, fy - r, r * 2, r * 2);
-          if (h3 > 0.5) { const [ax, ay] = map(wx - 0.25, wy + 0.12); g.fillRect(ax - r * 0.7, ay - r * 0.7, r * 1.4, r * 1.4); }
+        if (t === 'uranium') {                     // bright green crystals glinting in the rock
+          const [fx, fy] = map(wx + (h2 - 0.5) * 0.4, wy - 0.1), r = Math.max(1.2, s * 0.11);
+          g.fillStyle = 'rgba(157,255,122,0.35)'; g.beginPath(); g.arc(fx, fy, r * 2.6, 0, Math.PI * 2); g.fill();
+          g.fillStyle = '#b8ff8a'; g.fillRect(fx - r, fy - r, r * 2, r * 2);
+          g.fillStyle = '#f2ffe8'; g.fillRect(fx - r * 0.4, fy - r * 0.4, r * 0.8, r * 0.8);
+          const [ax, ay] = map(wx - 0.25, wy + 0.12);
+          g.fillStyle = '#9dff7a'; g.fillRect(ax - r * 0.75, ay - r * 0.75, r * 1.5, r * 1.5);
         }
       }
     }
@@ -6206,6 +6223,30 @@ function depChunk(cx, cy, s, ver) {
   depCache.set(key, e);
   for (const [k, old] of depCache) { if (depMem <= 12e6) break; depMem -= old.mem; depCache.delete(k); }   // keep it under ~48 MB
   return e;
+}
+// Uranium glows: a soft green halo that slowly pulses over every deposit (big enough to spot from the whole-disk
+// view), and up close a sparkle that twinkles on its tiles now and then. Drawing only; there are only a few deposits.
+function drawUraniumGlow(z) {
+  ctx.globalCompositeOperation = 'lighter';
+  for (const d of deposits) {
+    if (d.type !== 'uranium') continue;
+    const [sx, sy] = toScreen(d.cx + 0.5, d.cy + 0.5), close = z >= CFG.detailZoom, r = Math.max(16, Math.sqrt(d.tiles.length) * (close ? 1.2 : 2.4) * z);
+    if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
+    const pulse = (0.5 + 0.5 * Math.sin(game.time * 2.4 + d.cx * 0.37)) * (close ? 0.6 : 1);
+    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+    const a0 = close ? 0.18 : 0.35;
+    g.addColorStop(0, `rgba(150,255,100,${a0 + 0.25 * pulse})`); g.addColorStop(0.5, `rgba(110,240,80,${a0 / 2 + 0.12 * pulse})`); g.addColorStop(1, 'rgba(80,220,60,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+    if (z < 3) continue;
+    for (const t of d.tiles) {                   // sparkles: each tile glints in turn
+      const x = t % W, y = (t / W) | 0, ph = (game.time * 0.9 + hash2(x, y, 77) * 7) % 3.2;
+      if (ph > 0.5) continue;
+      const k = Math.sin(ph / 0.5 * Math.PI), [px, py] = toScreen(x + 0.25 + hash2(x, y, 78) * 0.5, y + 0.25 + hash2(x, y, 79) * 0.5), L = (0.18 + 0.12 * k) * z;
+      ctx.strokeStyle = `rgba(230,255,210,${0.9 * k})`; ctx.lineWidth = Math.max(1, z * 0.05);
+      ctx.beginPath(); ctx.moveTo(px - L, py); ctx.lineTo(px + L, py); ctx.moveTo(px, py - L); ctx.lineTo(px, py + L); ctx.stroke();
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
 }
 function drawDepositsDetail(x0, y0, x1, y1, z) {
   const now = performance.now();
