@@ -646,6 +646,65 @@ for (const name of ['blastS', 'blastM', 'blastA', 'scorch']) {
   img.onload = () => { FX[name] = { img, n: img.height, frames: Math.max(1, Math.round(img.width / img.height)) }; };
   img.src = `sprites/${name}.png?t=${Date.now()}`;
 }
+// Angle skins (sprites/angles/<name>.png, drawn by tools/vehicle_angles.py): a strip of 8 square frames, one per
+// 45 degrees of heading on the screen, from facing right round through facing down. A vehicle wears the frame
+// nearest the way it's heading. `scale`: how much bigger than the old one-view sprite the frame is drawn, since the
+// model fills less of its square. Without the PNG the vehicle keeps its old turned sprite.
+const ANG = {}, ANG_SCALE = { truck: 1.6, boat: 1.55, ship: 1, engine: 1.55, wagon: 1.55, wagonFull: 1.55 };
+for (const name of Object.keys(ANG_SCALE)) {
+  const img = new Image();
+  img.onload = () => { ANG[name] = { img, n: img.height, frames: Math.max(1, Math.round(img.width / img.height)) }; };
+  img.src = `sprites/angles/${name}.png?t=${Date.now()}`;
+}
+// the heading on screen of something at world (wx, wy) heading world angle a (the view can be turned or warped)
+function screenAngle(wx, wy, a) {
+  const [x0, y0] = toScreen(wx, wy), [x1, y1] = toScreen(wx + Math.cos(a) * 0.25, wy + Math.sin(a) * 0.25);
+  return Math.atan2(y1 - y0, x1 - x0);
+}
+// an angle skin at a screen point, `size` as the old sprite's square, facing screen angle `ang`; false if not loaded
+function drawAngled(name, sx, sy, size, ang) {
+  const A = ANG[name];
+  if (!A) return false;
+  const k = ((Math.round(ang / (Math.PI / 4)) % A.frames) + A.frames) % A.frames, s = size * ANG_SCALE[name];
+  const smooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = s * dpr < A.n;       // pixel art: hard edges when enlarged
+  ctx.drawImage(A.img, k * A.n, 0, A.n, A.n, sx - s / 2, sy - s / 2, s, s);
+  ctx.imageSmoothingEnabled = smooth;
+  return true;
+}
+// a wake behind something sailing screen-direction (dx, dy) from (sx, sy): two white lines spreading back from its
+// stern, and foam that drifts back along them. k: 0..1, how fast it's going; len: how long the wake is
+function drawWake(sx, sy, dx, dy, len, k, seed = 0) {
+  if (k < 0.05) return;
+  const nx = -dy, ny = dx, a = 0.45 * k;
+  ctx.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    const g = ctx.createLinearGradient(sx, sy, sx - dx * len, sy - dy * len);
+    g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - dx * len + nx * side * len * 0.35, sy - dy * len + ny * side * len * 0.35);
+    ctx.lineWidth = Math.max(1, len * 0.07); ctx.strokeStyle = g; ctx.stroke();
+  }
+  ctx.fillStyle = `rgba(255,255,255,${a * 0.9})`;
+  for (let i = 0; i < 4; i++) {                    // foam: each fleck runs back along the wake and fades
+    const u = (game.time * 0.9 + i / 4 + seed * 0.37) % 1, side = i % 2 ? 1 : -1, r = Math.max(1, len * 0.05 * (1 - u));
+    ctx.globalAlpha = 1 - u;
+    ctx.fillRect(sx - dx * len * u + nx * side * len * 0.3 * u - r / 2, sy - dy * len * u + ny * side * len * 0.3 * u - r / 2, r, r);
+  }
+  ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+}
+const DUST = { grass: '#b8a27a', desert: '#e3cf9a', mountain: '#a49a8c', ice: '#eef3f6' };
+// dust kicked up behind a truck going screen-direction (dx, dy) from its rear (sx, sy), in the ground's colour
+function drawDust(sx, sy, dx, dy, size, k, col) {
+  if (k < 0.1) return;
+  for (let i = 0; i < 5; i++) {
+    const u = (game.time * 1.6 + i / 5) % 1, wob = Math.sin(i * 2.3 + game.time * 3) * size * 0.12;
+    const r = size * (0.1 + 0.2 * u);
+    ctx.globalAlpha = 0.7 * Math.min(1, k * 1.5) * (1 - u);
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(sx - dx * size * 0.7 * u - dy * wob, sy - dy * size * 0.7 * u + dx * wob - size * 0.1 * u, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
 // frame `f` of a strip, `size` px square, with its anchor (cx, cy: 0..1 across the frame) on the screen point
 function drawFx(fx, f, sx, sy, size, cy = 0.5, rot = 0, alpha = 1) {
   const smooth = ctx.imageSmoothingEnabled;
@@ -1793,7 +1852,10 @@ function drawRoads(z) {
       const [x0, y0] = r.pts[q - 1], [x1, y1] = r.pts[q], f = (d - r.at[q - 1]) / Math.max(1e-6, r.at[q] - r.at[q - 1]);
       const [sx, sy] = toScreen(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5);
       if (sx < -20 || sy < -20 || sx > cw + 20 || sy > ch + 20) continue;
-      if (z >= CFG.detailZoom && RAS.truck) {
+      if (z >= CFG.detailZoom && ANG.truck) {
+        const a = Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0);
+        drawAngled('truck', sx, sy, z * 1.15, screenAngle(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5, a));
+      } else if (z >= CFG.detailZoom && RAS.truck) {
         const a = Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0), size = z * 1.15;
         ctx.save(); ctx.translate(sx, sy); ctx.rotate(a); if (Math.cos(a) < -0.5) ctx.scale(1, -1);
         ctx.drawImage(RAS.truck[1], -size / 2, -size / 2, size, size); ctx.restore();
@@ -5907,7 +5969,8 @@ function drawPort(b, z, k) {
   // a boat tied up beside the pier's end, rocking on the swell
   const side = dx < 0 ? -1 : 1, px = -dy * side, py = dx * side;   // the pier's side away from the viewer's left
   const bob = Math.sin(game.time * 1.8 + b.i % 7) * u * 0.04;
-  drawTurnedSprite('boat', ex - dx * u * 0.35 + px * u * 0.5, ey - dy * u * 0.35 + py * u * 0.5 + bob, u * 0.95, 0, dx < -0.2);
+  const bx = ex - dx * u * 0.35 + px * u * 0.5, by = ey - dy * u * 0.35 + py * u * 0.5 + bob;
+  if (!drawAngled('boat', bx, by, u * 0.95, Math.atan2(dy, dx))) drawTurnedSprite('boat', bx, by, u * 0.95, 0, dx < -0.2);
   // the harbour house, a little inland, its crane toward the sea
   drawTurnedSprite('portHouse', sx - dx * u * 0.18, sy - dy * u * 0.18 - u * 0.1, u * 1.3, 0, dx < -0.2);
 }
@@ -5948,7 +6011,7 @@ function drawRailStation(b, z, k) {
   // the truck stands beside the hall: toward the track's buffer end, or (by an upright track) on the hall's far side
   const tdir = Math.abs(dx) > 0.35 ? -Math.sign(dx) : Math.sign(px) || 1;
   const tx = hx + tdir * u * 0.95, ty = hy + u * 0.12;
-  const truck = () => drawTurnedSprite('truck', tx, ty, u * 0.7, 0, tdir < 0);
+  const truck = () => drawAngled('truck', tx, ty, u * 0.7, tdir < 0 ? Math.PI : 0) || drawTurnedSprite('truck', tx, ty, u * 0.7, 0, tdir < 0);
   if (ty < hy) truck();
   drawTurnedSprite('stationHouse', hx, hy - u * 0.2, u * 1.3);
   if (ty >= hy) truck();
@@ -6096,14 +6159,20 @@ function drawVehicles(z) {
       if (z >= 2) pill(sx, sy - off - 6, cargoLabel(L.cargo), { size: 10, fg: '#f2c14e', dot: '#a67c52' });
       else { ctx.fillStyle = '#f2c14e'; ctx.fillRect(sx - 3, sy - off, 6, 6); }
     }
-    const heading = ang + (L.dir < 0 ? Math.PI : 0);
-    if (L.kind === 'sea') {                        // a cargo ship, facing the way it sails
+    const heading = ang + (L.dir < 0 ? Math.PI : 0), sa = screenAngle(wx, wy, heading), dx = Math.cos(sa), dy = Math.sin(sa);
+    if (L.kind === 'sea') {                        // a cargo ship, facing the way it sails, with its wake behind it
       const s = Math.max(18, z * 1.6);
-      drawTurnedSprite('ship', sx, sy, s, 0, Math.cos(heading) < 0);
+      drawWake(sx - dx * s * 0.3, sy - dy * s * 0.18 + s * 0.12, dx, dy, s * 0.9, 1, L.a);
+      if (!drawAngled('ship', sx, sy, s, sa)) drawTurnedSprite('ship', sx, sy, s, 0, Math.cos(heading) < 0);
       continue;
     }
     const len = Math.max(9, z * 1.0), S = len * 32 / 28;   // the train sprites' bodies are 28 of their 32 pixels long
-    const hx = Math.cos(heading) * len * 0.5, hy = Math.sin(heading) * len * 0.5;
+    const hx = dx * len * 0.5, hy = dy * len * 0.5, wagon = L.cargo && cargoSum(L.cargo) > 0 ? 'wagonFull' : 'wagon';
+    if (ANG.engine && ANG[wagon]) {                // back to front: whichever is higher up the screen first
+      const cars = [[wagon, sx - hx, sy - hy], ['engine', sx + hx, sy + hy]].sort((p, q) => p[2] - q[2]);
+      for (const [n, x, y] of cars) drawAngled(n, x, y, S, sa);
+      continue;
+    }
     drawTurnedSprite('wagon', sx - hx, sy - hy, S, heading);
     drawTurnedSprite('engine', sx + hx, sy + hy, S, heading);
   }
@@ -7492,7 +7561,18 @@ function drawVehicle(e, z) {
   ctx.save();
   ctx.translate(sx, sy);
   if (mine) dashRing(0, 0, size * 0.62, '#f2c14e', { width: 2.4, march: 6 });
-  // a small arrow for the heading, then the vehicle (a truck turns with it; a boat just faces left or right)
+  // the vehicle in the view nearest its heading, a wake or dust behind it as it goes
+  const [ex, ey] = shownPos(e), sa = screenAngle(ex, ey, e.a), hdx = Math.cos(sa), hdy = Math.sin(sa);
+  const sp = Math.hypot(e.vx || 0, e.vy || 0), top = e.kind === 'boat' ? 10 : 11;
+  if (ANG[e.kind]) {
+    ctx.restore();
+    if (e.kind === 'boat') drawWake(sx - hdx * size * 0.25, sy - hdy * size * 0.15 + size * 0.15, hdx, hdy, size * 0.9, clamp(sp / top, 0, 1), e.id);
+    else {
+      const t = idx(Math.floor(ex), Math.floor(ey)), land = biome[t] === OCEAN ? 'grass' : landKey(t);
+      drawDust(sx - hdx * size * 0.3, sy - hdy * size * 0.2 + size * 0.15, hdx, hdy, size, clamp(sp / top, 0, 1), DUST[land] || DUST.grass);
+    }
+    drawAngled(e.kind, sx, sy, size, sa);
+  } else {
   ctx.save(); ctx.rotate(e.a);
   ctx.beginPath(); ctx.moveTo(size * 0.82, 0); ctx.lineTo(size * 0.62, -size * 0.13); ctx.lineTo(size * 0.62, size * 0.13); ctx.closePath();
   ctx.fillStyle = '#f2c14e'; ctx.fill();
@@ -7500,6 +7580,7 @@ function drawVehicle(e, z) {
   if (e.kind === 'truck') { ctx.rotate(e.a); if (left) ctx.scale(1, -1); } else if (left) ctx.scale(-1, 1);
   if (spr.complete) ctx.drawImage(spr, -size / 2, -size / 2, size, size);
   ctx.restore();
+  }
   // supplies bar and what's on board
   const S = clamp(e.supplies / CFG.drive.supplies, 0, 1), bw = 64, by = sy + size * 0.62 + 6;
   ctx.fillStyle = 'rgba(20,26,37,0.9)'; ctx.fillRect(sx - bw / 2 - 2, by - 2, bw + 4, 9);

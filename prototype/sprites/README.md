@@ -38,3 +38,11 @@ Running it overwrites those PNGs, so if you hand-paint one, take its name out of
 | Icons | `person` `bolt` `log` (wood) `fuel` |
 
 Trees, stone and ore are drawn thousands of times on screen, so a skin for those changes the look of the whole map.
+
+## Angle skins (vehicles)
+
+`angles/truck.png`, `boat.png`, `ship.png`, `engine.png`, `wagon.png` (empty) and `wagonFull.png` (loaded) are strips of
+8 square frames, one per 45° of heading on the screen: facing right, down-right, down, down-left, left, up-left, up,
+up-right. The game shows the frame nearest the way a vehicle is heading. They're drawn by `tools/vehicle_angles.py`
+from small block models (`python tools/vehicle_angles.py --sheet` also writes a preview sheet). Without a strip the
+vehicle falls back to its one-view sprite above.
