@@ -2113,6 +2113,8 @@ function stepFlight(f, dt) {
     if (!last || Math.hypot(f.x - last[0], f.y - last[1]) > 3) { f.trail.push([f.x, f.y]); if (f.trail.length > 1500) f.trail.shift(); }
   }
   if (f.over) { f.orbit = false; return; }
+  const Mn = moonAt(game.time);                 // (by the Moon its pull bends the path: not an orbit of your world)
+  if (Math.hypot(f.x - Mn.x, f.y - Mn.y) < MOON.r * 4) { f.orbit = false; return; }
   const o = orbitOf(f.x, f.y, f.vx, f.vy), r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), safe = DISK.R + F.atm;
   const inOrbit = !o.escape && r > safe && o.pe > safe;
   if (inOrbit && !f.orbit) {
@@ -2132,6 +2134,7 @@ function flightStatus(f) {
   if (f.landed) return f.over === FLY_MOON ? 'On the Moon' : f.left ? 'Landed' : 'On the pad';
   if (f.over === FLY_MOON) return 'Over the Moon';
   if (f.over) return f.left ? 'Coming down' : 'Climbing';
+  { const M = moonAt(game.time); if (Math.hypot(f.x - M.x, f.y - M.y) < MOON.r * 4) return 'Near the Moon'; }
   if (f.orbit) return 'In orbit';
   if (o.escape) return 'Escaping the world';
   if (r < DISK.R + F.atm) return 'In the upper air';
@@ -2211,10 +2214,10 @@ function rocketEmit(f, z, dt) {
     // low over the Moon: the engine blasts the dust out in a ring under it (no air: it flies and falls, no smoke)
     if (f.over === FLY_MOON && (f.h || 0) < 20) {
       const near = 1 - (f.h || 0) / 20;
-      for (let k = rate(110 * thr * near); k > 0; k--) {
-        const ang = Math.random() * Math.PI * 2, s = frnd(8, 18) * sc;
-        puff(f.gx + Math.cos(ang) * 0.6 * sc, f.gy + Math.sin(ang) * 0.6 * sc, Math.cos(ang) * s, Math.sin(ang) * s, frnd(0.8, 1.6),
-          0.3 * sc, frnd(0.9, 1.5) * sc, frnd(120, 150), 0.6, { m: true, drag: 2.2 });
+      for (let k = rate(170 * Math.max(thr, 0.35) * near); k > 0; k--) {
+        const ang = Math.random() * Math.PI * 2, s = frnd(8, 20) * sc;
+        puff(f.gx + Math.cos(ang) * 0.6 * sc, f.gy + Math.sin(ang) * 0.6 * sc, Math.cos(ang) * s, Math.sin(ang) * s, frnd(1, 2),
+          0.4 * sc, frnd(1.4, 2.4) * sc, frnd(150, 180), 0.7, { m: true, drag: 2 });
       }
     }
   }
@@ -3837,6 +3840,7 @@ function arriveAs(e) {
     for (let dy = -r - 1; dy <= r + 1; dy++) for (let dx = -r - 1; dx <= r + 1; dx++) {
       const x = cx + dx, y = cy + dy;
       if (!inb(x, y) || canBuild(idx(x, y), type) || countryAt(idx(x, y)) !== liveCountry(col.id)) continue;
+      if (type === 'pad' && site >= 0 && Math.hypot(x - site % W, y - ((site / W) | 0)) < 3.5) continue;   // (a pad is 4 tiles across: clear of the town)
       const d = Math.hypot(x + 0.5 - e.x, y + 0.5 - e.y);
       if (d < pd) { pd = d; depot = idx(x, y); }
     }
@@ -9813,7 +9817,7 @@ function start() {
 }
 
 // handy for debugging/testing in the browser console
-window.__game = { RFX, launchRocket, predictPath, moonAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, FLY_MOON, moonColony: (x = moonGridX, y = moonGridY, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), moonGridX, moonGridY, MOON_X0, MOON_Y0, MOON_S, onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, makeStation, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, moonBiomeAt, moonBiome, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing };
+window.__game = { RFX, shuttleAt, padWorld, launchRocket, predictPath, moonAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, FLY_MOON, moonColony: (x = moonGridX, y = moonGridY, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), moonGridX, moonGridY, MOON_X0, MOON_Y0, MOON_S, onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, makeStation, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, moonBiomeAt, moonBiome, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing };
 init();
 
 // ?perf (remembered on this device until ?perf=0): a speed meter in the corner, to find out what makes a phone lag.
