@@ -6914,6 +6914,7 @@ const PIXEL = {
 // new level, when the view slides past its margin, when the camera turns, or when a building comes or goes or a
 // town grows. The settlements' own centre pixels (red while under fire) are drawn fresh on top every frame.
 const FAR_MARK = 1.5;                             // below this zoom a port, station or pad is a few pixels, not an icon
+const TOWN_BLOCK_BELOW = 1.2;                      // below this zoom a town is one block instead of a pixel per house
 const FARL = { c: null, z: 0, rot: 0, tier: -1, sig: 0, dpr: 0, cw: 0, ch: 0, M: 0, ax: 0, ay: 0, at: 0, miss: false,
   tsig: 0, tAt: -1e9, zSeen: 0, zAt: 0 };
 // house pixel size, its dark edge, and a settlement's centre pixel at zoom z
@@ -6952,6 +6953,21 @@ function paintFar(g, z, m, tier) {
     for (const t in core) { g.fillStyle = BLD_COLOR[t]; g.fill(core[t]); }
   }
   if (z < 0.15) return miss;                       // from orbit the whole disk is only a few pixels
+  if (z < TOWN_BLOCK_BELOW) {                      // far out: each town one block, sized by its houses, coloured by its level
+    const edges = new Path2D(), fills = {}, mn = housePx(z) * 1.6;   // (a few hundred shapes, not tens of thousands)
+    for (const b of game.buildings) {
+      if (b.type !== 'settlement') continue;
+      const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy, cx = dx * zc - dy * zs + hw, cy = dx * zs + dy * zc + hh;
+      if (off(cx, cy, 60)) continue;
+      const n = sprawlOf(b).length, lvl = b._lvl, sz = Math.max(mn, (2.5 + Math.sqrt(n) * 1.3) * z), h = sz / 2;
+      const col = lvl >= 3 ? PIXEL.house3[0] : lvl >= 2 ? PIXEL.house2[0] : PIXEL.house[0];
+      edges.rect(cx - h - 1, cy - h - 1, sz + 2, sz + 2);
+      (fills[col] || (fills[col] = new Path2D())).rect(cx - h, cy - h, sz, sz);
+    }
+    g.fillStyle = 'rgba(20,26,37,0.85)'; g.fill(edges);
+    for (const c in fills) { g.fillStyle = c; g.fill(fills[c]); }
+    return miss;
+  }
   // Every house goes into one shape per colour, filled once at the end: a handful of fills instead of
   // two rectangles and two colour changes per house.
   const px = housePx(z), edge = px >= 4 ? 1 : 0.5, edges = new Path2D(), fills = {};
