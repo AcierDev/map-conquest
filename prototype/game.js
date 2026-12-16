@@ -9359,6 +9359,7 @@ function start() {
   else toast(`Map seed ${SEED} · this seed's far planet: ${SEED_PLANET.name}, a ${SEED_PLANET.kind === 'gas' ? 'gas giant' : 'rocky world'}${say(' (press G to visit)', '')}`);
 
   NET.boot();                                      // a shared world (?host= / ?join=): connect (mp.js)
+  if (perfOn()) startPerfMeter();
   const step = 1 / CFG.tickHz;
   let last = performance.now(), acc = 0, hudT = 0;
   function frame(now) {
@@ -9399,3 +9400,44 @@ function start() {
 // handy for debugging/testing in the browser console
 window.__game = { simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, makeStation, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, moonBiomeAt, moonBiome, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, dispatchFreight, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing, upgradeTargetAt };
 init();
+
+// ?perf (remembered on this device until ?perf=0): a speed meter in the corner, to find out what makes a phone lag.
+// Frames a second, the slowest frame, and how many ms of each frame go to each part of the game's own work. If the
+// frames are slow but the parts add up to little, the time is going to the phone's graphics, not the game's code.
+function perfOn() {                               // (a function, not a const: the game boots before this line is reached)
+  try { if (params.has('perf')) localStorage.setItem('mc-perf', params.get('perf') === '0' ? '' : '1'); return !!localStorage.getItem('mc-perf'); }
+  catch (e) { return params.has('perf') && params.get('perf') !== '0'; }
+}
+function startPerfMeter() {
+  const parts = ['simTick', 'render', 'updateHud', 'updateInspect', 'updateTouchButtons', 'drawSpace', 'drawAtmosphere', 'drawWorldImage',
+    'flushLayer', 'drawFar', 'paintFar', 'drawTownCentres', 'drawRoads', 'drawPipes', 'drawBridges', 'drawUraniumGlow', 'strokeRoute',
+    'drawDepositsDetail', 'drawVehicles', 'drawFlights', 'drawStations', 'drawPops', 'drawCityLevels', 'drawRingFx', 'drawRings',
+    'drawCountryLabels', 'drawMissiles', 'drawClaimFlash', 'drawSun', 'drawMoon', 'drawOuterBodies', 'drawVulcan'];
+  const T = {};
+  const wrap = (obj, k, label) => {
+    const f = obj[k];
+    if (typeof f !== 'function') return;
+    T[label] = 0;
+    obj[k] = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { T[label] += performance.now() - t; } };
+  };
+  for (const k of parts) wrap(window, k, k);
+  wrap(NET, 'frame', 'net+sim');
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:6px;top:50%;z-index:99;pointer-events:none;background:rgba(0,0,0,0.78);color:#9dff7a;font:11px/1.35 monospace;padding:6px 8px;border-radius:6px;white-space:pre';
+  document.body.appendChild(box);
+  let frames = 0, worst = 0, slow = 0, prev = performance.now(), from = prev;
+  (function tickMeter(now) {
+    requestAnimationFrame(tickMeter);
+    const gap = now - prev; prev = now; frames++;
+    if (gap > worst) worst = gap;
+    if (gap > 50) slow++;
+    if (now - from < 1000) return;
+    const n = frames, top = Object.entries(T).filter(([k]) => k !== 'render').sort((a, b) => b[1] - a[1]).slice(0, 8);
+    box.textContent = `${Math.round(n * 1000 / (now - from))} fps · slowest ${Math.round(worst)} ms · ${slow} hitches\n`
+      + `zoom ${cam.zoom.toFixed(2)} · dpr ${dpr} · ${canvas.width}x${canvas.height}\n`
+      + `render ${(T.render / n).toFixed(1)} ms/frame\n`
+      + top.map(([k, v]) => `${k} ${(v / n).toFixed(2)}`).join('\n');
+    for (const k in T) T[k] = 0;
+    frames = 0; worst = 0; slow = 0; from = now;
+  })(performance.now());
+}
