@@ -74,7 +74,7 @@ canvas#game.building { cursor: copy; }
 .bbtn.empty:hover { color: var(--text); border-color: var(--accent); }
 .bbtn .key { position: absolute; top: 7px; right: 7px; width: 14px; height: 14px; border-radius: 3px; background: #2a3348; font-size: 9.5px; font-weight: 700; color: var(--dim); display: grid; place-items: center; }
 
-#people { flex: 0 1 540px; min-width: 400px; padding: 14px 18px 12px; display: flex; flex-direction: column; justify-content: center; position: relative; }
+#people { flex: 1 1 auto; min-width: 400px; padding: 14px 18px 12px; display: flex; flex-direction: column; justify-content: center; position: relative; }
 .people-top { display: flex; align-items: center; gap: 10px; }
 .bar-wrap { flex: 1; margin-left: 10px; }
 .bar { position: relative; height: 13px; border-radius: 7px; background: #2b3446; overflow: visible; }
@@ -331,7 +331,7 @@ canvas#game.building { cursor: copy; }
   opacity: 0; transform: translateY(-8px) scale(0.97); transition: opacity 0.25s, transform 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
 }
 .tmsg.show { opacity: 1; transform: none; }
-.tmsg.hint:not(.show) { position: absolute; }    /* a faded hint takes no room from the alerts under it */
+.tmsg.hint:not(.show) { position: absolute; width: max-content; max-width: calc(100vw - 24px); }    /* a faded hint takes no room from the alerts under it (and keeps its own width while it fades) */
 .tmsg.alert { border-color: var(--bad); background: rgba(58, 20, 22, 0.96); pointer-events: auto; cursor: pointer; }
 .tmsg.good { border-color: var(--good); background: rgba(18, 44, 28, 0.96); pointer-events: auto; cursor: pointer; }
 .tmsg.alert:hover, .tmsg.good:hover { filter: brightness(1.15); }
@@ -365,7 +365,8 @@ canvas#game.building { cursor: copy; }
 }
 
 /* narrower screens: the build bar grows with unlocks, so the controls panel gives way first */
-@media (max-width: 1560px) { #help { display: none; } }
+/* the controls panel stays hidden: the tips teach the controls, and the people panel takes the rest of the row */
+#help { display: none; }
 
 /* goods and people on their way by ship or train */
 .incoming { font-size: 11px; font-weight: 700; color: var(--accent); margin-left: 5px; }
