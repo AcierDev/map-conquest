@@ -62,7 +62,7 @@ const CFG = {
   // and at least this much if home has it: enough for a cabin and a camp.
   expeditionKit: { wood: 40, stone: 40 },
   // what one train / ship carries per trip. Goods and people ride the vehicle, so long routes deliver slower and later.
-  vehicles: { rail: { cargo: 30, people: 20 }, sea: { cargo: 40, people: 16 } },
+  vehicles: { rail: { cargo: 30, people: 20 }, sea: { cargo: 40, people: 16 }, rocket: { cargo: 40, people: 15 } },
   // Smart shipments: each country wants `base` of each resource in stock (or `keep` x its storage, if that's more);
   // an ice colony (polar ice, drills or a launch pad) wants `ice` on top. Trains and ships carry goods from countries
   // with more than they want to the ones down the line that are short (see loadAt).
@@ -164,6 +164,7 @@ const CFG = {
   // Expanding a station costs `expand` from its own stock and adds `cap` more room.
   station: { cap: 20, people: 10, each: 25, keep: 50, trip: 15, expand: { stone: 60, iron: 60 } },
   rocket: { iron: 100, ironReserve: 20, tank: 400,
+    shuttleTrip: 75,   // seconds a supply shuttle takes between two linked pads (it flies itself, there and back)
     // Flight, in tiles and seconds. Gravity pulls toward the middle of the disk: mu / r^2 beyond the rim, and weaker
     // toward the middle inside it (as inside a solid ball). A circular orbit just above the air takes about 100 s.
     // The air: full thickness over the disk, thinning out over `atm` tiles past the rim (scale height `scaleH`), none beyond.
@@ -1918,11 +1919,15 @@ function launchRocket(b) {
     landed: true, left: false, orbit: false, t: 0, trail: [[x, y]], n: ++rocketCount, over: FLY_HOME, h: 0, vh: 0 };
   f.pad = b.i; f.home = countryAt(b.i) ? countryAt(b.i).id : null; f.player = PID;
   b.rocket = null; b.launchAt = game.time;         // (the gantry's arms swing back)
+  // aboard: settlers and a starter kit, like a truck's, to found a colony wherever it lands (or crew a station)
+  const C = countryAt(b.i);
+  f.crew = C ? crewFor(C) : 0; f.kit = { wood: 0, stone: 0, iron: 0 };
+  if (C && f.crew >= 2) { C.people -= f.crew; f.kit = packKit(C); } else f.crew = 0;
   game.flights.push(f);
   if (PID !== ME) return;                          // (another player's rocket: they fly it from their screen)
   takeRocket(f);
-  toast(say('Rocket on the pad. Space: engine on / off · E / Q: throttle up / down · A / D: turn · Esc: let go',
-    'Rocket on the pad. Engine on starts it, ▲ ▼ set the throttle, ◀ ▶ turn. Let go leaves it flying.'));
+  toast(`${f.crew ? `${f.crew} settlers aboard. ` : ''}${say('Space: engine · E / Q: throttle · A / D: turn · land it on free ground to found a colony',
+    'Engine on starts it, ▲ ▼ throttle, ◀ ▶ turn. Land on free ground to found a colony.')}`);
 }
 let rocketCount = 0;
 // The keys you're steering with, as bits on the vehicle (e.in for a truck or boat, f.in for a rocket). They only change
@@ -2058,7 +2063,28 @@ function touchDown(f) {
   if (moon) { f.gvx = f.gvy = 0; } else { f.vx = f.vy = 0; }
   f.trail = [[f.x, f.y]];
   floatSpace(f.x, f.y - 6, moon ? 'ON THE MOON!' : 'LANDED', '#f2c14e');
-  toast(`Rocket ${f.n} landed${moon ? ' on the Moon' : ''}.${f.fuel > 1 ? ' Light the engine to take off again.' : ''}`);
+  asPlayer(f.player ?? 0, () => settleRocket(f, moon));
+}
+// A rocket down on the ground: on free land its settlers found a colony, with a launch pad where it stands and a
+// supply shuttle to the pad it left from; on your own land they join that country. Anywhere else they stay aboard.
+function settleRocket(f, moon) {
+  const x = Math.floor(moon ? f.gx : f.x), y = Math.floor(moon ? f.gy : f.y), i = idx(clamp(x, 0, W - 1), clamp(y, 0, H - 1));
+  const there = countryAt(i), where = moon ? ' on the Moon' : '';
+  if (there && there.player === PID) {
+    if (f.crew) {
+      there.people += f.crew; for (const r in f.kit) there.res[r] += f.kit[r];
+      toast(`Rocket ${f.n} landed${where}: its ${f.crew} settlers joined ${there.short}.`);
+      f.crew = 0; f.kit = { wood: 0, stone: 0, iron: 0 };
+    } else toast(`Rocket ${f.n} landed${where}, in ${there.short}.`);
+    return;
+  }
+  if (owner[i] || f.crew < 2) {
+    toast(`Rocket ${f.n} landed${where}${owner[i] ? ', on land that isn\'t yours: its settlers stay aboard' : ''}.${f.fuel > 1 ? ' Light the engine to take off again.' : ''}`);
+    return;
+  }
+  const home = f.pad != null && buildingAt(f.pad) && buildingAt(f.pad).type === 'pad' && isMine(f.pad) ? f.pad : null;
+  arriveAs({ tx: x + 0.5, ty: y + 0.5, x: x + 0.5, y: y + 0.5, n: f.crew, kit: f.kit, player: f.player ?? 0, kind: 'rocket', home, rocket: true });
+  endFlight(f);                                    // (the rocket stays as its pad's first shuttle)
 }
 function stepFlight(f, dt) {
   const F = CFG.rocket.flight, k = f.in || 0;     // its pilot's keys (see feedSteer)
@@ -2369,7 +2395,7 @@ function makeStation(f) {
   if (!home) home = PID === ME && !NET.on ? activeCountry() : myCountries(PID)[0] || null;
   if (!pad || pad.type !== 'pad' || countryAt(pad.i) !== home) pad = game.buildings.find(b => b.type === 'pad' && countryAt(b.i) === home) || null;
   const st = { orbital: true, n: ++stationCount, player: f.player ?? 0, x: f.x, y: f.y, vx: f.vx, vy: f.vy, home: home ? home.id : null, pad: pad ? pad.i : null,
-    people: 0, level: 1, res: { wood: 0, stone: 0, iron: 0 }, runs: 0, a: 0 };
+    people: f.crew || 0, level: 1, res: { wood: f.kit?.wood || 0, stone: f.kit?.stone || 0, iron: f.kit?.iron || 0 }, runs: 0, a: 0 };
   game.orbitals.push(st);
   endFlight(f);
   if (pad) pad.supply = st.n;
@@ -3078,6 +3104,8 @@ function recomputeBuildings() {
 // colony two links away gets fed through the one in between. Ice colonies (rocket country) wish for a lot of stone
 // and iron, so the rest of the empire keeps them supplied. People move too: toward the country with more room.
 const CARGO_RES = ['wood', 'stone', 'iron', 'uranium'];
+// how fast a link's vehicle runs, in route steps a second (a shuttle's route is a single step: pad to pad)
+const linkSpeed = L => L.kind === 'rail' ? CFG.trainSpeed : L.kind === 'sea' ? CFG.shipSpeed : 1 / CFG.rocket.shuttleTrip;
 const cargoSum = o => CARGO_RES.reduce((a, r) => a + (o[r] || 0), 0);   // goods in a load (not people)
 function unloadAt(L, C) {
   if (L.cargo && C) {
@@ -3211,7 +3239,7 @@ function askFor(C, cost) {
   for (const L of game.links) {
     if (!L.cargo || liveCountry(L.to) !== C || !goods.some(([r]) => L.cargo[r] >= 1)) continue;
     const end = L.dir > 0 ? L.path.length - 1 : 0;
-    soon = Math.min(soon, Math.abs(end - L.t) / (L.kind === 'rail' ? CFG.trainSpeed : CFG.shipSpeed));
+    soon = Math.min(soon, Math.abs(end - L.t) / linkSpeed(L));
   }
   const linked = game.links.some(L => countryAt(L.a) === C || countryAt(L.b) === C);
   toast(`${C.short} is short ${what}. ${soon < Infinity ? `On its way: ${secs(soon)}` : linked ? 'Asked for it down its supply line.' : 'It has no supply line.'}`);
@@ -3776,7 +3804,7 @@ function arriveAs(e) {
     return;
   }
   const col = newCountry({ people: e.n, res: e.kit });
-  if (e.home != null && e.trail) {                 // remember the way the vehicle came, as tiles from home outwards
+  if (e.home != null && e.trail && e.kind !== 'rocket') {   // remember the way the vehicle came, as tiles from home outwards
     const path = [];
     for (const [x, y] of [...e.trail, [e.x, e.y]]) {
       const t = idx(Math.floor(x), Math.floor(y));
@@ -3802,9 +3830,9 @@ function arriveAs(e) {
   recomputeNetwork();
   // the settlers build their own station (truck) or port (boat) where they stopped, free, and its rail or shipping
   // lane runs back along the way the vehicle came to the one it left from: the colony's supply line home
-  const type = e.kind === 'boat' ? 'port' : 'station';
+  const type = e.kind === 'boat' ? 'port' : e.kind === 'rocket' ? 'pad' : 'station';
   let depot = -1, linked = false;
-  if (e.home != null && e.kind) {
+  if ((e.home != null || e.kind === 'rocket') && e.kind) {
     let pd = Infinity;
     for (let dy = -r - 1; dy <= r + 1; dy++) for (let dx = -r - 1; dx <= r + 1; dx++) {
       const x = cx + dx, y = cy + dy;
@@ -3814,14 +3842,19 @@ function arriveAs(e) {
     }
     if (depot >= 0) {
       placeBuilding(depot, type); popIn(depot);
-      const plan = routePlan(depot, type);
-      if (plan) { layLink(depot, type, plan); linked = true; }
+      if (type === 'pad') {                        // a rocket colony: a shuttle flies between its pad and the one it left from
+        if (e.home != null) game.links.push({ kind: 'rocket', a: e.home, b: depot, path: [e.home, depot], t: 0, dir: 1 });
+        linked = e.home != null;
+      } else {
+        const plan = routePlan(depot, type);
+        if (plan) { layLink(depot, type, plan); linked = true; }
+      }
       recomputeBuildings();
     }
   }
   const live = liveCountry(col.id);
   if (live !== col) { toast(`The settlers joined ${live.full}`); return; }
-  toast(`Founded ${col.full}!${linked ? ` ${type === 'port' ? 'Ships' : 'Trains'} now run supplies home.` : ''}`);
+  toast(`Founded ${col.full}!${linked ? ` ${type === 'port' ? 'Ships' : type === 'pad' ? 'Shuttle rockets' : 'Trains'} now run supplies home.` : ''}`);
 }
 
 
@@ -4032,7 +4065,7 @@ function tick(dt) {
   }
   syncCityPop();                                   // every city's own people, in step with the totals
   for (const L of game.links) {
-    const speed = L.kind === 'rail' ? CFG.trainSpeed : CFG.shipSpeed;
+    const speed = linkSpeed(L);
     const A = countryAt(L.a), B = countryAt(L.b);
     if (L.out) {                                   // goods left waiting at a stop by the old sharing rule (older saves): hand them back
       for (const r of CARGO_RES) { if (A) A.res[r] += L.out.a[r] || 0; if (B) B.res[r] += L.out.b[r] || 0; }
@@ -4191,7 +4224,7 @@ function saveGame() {
       bridges: game.bridges.map(br => [br.s, br.b, br.len, br.tiles]),
       rockets: game.buildings.filter(b => b.type === 'pad' && (b.rocket || b.paused)).map(b => [b.i, b.rocket ? b.rocket.iron : -1, b.rocket ? b.rocket.fuel : 0, b.paused ? 1 : 0]),
       flights: game.flights.filter(f => !f.done).map(f => [f.x, f.y, f.vx, f.vy, f.a, f.fuel, f.landed ? 1 : 0, f.everOrbit ? 1 : 0, f.n, f.throttle, f.pad ?? null, f.home ?? null,
-        f.over || 0, f.h || 0, f.vh || 0, f.gx ?? null, f.gy ?? null, f.gvx || 0, f.gvy || 0, f.left ? 1 : 0]),
+        f.over || 0, f.h || 0, f.vh || 0, f.gx ?? null, f.gy ?? null, f.gvx || 0, f.gvy || 0, f.left ? 1 : 0, f.crew || 0, f.kit || null]),
       orbitals: game.orbitals.map(st => [st.n, st.x, st.y, st.vx, st.vy, st.home, st.pad, st.people, st.level, st.res.wood, st.res.stone, st.res.iron, st.runs]),
       supplyRuns: game.supplyRuns.map(r => [r.st, r.t, r.T, r.fx, r.fy, r.cargo.people, r.cargo.wood, r.cargo.stone, r.cargo.iron]),
       runs, cam: { x: cam.x, y: cam.y, zoom: cam.zoom },
@@ -4239,10 +4272,10 @@ function loadGame(sv) {
     ({ orbital: true, n, x, y, vx, vy, home, pad, people, level, res: { wood, stone, iron }, runs, a: 0 }));
   stationCount = Math.max(0, ...game.orbitals.map(st => st.n));
   game.supplyRuns = (sv.supplyRuns || []).map(([st, t, T, fx, fy, people, wood, stone, iron]) => ({ st, t, T, fx, fy, cargo: { people, wood, stone, iron } }));
-  game.flights = (sv.flights || []).map(([x, y, vx, vy, a, fuel, landed, everOrbit, n, throttle, pad, home, over, h, vh, gx, gy, gvx, gvy, left]) => {
+  game.flights = (sv.flights || []).map(([x, y, vx, vy, a, fuel, landed, everOrbit, n, throttle, pad, home, over, h, vh, gx, gy, gvx, gvy, left, crew, kit]) => {
     const inside = Math.hypot(x - DISK.cx, y - DISK.cy) < DISK.R;
     if (over == null) { over = inside ? FLY_HOME : 0; h = landed ? 0 : inside ? 30 : 0; vh = 0; }   // (saved before rockets flew over the ground)
-    return { x, y, vx, vy, a, fuel, throttle: throttle ?? 1, engine: false, pad, home, over, h, vh, gx, gy, gvx, gvy,
+    return { x, y, vx, vy, a, fuel, throttle: throttle ?? 1, engine: false, pad, home, over, h, vh, gx, gy, gvx, gvy, crew: crew || 0, kit: kit || { wood: 0, stone: 0, iron: 0 },
       landed: !!landed, left: left != null ? !!left : !inside, orbit: false, everOrbit: !!everOrbit, t: 10, trail: [[x, y]], n: n || ++rocketCount,
       player: liveCountry(home ?? -1)?.player ?? 0 };
   });
@@ -6362,9 +6395,48 @@ function drawBridge(s, b, z, ghost = null) {
 }
 function drawBridges(z) { for (const br of game.bridges) drawBridge(br.s, br.b, z); }
 
+// ---------- supply shuttles: rockets flying themselves between two linked pads ----------
+// The route is a curve out over the worlds from one pad to the other (a pad on the Moon is where the Moon is now);
+// the shuttle burns hard leaving, coasts, then turns round and burns to land.
+const padWorld = i => { const [x, y] = tileCenter(i); return onMoon(i) ? moonToWorld(x, y) : [x, y]; };
+function shuttleAt(L) {
+  const t = clamp(L.t + linkSpeed(L) * L.dir * lead, 0, 1), p = L.dir > 0 ? t : 1 - t;   // how far along from where it left
+  const [ax, ay] = padWorld(L.dir > 0 ? L.a : L.b), [bx, by] = padWorld(L.dir > 0 ? L.b : L.a);
+  const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 1, mx = (ax + bx) / 2, my = (ay + by) / 2;
+  let nx = -dy / d, ny = dx / d;
+  if (nx * (mx - DISK.cx) + ny * (my - DISK.cy) < 0) { nx = -nx; ny = -ny; }   // bulging away from your world's middle
+  const cx = mx + nx * d * 0.3, cy = my + ny * d * 0.3, e = p * p * (3 - 2 * p), u = 1 - e;
+  const x = u * u * ax + 2 * u * e * cx + e * e * bx, y = u * u * ay + 2 * u * e * cy + e * e * by;
+  const tx = 2 * u * (cx - ax) + 2 * e * (bx - cx), ty = 2 * u * (cy - ay) + 2 * e * (by - cy);
+  return { x, y, ang: Math.atan2(ty, tx), p, ax, ay, bx, by, cx, cy, from: L.dir > 0 ? L.a : L.b };
+}
+function drawShuttle(L, z) {
+  const q = shuttleAt(L), [sx, sy] = toScreenRaw(q.x, q.y), size = rocketSize(z) * 0.8;
+  ctx.beginPath();                                 // the route: a faint dashed curve
+  for (let k = 0; k <= 24; k++) {
+    const e = k / 24, u = 1 - e, [px, py] = toScreenRaw(u * u * q.ax + 2 * u * e * q.cx + e * e * q.bx, u * u * q.ay + 2 * u * e * q.cy + e * e * q.by);
+    k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+  }
+  ctx.setLineDash([4, 7]); ctx.strokeStyle = 'rgba(200,230,255,0.22)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
+  if (sx < -size * 3 || sy < -size * 3 || sx > cw + size * 3 || sy > ch + size * 3) return;
+  const leaving = q.p < 0.18, landing = q.p > 0.82, homeAir = !onMoon(q.from);
+  if (leaving && homeAir && q.p < 0.08 && RFX.dt) {   // lifting off at home: smoke out of the pad
+    const sc = size / (4 * z), [gx, gy] = tileCenter(q.from);
+    for (let k = 0; k < 2; k++) if (Math.random() < RFX.dt * 30) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      puff(gx + side * frnd(0.4, 1.2) * sc, gy + 1.1 * sc, side * frnd(8, 18) * sc, frnd(-2, 1) * sc, frnd(3, 6), 0.6 * sc, frnd(2.5, 4) * sc, frnd(215, 245), 0.6, { hot: 0.12, drag: 1.1 });
+    }
+  }
+  ctx.save(); ctx.translate(sx, sy); ctx.rotate((landing ? q.ang + Math.PI : q.ang) + Math.PI / 2 + (cam.rot || 0));
+  if (leaving || landing) drawFlame(size, 0.85, leaving && homeAir && q.p < 0.06 ? 1 - q.p / 0.06 : 0);
+  drawRocketImg(size);
+  ctx.restore();
+  if (L.cargo && z >= 1.5) pill(sx, sy - size * 0.65, cargoLabel(L.cargo), { size: 10, fg: '#f2c14e', dot: '#a67c52' });
+}
 function vehiclePos(L) {
+  if (L.kind === 'rocket') { const q = shuttleAt(L); return [q.x, q.y, q.ang]; }
   // between sim steps, carry it on along the route at its own speed (lead is 0 outside drawing)
-  const t = clamp(L.t + (L.kind === 'rail' ? CFG.trainSpeed : CFG.shipSpeed) * L.dir * lead, 0, L.path.length - 1);
+  const t = clamp(L.t + linkSpeed(L) * L.dir * lead, 0, L.path.length - 1);
   const k = Math.min(Math.floor(t), L.path.length - 2), f = t - k;
   const [ax, ay] = tileCenter(L.path[k]), [bx, by] = tileCenter(L.path[k + 1]);
   return [lerp(ax, bx, f), lerp(ay, by, f), Math.atan2(by - ay, bx - ax)];
@@ -6422,8 +6494,9 @@ function cargoLabel(c) {
 }
 const VEH_FAR = 2;                                // below this zoom trains and ships are a few pixels, not pictures
 function drawVehicles(z) {
-  if (z < VEH_FAR) return drawVehiclesFar();
+  if (z < VEH_FAR) return drawVehiclesFar(z);
   for (const L of game.links) {
+    if (L.kind === 'rocket') { drawShuttle(L, z); continue; }
     const [wx, wy, ang] = vehiclePos(L);
     const [sx, sy] = toScreen(wx, wy);
     if (sx < -60 || sy < -60 || sx > cw + 60 || sy > ch + 60) continue;
@@ -6452,10 +6525,11 @@ function drawVehicles(z) {
 }
 // Zoomed out: a ship is a little white-over-red hull, a train a short red-and-grey dash along its track, a gold
 // dot above anything carrying goods. All of them go into a few shapes, filled once each.
-function drawVehiclesFar() {
+function drawVehiclesFar(z) {
   const hullE = new Path2D(), deck = new Path2D(), hull = new Path2D(), crateE = new Path2D(), crate = new Path2D();
   const rail = new Path2D(), wagon = new Path2D(), engine = new Path2D();
   for (const L of game.links) {
+    if (L.kind === 'rocket') { drawShuttle(L, z); continue; }
     const [wx, wy, ang] = vehiclePos(L);
     const [sx, sy] = toScreen(wx, wy);
     if (sx < -20 || sy < -20 || sx > cw + 20 || sy > ch + 20) continue;
@@ -7744,8 +7818,8 @@ function cardBuilding(b, ui) {
       if (isMine(b.i)) raw(launchPanel(b, c));
       for (const L of links) {
         const other = countryAt(L.a === b.i ? L.b : L.a), here = L.a === b.i ? 0 : L.path.length - 1;
-        const toHere = (L.dir > 0 ? L.path.length - 1 : 0) === here, eta = Math.abs((toHere ? here : (here ? 0 : L.path.length - 1)) - L.t) / (L.kind === 'rail' ? CFG.trainSpeed : CFG.shipSpeed);
-        row(`To ${other ? other.short : '?'}`, `${L.kind === 'rail' ? 'Train' : 'Ship'} ${toHere ? 'here in' : 'there in'} ${secs(eta)}`);
+        const toHere = (L.dir > 0 ? L.path.length - 1 : 0) === here, eta = Math.abs((toHere ? here : (here ? 0 : L.path.length - 1)) - L.t) / linkSpeed(L);
+        row(`To ${other ? other.short : '?'}`, `${L.kind === 'rail' ? 'Train' : L.kind === 'rocket' ? 'Shuttle' : 'Ship'} ${toHere ? 'here in' : 'there in'} ${secs(eta)}`);
       }
       const asks = CARGO_RES.filter(r => pressing(c, r));
       if (asks.length) warn(`${c.short} is asking for ${asks.join(', ')}`);
@@ -7797,6 +7871,10 @@ function cardBuilding(b, ui) {
       else if (st === 'ready') note(b.supply ? 'Loading the supply rocket' : `${say('Click', 'Tap')} the pad to launch`);
       if (b.supply && stationByN(b.supply)) { row('Supplying', `Space Station ${b.supply}`, 'g'); button('Stop supplying: fly the rockets myself', 'unsupply'); }
       else for (const q of game.orbitals.filter(q => q.home === c.id)) button(`Supply Space Station ${q.n} with it`, 'supply', true, q.n);
+      for (const L of game.links.filter(L => L.kind === 'rocket' && (L.a === b.i || L.b === b.i))) {   // its shuttle to a colony
+        const other = countryAt(L.a === b.i ? L.b : L.a), here = L.a === b.i ? 0 : 1, toHere = (L.dir > 0 ? 1 : 0) === here;
+        row(`Shuttle to ${other ? other.short : '?'}`, `${toHere ? 'here in' : 'there in'} ${secs(Math.abs((toHere ? here : 1 - here) - L.t) / linkSpeed(L))}`);
+      }
       break;
     }
     default: break;
@@ -7822,10 +7900,10 @@ function cardExpedition(e, { row, note, hero }) {
 function cardLink(L, ui) {
   const { row, hero } = ui;
   const A = countryAt(L.a), B = countryAt(L.b), to = L.dir > 0 ? B : A, end = L.dir > 0 ? L.path.length - 1 : 0;
-  const speed = L.kind === 'rail' ? CFG.trainSpeed : CFG.shipSpeed;
+  const speed = linkSpeed(L);
   hero('Heading to', to ? to.short : '?', '', `in ${secs(Math.abs(end - L.t) / speed)}`);
   row('Carrying', L.cargo ? listRes(L.cargo) || 'nothing' : 'nothing', L.cargo && listRes(L.cargo) ? 'g' : 'd');
-  return [L.kind === 'rail' ? 'Train' : 'Cargo ship', L.kind === 'rail' ? 'engine' : 'ship', `${A ? A.short : '?'} ⇄ ${B ? B.short : '?'}`];
+  return [L.kind === 'rail' ? 'Train' : L.kind === 'rocket' ? 'Supply shuttle' : 'Cargo ship', L.kind === 'rail' ? 'engine' : L.kind === 'rocket' ? 'rocket' : 'ship', `${A ? A.short : '?'} ⇄ ${B ? B.short : '?'}`];
 }
 function cardBridge(br, { row, hero }) {
   const A = countryAt(br.s), Z = countryAt(br.b);
