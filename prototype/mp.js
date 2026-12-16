@@ -16,7 +16,7 @@
 const NET = (() => {
   const Q = new URLSearchParams(location.search);
   const JOIN = Q.get('join'), HOST = Q.get('host');
-  const PROTO = 1;                                 // bumped whenever the packets or the sim change in a way old screens can't follow
+  const PROTO = 2;                                 // bumped whenever the packets or the sim change in a way old screens can't follow
   const LIB = 'https://cdn.jsdelivr.net/npm/trystero@0.26.0/+esm';
   const HASH_EVERY = 100;                          // sim steps between world fingerprints (5 s)
   const MAX_PLAYERS = 8;

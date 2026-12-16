@@ -151,7 +151,7 @@ const CFG = {
                desc: 'Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 50 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too. Air defense can\'t stop it. Reloads for 90 seconds. Uses 15 MW; short on power, it reloads slower.' },
     // space: ice drills turn polar ice into rocket fuel, launch pads store it (and, next, launch rockets)
     drill:   { cat: 'Space', name: 'Ice drill', cap: 0, unlock: 800, cost: { stone: 20, iron: 25 }, use: 6, fuel: 0.5,
-               desc: 'Only on polar ice. Drills ice and splits it into rocket fuel: 0.5 fuel/s on full power, and it draws 6 MW. A pipe lays itself to your nearest launch pad in the same country; with no pad, it waits.' },
+               desc: 'Only on polar ice, or the Moon\'s ice. Drills ice and splits it into rocket fuel: 0.5 fuel/s on full power, and it draws 6 MW. A pipe lays itself to your nearest launch pad in the same country; with no pad, it waits.' },
     pad:     { cat: 'Space', name: 'Launch pad', cap: 0, unlock: 800, cost: { stone: 80, iron: 60 }, store: { stone: 100, iron: 150 },
                desc: 'Has its own depot (100 stone, 150 iron). Builds a rocket at once, for 100 iron, whenever it has none and you have the iron. Then your ice drills in the same country pump fuel straight into the rocket, 0.5/s for each drill, so more drills fuel it faster. Click a pad to pause or resume it.' },
   },
@@ -227,12 +227,14 @@ const CFG = {
   outpostRadius: 5,            // land claimed on arrival
   routeReach: 40,              // a colony's first station or port joins its vehicle's route if it is within this many tiles of it
 
-  // the moon: a smaller world orbiting the disk (visual only, for now)
+  // the moon: a smaller world orbiting the disk, with tiles of its own (see generateMoon)
   // orbit 6: a tenth of the real Earth–Moon distance (the real Moon is ~60 Earth radii away), so the pair fit one view
   moon: {
     radius: 130, orbit: 6, period: 240,   // radius in tiles; orbit = x disk radius; period in seconds
     plainsShare: 0.42,                     // share of the moon covered by dark basalt plains (the rest is highlands)
     craters: 340,                          // how many craters to scatter (most land on the highlands)
+    ironPer: 1200, stonePer: 1500,         // one iron deposit per so many Moon tiles, one stone deposit per so many
+    ice: 10,                               // ice deposits, near the two poles
   },
   // the sun: the disk circles it once a "year". The game stays centred on the disk, so normally
   // the sun appears to circle you; lock onto the sun to see your world going around it instead.
@@ -688,7 +690,13 @@ const SAVE_V = 4;                               // v2: settlements replaced hous
 const SAVED = (() => { try { const v = JSON.parse(localStorage.getItem(SAVE_KEY)); return v && v.v === SAVE_V ? v : null; } catch (e) { return null; } })();
 const SEED = params.has('seed') ? (parseInt(params.get('seed'), 10) || 1) : SAVED ? SAVED.seed : ((Math.random() * 1e6) | 0);
 const RESUME = SAVED && SAVED.seed === SEED && !params.has('join') ? SAVED : null;   // (joining a friend's world: theirs, not yours)
-const W = CFG.mapW, H = CFG.mapH, N = W * H;
+// The map grid: your world's CFG.mapH rows, then a square of rows for the Moon's own tiles. A Moon tile keeps its
+// plain grid (x, y) like any other; it is drawn wherever the Moon is in its orbit (see moonToWorld).
+const MOON_S = CFG.moon.radius * 2 + 6;                            // the Moon's square of tiles, edge to edge
+const DISK_H = CFG.mapH, MOON_X0 = (CFG.mapW - MOON_S) >> 1, MOON_Y0 = DISK_H + 4;
+const W = CFG.mapW, H = MOON_Y0 + MOON_S, N = W * H;
+const ND = W * DISK_H;                     // your world's tiles: its generation draws over these only, so maps stay the same
+const onMoon = i => i >= MOON_Y0 * W;
 const rng = mulberry32(SEED);
 const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const DIRS8 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [1, 1, 1], [1, -1, 1], [-1, 1, 1], [-1, -1, 1]];
@@ -700,7 +708,7 @@ const oceanDist = new Uint8Array(N);
 const iceT = new Float32Array(N);          // 0 = inner face of the ice wall, 1 = outer edge
 const biome = new Uint8Array(N);
 const isLand = i => biome[i] >= GRASS && biome[i] <= ICE;
-const DISK = { cx: W / 2, cy: H / 2, R: Math.min(W, H) / 2 - 2 };   // outer edge of the ice wall
+const DISK = { cx: W / 2, cy: DISK_H / 2, R: Math.min(W, DISK_H) / 2 - 2 };   // outer edge of the ice wall
 const landmass = new Int32Array(N).fill(-1);
 const owner = new Uint8Array(N);
 const depositOf = new Int16Array(N).fill(-1);
@@ -803,7 +811,7 @@ function generateTerrain() {
   }
   const sample = [];
   for (let guard = 0; sample.length < 30000 && guard < 400000; guard++) {
-    const i = (rng() * N) | 0;
+    const i = (rng() * ND) | 0;
     if (inside[i] && !polar[i]) sample.push(elev[i]);
   }
   sample.sort((a, b) => a - b);
@@ -882,7 +890,8 @@ function chooseSpawn() {
   return best;
 }
 
-function growBlob(sx, sy, n, ok) {
+function growBlob(sx, sy, n, ok, rng0 = rng) {
+  const rng = rng0;
   let start = -1;
   for (let r = 0; r < 6 && start < 0; r++)          // nudge to a valid start tile
     for (let dy = -r; dy <= r && start < 0; dy++) for (let dx = -r; dx <= r && start < 0; dx++) {
@@ -943,7 +952,7 @@ function generateWorld() {
   for (const sp of specs) {
     let made = 0, tries = 0;
     while (made < sp.count && tries++ < sp.count * 30) {
-      const i = (rng() * N) | 0;
+      const i = (rng() * ND) | 0;
       if (!sp.ok(biome[i]) || depositOf[i] >= 0 || d2(i) < sp.minDist ** 2) continue;
       const size = sp.min + ((rng() * (sp.max - sp.min)) | 0);
       const ok = j => sp.ok(biome[j]) && depositOf[j] < 0 && d2(j) > (R + 3) ** 2;
@@ -975,7 +984,7 @@ function generateWorld() {
     const ok = b => b === MOUNTAIN || b === DESERT, count = Math.max(4, Math.round(game.landTiles / 60000));
     let made = 0, tries = 0;
     while (made < count && tries++ < count * 60) {
-      const i = (rng() * N) | 0;
+      const i = (rng() * ND) | 0;
       if (!ok(biome[i]) || depositOf[i] >= 0 || building[i] || d2(i) < 70 ** 2) continue;
       const before = deposits.length;
       addDeposit('uranium', growBlob(i % W, (i / W) | 0, 5 + ((rng() * 5) | 0), j => ok(biome[j]) && depositOf[j] < 0 && !building[j]));
@@ -986,17 +995,56 @@ function generateWorld() {
     const extra = Math.ceil(count / 2);
     made = 0; tries = 0;
     while (made < extra && tries++ < extra * 60) {
-      const i = (rng() * N) | 0;
+      const i = (rng() * ND) | 0;
       if (!ok(biome[i]) || depositOf[i] >= 0 || building[i] || d2(i) < 50 ** 2) continue;
       const before = deposits.length;
       addDeposit('uranium', growBlob(i % W, (i / W) | 0, 5 + ((rng() * 5) | 0), j => ok(biome[j]) && depositOf[j] < 0 && !building[j]));
       if (deposits.length > before) made++;
     }
   }
+  generateMoon();
   recomputeNetwork();
   home.people = Math.min(CFG.startPeople, home.cap);
   game.started = true;
   game.population = game.peakPop = home.people;
+}
+
+// The Moon's tiles: all the ground there plays like mountains (slow to spread over). Its own random numbers, so
+// your world comes out the same as before. Stone and iron are scattered over it (iron mostly on the dark basalt
+// plains, stone on the highlands); ice lies near its poles, in the floors of craters the sun never reaches.
+const MOON_LM = 1 << 20;                                           // the Moon's landmass id (rail never links to it)
+const moonGridX = (MOON_S >> 1) + MOON_X0, moonGridY = (MOON_S >> 1) + MOON_Y0;   // its middle, in grid coordinates
+function generateMoon() {
+  computeMoon();
+  const S = MOON_S, R = MOON.r, r = mulberry32(SEED + 6161);
+  const moonTiles = [];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    if (moonBiome[y * S + x] === 255) continue;
+    const i = idx(MOON_X0 + x, MOON_Y0 + y);
+    biome[i] = MOUNTAIN; landmass[i] = MOON_LM; moonTiles.push(i);
+  }
+  const local = i => [i % W - MOON_X0, ((i / W) | 0) - MOON_Y0];
+  const plains = i => { const [x, y] = local(i); return moonBiome[y * S + x] === 0; };
+  const polar = i => Math.abs(((i / W) | 0) + 0.5 - moonGridY) > R * 0.62;
+  const free = i => onMoon(i) && biome[i] === MOUNTAIN && depositOf[i] < 0;
+  const scatter = (type, count, size, start, grow) => {   // start: where a deposit may begin; grow: where it may spread
+    let made = 0, tries = 0;
+    while (made < count && tries++ < count * 60) {
+      const i = moonTiles[(r() * moonTiles.length) | 0];
+      if (!free(i) || !start(i)) continue;
+      const before = deposits.length;
+      addDeposit(type, growBlob(i % W, (i / W) | 0, size[0] + ((r() * (size[1] - size[0])) | 0), j => free(j) && grow(j), r));
+      if (deposits.length > before) made++;
+    }
+  };
+  const n = moonTiles.length, M = CFG.moon;
+  const low = i => { const [x, y] = local(i); return moonHgt[y * S + x] < 0; };
+  const north = i => ((i / W) | 0) < moonGridY;
+  for (const pole of [north, i => !north(i)])     // half near each pole, in crater floors
+    scatter('ice', Math.round(M.ice / 2), [10, 22], i => polar(i) && pole(i) && low(i), i => polar(i) && pole(i));
+  scatter('iron', Math.round(n / M.ironPer), [8, 16], i => !polar(i) && (plains(i) || r() < 0.25), i => !polar(i));
+  scatter('stone', Math.round(n / M.stonePer), [8, 16], i => !polar(i) && (!plains(i) || r() < 0.25), i => !polar(i));
+  game.landTiles += n;
 }
 
 // A player joins a shared world: an empire of their own on a free spot, as far from everyone else as can be found,
@@ -1235,7 +1283,7 @@ function spawnNations() {
   const A = CFG.ai, centers = [{ x: spawn.x, y: spawn.y }];
   let tries = 0;
   while (game.nations.length < A.count && tries++ < 5000) {
-    const x = (r() * W) | 0, y = (r() * H) | 0, c = idx(x, y);
+    const x = (r() * W) | 0, y = (r() * DISK_H) | 0, c = idx(x, y);   // (your world's rows only)
     if ((biome[c] !== GRASS && biome[c] !== DESERT) || owner[c] || aiOf[c]) continue;
     if (centers.some(q => (q.x - x) ** 2 + (q.y - y) ** 2 < A.minDist ** 2)) continue;
     const rad = A.radius[0] + r() * (A.radius[1] - A.radius[0]), R = Math.ceil(rad), lm = landmass[c];
@@ -1888,12 +1936,12 @@ function stepFlight(f, dt) {
   const inOrbit = !o.escape && r > safe && o.pe > safe;
   if (inOrbit && !f.orbit) {
     f.orbit = true;
-    if (!f.everOrbit) { f.everOrbit = true; floatText(f.x, f.y - 6, 'IN ORBIT!', '#f2c14e'); toast(`Rocket ${f.n} is in orbit: ${Math.round(o.pe - DISK.R)} to ${Math.round(o.ap - DISK.R)} tiles above the rim, once round every ${Math.round(o.period)} s.`); }
+    if (!f.everOrbit) { f.everOrbit = true; floatSpace(f.x, f.y - 6, 'IN ORBIT!', '#f2c14e'); toast(`Rocket ${f.n} is in orbit: ${Math.round(o.pe - DISK.R)} to ${Math.round(o.ap - DISK.R)} tiles above the rim, once round every ${Math.round(o.period)} s.`); }
   } else if (!inOrbit) f.orbit = false;
 }
 function crashRocket(f) {
   const i = idx(clamp(Math.floor(f.x), 0, W - 1), clamp(Math.floor(f.y), 0, H - 1));
-  floatText(f.x, f.y, 'Rocket lost', '#ff7a6b');
+  floatSpace(f.x, f.y, 'Rocket lost', '#ff7a6b');
   toast(`Rocket ${f.n} came back down ${biome[i] === OCEAN ? 'into the ocean' : 'on the land'} and was lost.`);
   game.blasts.push({ x: f.x, y: f.y, t: 0, R: 2.5, life: 1.1, big: false, seed: (f.x * 31 + f.y * 17) | 0 });   // a fireball where it came down
   endFlight(f);
@@ -1936,6 +1984,7 @@ function predictPath(f) {
 }
 // the air: a thin blue halo round the rim, fading out where the air ends
 function drawAtmosphere(z) {
+  const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
   const F = CFG.rocket.flight, [sx, sy] = toScreen(DISK.cx, DISK.cy), R = DISK.R * z, A = (DISK.R + F.atm) * z;
   if (A - R < 3) return;
   const g = ctx.createRadialGradient(sx, sy, R, sx, sy, A);
@@ -1944,6 +1993,7 @@ function drawAtmosphere(z) {
   ctx.beginPath(); ctx.arc(sx, sy, A, 0, Math.PI * 2); ctx.arc(sx, sy, R, 0, Math.PI * 2, true); ctx.fill('evenodd');
 }
 function drawFlights(z) {
+  const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
   for (const f of game.flights) {
     if (f.done) continue;
     const mine = game.flying === f;
@@ -2009,7 +2059,7 @@ function makeStation(f) {
   game.orbitals.push(st);
   endFlight(f);
   if (pad) pad.supply = st.n;
-  floatText(st.x, st.y - 6, `Station ${st.n}!`, '#f2c14e');
+  floatSpace(st.x, st.y - 6, `Station ${st.n}!`, '#f2c14e');
   toast(`Rocket ${f.n} is now Space Station ${st.n}.${pad ? ` ${home.short}'s launch pad will keep it supplied: every rocket it fuels flies up with people and goods.` : ' Build a launch pad to supply it.'}`);
   if (PID !== ME) return;
   rideWith(st);
@@ -2055,7 +2105,7 @@ function stepSupplyRuns(dt) {
     st.people += r.cargo.people;
     for (const k of ['wood', 'stone', 'iron']) st.res[k] += r.cargo[k];
     st.runs++;
-    floatText(st.x, st.y - 4, `+${listRes(r.cargo) || 'supplies'}`, '#7bd389');
+    floatSpace(st.x, st.y - 4, `+${listRes(r.cargo) || 'supplies'}`, '#7bd389');
   }
   if (game.supplyRuns.some(r => r.done)) game.supplyRuns = game.supplyRuns.filter(r => !r.done);
 }
@@ -2064,7 +2114,7 @@ function expandStation(st) {
   if (miss) return toast(`Station ${st.n} needs ${E[miss]} ${miss} in its stock to expand: supply rockets bring it`);
   for (const r in E) st.res[r] -= E[r];
   st.level++;
-  floatText(st.x, st.y - 5, `Station ${st.n}: room for ${stationCap(st)}`, '#f2c14e');
+  floatSpace(st.x, st.y - 5, `Station ${st.n}: room for ${stationCap(st)}`, '#f2c14e');
 }
 // where a supply rocket is: from its pad up to the station, bowing out from the world on the way
 function supplyPos(r) {
@@ -2076,6 +2126,7 @@ function supplyPos(r) {
   return [x, y];
 }
 function drawStations(z) {
+  const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
   for (const r of game.supplyRuns) {               // supply rockets climbing to their station
     const [x, y] = supplyPos(r), r2 = { ...r, t: r.t + 0.05 }, [x2, y2] = supplyPos(r2);
     const [sx, sy] = toScreen(x, y), size = clamp(z * 1.8, 12, 40), rot = Math.atan2(y2 - y, x2 - x) + Math.PI / 2 + (cam.rot || 0);
@@ -2094,6 +2145,7 @@ const stationSize = (st, z) => Math.max(z * 6, 16) * (1 + 0.1 * (st.level - 1));
 // A space station: solar wings on a long truss, and a spinning habitat ring of lit windows round a central hub.
 // Its windows light up as people move in (one in so many per person), so a full station glows.
 function drawStation(st, z) {
+  const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
   const [sx, sy] = toScreen(...shownOrbit(st)), s = stationSize(st, z) / 2;   // s: the ring's radius
   if (sx < -s * 3 || sy < -s * 3 || sx > cw + s * 3 || sy > ch + s * 3) return;
   const fill = clamp(st.people / stationCap(st), 0, 1), lw = Math.max(1, s * 0.03);
@@ -2414,7 +2466,7 @@ function recomputeLand() {
 }
 // the deposit tiles a country owns, by kind (counted when asked: a walk over every deposit tile on the map)
 function ownedDepOf(c) {
-  const out = { forest: 0, stone: 0, iron: 0, uranium: 0 };
+  const out = { forest: 0, stone: 0, iron: 0, uranium: 0, ice: 0 };
   for (const d of deposits) for (const t of d.tiles) if (owner[t] && countryOf[t] === c.id) out[d.type]++;
   return out;
 }
@@ -2935,7 +2987,7 @@ function canBuild(i, type) {
   const want = CFG.buildings[type].vehicle;
   if (want) return building[i] === BLD_CODE[want] ? null
     : `Click one of your ${want}s: a ${CFG.buildings[type].name.toLowerCase()} rolls out from there`;
-  if (type === 'drill' && biome[i] !== ICE) return 'Ice drills only work on ice: settle a polar ice cap first';
+  if (type === 'drill' && biome[i] !== ICE && !(depositOf[i] >= 0 && deposits[depositOf[i]].type === 'ice')) return 'Ice drills only work on ice: settle a polar ice cap first';
   if (type === 'settlement') {
     if (building[i] === BLD_CODE.settlement) return `That's already a city: ${say('click', 'tap')} it to upgrade it`;
     const near = crowdingCity(i);
@@ -2956,7 +3008,7 @@ function canBuild(i, type) {
     const near = game.buildings.find(b => (b.type === type || b.type === 'rig') && owner[b.i] === owner[i]
       && (b.i % W - x) ** 2 + (((b.i / W) | 0) - y) ** 2 <= R * R);
     if (near) return `Too close to your ${CFG.buildings[near.type].name.toLowerCase()}: it already works the ${type === 'cabin' ? 'trees' : 'rock'} within ${R} tiles of it`;
-  } else if (depositOf[i] >= 0) return "Can't build on a resource deposit";
+  } else if (depositOf[i] >= 0 && !(type === 'drill' && deposits[depositOf[i]].type === 'ice')) return "Can't build on a resource deposit";
   if (building[i]) {
     const have = buildingAt(i).type;
     if (!ladderSteps(type, have)) return 'Something is already built here';
@@ -3818,7 +3870,8 @@ function saveGame() {
 // lay a save over the freshly generated (same seed, so same) world
 function loadGame(sv) {
   // refuse a save that doesn't fit this version of the game (map size, building types), before touching anything
-  const tiles = (sv.runs || []).reduce((a, v, k) => (k % 2 ? a + v : a), 0);
+  let tiles = (sv.runs || []).reduce((a, v, k) => (k % 2 ? a + v : a), 0);
+  if (tiles === ND) { sv.runs.push(0, N - ND); tiles = N; }   // (saved before the Moon had tiles: its rows are nobody's)
   if (tiles !== N || !Array.isArray(sv.countries) || !sv.countries.length || !Array.isArray(sv.links) ||
       !Array.isArray(sv.buildings) || sv.buildings.some(b => !CFG.buildings[b[1]])) throw new Error('save does not fit this version');
   owner.fill(0); countryOf.fill(-1); aiOf.fill(0); building.fill(0); frontier.clear(); pfront.clear();
@@ -4160,7 +4213,8 @@ function explode(x, y, m) {
   if (parts.length) floatText(x, y - R - 1.5, parts.join(' · '), '#ff7a6b');
 }
 
-function floatText(x, y, text, color) { game.floats.push({ x, y, text, color, t: 0 }); }
+function floatText(x, y, text, color, space = false) { game.floats.push({ x, y, text, color, t: 0, space }); }
+const floatSpace = (x, y, text, color) => floatText(x, y, text, color, true);   // over a rocket or station
 // A nuclear blast, drawing only: a huge fireball and shockwave, a white flash over the whole screen, a mushroom
 // cloud of smoke climbing out of it, and a scorched, glowing crater that fades slowly (see drawFallout).
 function nukeBlast(x, y, R) {
@@ -4532,6 +4586,9 @@ function paintTerrain() {
       // polar ice sheet: pale blue, a little brighter on higher ground, with darker crevasses
       c = mix([188, 212, 232], [234, 243, 250], clamp((elev[i] - seaLevel) * 2.2 + (detail[i] - 0.5) * 0.6, 0, 1));
       if (detail[i] > 0.6 && detail[i] < 0.63) c = mix(c, [140, 172, 204], 0.6);
+    } else if (onMoon(i)) {
+      const o = ((y - MOON_Y0) * MOON_S + x - MOON_X0) * 4;
+      c = [moonRGB[o], moonRGB[o + 1], moonRGB[o + 2]];
     } else if (b === WALL) {
       // bright cliff top on the inside, colder blue toward the drop into space, with cracks
       c = mix([248, 251, 253], [150, 178, 206], clamp(iceT[i] * 0.9 + (detail[i] - 0.5) * 0.4, 0, 1));
@@ -4545,12 +4602,13 @@ function paintTerrain() {
       const t = deposits[dep].type;
       if (t === 'forest') c = hash2(x, y, SEED + 1) > 0.5 ? FOREST_A : FOREST_B;
       else if (t === 'stone') c = mix(STONE, [120, 124, 128], hash2(x, y, SEED + 2) * 0.5);
+      else if (t === 'ice') c = mix([160, 206, 240], [205, 232, 250], hash2(x, y, SEED + 6));   // frost in a crater floor
       else if (t === 'uranium') c = hash2(x, y, SEED + 4) < 0.45 ? mix([150, 255, 90], [200, 255, 120], hash2(x, y, SEED + 5))   // glowing green ore
         : mix([46, 52, 50], [64, 70, 66], hash2(x, y, SEED + 5));   // in near-black rock: nothing else on the map looks like it
       else c = mix(IRON, [110, 66, 50], hash2(x, y, SEED + 3) * 0.5);
     }
     if (nuked[i]) c = wasteCol(x, y);              // nuked wasteland (see scarLand)
-    const j = (hash2(x, y, SEED + 9) - 0.5) * (b === OCEAN ? 4 : 10);
+    const j = onMoon(i) && dep < 0 ? 0 : (hash2(x, y, SEED + 9) - 0.5) * (b === OCEAN ? 4 : 10);
     const o = i * 4;
     d[o] = c[0] + j; d[o + 1] = c[1] + j; d[o + 2] = c[2] + j; d[o + 3] = 255;
   }
@@ -4574,25 +4632,59 @@ function resize() {
   cw = window.innerWidth; ch = window.innerHeight;
   canvas.width = cw * dpr; canvas.height = ch * dpr;
 }
-// world <-> screen, including camera rotation (only non-zero while locked onto the moon)
-const toScreen = (wx, wy) => {
+// world <-> screen, including camera rotation (only non-zero while locked onto the moon). The Raw ones are for
+// things out in space (rockets, stations, the planets): plain world coordinates.
+const toScreenRaw = (wx, wy) => {
   const dx = (wx - cam.x) * cam.zoom, dy = (wy - cam.y) * cam.zoom;
   return [dx * cam.cos - dy * cam.sin + cw / 2, dx * cam.sin + dy * cam.cos + ch / 2];
 };
-const toWorld = (sx, sy) => {
+const toWorldRaw = (sx, sy) => {
   const dx = sx - cw / 2, dy = sy - ch / 2;
   return [(dx * cam.cos + dy * cam.sin) / cam.zoom + cam.x, (-dx * cam.sin + dy * cam.cos) / cam.zoom + cam.y];
 };
-// draw a 1-px-per-tile world image (terrain, territory) with the camera's pan, zoom and rotation
+// The Moon's tiles sit in the grid below your world's, but are drawn on the Moon: grid point -> where that spot of
+// the Moon is right now (it turns as it orbits, so the same face always points at your world), and back.
+const MF = { t: NaN, x: 0, y: 0, c: 1, s: 0 };
+function moonFrame() {
+  if (MF.t !== game.time) { const [mx, my, a] = moonPos(); MF.t = game.time; MF.x = mx; MF.y = my; MF.c = Math.cos(a); MF.s = Math.sin(a); }
+  return MF;
+}
+const inMoonGrid = (x, y) => y >= MOON_Y0 - 1 && y <= H + 1 && x >= MOON_X0 - 1 && x <= MOON_X0 + MOON_S + 1;
+function moonToWorld(gx, gy) {
+  const F = moonFrame(), lx = gx - moonGridX, ly = gy - moonGridY;
+  return [F.x + lx * F.c - ly * F.s, F.y + lx * F.s + ly * F.c];
+}
+function worldToMoon(wx, wy) {
+  const F = moonFrame(), dx = wx - F.x, dy = wy - F.y;
+  return [moonGridX + dx * F.c + dy * F.s, moonGridY - dx * F.s + dy * F.c];
+}
+const toScreen = (wx, wy) => (wy >= MOON_Y0 - 1 && inMoonGrid(wx, wy) ? toScreenRaw(...moonToWorld(wx, wy)) : toScreenRaw(wx, wy));
+// Locked onto the Moon, a point on it is its tile. Anywhere else, a point that happens to fall where the Moon's
+// tiles sit in the grid is just space: pushed off the map, so no tile answers it.
+const toWorld = (sx, sy) => {
+  const p = toWorldRaw(sx, sy);
+  if (cam.follow === 'moon') { const F = moonFrame(); if (Math.hypot(p[0] - F.x, p[1] - F.y) <= MOON.r + 1) return worldToMoon(p[0], p[1]); }
+  if (inMoonGrid(p[0], p[1])) p[1] += 1e6;
+  return p;
+};
+// draw a 1-px-per-tile world image (terrain, territory) with the camera's pan, zoom and rotation: your world's rows
+// here, the Moon's on the Moon (drawMoonImage)
 function drawWorldImage(img) {
   const z = cam.zoom;
   ctx.save();
   ctx.translate(cw / 2, ch / 2); ctx.rotate(cam.rot);
-  ctx.drawImage(img, -cam.x * z, -cam.y * z, W * z, H * z);
+  ctx.drawImage(img, 0, 0, W, DISK_H, -cam.x * z, -cam.y * z, W * z, DISK_H * z);
+  ctx.restore();
+}
+function drawMoonImage(img) {
+  const z = cam.zoom, F = moonFrame(), [sx, sy] = toScreenRaw(F.x, F.y), h = MOON_S / 2 * z;
+  ctx.save();
+  ctx.translate(sx, sy); ctx.rotate(Math.atan2(F.s, F.c) + cam.rot);
+  ctx.drawImage(img, MOON_X0, MOON_Y0, MOON_S, MOON_S, -h, -h, MOON_S * z, MOON_S * z);
   ctx.restore();
 }
 const tileCenter = i => [i % W + 0.5, ((i / W) | 0) + 0.5];
-const fitZoom = () => Math.min(cw / W, (ch - 200) / H) * 0.96;
+const fitZoom = () => Math.min(cw / W, (ch - 200) / DISK_H) * 0.96;
 
 function pill(x, y, text, { bg = 'rgba(20,26,37,0.9)', fg = '#eef2f8', border = null, dot = null, size = 12, bold = 700 } = {}) {
   ctx.font = `${bold} ${size}px 'Segoe UI', Inter, Arial, sans-serif`;
@@ -4659,6 +4751,7 @@ function makeStars() {
 }
 
 function drawSpace(z) {
+  const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
   // stars drift slowly as you pan (parallax), so they feel far away.
   // Locked onto the moon, they hold still: you're standing in the moon's frame,
   // so only your own panning around it moves them.
@@ -4682,22 +4775,20 @@ const MOON = {
   orbitR: DISK.R * CFG.moon.orbit, period: CFG.moon.period,
   phase: hash2(SEED, 7, 77) * Math.PI * 2,
 };
-const moonCanvas = document.createElement('canvas');
 // per-pixel moon biome (0 = basalt plains, 1 = highlands, 255 = off the moon), for hover info
 const moonBiome = new Uint8Array(MOON.size * MOON.size);
+const moonHgt = new Float32Array(MOON.size * MOON.size);          // height (crater floors are below 0)
+const moonRGB = new Uint8ClampedArray(MOON.size * MOON.size * 4); // its colour, lit, for the terrain image
 const MOON_BIOME_NAME = ['Basalt plains', 'Highlands'];
 
 // The moon is generated from the same seed as the disk, so a seed always gives the same pair.
 // It's built as a height map (biomes + mountains + crater bowls and rims) and then lit from
 // the upper left, so ridges, crater walls and rims get real light and shadow.
-function paintMoon() {
-  const S = MOON.size, c0 = S / 2, R = MOON.r;
-  moonCanvas.width = moonCanvas.height = S;
-  const g = moonCanvas.getContext('2d');
-  const img = g.createImageData(S, S), d = img.data;
+function computeMoon() {
+  const S = MOON.size, c0 = S / 2, R = MOON.r, d = moonRGB;
   const rnd = mulberry32(SEED + 4242), s = SEED + 300;
   const N2 = S * S;
-  const hgt = new Float32Array(N2), high = new Float32Array(N2), bio = new Float32Array(N2);
+  const hgt = moonHgt, high = new Float32Array(N2), bio = new Float32Array(N2);
   const inside = i => moonBiome[i] !== 255;
   const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
@@ -4792,7 +4883,6 @@ function paintMoon() {
     const j = (hash2(x, y, s + 3) - 0.5) * 7;
     d[o] = clamp(col[0] + j, 0, 255); d[o + 1] = clamp(col[1] + j, 0, 255); d[o + 2] = clamp(col[2] + j, 0, 255); d[o + 3] = 255;
   }
-  g.putImageData(img, 0, 0);
 }
 
 // ---------- the sun ----------
@@ -4989,6 +5079,7 @@ function vulcanBiomeAt(wx, wy) {
 }
 
 function drawVulcan(z) {
+  const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
   const [vx, vy, spin] = vulcanPos();
   const [sx, sy] = toScreen(vx, vy), rr = VULCAN.r * z;
   // its orbit around the sun (faint red dashed ring) when zoomed far out
@@ -5044,6 +5135,7 @@ function overWorld(wx, wy) {
 }
 
 function drawSun(z) {
+  const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
   const [wx, wy] = sunPos();
   const [sx, sy] = toScreen(wx, wy), rr = SUN.r * z;
   // your world's orbit around the sun (faint dashed ring), when zoomed far enough out to matter
@@ -5086,6 +5178,7 @@ function moonPos() {
 }
 
 function drawMoon(z) {
+  const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
   if (MOON.orbitR * z < 6) return;   // from far out it would just sit on top of your world
   const [mx, my, a] = moonPos();
   const [sx, sy] = toScreen(mx, my), rr = MOON.r * z;
@@ -5110,11 +5203,11 @@ function drawMoon(z) {
   gl.addColorStop(0, 'rgba(225,230,240,0.28)'); gl.addColorStop(1, 'rgba(225,230,240,0)');
   ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(sx, sy, rr * 1.18, 0, Math.PI * 2); ctx.fill();
   // body: tidally locked, so it turns as it orbits and the same face always points at the disk
-  ctx.save();
-  ctx.translate(sx, sy); ctx.rotate(a + cam.rot);   // while locked on, cam.rot cancels the spin exactly
   ctx.imageSmoothingEnabled = z < 1.5;
-  ctx.drawImage(moonCanvas, -MOON.size / 2 * z, -MOON.size / 2 * z, MOON.size * z, MOON.size * z);
-  ctx.restore();
+  drawMoonImage(terrainCanvas);
+  flushLayer(fillLayer); flushLayer(borderLayer);
+  drawMoonImage(fillLayer.c);
+  if (z < PIXEL_BORDER_BELOW) drawMoonImage(borderLayer.c);
   // sunlight comes from the actual sun, so the day/night shadow swings round as the moon orbits (phases)
   const [ssx, ssy] = toScreen(...sunPos().slice(0, 2));
   let ldx = ssx - sx, ldy = ssy - sy;
@@ -5122,7 +5215,8 @@ function drawMoon(z) {
   ctx.save();
   ctx.beginPath(); ctx.arc(sx, sy, rr, 0, Math.PI * 2); ctx.clip();
   const lg = ctx.createLinearGradient(sx + ldx * rr, sy + ldy * rr, sx - ldx * rr * 1.4, sy - ldy * rr * 1.4);
-  lg.addColorStop(0, 'rgba(0,0,12,0)'); lg.addColorStop(0.45, 'rgba(0,0,12,0.12)'); lg.addColorStop(0.75, 'rgba(0,0,12,0.5)'); lg.addColorStop(1, 'rgba(0,0,12,0.82)');
+  const nk = clamp(1.15 - z * 0.25, 0.35, 1);       // up close the night side is lighter, so the ground stays readable
+  lg.addColorStop(0, 'rgba(0,0,12,0)'); lg.addColorStop(0.45, `rgba(0,0,12,${0.12 * nk})`); lg.addColorStop(0.75, `rgba(0,0,12,${0.5 * nk})`); lg.addColorStop(1, `rgba(0,0,12,${0.82 * nk})`);
   ctx.fillStyle = lg; ctx.fillRect(sx - rr, sy - rr, rr * 2, rr * 2);
   ctx.restore();
   ctx.imageSmoothingEnabled = true;
@@ -5131,6 +5225,7 @@ function drawMoon(z) {
 
 // when the disk is only a few pixels wide, label it so you can find home
 function drawDiskLabel(z) {
+  const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
   if (z > 0.15) return;
   const [dx, dy] = toScreen(DISK.cx, DISK.cy);
   if (DISK.R * z < 3) { ctx.fillStyle = '#6fa3d6'; ctx.beginPath(); ctx.arc(dx, dy, 3, 0, Math.PI * 2); ctx.fill(); }
@@ -5663,6 +5758,7 @@ const GEN_MOON_IDS = [];
 const DRAW_ORDER = ['aries', 'zeus', 'hephaestus', 'athena', 'hermes', 'poseidon', 'amphitrite', 'triton', 'seedworld', ...GEN_MOON_IDS];
 
 function drawBodyGeneric(b, z) {
+  const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
   const [x, y, spin] = genericPos(b);
   const [sx, sy] = toScreen(x, y), rr = b.r * z;
   const isMoon = b.parent !== 'sun';
@@ -5763,6 +5859,7 @@ function bodyUnder(wx, wy) {
 
 // hovering any body (or your world from far out): gold ring + hint, so you know a click will lock on
 function drawLockHover(z) {
+  const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
   if (!mouse.in || mouse.dragged || game.tool) return;
   const [wx, wy] = toWorld(mouse.x, mouse.y);
   const e = bodyUnder(wx, wy);
@@ -6074,44 +6171,10 @@ function render() {
   if (z < PIXEL_BORDER_BELOW) drawWorldImage(borderLayer.c);
   ctx.imageSmoothingEnabled = true;
 
-  // visible tile range (check all four screen corners, since the camera can be rotated)
-  const corners = [toWorld(0, 0), toWorld(cw, 0), toWorld(0, ch), toWorld(cw, ch)];
-  const wx0 = Math.min(...corners.map(c => c[0])), wx1 = Math.max(...corners.map(c => c[0]));
-  const wy0 = Math.min(...corners.map(c => c[1])), wy1 = Math.max(...corners.map(c => c[1]));
-  const x0 = clamp(Math.floor(wx0) - 1, 0, W - 1), x1 = clamp(Math.ceil(wx1) + 1, 0, W - 1);
-  const y0 = clamp(Math.floor(wy0) - 1, 0, H - 1), y1 = clamp(Math.ceil(wy1) + 1, 0, H - 1);
-
-  // close up: border as crisp lines along tile edges that face unowned land/water
-  if (z >= PIXEL_BORDER_BELOW) {
-    const paths = { blue: new Path2D() };
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const i = idx(x, y);
-      if (!owner[i]) {
-        const a = aiOf[i];
-        if (!a) continue;
-        const q = paths['n' + a] || (paths['n' + a] = new Path2D());
-        const [sx, sy] = toScreen(x, y);
-        if (x === 0 || aiOf[i - 1] !== a) { q.moveTo(sx, sy); q.lineTo(sx, sy + z); }
-        if (x === W - 1 || aiOf[i + 1] !== a) { q.moveTo(sx + z, sy); q.lineTo(sx + z, sy + z); }
-        if (y === 0 || aiOf[i - W] !== a) { q.moveTo(sx, sy); q.lineTo(sx + z, sy); }
-        if (y === H - 1 || aiOf[i + W] !== a) { q.moveTo(sx, sy + z); q.lineTo(sx + z, sy + z); }
-        continue;
-      }
-      const o = owner[i], p = o === 1 ? paths.blue : paths['p' + o] || (paths['p' + o] = new Path2D());   // each player's border in their colour
-      const [sx, sy] = toScreen(x, y);
-      if (x === 0 || owner[i - 1] !== o) { p.moveTo(sx, sy); p.lineTo(sx, sy + z); }
-      if (x === W - 1 || owner[i + 1] !== o) { p.moveTo(sx + z, sy); p.lineTo(sx + z, sy + z); }
-      if (y === 0 || owner[i - W] !== o) { p.moveTo(sx, sy); p.lineTo(sx + z, sy); }
-      if (y === H - 1 || owner[i + W] !== o) { p.moveTo(sx, sy + z); p.lineTo(sx + z, sy + z); }
-    }
-    ctx.lineCap = 'square';
-    ctx.lineWidth = Math.min(4, 1.5 + z * 0.12);
-    ctx.strokeStyle = '#1c62d6'; ctx.stroke(paths.blue);
-    for (const key in paths) if (key[0] === 'p') { const c = playerCol(+key.slice(1) - 1); ctx.strokeStyle = `rgb(${c.map(v => Math.round(v * 0.8)).join(',')})`; ctx.stroke(paths[key]); }
-    for (const key in paths) if (key[0] === 'n') { ctx.strokeStyle = game.nations[+key.slice(1) - 1].hex; ctx.stroke(paths[key]); }
-    ctx.lineCap = 'butt';
-  }
-  drawClaimFlash(z, x0, y0, x1, y1);
+  // the tiles on screen: a range on your world, and one on the Moon if it's in view
+  const ranges = viewRanges();
+  if (z >= PIXEL_BORDER_BELOW) for (const V of ranges) drawBorderLines(V, z);
+  for (const V of ranges) drawClaimFlash(z, V.x0, V.y0, V.x1, V.y1);
 
   drawBridges(z);
   drawRoads(z);
@@ -6120,44 +6183,13 @@ function render() {
   // rail lines (sea routes aren't drawn: the ships sailing them are enough)
   for (const L of game.links) if (L.kind === 'rail') strokeRoute(L.path, 'rail', z);
 
-  if (z >= CFG.detailZoom) {
-    // detail view: every deposit tile and building as a sprite
-    drawDepositsDetail(x0, y0, x1, y1, z);
-    for (const b of game.buildings) {
-      const x = b.i % W, y = (b.i / W) | 0;
-      if (b.type === 'settlement' && x >= x0 - 9 && x <= x1 + 9 && y >= y0 - 9 && y <= y1 + 9) drawSettlementDetail(b, z * popScale(b));
-    }
-    for (const b of game.buildings) {
-      const x = b.i % W, y = (b.i / W) | 0;
-      if (b.type === 'settlement' || b.type === 'nuclear' || x < x0 || x > x1 || y < y0 || y > y1) continue;
-      const k = popScale(b);
-      if (DEFENCE_TOPS[b.type]) { drawDefence(b, z * k); continue; }
-      if (b.type === 'port' && RAS.portHouse) { drawPort(b, z, k); continue; }
-      if (b.type === 'station' && RAS.stationHouse) { drawRailStation(b, z, k); continue; }
-      drawSprite(b.type, x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * (b.type === 'solar' ? 1.15 : b.type === 'pad' ? 1.7 : 1.25));
-    }
-    for (const b of game.buildings) {               // workers out on the tiles, then smoke on top of everything
-      const x = b.i % W, y = (b.i / W) | 0;
-      if (x < x0 - 5 || x > x1 + 5 || y < y0 - 5 || y > y1 + 5) continue;
-      if (HARVESTS[b.type]) drawWorkers(b, z);
-    }
-    for (const b of game.buildings) {
-      const x = b.i % W, y = (b.i / W) | 0;
-      if (x < x0 || x > x1 || y < y0 - 2 || y > y1) continue;
-      if (b.type === 'burner') drawBurnerSmoke(b, z * 1.25);
-      else if (DRILL_ANIM[b.type]) drawDrill(b, z);
-    }
-    for (const b of game.buildings) {               // nuclear plants last: big, and their steam goes over everything
-      if (b.type !== 'nuclear') continue;
-      const x = b.i % W, y = (b.i / W) | 0;
-      if (x < x0 - 6 || x > x1 + 6 || y < y0 - 6 || y > y1 + 8) continue;
-      drawNuclear(b, z, popScale(b));
-    }
-    drawRockets(z, x0, y0, x1, y1);
-  } else {
+  if (z >= CFG.detailZoom) for (const V of ranges) drawDetail(V, z);
+  else {
     // middle view: buildings as solid squares; map view: station/port icons (deposits show as their own coloured
-    // ground). Either way the settlements as clusters of house pixels. All from the cached far layer.
+    // ground). Either way the settlements as clusters of house pixels. All from the cached far layer; the Moon's
+    // buildings are drawn fresh, on the Moon wherever it is.
     drawFar(z);
+    if (ranges.some(V => V.moon)) paintFar(ctx, z, 0, farTier(z), true);
   }
 
   drawRingFx(z);
@@ -6217,7 +6249,7 @@ function render() {
 
   // floating texts
   for (const f of game.floats) {
-    const [sx, sy] = toScreen(f.x, f.y);
+    const [sx, sy] = (f.space ? toScreenRaw : toScreen)(f.x, f.y);
     ctx.globalAlpha = clamp(1.7 - f.t / 1.4, 0, 1);
     const pop = f.t < 0.25 ? 0.55 + 0.45 * easeOutBack(f.t / 0.25) : 1;   // pops in with a little overshoot
     pill(sx, sy - 18 - f.t * 22, f.text, { fg: f.color, size: 12 * pop });
@@ -6225,15 +6257,102 @@ function render() {
   }
 }
 
+// The tiles on screen, as ranges of the grid: your world's rows, and the Moon's when it's in view (its tiles turn
+// with it, so the range covers the corners of the screen as they fall on the Moon).
+function viewRanges() {
+  const out = [], z = cam.zoom;
+  const add = (cs, xlo, xhi, ylo, yhi, moon) => {
+    const xs = cs.map(c => c[0]), ys = cs.map(c => c[1]);
+    const x0 = Math.max(xlo, Math.floor(Math.min(...xs)) - 1), x1 = Math.min(xhi, Math.ceil(Math.max(...xs)) + 1);
+    const y0 = Math.max(ylo, Math.floor(Math.min(...ys)) - 1), y1 = Math.min(yhi, Math.ceil(Math.max(...ys)) + 1);
+    if (x0 <= x1 && y0 <= y1) out.push({ x0, y0, x1, y1, moon });
+  };
+  const raw = [toWorldRaw(0, 0), toWorldRaw(cw, 0), toWorldRaw(0, ch), toWorldRaw(cw, ch)];
+  add(raw, 0, W - 1, 0, DISK_H - 1, false);
+  const F = moonFrame(), [sx, sy] = toScreenRaw(F.x, F.y), rr = MOON.r * z;
+  if (rr >= 3 && MOON.orbitR * z >= 6 && sx + rr > 0 && sy + rr > 0 && sx - rr < cw && sy - rr < ch)
+    add(raw.map(c => worldToMoon(c[0], c[1])), MOON_X0, MOON_X0 + MOON_S - 1, MOON_Y0, H - 1, true);
+  return out;
+}
+// close up: borders as crisp lines along tile edges that face someone else's land (u, v: one tile's step across
+// and down on screen, so the Moon's tiles, turned, get their lines along their own edges)
+function drawBorderLines(V, z) {
+  const { x0, y0, x1, y1 } = V, [ox, oy] = toScreen(x0, y0), [ax, ay] = toScreen(x0 + 1, y0), [bx, by] = toScreen(x0, y0 + 1);
+  const ux = ax - ox, uy = ay - oy, vx = bx - ox, vy = by - oy;
+  const paths = { blue: new Path2D() };
+  const edges = (q, x, y, left, right, top, bottom) => {
+    const sx = ox + (x - x0) * ux + (y - y0) * vx, sy = oy + (x - x0) * uy + (y - y0) * vy;
+    if (left) { q.moveTo(sx, sy); q.lineTo(sx + vx, sy + vy); }
+    if (right) { q.moveTo(sx + ux, sy + uy); q.lineTo(sx + ux + vx, sy + uy + vy); }
+    if (top) { q.moveTo(sx, sy); q.lineTo(sx + ux, sy + uy); }
+    if (bottom) { q.moveTo(sx + vx, sy + vy); q.lineTo(sx + ux + vx, sy + uy + vy); }
+  };
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = idx(x, y);
+    if (!owner[i]) {
+      const a = aiOf[i];
+      if (!a) continue;
+      const q = paths['n' + a] || (paths['n' + a] = new Path2D());
+      edges(q, x, y, x === 0 || aiOf[i - 1] !== a, x === W - 1 || aiOf[i + 1] !== a, y === 0 || aiOf[i - W] !== a, y === H - 1 || aiOf[i + W] !== a);
+      continue;
+    }
+    const o = owner[i], p = o === 1 ? paths.blue : paths['p' + o] || (paths['p' + o] = new Path2D());   // each player's border in their colour
+    edges(p, x, y, x === 0 || owner[i - 1] !== o, x === W - 1 || owner[i + 1] !== o, y === 0 || owner[i - W] !== o, y === H - 1 || owner[i + W] !== o);
+  }
+  ctx.lineCap = 'square';
+  ctx.lineWidth = Math.min(4, 1.5 + z * 0.12);
+  ctx.strokeStyle = '#1c62d6'; ctx.stroke(paths.blue);
+  for (const key in paths) if (key[0] === 'p') { const c = playerCol(+key.slice(1) - 1); ctx.strokeStyle = `rgb(${c.map(v => Math.round(v * 0.8)).join(',')})`; ctx.stroke(paths[key]); }
+  for (const key in paths) if (key[0] === 'n') { ctx.strokeStyle = game.nations[+key.slice(1) - 1].hex; ctx.stroke(paths[key]); }
+  ctx.lineCap = 'butt';
+}
+// detail view: every deposit tile and building in range V as a sprite (the Moon's deposits are drawn directly:
+// the chunk cache lies flat on your world's grid)
+function drawDetail(V, z) {
+  const { x0, y0, x1, y1 } = V;
+  if (V.moon) paintDeposits(ctx, x0, y0, x1, y1, z, dpr, toScreen); else drawDepositsDetail(x0, y0, x1, y1, z);
+  for (const b of game.buildings) {
+    const x = b.i % W, y = (b.i / W) | 0;
+    if (b.type === 'settlement' && x >= x0 - 9 && x <= x1 + 9 && y >= y0 - 9 && y <= y1 + 9) drawSettlementDetail(b, z * popScale(b));
+  }
+  for (const b of game.buildings) {
+    const x = b.i % W, y = (b.i / W) | 0;
+    if (b.type === 'settlement' || b.type === 'nuclear' || x < x0 || x > x1 || y < y0 || y > y1) continue;
+    const k = popScale(b);
+    if (DEFENCE_TOPS[b.type]) { drawDefence(b, z * k); continue; }
+    if (b.type === 'port' && RAS.portHouse) { drawPort(b, z, k); continue; }
+    if (b.type === 'station' && RAS.stationHouse) { drawRailStation(b, z, k); continue; }
+    drawSprite(b.type, x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * (b.type === 'solar' ? 1.15 : b.type === 'pad' ? 1.7 : 1.25));
+  }
+  for (const b of game.buildings) {               // workers out on the tiles, then smoke on top of everything
+    const x = b.i % W, y = (b.i / W) | 0;
+    if (x < x0 - 5 || x > x1 + 5 || y < y0 - 5 || y > y1 + 5) continue;
+    if (HARVESTS[b.type]) drawWorkers(b, z);
+  }
+  for (const b of game.buildings) {
+    const x = b.i % W, y = (b.i / W) | 0;
+    if (x < x0 || x > x1 || y < y0 - 2 || y > y1) continue;
+    if (b.type === 'burner') drawBurnerSmoke(b, z * 1.25);
+    else if (DRILL_ANIM[b.type]) drawDrill(b, z);
+  }
+  for (const b of game.buildings) {               // nuclear plants last: big, and their steam goes over everything
+    if (b.type !== 'nuclear') continue;
+    const x = b.i % W, y = (b.i / W) | 0;
+    if (x < x0 - 6 || x > x1 + 6 || y < y0 - 6 || y > y1 + 8) continue;
+    drawNuclear(b, z, popScale(b));
+  }
+  drawRockets(z, x0, y0, x1, y1);
+}
+
 // Forests and deposits up close. Each tile gets a patch of ground (forest floor, gravel, rust-stained earth)
 // and one to three pieces picked by the tile's own hash: mixed trees with stands of conifers, boulders and
 // rubble, ore chunks with bright flecks. Thick in the middle of a deposit, thinner and smaller at its edge.
-const GROUND = { forest: 'rgba(32,62,30,0.36)', stone: 'rgba(118,122,126,0.38)', iron: 'rgba(120,66,44,0.42)', uranium: 'rgba(44,58,38,0.5)' };
+const GROUND = { ice: 'rgba(150,205,245,0.55)', forest: 'rgba(32,62,30,0.36)', stone: 'rgba(118,122,126,0.38)', iron: 'rgba(120,66,44,0.42)', uranium: 'rgba(44,58,38,0.5)' };
 const ROCKS = { stone: ['rockA', 'rockB', 'rockC'], iron: ['oreA', 'oreB', 'oreC'], uranium: ['uranium', 'uranium', 'rockC'] };   // uranium: its own green-crystal rock, with a few plain ones
 // Paint the deposits of tiles x0..x1, y0..y1 into context g: `s` = g pixels per tile, `devK` = device pixels per
 // g pixel, map(wx, wy) = where a world point lands in g. Used straight onto the screen, and for the chunk cache.
 function paintDeposits(g, x0, y0, x1, y1, s, devK, map) {
-  const ground = { forest: new Path2D(), stone: new Path2D(), iron: new Path2D(), uranium: new Path2D() };
+  const ground = { forest: new Path2D(), stone: new Path2D(), iron: new Path2D(), uranium: new Path2D(), ice: new Path2D() };
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const dep = depositOf[idx(x, y)];
     if (dep < 0) continue;
@@ -6264,6 +6383,11 @@ function paintDeposits(g, x0, y0, x1, y1, s, devK, map) {
       if (t === 'forest') {
         const name = pine ? (h3 < 0.78 ? 'treeC' : 'treeB') : h3 < 0.42 ? 'treeA' : h3 < 0.76 ? 'treeB' : h3 < 0.92 ? 'treeD' : 'treeC';
         sprite(name, wx, wy, s * (1.75 + h1 * 0.9) * (inner ? 1 : 0.78));
+      } else if (t === 'ice') {                     // shards of ice catching the light
+        const [fx, fy] = map(wx, wy), r = s * (inner && k === 0 ? 0.32 : 0.22) * (0.8 + h1 * 0.5);
+        g.fillStyle = '#eaf6ff'; g.strokeStyle = 'rgba(110,160,200,0.8)'; g.lineWidth = Math.max(0.6, s * 0.03);
+        g.beginPath(); g.moveTo(fx, fy - r * 1.3); g.lineTo(fx + r * 0.7, fy); g.lineTo(fx, fy + r * 0.6); g.lineTo(fx - r * 0.7, fy); g.closePath(); g.fill(); g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(fx - r * 0.15, fy - r * 0.8, r * 0.3, r * 0.5);
       } else {
         const big = inner && k === 0, name = ROCKS[t][big ? (h3 < 0.6 ? 0 : 1) : h3 < 0.3 ? 0 : h3 < 0.65 ? 1 : 2];
         sprite(name, wx, wy, s * (big ? 2.1 + h1 * 0.6 : 1.35 + h1 * 0.7));
@@ -6801,14 +6925,15 @@ const FARL = { c: null, z: 0, rot: 0, tier: -1, sig: 0, dpr: 0, cw: 0, ch: 0, M:
 const housePx = z => Math.max(z * 0.82, 1.7);
 // the far layer's contents, into g in screen coordinates: everything up to m pixels past the screen's edges.
 // Returns true if an icon wasn't loaded yet (so it's redrawn shortly).
-function paintFar(g, z, m, tier) {
+const farTier = z => (z >= CFG.cityZoom ? 2 : z >= FAR_MARK ? 1 : 0);
+function paintFar(g, z, m, tier, moon = false) {
   const zc = z * cam.cos, zs = z * cam.sin, hw = cw / 2, hh = ch / 2, ox = cam.x - 0.5, oy = cam.y - 0.5;   // toScreen, inlined
   const off = (sx, sy, r) => sx < -m - r || sy < -m - r || sx > cw + m + r || sy > ch + m + r;
   let miss = false;
   if (tier === 2) {                                // middle view: buildings as solid squares, one shape per colour
     const sq = {};
     for (const b of game.buildings) {
-      if (b.type === 'settlement') continue;
+      if (b.type === 'settlement' || onMoon(b.i) !== moon) continue;
       const [sx, sy] = toScreen(b.i % W, (b.i / W) | 0);
       if (off(sx, sy, z)) continue;
       if (b.type === 'nuclear') { (sq.nuclear || (sq.nuclear = new Path2D())).rect(sx - z * 0.6, sy - z * 0.6, z * 2.2, z * 2.2); continue; }   // a landmark: bigger
@@ -6818,7 +6943,7 @@ function paintFar(g, z, m, tier) {
   } else {                                         // map view: stations, ports and pads
     const edge = new Path2D(), core = {};
     for (const b of game.buildings) {
-      if (b.type !== 'station' && b.type !== 'port' && b.type !== 'pad') continue;
+      if (b.type !== 'station' && b.type !== 'port' && b.type !== 'pad' || onMoon(b.i) !== moon) continue;
       const [sx, sy] = toScreen(...tileCenter(b.i));
       if (off(sx, sy, 10)) continue;
       if (tier === 0) {                            // far out: a dark square with a dot of its colour
@@ -6839,11 +6964,13 @@ function paintFar(g, z, m, tier) {
   const px = housePx(z), edge = px >= 4 ? 1 : 0.5, edges = new Path2D(), fills = {};
   const fill = c => fills[c] || (fills[c] = new Path2D());
   for (const b of game.buildings) {
-    if (b.type !== 'settlement') continue;
+    if (b.type !== 'settlement' || onMoon(b.i) !== moon) continue;
     const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy;
-    if (off(dx * zc - dy * zs + hw, dx * zs + dy * zc + hh, 60)) continue;
+    if (!moon && off(dx * zc - dy * zs + hw, dx * zs + dy * zc + hh, 60)) continue;
     for (const h of sprawlOf(b)) {                 // a house: its roof on top, its wall below
-      const ex = h.x - ox, ey = h.y - oy, sx = ex * zc - ey * zs + hw - px / 2, sy = ex * zs + ey * zc + hh - px / 2;
+      let sx, sy;
+      if (moon) { [sx, sy] = toScreen(h.x + 0.5, h.y + 0.5); sx -= px / 2; sy -= px / 2; }
+      else { const ex = h.x - ox, ey = h.y - oy; sx = ex * zc - ey * zs + hw - px / 2; sy = ex * zs + ey * zc + hh - px / 2; }
       const c = h.c || (h.c = PIXEL[lookOf(h)]), r = Math.round(px * 0.45);
       edges.rect(sx - edge, sy - edge, px + edge * 2, px + edge * 2);
       fill(c[0]).rect(sx, sy, px, r); fill(c[1]).rect(sx, sy + r, px, px - r);
@@ -6866,7 +6993,7 @@ function townSig() {
   return h;
 }
 function drawFar(z) {
-  const now = performance.now(), rot = cam.rot || 0, tier = z >= CFG.cityZoom ? 2 : z >= FAR_MARK ? 1 : 0;
+  const now = performance.now(), rot = cam.rot || 0, tier = farTier(z);
   if (z !== FARL.zSeen) { FARL.zSeen = z; FARL.zAt = now; }
   if (now - FARL.tAt > 300) { FARL.tsig = townSig(); FARL.tAt = now; }
   const sig = (Math.imul(farSig(), 7) + FARL.tsig) | 0;
@@ -6876,7 +7003,7 @@ function drawFar(z) {
     && !(FARL.miss && now - FARL.at > 250)
     && !(r !== 1 && now - FARL.zAt > 120);         // the zoom has settled at a new level: redraw it sharp
   if (ok) {                                        // (mid-zoom the picture is stretched, until the zoom stops)
-    [px, py] = toScreen(FARL.ax, FARL.ay);
+    [px, py] = toScreenRaw(FARL.ax, FARL.ay);
     const w = FARL.c.width / dpr * r, h = FARL.c.height / dpr * r;
     ok = r > 0.4 && r < 2 && px <= 0.5 && py <= 0.5 && px + w >= cw - 0.5 && py + h >= ch - 0.5;
   }
@@ -6888,7 +7015,7 @@ function drawFar(z) {
     else { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); }
     g.setTransform(dpr, 0, 0, dpr, M * dpr, M * dpr);
     FARL.miss = paintFar(g, z, M, tier);
-    [FARL.ax, FARL.ay] = toWorld(-M, -M);
+    [FARL.ax, FARL.ay] = toWorldRaw(-M, -M);
     Object.assign(FARL, { z, rot, tier, sig, dpr, cw, ch, M, at: now });
     r = 1; px = -M; py = -M;
   }
@@ -6912,7 +7039,9 @@ function drawTownCentres(z) {
   const px = housePx(z), edge = px >= 4 ? 1 : 0.5, cs = px * 1.5, cEdges = new Path2D(), cCalm = new Path2D();
   for (const b of game.buildings) {
     if (b.type !== 'settlement') continue;
-    const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy, cx = dx * zc - dy * zs + hw, cy = dx * zs + dy * zc + hh;
+    const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy;
+    let cx = dx * zc - dy * zs + hw, cy = dx * zs + dy * zc + hh;
+    if (onMoon(b.i)) [cx, cy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
     if (cx < -20 || cy < -20 || cx > cw + 20 || cy > ch + 20) continue;
     if (dots) {
       const d = clamp(1.6 + z * 0.8 + (cityLevel(b) - 1) * 0.4, 2, 4.5), x = Math.round(cx - d / 2), y = Math.round(cy - d / 2);
@@ -7020,9 +7149,9 @@ const expSize = () => clamp(cam.zoom * 2.6, 26, 60);
 // or a station/port/pad icon from far out), then a bridge under the pointer, else the nearest settlement within reach
 function pickAt(x, y) {
   const z = cam.zoom, [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy);
-  const near = (p, r) => { const [sx, sy] = toScreen(p[0], p[1]); return Math.hypot(sx - x, sy - y) < r; };
-  for (const st of game.orbitals) if (near(shownOrbit(st), stationSize(st, z) * 0.6)) return st;
-  for (const f of game.flights) if (!f.done && near(shownFlight(f), clamp(z * 2.4, 18, 64) * 0.6)) return f;
+  const near = (p, r, f = toScreen) => { const [sx, sy] = f(p[0], p[1]); return Math.hypot(sx - x, sy - y) < r; };
+  for (const st of game.orbitals) if (near(shownOrbit(st), stationSize(st, z) * 0.6, toScreenRaw)) return st;
+  for (const f of game.flights) if (!f.done && near(shownFlight(f), clamp(z * 2.4, 18, 64) * 0.6, toScreenRaw)) return f;
   for (const e of game.expeditions) if (!e.auto && !e.done && near(shownPos(e), expSize() * 0.55)) return e;
   if (z >= 1) for (const L of game.links) if (near(vehiclePos(L), Math.max(10, z * 1.1))) return L;
   if (inb(tx, ty)) {
@@ -7715,11 +7844,11 @@ function stepZoom(dt) {
   const g = zoomGoal;
   if (!g) return;
   if (g.last !== cam.zoom || cam.anim) { zoomGoal = null; return; }   // something else moved the zoom: it wins
-  const [bx, by] = toWorld(g.sx, g.sy);
+  const [bx, by] = toWorldRaw(g.sx, g.sy);
   const k = 1 - Math.exp(-dt * 16);                // about 90% of the way in 0.15 s
   const near = Math.abs(Math.log(g.z / cam.zoom)) < 0.002;
   cam.zoom = near ? g.z : cam.zoom * Math.pow(g.z / cam.zoom, k);
-  const [ax, ay] = toWorld(g.sx, g.sy);
+  const [ax, ay] = toWorldRaw(g.sx, g.sy);
   nudgeCam(bx - ax, by - ay);
   if (near) zoomGoal = null; else g.last = cam.zoom;
 }
@@ -7838,9 +7967,9 @@ canvas.addEventListener('pointermove', e => {
     const [mx0, my0, d0] = fingerMid();
     f.x = e.clientX; f.y = e.clientY;
     const [mx1, my1, d1] = fingerMid();
-    const [bx, by] = toWorld(mx1, my1);
+    const [bx, by] = toWorldRaw(mx1, my1);
     if (d0 > 0) cam.zoom = clamp(cam.zoom * d1 / d0, CFG.zoomMin, CFG.zoomMax);
-    const [ax, ay] = toWorld(mx1, my1);
+    const [ax, ay] = toWorldRaw(mx1, my1);
     nudgeCam(bx - ax, by - ay);
     nudgeScreen(-(mx1 - mx0) / cam.zoom, -(my1 - my0) / cam.zoom);
     return;
@@ -8021,7 +8150,7 @@ function followBody(id, { zoom, quiet, keepView } = {}) {
   game.driving = null;
   cam.follow = id;
   setCamRot(0);
-  cam.a0 = e.frame === 'rotating' ? e.pos()[2] : 0;     // the body's spin angle at the moment you lock on
+  cam.a0 = e.frame === 'rotating' && id !== 'moon' ? e.pos()[2] : 0;   // the body's spin angle at the moment you lock on (the Moon: square to its tiles)
   cam.zoom = clamp(zoom || (e.zoom ? e.zoom() : Math.min(cw, ch - 200) / (e.r() * 2.4)), CFG.zoomMin, CFG.zoomMax);
   cam.offX = 0; cam.offY = 30 / cam.zoom;              // nudge it up a little, clear of the bottom panels
   if (!keepView) { savedView = null; mapStage = 0; }
@@ -8417,7 +8546,7 @@ const BUILD_TIPS = {
   airdef: () => `Shoots down shells and missiles near it.`,
   silo: () => `${say('Press F, then click', 'Tap Fire, then tap')} a target to fire a missile.`,
   nuke: () => `${say('Press K, then click', 'Tap Nuke, then tap')} a target. Wipes out everything nearby, yours too.`,
-  drill: () => `Goes on polar ice. Makes rocket fuel for a launch pad.`,
+  drill: () => `Goes on polar ice or Moon ice. Makes rocket fuel for a launch pad.`,
   pad: () => `Builds rockets. Ice drills fuel them.`,
 };
 // which tip to show right now, or null
@@ -8680,7 +8809,7 @@ function updateHover() {
   const t = mouse.in ? hoverTile() : null;
   if (!t) { $('hover-info').innerHTML = '&nbsp;'; tip.style.display = 'none'; return; }
   const b = biome[t.i];
-  let info = nuked[t.i] ? 'Nuked wasteland' : BIOME_NAME[b];
+  let info = nuked[t.i] ? 'Nuked wasteland' : onMoon(t.i) ? `Moon · ${MOON_BIOME_NAME[moonBiome[(((t.i / W) | 0) - MOON_Y0) * MOON_S + t.i % W - MOON_X0]] || 'Highlands'}` : BIOME_NAME[b];
   if (b === WALL) info += ' · the edge of the world';
   if (onBridge(t.i)) info += ' · bridge';
   if (isLand(t.i)) {
@@ -9067,9 +9196,9 @@ function drawMissiles(z) {
 function drawWorkedTiles(type, z) {
   const kinds = HARVESTS[type];
   if (!kinds || z < 4) return;
-  const corners = [toWorld(0, 0), toWorld(cw, 0), toWorld(0, ch), toWorld(cw, ch)];
-  const x0 = clamp(Math.floor(Math.min(...corners.map(c => c[0]))), 0, W - 1), x1 = clamp(Math.ceil(Math.max(...corners.map(c => c[0]))), 0, W - 1);
-  const y0 = clamp(Math.floor(Math.min(...corners.map(c => c[1]))), 0, H - 1), y1 = clamp(Math.ceil(Math.max(...corners.map(c => c[1]))), 0, H - 1);
+  for (const V of viewRanges()) drawWorkedRange(type, kinds, z, V);
+}
+function drawWorkedRange(type, kinds, z, { x0, y0, x1, y1 }) {
   const pulse = 0.55 + 0.35 * Math.sin(performance.now() / 260);
   ctx.lineWidth = Math.max(1.5, z / 10);
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -9149,7 +9278,6 @@ function start() {
   const t0 = performance.now();
   generateWorld();
   paintTerrain();
-  paintMoon();
   paintSun();
   paintVulcan();
   for (const b of Object.values(BODY)) b.paint(b);
@@ -9226,7 +9354,7 @@ function start() {
 }
 
 // handy for debugging/testing in the browser console
-window.__game = { simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, makeStation, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, moonBiomeAt, moonBiome, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing };
+window.__game = { moonColony: (x = moonGridX, y = moonGridY, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), moonGridX, moonGridY, MOON_X0, MOON_Y0, MOON_S, onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, makeStation, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, moonBiomeAt, moonBiome, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing };
 init();
 
 // ?perf (remembered on this device until ?perf=0): a speed meter in the corner, to find out what makes a phone lag.
