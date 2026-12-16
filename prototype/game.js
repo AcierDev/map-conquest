@@ -238,9 +238,9 @@ const CFG = {
   routeReach: 40,              // a colony's first station or port joins its vehicle's route if it is within this many tiles of it
 
   // the moon: a smaller world orbiting the disk (visual only, for now)
-  // orbit 30 = half the real Earth–Moon distance (the real Moon is ~60 Earth radii away)
+  // orbit 6: a tenth of the real Earth–Moon distance (the real Moon is ~60 Earth radii away), so the pair fit one view
   moon: {
-    radius: 130, orbit: 30, period: 240,   // radius in tiles; orbit = x disk radius; period in seconds
+    radius: 130, orbit: 6, period: 240,   // radius in tiles; orbit = x disk radius; period in seconds
     plainsShare: 0.42,                     // share of the moon covered by dark basalt plains (the rest is highlands)
     craters: 340,                          // how many craters to scatter (most land on the highlands)
   },
@@ -248,7 +248,7 @@ const CFG = {
   // the sun appears to circle you; lock onto the sun to see your world going around it instead.
   sun: {
     radius: 12,                            // x disk radius (the real Sun is ~109x Earth; scaled down to fit)
-    distance: 24,                          // x the Earth-Moon distance (real: ~390x)
+    distance: 18,                          // x the Earth-Moon distance (real: ~390x)
     year: 720,                             // seconds per orbit
   },
   // Vulcan: a lava world orbiting the sun, inside your world's orbit
