@@ -386,7 +386,8 @@ canvas#game.building { cursor: copy; }
   .bbtn { flex: none; width: 70px; height: 80px; padding-top: 6px; }
   .bbtn .tile { width: 38px; height: 36px; }
   .bbtn .tile svg { width: 32px; height: 32px; }
-  .bbtn .name { font-size: 10.5px; margin-top: 4px; }
+  .bbtn { height: auto; min-height: 80px; padding-bottom: 5px; }   /* a long name takes two lines, not cut off */
+  .bbtn .name { font-size: 10.5px; margin-top: 4px; white-space: normal; text-align: center; line-height: 1.1; max-width: 66px; }
   .bbtn .cost { font-size: 10px; }
   .bbtn .key { display: none; }
 

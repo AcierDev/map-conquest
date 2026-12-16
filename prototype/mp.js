@@ -415,8 +415,13 @@ const NET = (() => {
     mark();
     ov.querySelectorAll('.mp-cols b').forEach(b => b.addEventListener('click', () => { myCol = b.dataset.c.split(',').map(Number); mark(); }));
     const go = ov.querySelector('.mp-go'), name = ov.querySelector('#mp-name');
+    const named = () => name.value.trim().length > 0;   // everyone needs a name: it's what the others see over your land
+    const check = () => { go.disabled = !named(); status(named() ? '' : 'Type your name to join'); };
+    name.addEventListener('input', check);
+    check();
     name.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go.click(); });
     go.addEventListener('click', () => {
+      if (!named()) { check(); name.focus(); return; }
       try { localStorage.setItem('mf-mp-name', name.value.trim()); } catch (e) { /* */ }
       go.disabled = true; name.disabled = true;
       connect();

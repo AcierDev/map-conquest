@@ -140,9 +140,9 @@ const CFG = {
                desc: 'Makes 8,000 MW from uranium, enough to fill 10 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it. Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant.' },
     // collectors: a deposit only produces once something works it. Early on that's people.
     cabin:   { cat: 'Resources', name: "Logger's cabin", cap: 0, unlock: 0, cost: { wood: 5, stone: 10 }, workers: 5, on: ['forest'],
-               desc: 'Cuts the forest within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. Two close together share the same trees.' },
+               desc: 'Build it in a forest: it cuts the trees within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. Two close together share the same trees.' },
     camp:    { cat: 'Resources', name: "Miner's camp",   cap: 0, unlock: 0, cost: { wood: 15, stone: 5 }, workers: 5, on: ['stone', 'iron', 'uranium'],
-               desc: 'Mines the stone, iron and uranium within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. Two close together share the same rock.' },
+               desc: 'Build it on stone, iron or uranium: it mines the rock within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. Two close together share the same rock.' },
     // weapons
     mortar:  { cat: 'Military', name: 'Mortar', cap: 0, unlock: 300, cost: { wood: 20, stone: 20 }, weapon: 'shell',
                desc: 'Fires by itself at the weapons and defenses of any nation you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell kills a few of the people defending it. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.' },
@@ -552,8 +552,12 @@ const SHAPES = {
     <circle cx="-5" cy="7" r="1.6" fill="#9dff7a" stroke="#2f5a22" stroke-width="0.6"/>`,
   fuel: `<path d="M0 -11 C4 -5 8 -1 8 4 A8 8 0 0 1 -8 4 C-8 -1 -4 -5 0 -11 Z" fill="#5fc4f0" stroke="#1d5a7a" stroke-width="1.2"/>
     <path d="M-4.5 3 A4.5 4.5 0 0 0 0 7.5" stroke="#d8f3ff" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
-  tree: `<ellipse cx="1.5" cy="3" rx="7" ry="4" fill="#000" opacity="0.18"/><circle r="7" fill="#3d6b32"/>
-    <circle cx="-2" cy="-2" r="4.2" fill="#558a3f"/><circle cx="-3" cy="-3" r="1.6" fill="#72a855"/>`,
+  tree: `<ellipse cx="1" cy="11.5" rx="7.5" ry="2" fill="#000" opacity="0.22"/>
+    <path d="M-1.8 4 L-2.4 11.5 H2.4 L1.8 4 Z" fill="#8a5a32" stroke="#4a2e18" stroke-width="0.9" stroke-linejoin="round"/>
+    <g stroke="#1f4a1c" stroke-width="1.6"><circle cx="-5.5" cy="1" r="5"/><circle cx="5.5" cy="1" r="5"/><circle cx="0" cy="-5" r="7"/><circle cx="0" cy="2.5" r="5"/></g>
+    <g fill="#3f8a36"><circle cx="-5.5" cy="1" r="5"/><circle cx="5.5" cy="1" r="5"/><circle cx="0" cy="-5" r="7"/><circle cx="0" cy="2.5" r="5"/></g>
+    <circle cx="3.5" cy="2.5" r="3.6" fill="#33752d"/><circle cx="-2.5" cy="-7" r="3.8" fill="#58a845"/>
+    <circle cx="-6.5" cy="-0.5" r="2.4" fill="#58a845"/><circle cx="-3.5" cy="-8.3" r="1.6" fill="#8fd16a"/><circle cx="-7.3" cy="-1.5" r="0.9" fill="#8fd16a"/>`,
   rock: `<ellipse cx="1" cy="4" rx="8" ry="3.5" fill="#000" opacity="0.2"/>
     <path d="M-8 3 L-6 -4 L-1 -7 L5 -5 L8 1 L5 5 L-4 6 Z" fill="#8e959c" stroke="#5f666d" stroke-width="1"/>
     <path d="M-6 -4 L-1 -7 L5 -5 L1 -1 L-4 0 Z" fill="#bcc2c8"/>`,
@@ -741,6 +745,7 @@ const game = {
   flying: null,    // the rocket you're flying right now
 };
 const frontier = new Set();   // unowned land tiles touching our territory
+const pfront = new Set();     // players' tiles touching another player's land: where one player can push into another (may hold stale tiles: check on use)
 
 // ======================================================================
 // players: every human has an empire of their own. owner[i] is the player id + 1 (0 = no player's land),
@@ -1111,7 +1116,11 @@ function paintTerr(i) {
 }
 
 function claim(i, cid, conquer = false) {
-  if (owner[i] || !isLand(i)) return false;
+  if (!isLand(i)) return false;
+  if (owner[i]) {                                  // another player's land: only taken by force
+    if (!conquer || owner[i] === game.countries[cid].player + 1) return false;
+    playerLose(i);
+  }
   const x = i % W, y = (i / W) | 0;
   if (aiOf[i]) {
     if (!conquer) return false;
@@ -1138,7 +1147,10 @@ function claim(i, cid, conquer = false) {
     const nx = x + dx, ny = y + dy;
     if (!inb(nx, ny)) continue;
     const n = idx(nx, ny);
-    if (owner[n]) { paintTerr(n); if (liveCountry(countryOf[n]) !== me) game.netDirty = true; }   // touching another country: merge (if it's the same player's)
+    if (owner[n]) {
+      paintTerr(n); if (liveCountry(countryOf[n]) !== me) game.netDirty = true;   // touching another country: merge (if it's the same player's)
+      if (owner[n] !== owner[i]) { pfront.add(n); pfront.add(i); }   // another player's border: either side can push into the other
+    }
     else { if (aiOf[n]) { paintTerr(n); const foe = game.nations[aiOf[n] - 1]; if (foe.warFront) foe.warFront.add(i); } if (isLand(n)) frontier.add(n); }
   }
   return true;
@@ -1306,6 +1318,33 @@ function aiClaim(n, i) {
     if (aiOf[nb]) paintTerr(nb); else if (freeLand(nb)) n.front.add(nb); else if (owner[nb]) n.warFront.add(nb);
   }
   game.landDirty = true;
+}
+// a player loses a tile to another player's push: off its country's books (claim() then gives it to the winner,
+// with whatever is built on it). A tile that held two parts of the country together makes it recount.
+let lostAlertAt = -1e9;
+function playerLose(i) {
+  const x = i % W, y = (i / W) | 0, c = countryAt(i), who = owner[i];
+  loseSettlement(i);                               // a city taken: its people are gone, and the winner's move in
+  const own = (dx, dy) => inb(x + dx, y + dy) && owner[idx(x + dx, y + dy)] === who ? 1 : 0;
+  const N4 = own(0, -1), E4 = own(1, 0), S4 = own(0, 1), W4 = own(-1, 0);
+  let parts = N4 + E4 + S4 + W4;
+  if (N4 && E4 && own(1, -1)) parts--;
+  if (E4 && S4 && own(1, 1)) parts--;
+  if (S4 && W4 && own(-1, 1)) parts--;
+  if (W4 && N4 && own(-1, -1)) parts--;
+  if (c) {
+    c.tiles--; c.sx -= x; c.sy -= y;
+    if (c.tiles) { c.lx = c.sx / c.tiles + 0.5; c.ly = c.sy / c.tiles + 0.5; }
+    if (biome[i] === MOUNTAIN) c.geo.mtn--; else if (biome[i] === DESERT) c.geo.desert--; else if (biome[i] === ICE) c.geo.ice--;
+    if (isCoastal(i)) c.geo.coast--;
+  }
+  if (!c || !c.tiles || parts > 1) game.netDirty = true;
+  owner[i] = 0; countryOf[i] = -1; game.ownedCount--;
+  if (game.started && who - 1 === ME && performance.now() - lostAlertAt > 20000) {   // (this screen only, and not every tile)
+    lostAlertAt = performance.now();
+    asPlayer(SYS, () => toast(`Another player is pushing into ${c ? c.short : 'your land'}! Push back, or shell them.`, { alert: true, at: [x + 0.5, y + 0.5] }));
+  }
+  game.landDirty = game.bldDirty = true;
 }
 // a nation takes one of your tiles: the land, and anything built on it, is now theirs
 function aiTake(n, i) {
@@ -3117,8 +3156,10 @@ function canBuild(i, type) {
     if (have === 'rig') return 'Already a mining rig';
     if (have !== 'cabin' && have !== 'camp') return "Upgrade a logger's cabin or miner's camp: click one";
   } else if (def.on) {
-    // collectors go anywhere in your land: on the deposit or beside it. What matters is what's within reach.
+    // collectors go on the deposit itself: a cabin in the forest, a camp on the rock. They still work all within reach.
     if (building[i]) return 'Something is already built here';
+    if (depositOf[i] < 0 || !def.on.includes(deposits[depositOf[i]].type))
+      return type === 'cabin' ? "Logger's cabins go in a forest: put it on the trees" : "Miner's camps go on stone, iron or uranium: put it on the rock";
   } else if (depositOf[i] >= 0) return "Can't build on a resource deposit";
   if (building[i]) {
     const have = buildingAt(i).type;
@@ -3319,8 +3360,9 @@ function stepPush(p, dt) {
   // Inside the band, pick randomly (preferring tiles already hugged by territory),
   // so the border advances as a wide, slightly ragged front instead of a spike.
   let minD = Infinity;
-  const mine = [];
-  for (const i of frontier) {
+  const mine = [], me1 = owner0.player + 1;
+  for (const i of pfront) if (!owner[i] || owner[i] === me1) pfront.delete(i);   // (stale: no longer another player's)
+  for (const i of [...frontier, ...pfront]) {
     const x = i % W, y = (i / W) | 0;
     let on = 0, ours = false;
     for (const [dx, dy] of DIRS4) {
@@ -3342,7 +3384,7 @@ function stepPush(p, dt) {
   let guarded = 0;
   const took = [];
   for (const c of cands) {
-    if (owner[c.i]) continue;
+    if (owner[c.i] === me1) continue;             // (another player's land can be taken: that's war between you)
     // inside a city's zone: its people stand in the way, and fall one for one with your troops until none are left
     const g = guardAt(c.i, cid + 1, cities);
     if (g) {
@@ -3906,7 +3948,7 @@ function loadGame(sv) {
   const tiles = (sv.runs || []).reduce((a, v, k) => (k % 2 ? a + v : a), 0);
   if (tiles !== N || !Array.isArray(sv.countries) || !sv.countries.length || !Array.isArray(sv.links) ||
       !Array.isArray(sv.buildings) || sv.buildings.some(b => !CFG.buildings[b[1]])) throw new Error('save does not fit this version');
-  owner.fill(0); countryOf.fill(-1); aiOf.fill(0); building.fill(0); frontier.clear();
+  owner.fill(0); countryOf.fill(-1); aiOf.fill(0); building.fill(0); frontier.clear(); pfront.clear();
   game.buildings = []; game.stations.length = 0; game.ports.length = 0; game.countries = []; game.ownedCount = 0;
   for (const sc of sv.countries) {
     const c = newCountry({ people: sc.people, res: sc.res, player: sc.player || 0 });   // (saves from before players: all yours)
@@ -3959,6 +4001,7 @@ function loadGame(sv) {
       if (!inb(x + dx, y + dy)) continue;
       const n = idx(x + dx, y + dy);
       if (!owner[n] && isLand(n)) frontier.add(n);
+      else if (owner[n] && owner[n] !== owner[t]) pfront.add(t);
     }
   }
   Object.assign(game, { time: sv.time, active: sv.active, peakPop: sv.peakPop, sendPct: sv.sendPct, unlocked: new Set(sv.unlocked) });
@@ -7657,7 +7700,7 @@ function clickAt(btn, x, y) {
         else if (c) game.active = c.id;
       }
     }
-    else if (owner[t.i] && !isMine(t.i)) toast(`That's ${playerName(owner[t.i] - 1)}'s land`);
+    else if (owner[t.i] && !isMine(t.i)) act({ t: 'push', x: t.x, y: t.y, pct: game.sendPct });   // another player's land: attack it
     else if (owner[t.i]) {                         // clicking inside one of your countries selects it
       inspect(null);
       const c = countryAt(t.i);
@@ -8079,7 +8122,7 @@ function iconFill() {
 // The build bar is a hotbar: 10 slots on keys 1-9, 0. It fills itself with what you build: something new
 // takes an empty slot, or the one you built from least recently (what's already on it keeps its key).
 // In the E menu, hover any building and press a number to pin it to that key (right-click a bar button to clear it).
-// On a phone the bar scrolls, so it shows the most recent first.
+// On a phone too, the slots stay in their order, so a button doesn't move while you reach for it.
 const SLOT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 // the E menu's tabs, each a few of the buildings' categories
 const BUILD_TABS = [
@@ -8114,7 +8157,6 @@ function renderBuildBar() {
   const wrap = $('build');
   wrap.innerHTML = '';
   const order = game.hotbar.map((t, k) => k);
-  if (TOUCH) order.sort((a, b) => (game.barUsed[b] || 0) - (game.barUsed[a] || 0));
   order.forEach(k => {
     const type = game.hotbar[k];
     if (!type || !CFG.buildings[type] || !isUnlocked(type)) return;
@@ -8604,7 +8646,7 @@ function updateHover() {
       }
     }
     else if (depositOf[t.i] >= 0 && owner[t.i] && !isHarvested(t.i))
-      info += ` · nobody works this tile: put a ${deposits[depositOf[t.i]].type === 'forest' ? "logger's cabin" : "miner's camp"} within ${CFG.collectorReach} tiles`;
+      info += ` · nobody works this tile: put a ${deposits[depositOf[t.i]].type === 'forest' ? "logger's cabin" : "miner's camp"} on this deposit`;
     if (owner[t.i]) { const c = countryAt(t.i); if (c) info += ` · ${c.full}`; }
   }
   $('hover-info').textContent = info;
@@ -8957,7 +8999,28 @@ function drawMissiles(z) {
   if (game.flash > 0) { ctx.fillStyle = `rgba(255,252,240,${0.85 * game.flash ** 2})`; ctx.fillRect(0, 0, cw, ch); }
 }
 
+// placing a cabin, camp or rig: every resource tile of yours on screen, grey where a collector already works it and
+// glowing yellow where nothing does yet, with the reach of the ones you have. Shown without hovering (phones too).
+function drawWorkedTiles(type, z) {
+  const kinds = HARVESTS[type];
+  if (!kinds || z < 4) return;
+  const corners = [toWorld(0, 0), toWorld(cw, 0), toWorld(0, ch), toWorld(cw, ch)];
+  const x0 = clamp(Math.floor(Math.min(...corners.map(c => c[0]))), 0, W - 1), x1 = clamp(Math.ceil(Math.max(...corners.map(c => c[0]))), 0, W - 1);
+  const y0 = clamp(Math.floor(Math.min(...corners.map(c => c[1]))), 0, H - 1), y1 = clamp(Math.ceil(Math.max(...corners.map(c => c[1]))), 0, H - 1);
+  const pulse = 0.55 + 0.35 * Math.sin(performance.now() / 260);
+  ctx.lineWidth = Math.max(1.5, z / 10);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const t = y * W + x;
+    if (owner[t] !== ME + 1 || depositOf[t] < 0 || !kinds.includes(deposits[depositOf[t]].type)) continue;
+    const [sx, sy] = toScreen(x, y);
+    if (isHarvested(t) && type !== 'rig') { ctx.fillStyle = 'rgba(40,46,56,0.35)'; ctx.fillRect(sx, sy, z, z); }
+    else { ctx.strokeStyle = `rgba(255,214,90,${pulse})`; ctx.strokeRect(sx + 1, sy + 1, z - 2, z - 2); }
+  }
+  const mine = game.buildings.filter(b => owner[b.i] === ME + 1 && HARVESTS[b.type] && HARVESTS[b.type].some(k => kinds.includes(k)));
+  if (mine.length) unionRings(mine.map(b => ringAt(b.i, CFG.collectorReach, z)), { color: 'rgba(255,255,255,0.45)', dash: [3, 6] });
+}
 function drawBuildPreview(z) {
+  if (game.tool) drawWorkedTiles(game.tool, z);
   if (!game.tool || !mouse.in) return;
   const t = hoverTile();
   if (!t) return;
