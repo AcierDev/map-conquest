@@ -120,7 +120,7 @@ const NET = (() => {
   // ---------------------------------------------------------------- the world as a copy (snapshot)
   // Everything the sim reads that changes as it runs: the game object (but not this screen's own view of it), the
   // tile maps, the frontier and a few counters. Encoded as a graph, so things kept in two places stay one thing.
-  const LOCAL = new Set(['active', 'sendPct', 'tool', 'bridgeStart', 'hotbar', 'barUsed', 'useTick', 'seenTech', 'aiming',
+  const LOCAL = new Set(['active', 'sendPct', 'tool', 'bridgeStart', 'hotbar', 'barUsed', 'useTick', 'seenTech', 'aiming', 'aimKind',
     'selection', 'driving', 'flying', 'savedAt', 'over', 'unlocked', 'peakPop', 'population']);
   const ARRAYS = () => ({ owner, countryOf, aiOf, building, bridgeAt, bridgeWide, bridgeEnd, depositOf });
   function snapRoots() {

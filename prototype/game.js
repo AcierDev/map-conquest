@@ -134,9 +134,10 @@ const CFG = {
                desc: 'Click a logger\'s cabin or miner\'s camp to upgrade it: 3x the output and frees its workers, but runs on 4 MW. No power, no output.' },
     solar:   { cat: 'Energy', name: 'Solar panel', cap: 0, unlock: 700, cost: { stone: 10, iron: 5 }, gen: 1.5,
                desc: '1.5 MW, free, forever. Each panel takes a tile you can\'t use for anything else. Cover land with them.' },
-    // a nuclear plant: huge power from a little uranium, but it needs the sea to cool it
-    nuclear: { cat: 'Energy', name: 'Nuclear plant', cap: 0, unlock: 1500, cost: { stone: 400, iron: 250 }, gen: 150, coast: true,
-               desc: 'Makes 150 MW from uranium, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it. Mine uranium with a miner\'s camp or rig on its rare dark deposits, and ships and trains bring it to the plant.' },
+    // a nuclear plant: huge power from a little uranium, but it needs the sea to cool it. 8,000 MW: a Megalopolis
+    // needs (10,000 - 300) / 12.5 = 776 MW to fill, so one plant powers 10 of them with a little to spare.
+    nuclear: { cat: 'Energy', name: 'Nuclear plant', cap: 0, unlock: 1500, cost: { stone: 400, iron: 250 }, gen: 8000, coast: true,
+               desc: 'Makes 8,000 MW from uranium, enough to fill 10 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it. Mine uranium with a miner\'s camp or rig on its rare dark deposits, and ships and trains bring it to the plant.' },
     // collectors: a deposit only produces once something works it. Early on that's people.
     cabin:   { cat: 'Resources', name: "Logger's cabin", cap: 0, unlock: 0, cost: { wood: 5, stone: 10 }, workers: 5, on: ['forest'],
                desc: 'Cuts the forest within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. Two close together share the same trees.' },
@@ -151,6 +152,8 @@ const CFG = {
                desc: 'Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 8 iron, then it reloads for 3 seconds. Uses 2 MW; short on power, it reloads slower.' },
     silo:    { cat: 'Military', name: 'Missile silo', cap: 0, unlock: 600, cost: { stone: 30, iron: 20 }, use: 3, weapon: 'missile',
                desc: 'Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: a settlement it hits loses a fifth of its people and stops growing for a while. Uses 3 MW; short on power, it reloads slower.' },
+    nuke:    { cat: 'Military', name: 'Nuclear silo', cap: 0, unlock: 2500, cost: { stone: 400, iron: 200 }, use: 15, weapon: 'nuke',
+               desc: 'Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 50 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too. Air defense can\'t stop it. Reloads for 90 seconds. Uses 15 MW; short on power, it reloads slower.' },
     // space: ice drills turn polar ice into rocket fuel, launch pads store it (and, next, launch rockets)
     drill:   { cat: 'Space', name: 'Ice drill', cap: 0, unlock: 800, cost: { stone: 20, iron: 25 }, use: 6, fuel: 0.5,
                desc: 'Only on polar ice. Drills ice and splits it into rocket fuel: 0.5 fuel/s on full power, and it draws 6 MW. A pipe lays itself to your nearest launch pad in the same country; with no pad, it waits.' },
@@ -205,6 +208,9 @@ const CFG = {
   weapons: {
     shell:   { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.04, speed: 9, minDur: 1.4, arc: 0.6, cost: { iron: 5 } },
     missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 5, kill: 0.2, speed: 14, minDur: 3.5, arc: 0.35, cost: { wood: 10, iron: 60 } },
+    // a nuclear bomb: `wipe` destroys every building in the blast, cities included, and kills everyone living there;
+    // `noIntercept`: air defense can't touch it
+    nuke:    { name: 'Nuclear bomb', range: 220, reload: 90, radius: 16, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { iron: 200, uranium: 50 } },
   },
 
   // rail: a new station links itself to the nearest station by the cheapest land route
@@ -451,6 +457,12 @@ const SHAPES = {
     <circle r="8" fill="#22262c" stroke="#14171b" stroke-width="1.2"/><circle r="6.2" fill="none" stroke="#454c55" stroke-width="0.9"/>
     <path d="M-5.5 -5.5 L5.5 5.5 M5.5 -5.5 L-5.5 5.5" stroke="#b9c0c6" stroke-width="1.8"/>
     <circle r="4.2" fill="#e8ecef" stroke="#8d969e" stroke-width="0.8"/><circle r="2.5" fill="#f6f8f9"/><circle r="1.5" fill="#d64045"/>`,
+  nuke: `<rect x="-11" y="-10" width="26" height="25" fill="#000" opacity="0.25"/>
+    <rect x="-13" y="-13" width="26" height="26" rx="2" fill="#4f5a44" stroke="#1d2318" stroke-width="1"/>
+    <rect x="-11.5" y="-11.5" width="23" height="23" rx="1.5" fill="none" stroke="#f2c14e" stroke-width="2" stroke-dasharray="3 2.5"/>
+    <circle r="8.6" fill="#1d2126" stroke="#0e1013" stroke-width="1.2"/>
+    <circle r="6.6" fill="#f2c14e"/><circle r="1.4" fill="#1d2126"/>
+    <path d="M0 -1.8 L-2.9 -6.2 A6.6 6.6 0 0 1 2.9 -6.2 Z M1.6 0.9 L6.6 0.6 A6.6 6.6 0 0 1 3.7 5.6 Z M-1.6 0.9 L-3.7 5.6 A6.6 6.6 0 0 1 -6.6 0.6 Z" fill="#1d2126"/>`,
   turret: `<ellipse cx="1.5" cy="3" rx="12" ry="10" fill="#000" opacity="0.2"/>` + ring(10, 9, 3, '#8f7a52') + ring(10, 9, 2.3, '#bfa674', -0.4, -0.5) +
     `<circle r="6.6" fill="#4a4034"/><circle r="4.6" fill="#55603a" stroke="#262b18" stroke-width="0.9"/>
     <g transform="rotate(-30)"><rect x="1" y="-2.6" width="12" height="1.8" rx="0.6" fill="#22262c"/><rect x="1" y="0.8" width="12" height="1.8" rx="0.6" fill="#22262c"/>
@@ -641,9 +653,9 @@ const DEP_SPRITE = { forest: 'tree', stone: 'rock', iron: 'ore' };
 const DEP_RES = { forest: 'wood', stone: 'stone', iron: 'iron', uranium: 'uranium' };
 const DEP_TYPES = ['forest', 'stone', 'iron', 'uranium'];
 const DEP_COLOR = { forest: '#3f7a35', stone: '#a7adb3', iron: '#a8654a', uranium: '#56664a' };
-const BLD_CODE = { settlement: 1, station: 3, port: 4, burner: 6, rig: 7, solar: 8, cabin: 9, camp: 10, silo: 11, mortar: 12, airdef: 13, turret: 14, drill: 15, pad: 16, nuclear: 17 };
+const BLD_CODE = { settlement: 1, station: 3, port: 4, burner: 6, rig: 7, solar: 8, cabin: 9, camp: 10, silo: 11, mortar: 12, airdef: 13, turret: 14, drill: 15, pad: 16, nuclear: 17, nuke: 18 };
 const BLD_COLOR = { settlement: '#de6d4c', station: '#8f979f', port: '#a67c52',
-  burner: '#8a5a44', rig: '#e0a93a', solar: '#1d3e78', cabin: '#a0683e', camp: '#c9a66b', silo: '#6c7480', mortar: '#8f7a52', airdef: '#4f7f8c', turret: '#6f7a4a', drill: '#7fb8d8', pad: '#c9ced3', nuclear: '#cfd6dc' };
+  burner: '#8a5a44', rig: '#e0a93a', solar: '#1d3e78', cabin: '#a0683e', camp: '#c9a66b', silo: '#6c7480', mortar: '#8f7a52', airdef: '#4f7f8c', turret: '#6f7a4a', drill: '#7fb8d8', pad: '#c9ced3', nuclear: '#cfd6dc', nuke: '#4a5a3a' };
 const buildingAt = i => (building[i] ? game.buildings.find(b => b.i === i) : null);
 // the steps from `have` (or clear land) up to `type`, or null if `have` isn't below `type` on its ladder
 function ladderSteps(type, have) {
@@ -3745,7 +3757,7 @@ function tick(dt) {
   game.expeditions = game.expeditions.filter(e => !e.done);
   game.smoke = game.smoke || [];
   for (const m of game.missiles) {
-    const t0 = m.t, big = m.w === 'missile', every = big ? 0.03 : 0.05;   // a puff of its trail every `every` seconds
+    const t0 = m.t, big = isRocketShot(m.w), every = big ? 0.03 : 0.05;   // a puff of its trail every `every` seconds
     m.t += dt / m.dur;
     m.puff = (m.puff || 0) + dt;
     for (let n = 0; m.puff >= every && n < 30; n++) {
@@ -3767,6 +3779,9 @@ function tick(dt) {
   game.blasts = game.blasts.filter(b => b.t < 1);
   for (const sc of game.scorch) sc.t += dt / 45;
   game.scorch = game.scorch.filter(sc => sc.t < 1);
+  for (const f of game.fallout || []) f.t += dt / 120;   // the glow of a nuclear crater fades over two minutes
+  if (game.fallout) game.fallout = game.fallout.filter(f => f.t < 1);
+  if (game.flash) game.flash = Math.max(0, game.flash - dt / 1.2);
   aiTimer += dt; aiFireTimer += dt;
   if (aiFireTimer > 0.5) {
     aiFireTimer = 0; aiFire(); yourMortars();
@@ -3959,22 +3974,38 @@ function newGame() {
 // ---------- weapons: mortars (short range, quick) and missile silos (long range, slow, powered) ----------
 const weaponOf = b => CFG.weapons[CFG.buildings[b.type].weapon];
 const weaponsOf = () => game.buildings.filter(b => owner[b.i] && CFG.buildings[b.type].weapon);
-const silosOf = () => game.buildings.filter(b => isMine(b.i) && b.type === 'silo');
+// the weapons you aim yourself: missiles (F) and nuclear bombs (K). game.aimKind says which one you're aiming.
+const AIMED = { missile: 'silo', nuke: 'nuke' };
+const silosOf = (kind = game.aimKind || 'missile') => game.buildings.filter(b => isMine(b.i) && b.type === AIMED[kind]);
+const anySilo = () => game.buildings.some(b => isMine(b.i) && (b.type === 'silo' || b.type === 'nuke'));
 const tileDist = (i, x, y) => Math.hypot(i % W - x, ((i / W) | 0) - y);
-function setAiming(on) {
-  if (on && !silosOf().length) return toast(isUnlocked('silo') ? 'Build a missile silo first: silos are the weapon you aim (mortars and turrets fire by themselves)' : `You aim missile silos, which unlock at ${CFG.buildings.silo.unlock} people. Mortars and turrets fire by themselves.`);
+const isRocketShot = w => w === 'missile' || w === 'nuke';   // climbs out of a silo and dives (see flight)
+function setAiming(on, kind = 'missile') {
+  const bld = AIMED[kind], def = CFG.buildings[bld];
+  if (on && !silosOf(kind).length) {
+    if (kind === 'nuke') return toast(isUnlocked('nuke') ? 'Build a nuclear silo first (Military tab), then press K to aim a nuclear bomb' : `Nuclear silos unlock at ${fmtNum(def.unlock)} people.`);
+    return toast(isUnlocked('silo') ? 'Build a missile silo first: silos are the weapon you aim (mortars and turrets fire by themselves)' : `You aim missile silos, which unlock at ${def.unlock} people. Mortars and turrets fire by themselves.`);
+  }
   game.aiming = on;
-  if (on) { setTool(null); clearSelection(); toast(say('Aiming: click a target in range · F or Esc to stop', 'Aiming: tap a target in range, then tap it again to fire')); }
+  if (on) game.aimKind = kind;
+  if (on) {
+    setTool(null); clearSelection();
+    toast(kind === 'nuke' ? say('Aiming a NUCLEAR BOMB: click a target in range · K or Esc to stop', 'Aiming a NUCLEAR BOMB: tap a target, then tap it again to fire')
+      : say('Aiming: click a target in range · F or Esc to stop', 'Aiming: tap a target in range, then tap it again to fire'));
+  }
 }
+// F / K: start aiming that weapon, switch to it, or stop if you're already aiming it
+const toggleAim = kind => setAiming(!(game.aiming && (game.aimKind || 'missile') === kind), kind);
 // which of your weapons would fire at a spot: the lightest one in range that's loaded
-function pickWeapon(tx, ty) {
-  const inR = silosOf().map(b => ({ b, Wp: weaponOf(b), d: tileDist(b.i, tx, ty) })).filter(o => o.d <= o.Wp.range)
+function pickWeapon(tx, ty, kind) {
+  const inR = silosOf(kind).map(b => ({ b, Wp: weaponOf(b), d: tileDist(b.i, tx, ty) })).filter(o => o.d <= o.Wp.range)
     .sort((p, q) => p.Wp.range - q.Wp.range || p.d - q.d);
   return { inR, ready: inR.find(o => (o.b.ready || 0) <= game.time) };
 }
 // Air defense: a shot in the back half of its flight is knocked down by the other side's air defense, if one covers
 // its target, is loaded and can pay. It bursts in the air and does nothing.
 function tryIntercept(m) {
+  if (CFG.weapons[m.w].noIntercept) return;
   const A = CFG.airDefense, byYou = m.ai < 0, tx = Math.floor(m.x1), ty = Math.floor(m.y1);
   for (const b of game.buildings) {
     if (b.type !== 'airdef' || (b.ready || 0) > game.time) continue;
@@ -4051,7 +4082,7 @@ function launchShot(b, x1, y1, w, nation = null) {
   b.aim = [x1, y1]; b.fire = game.time;            // a mortar's tube swings to face it (drawDefence)
   game.missiles.push({ x0, y0, x1, y1, t: 0, dur: Math.max(Wp.minDur || 0.6, Math.hypot(x1 - x0, y1 - y0) / Wp.speed), w, ai: nation ? nation.id : -1 });
   // the launch kicks up smoke round the launcher: a big billow under a missile, a puff from a mortar's tube
-  const big = w === 'missile', n = big ? 12 : 4, seed = (x0 * 31 + y0 * 17 + game.time * 7) | 0;
+  const big = isRocketShot(w), n = big ? (w === 'nuke' ? 24 : 12) : 4, seed = (x0 * 31 + y0 * 17 + game.time * 7) | 0;
   for (let j = 0; j < n; j++) {
     const a = hash2(seed, j, 71) * Math.PI * 2, v = (big ? 0.9 : 0.5) * (0.4 + hash2(seed, j, 72));
     addSmoke(x0, y0, 0, 0, big, { vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7, life: big ? 3 : 1.4, size: big ? 1.8 : 1, rise: big ? 4 : 6 });
@@ -4064,12 +4095,12 @@ function launchShot(b, x1, y1, w, nation = null) {
 function flight(m, t) {
   const Wp = CFG.weapons[m.w], dist = Math.hypot(m.x1 - m.x0, m.y1 - m.y0);
   let p = t, s = 4 * t * (1 - t);
-  if (m.w === 'missile') {
+  if (isRocketShot(m.w)) {
     const u = Math.pow(t, 1.5), v = 1 - u;          // a cubic curve: up from the silo, over, then steeply down
     p = 3 * v * u * u * 0.75 + 3 * v * v * u * 0.02 + u * u * u;
     s = 3 * v * u * (v + u) * 1.25 / 0.9375;
   }
-  return { x: lerp(m.x0, m.x1, p), y: lerp(m.y0, m.y1, p), s, H: Math.max(m.w === 'missile' ? 6 : 3, dist * Wp.arc) };
+  return { x: lerp(m.x0, m.x1, p), y: lerp(m.y0, m.y1, p), s, H: Math.max(isRocketShot(m.w) ? 6 : 3, dist * Wp.arc) };
 }
 // Smoke: puffs left in the air along a shot's flight, kicked up by a launch, and hanging over a blast.
 // They sit where they were left (drifting by vx, vy tiles a second and rising `rise` px a second), grow and fade.
@@ -4078,9 +4109,10 @@ function addSmoke(x, y, s, H, big, o = {}) {
   game.smoke.push({ x, y, s, H, big, t: 0, life: o.life || (big ? 2.2 : 0.9), size: o.size || 1, vx: o.vx || 0, vy: o.vy || 0,
     rise: o.rise || 3, hot: o.hot || 0, dark: o.dark || 0, seed: Math.random() * 6.283 });
 }
-function fireMissile(tx, ty) {
-  const { inR, ready } = pickWeapon(tx, ty);
-  if (!inR.length) return toast(`Out of range: missile silos reach ${CFG.weapons.missile.range} tiles`);
+function fireMissile(tx, ty, kind = 'missile') {
+  if (!AIMED[kind]) return;
+  const { inR, ready } = pickWeapon(tx, ty, kind);
+  if (!inR.length) return toast(`Out of range: ${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles`);
   if (!ready) return toast(`Reloading: ${Math.ceil(Math.min(...inR.map(o => o.b.ready)) - game.time)}s`);
   const s = ready.b, Wp = ready.Wp, C = countryAt(s.i), miss = missingFor(Wp.cost, C);
   if (miss) return toast(`${C.short} doesn't have enough ${miss} for a ${Wp.name.toLowerCase()}`);
@@ -4089,6 +4121,7 @@ function fireMissile(tx, ty) {
   s.rd = Wp.reload / (CFG.buildings[s.type].use ? Math.max(0.25, C.sat) : 1);
   s.ready = game.time + s.rd; s.shots = (s.shots || 0) + 1;
   launchShot(s, tx + 0.5, ty + 0.5, CFG.buildings[s.type].weapon);
+  if (kind === 'nuke') toast(`Nuclear bomb launched from ${C.short}!`, { alert: true, at: [tx + 0.5, ty + 0.5] });
 }
 // Demolish one of your own buildings (hold right-click on it): it just breaks, nothing comes back
 function demolish(b) {
@@ -4120,11 +4153,15 @@ function explode(x, y, m) {
   const Wp = CFG.weapons[m.w], R = Wp.radius, cx = Math.floor(x), cy = Math.floor(y), before = everyone();
   const foe = m.ai >= 0 ? game.nations[m.ai] : null;
   const hit = new Map();                           // nation or country -> tiles hit
-  let wrecked = 0, damaged = 0;
+  let wrecked = 0, damaged = 0, citiesGone = 0;
   for (let dy = -Math.ceil(R); dy <= Math.ceil(R); dy++) for (let dx = -Math.ceil(R); dx <= Math.ceil(R); dx++) {
     if (dx * dx + dy * dy > R * R + 0.5 || !inb(cx + dx, cy + dy)) continue;
     const i = idx(cx + dx, cy + dy);
-    if (building[i]) {
+    if (building[i] && Wp.wipe) {                  // a nuclear bomb: everything here is gone, cities and their people too
+      const b = buildingAt(i);
+      if (b.type === 'settlement') { hurtCity(b, b.pop || 0); citiesGone++; } else wrecked++;
+      removeBuilding(i);
+    } else if (building[i]) {
       const b = buildingAt(i);
       if (b.type === 'settlement') {               // never damaged: the hit kills a share of the people living there
         shellCity(b, Wp.kill);
@@ -4147,8 +4184,23 @@ function explode(x, y, m) {
     if (game.driving === e) game.driving = null;
     toast(foe ? `Your expedition was destroyed by ${foe.full}!` : 'Your expedition was caught in the blast.', { alert: true, at: [e.x, e.y] });
   }
+  if (Wp.wipe) {                                   // soldiers caught in it: an attack whose front is in the blast is wiped out
+    for (const w of [...game.raids, ...game.pushes]) {
+      if (w.done || w.lx == null || Math.hypot(w.lx - x, w.ly - y) > R) continue;
+      lost += Math.floor(w.budget || 0); w.budget = 0; w.done = true;
+    }
+  }
   recomputeBuildings();                            // lost settlements: nations lose the people who lived there
   const killed = Math.round(before - everyone()) + lost;
+  if (Wp.wipe) {
+    nukeBlast(x, y, R);
+    const parts = [`${fmtNum(killed)} killed`];
+    if (citiesGone) parts.push(`${citiesGone} cit${citiesGone === 1 ? 'y' : 'ies'} wiped out`);
+    if (wrecked) parts.push(`${wrecked} building${wrecked === 1 ? '' : 's'} destroyed`);
+    floatText(x, y - R - 2, parts.join(' · '), '#ffd36b');
+    toast(`Nuclear blast: ${parts.join(', ')}.`, { alert: true, at: [x, y] });
+    return;
+  }
   const big = m.w === 'missile';
   game.blasts.push({ x, y, t: 0, R, life: big ? 2 : 1.2, big, seed: (x * 31 + y * 17) | 0, debris: true });
   game.scorch.push({ x, y, R, t: 0 });
@@ -4167,6 +4219,26 @@ function explode(x, y, m) {
 }
 
 function floatText(x, y, text, color) { game.floats.push({ x, y, text, color, t: 0 }); }
+// A nuclear blast, drawing only: a huge fireball and shockwave, a white flash over the whole screen, a mushroom
+// cloud of smoke climbing out of it, and a scorched, glowing crater that fades slowly (see drawFallout).
+function nukeBlast(x, y, R) {
+  game.blasts.push({ x, y, t: 0, R, life: 3.5, big: true, nuke: true, seed: (x * 31 + y * 17) | 0, debris: true });
+  game.blasts.push({ x, y, t: 0, R: R * 0.55, life: 2.2, big: true, seed: (x * 13 + y * 7) | 0 });
+  game.scorch.push({ x, y, R: R * 1.05, t: 0 });
+  game.fallout = game.fallout || [];
+  game.fallout.push({ x, y, R, t: 0 });
+  game.flash = Math.max(game.flash || 0, 1);
+  for (let j = 0; j < 60; j++) {                   // the ring of dust thrown out along the ground
+    const a = Math.random() * Math.PI * 2, d = R * (0.4 + Math.random() * 0.7);
+    addSmoke(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, 0, 0, true,
+      { life: 5 + Math.random() * 3, size: 3.5, rise: 4, dark: 1, vx: Math.cos(a) * 2.2, vy: Math.sin(a) * 1.6 });
+  }
+  for (let j = 0; j < 40; j++) {                   // the stem and cap of the mushroom cloud, rising slowly
+    const cap = j >= 16, a = Math.random() * Math.PI * 2, d = Math.random() * (cap ? R * 0.45 : R * 0.12);
+    addSmoke(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.5, 0, 0, true,
+      { life: 8 + Math.random() * 3, size: cap ? 6 : 3.2, rise: cap ? 26 : 10 + j, hot: cap ? 0.6 : 1, vx: Math.cos(a) * 0.3, vy: 0 });
+  }
+}
 
 // ---------- little effects: buildings popping up, rings, freshly claimed land glowing ----------
 // Drawing only: none of this is saved, and none of it changes the game.
@@ -5866,7 +5938,7 @@ function render() {
   for (const b of game.blasts) {
     if (b.air || !b.debris || b.t >= 0.3) continue;
     const [sx, sy] = toScreen(b.x, b.y);
-    if (sx > -150 && sy > -150 && sx < cw + 150 && sy < ch + 150) shake = Math.max(shake, (b.big ? 1.15 : 0.22) * (1 - b.t / 0.3) ** 2);
+    if (sx > -150 && sy > -150 && sx < cw + 150 && sy < ch + 150) shake = Math.max(shake, (b.nuke ? 4 : b.big ? 1.15 : 0.22) * (1 - b.t / 0.3) ** 2);
   }
   if (shake > 0) {
     const k = shake * clamp(2 + z * 0.2, 3, 9);
@@ -7048,6 +7120,16 @@ function cardBuilding(b, ui) {
       note('Fires by itself at the weapons of nations at war with you');
       break;
     }
+    case 'nuke': {
+      const Wp = CFG.weapons.nuke;
+      reloadRows(b, ui);
+      row('Range', `${Wp.range} tiles`); row('Reload', `${Wp.reload}s${c.sat < 0.999 ? ` (slower: ${Math.round(c.sat * 100)}% power)` : ''}`, c.sat < 0.999 ? 'r' : '');
+      row('Blast', `wipes out everything within ${Wp.radius} tiles`, 'r');
+      row('Uses', `${def.use} MW · ${listRes(Wp.cost, ['iron', 'uranium'])} a bomb`, c.sat < 0.999 ? 'r' : 'u');
+      row('Bombs fired', `${b.shots || 0}`);
+      note(say('Press K, then click a target to fire', 'Tap Nuke, then tap a target'));
+      break;
+    }
     case 'silo': {
       const Wp = CFG.weapons.missile;
       reloadRows(b, ui);
@@ -7449,7 +7531,7 @@ function applyAs(pid, cmd) {
       case 'build': return CFG.buildings[cmd.type] ? tryBuild(cmd.i, cmd.type) : undefined;
       case 'bridge': return buildBridge(cmd.s, cmd.i);
       case 'push': return startPush(cmd.x, cmd.y, clamp(+cmd.pct || 25, 1, 100));
-      case 'fire': return fireMissile(cmd.x, cmd.y);
+      case 'fire': return fireMissile(cmd.x, cmd.y, cmd.w === 'nuke' ? 'nuke' : 'missile');
       case 'paste': return pasteAt(cmd.x, cmd.y, cmd.items);
       case 'upgrade': return own && b.type === 'settlement' ? upgradeCity(b) : undefined;
       case 'pad': return own && b.type === 'pad' ? padClick(b) : undefined;
@@ -7500,7 +7582,7 @@ function act(cmd) {
 function clickAt(btn, x, y) {
   mouse.x = x; mouse.y = y;
   // a plain click on any body (or your world from far out) locks onto it
-  if (btn === 0 && game.aiming) { const t = hoverTile(); if (t) act({ t: 'fire', x: t.x, y: t.y }); return; }
+  if (btn === 0 && game.aiming) { const t = hoverTile(); if (t) act({ t: 'fire', x: t.x, y: t.y, w: game.aimKind || 'missile' }); return; }
   if (btn === 2 && game.aiming) { setAiming(false); return; }
   if (camRide && !game.flying && pickAt(x, y) !== camRide.o) camRide = null;   // a click anywhere else lets go of a station
   if (btn === 0 && !game.tool) {
@@ -7599,7 +7681,8 @@ window.addEventListener('keydown', e => {
   if (k.startsWith('arrow') && (game.driving || game.flying)) e.preventDefault();
   if (k === ' ' && game.flying) { e.preventDefault(); if (!e.repeat) act({ t: 'engine', id: game.flying.n }); }
   if (k === 'enter' && game.flying && !e.repeat) act({ t: 'station', id: game.flying.n });
-  if (k === 'f' && !e.repeat) setAiming(!game.aiming);
+  if (k === 'f' && !e.repeat) toggleAim('missile');
+  if (k === 'k' && !e.repeat) toggleAim('nuke');
   if (k === 'e' && !e.repeat && !game.flying) toggleBuildMenu();   // flying, E is throttle up
   if (k === 't' && !e.repeat) toggleTechTree();
   if (k === 'c' && !e.repeat) {
@@ -7738,7 +7821,8 @@ function bindTouchButtons() {
     if (!b) return;
     const what = b.dataset.act;
     if (what === 'build') toggleBuildMenu();
-    else if (what === 'fire') setAiming(!game.aiming);
+    else if (what === 'fire') toggleAim('missile');
+    else if (what === 'nuke') toggleAim('nuke');
     else if (what === 'next') nextCountry(1);
     else if (what === 'map') toggleMapView();
     else if (what === 'home') goHome();
@@ -7771,11 +7855,13 @@ function updateTouchButtons() {
   if (topH !== barH.top) { barH.top = topH; document.body.style.setProperty('--top-h', topH + 'px'); }
   const show = (id, on) => { const el = document.querySelector(`#tbar [data-act="${id}"]`); if (el && el.hidden !== !on) el.hidden = !on; };
   const anyOut = game.expeditions.some(e => !e.auto && !e.done) || game.flights.some(f => !f.done);
-  show('fire', game.aiming || silosOf().length > 0);
+  show('fire', game.aiming || silosOf('missile').length > 0);
+  show('nuke', silosOf('nuke').length > 0);
   show('drive', anyOut && !game.driving && !game.flying);
   show('cancel', !!(game.tool || game.aiming || blueprint || cam.follow || menuOpen));
   show('next', myCountries().filter(c => c.tiles).length > 1);
-  document.querySelector('#tbar [data-act="fire"]').classList.toggle('on', !!game.aiming);
+  document.querySelector('#tbar [data-act="fire"]').classList.toggle('on', !!game.aiming && game.aimKind !== 'nuke');
+  document.querySelector('#tbar [data-act="nuke"]').classList.toggle('on', !!game.aiming && game.aimKind === 'nuke');
   document.querySelector('#tbar [data-act="build"]').classList.toggle('on', menuOpen);
   $('dpad').classList.toggle('show', !!(game.driving || game.flying) && !menuOpen);
   const fly = !!game.flying, mid = fly ? [game.flying.engine ? 'Engine off' : 'Engine on', 'Let go'] : ['Settle', 'Park'];   // same pad, rocket words
@@ -8499,13 +8585,15 @@ function updateHover() {
   };
 
   if (game.aiming) {
-    const { inR, ready } = pickWeapon(t.x, t.y), o = ready || inR[0], foe = nationAt(t.i), mine = countryAt(t.i);
+    const kind = game.aimKind || 'missile', nuke = kind === 'nuke';
+    const { inR, ready } = pickWeapon(t.x, t.y, kind), o = ready || inR[0], foe = nationAt(t.i), mine = countryAt(t.i);
     const cost = o ? Object.entries(o.Wp.cost).map(([r, n]) => `${n} ${r}`).join(' · ') : '';
     placeTip(`<div class="t">${o ? 'Fire a ' + o.Wp.name.toLowerCase() : 'Fire'}: click</div>
-      <div class="${ready ? 'g' : 'r'}">${ready ? `${Math.round(o.d)} tiles from your ${CFG.buildings[o.b.type].name.toLowerCase()}` : o ? `Reloading: ${Math.ceil(o.b.ready - game.time)}s` : `Out of range (silos reach ${CFG.weapons.missile.range} tiles)`}</div>
+      <div class="${ready ? 'g' : 'r'}">${ready ? `${Math.round(o.d)} tiles from your ${CFG.buildings[o.b.type].name.toLowerCase()}` : o ? `Reloading: ${Math.ceil(o.b.ready - game.time)}s` : `Out of range (${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles)`}</div>
+      ${nuke ? `<div class="r">Destroys everything within ${CFG.weapons.nuke.radius} tiles: cities, people, buildings. Air defense can't stop it.</div>` : ''}
       ${foe ? `<div class="d">Target: ${foe.full} · ${fmtNum(foe.people)} people${foe.hostile ? '' : ' · not at war with you yet'}</div>` : mine ? `<div class="r">That's your own land!</div>` : ''}
       ${o ? `<div class="d">Cost: ${cost} · blast radius ${o.Wp.radius}</div>` : ''}
-      <div class="d">F or Esc to stop aiming</div>`, !ready);
+      <div class="d">${nuke ? 'K' : 'F'} or Esc to stop aiming${!nuke && silosOf('nuke').length ? ' · K for a nuclear bomb' : ''}</div>`, !ready);
     return;
   }
   if (!game.tool && blueprint) {
@@ -8588,7 +8676,7 @@ function updateHover() {
   } else if (bdef.weapon) {
     const Wp = CFG.weapons[bdef.weapon];
     html += `<div class="g">Reaches ${Wp.range} tiles · reloads in ${Wp.reload}s · blast radius ${Wp.radius}</div>`;
-    html += `<div class="d">Each shot costs ${Object.entries(Wp.cost).map(([r, n]) => `${n} ${r}`).join(' and ')}${bdef.use ? ` · uses ${bdef.use} MW` : ''}. ${bdef.weapon === 'missile' ? say('Press F to aim.', 'Tap Fire to aim.') : 'Fires by itself at nations you are at war with.'}</div>`;
+    html += `<div class="d">Each shot costs ${Object.entries(Wp.cost).map(([r, n]) => `${n} ${r}`).join(' and ')}${bdef.use ? ` · uses ${bdef.use} MW` : ''}. ${bdef.weapon === 'missile' ? say('Press F to aim.', 'Tap Fire to aim.') : bdef.weapon === 'nuke' ? say('Press K to aim.', 'Tap Nuke to aim.') : 'Fires by itself at nations you are at war with.'}</div>`;
   } else if (type === 'drill') {
     html += `<div class="g">+${bdef.fuel} fuel/s on full power · uses ${bdef.use} MW</div>`;
     html += `<div class="d">${TC && TC.pw.pads ? 'Lays a pipe to your nearest launch pad by itself' : 'No launch pad in this country yet: the fuel needs one to go to'}</div>`;
@@ -8608,7 +8696,7 @@ function updateHover() {
   tip.style.top = Math.min(mouse.y + 18, ch - 120) + 'px';
 }
 
-const WEAPON_RING = { shell: 'rgba(255,170,70,0.9)', missile: 'rgba(255,122,107,0.85)' };
+const WEAPON_RING = { shell: 'rgba(255,170,70,0.9)', missile: 'rgba(255,122,107,0.85)', nuke: 'rgba(255,211,107,0.9)' };
 function drawMissiles(z) {
   // burnt ground where something landed, fading over time
   for (const sc of game.scorch) {
@@ -8619,6 +8707,16 @@ function drawMissiles(z) {
     }
     ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.8, 0, 0, Math.PI * 2);
     ctx.fillStyle = `rgba(22,18,16,${0.42 * (1 - sc.t)})`; ctx.fill();
+  }
+  // a nuclear crater: blackened ground with a sickly green glow that pulses and fades over two minutes
+  for (const f of game.fallout || []) {
+    const [sx, sy] = toScreen(f.x, f.y), r = Math.max(10, f.R * z);
+    if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
+    const a = (1 - f.t) * (0.75 + 0.25 * Math.sin(game.time * 2.2));
+    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+    g.addColorStop(0, `rgba(20,16,12,${0.75 * (1 - f.t)})`); g.addColorStop(0.55, `rgba(40,50,24,${0.55 * (1 - f.t)})`);
+    g.addColorStop(0.85, `rgba(140,230,80,${0.28 * a})`); g.addColorStop(1, 'rgba(140,230,80,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.85, 0, 0, Math.PI * 2); ctx.fill();
   }
   // reload bars under every weapon that's reloading (yours and theirs)
   if (z >= CFG.cityZoom * 0.5) for (const b of game.buildings) {   // a city under attack: its people are its health
@@ -8668,7 +8766,7 @@ function drawMissiles(z) {
   if (game.aiming) {
     // their air defense: shots aimed inside this area get knocked down (one shape for all of them)
     const ring = (b, R) => { const [sx, sy] = toScreen(...tileCenter(b.i)); return [sx, sy, R * z]; };
-    unionRings(game.buildings.filter(b => b.type === 'airdef' && aiOf[b.i]).map(b => ring(b, CFG.airDefense.range)),
+    if (game.aimKind !== 'nuke') unionRings(game.buildings.filter(b => b.type === 'airdef' && aiOf[b.i]).map(b => ring(b, CFG.airDefense.range)),
       { color: 'rgba(120,200,255,0.85)', dash: [3, 5], width: 2, fill: 'rgba(120,200,255,0.07)' });
     // your reach: every silo's range merged into one outline, one per weapon kind
     const byKind = {};
@@ -8676,9 +8774,10 @@ function drawMissiles(z) {
     for (const kind in byKind) unionRings(byKind[kind], { color: WEAPON_RING[kind], dash: kind === 'shell' ? [4, 5] : [8, 6], width: 2, fill: 'rgba(255,122,107,0.05)' });
     const t = mouse.in ? hoverTile() : null;
     if (t) {
-      const { inR, ready } = pickWeapon(t.x, t.y), o = ready || inR[0];
+      const { inR, ready } = pickWeapon(t.x, t.y, game.aimKind || 'missile'), o = ready || inR[0];
       const [sx, sy] = toScreen(t.x + 0.5, t.y + 0.5), r = Math.max(8, ((o ? o.Wp.radius : 1.5) + 0.5) * z);
-      ctx.lineWidth = 2; ctx.strokeStyle = ready ? '#ff7a6b' : 'rgba(255,122,107,0.45)';
+      if (game.aimKind === 'nuke') { ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,211,107,0.12)'; ctx.fill(); }
+      ctx.lineWidth = 2; ctx.strokeStyle = game.aimKind === 'nuke' ? (ready ? '#ffd36b' : 'rgba(255,211,107,0.45)') : ready ? '#ff7a6b' : 'rgba(255,122,107,0.45)';
       ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(sx - r - 6, sy); ctx.lineTo(sx + r + 6, sy); ctx.moveTo(sx, sy - r - 6); ctx.lineTo(sx, sy + r + 6); ctx.stroke();
     }
@@ -8698,18 +8797,18 @@ function drawMissiles(z) {
     ctx.fillStyle = `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`; ctx.fill();
   }
   for (const m of game.missiles) {
-    const Wp = CFG.weapons[m.w], big = m.w === 'missile';
+    const Wp = CFG.weapons[m.w], big = isRocketShot(m.w), nuke = m.w === 'nuke';
     const mt = Math.min(1, m.t + lead / m.dur);       // its flight carried on past the last sim step, so it glides
     const at = e => { const f = flight(m, e), [sx, sy] = toScreen(f.x, f.y); return [sx, sy - liftPx(f.s, f.H), sx, sy, f.s]; };
     const [hx, hy, gx, gy, s] = at(mt), [px, py] = at(Math.max(0, mt - 0.01)), [qx, qy] = at(Math.min(1, mt + 0.01));
     const ang = Math.atan2(qy - py, qx - px);
-    const k = clamp(z / 9, 0.75, 2.4) * (big ? 1 : 0.8) * (1 + 0.4 * s);   // it looms larger high up, nearer the eye
+    const k = clamp(z / 9, 0.75, 2.4) * (nuke ? 1.6 : big ? 1 : 0.8) * (1 + 0.4 * s);   // it looms larger high up, nearer the eye
     // where it will land: a ring that fills in as it comes down, flashing in the last moments
     const [tx, ty] = toScreen(m.x1, m.y1), rr = Math.max(7, Wp.radius * z), foe = m.ai >= 0;
     const blink = mt > 0.8 && Math.floor(game.time * 8) % 2 === 0;
-    ctx.lineWidth = blink ? 2.5 : 1.5; ctx.strokeStyle = foe ? 'rgba(255,90,70,0.95)' : 'rgba(255,122,107,0.7)';
+    ctx.lineWidth = blink ? 2.5 : 1.5; ctx.strokeStyle = nuke ? 'rgba(255,211,107,0.95)' : foe ? 'rgba(255,90,70,0.95)' : 'rgba(255,122,107,0.7)';
     ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(tx, ty, rr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-    ctx.beginPath(); ctx.arc(tx, ty, rr * mt, 0, Math.PI * 2); ctx.fillStyle = `rgba(255,90,70,${0.08 + 0.17 * mt})`; ctx.fill();
+    ctx.beginPath(); ctx.arc(tx, ty, rr * mt, 0, Math.PI * 2); ctx.fillStyle = nuke ? `rgba(255,200,80,${0.08 + 0.17 * mt})` : `rgba(255,90,70,${0.08 + 0.17 * mt})`; ctx.fill();
     // its shadow on the ground under it: small and faint while it's high up
     ctx.beginPath(); ctx.ellipse(gx, gy, 5 * k * (1 - 0.5 * s), 2.5 * k * (1 - 0.5 * s), 0, 0, Math.PI * 2);
     ctx.fillStyle = `rgba(0,0,0,${0.32 * (1 - 0.55 * s)})`; ctx.fill();
@@ -8724,7 +8823,8 @@ function drawMissiles(z) {
       ctx.beginPath(); ctx.moveTo(-8, -2.4); ctx.lineTo(-10.5, -5.5); ctx.lineTo(-4.5, -2.4); ctx.closePath(); ctx.fill();
       ctx.beginPath(); ctx.moveTo(-8, 2.4); ctx.lineTo(-10.5, 5.5); ctx.lineTo(-4.5, 2.4); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#eef1f3'; ctx.fillRect(-8, -2.4, 13, 4.8);
-      ctx.fillStyle = m.ai >= 0 ? game.nations[m.ai].hex : '#2f7de1'; ctx.fillRect(-3, -2.4, 3, 4.8);   // a band in its owner's colour
+      ctx.fillStyle = nuke ? '#f2c14e' : m.ai >= 0 ? game.nations[m.ai].hex : '#2f7de1'; ctx.fillRect(-3, -2.4, 3, 4.8);   // a band in its owner's colour (a nuke: radiation yellow)
+      if (nuke) { ctx.fillStyle = '#1d2126'; ctx.beginPath(); ctx.arc(-1.5, 0, 1, 0, Math.PI * 2); ctx.fill(); }
       ctx.beginPath(); ctx.moveTo(5, -2.4); ctx.quadraticCurveTo(10.5, -1.6, 11.5, 0); ctx.quadraticCurveTo(10.5, 1.6, 5, 2.4); ctx.closePath(); ctx.fillStyle = '#d64045'; ctx.fill();
       ctx.strokeStyle = 'rgba(30,36,44,0.7)'; ctx.lineWidth = 0.6; ctx.strokeRect(-8, -2.4, 13, 4.8);
     } else {                                         // a finned mortar bomb, nose first
@@ -8734,6 +8834,20 @@ function drawMissiles(z) {
       ctx.beginPath(); ctx.ellipse(1.4, -0.9, 1.8, 0.8, 0, 0, Math.PI * 2); ctx.fillStyle = '#8d969e'; ctx.fill();
     }
     ctx.restore();
+  }
+  // a nuclear blast: a fireball many tiles across, white hot, then orange, swelling as it cools
+  for (const b of game.blasts) {
+    if (!b.nuke) continue;
+    const [sx, sy] = toScreen(b.x, b.y), secs = b.t * b.life, R = b.R * z;
+    const fr = R * (0.35 + 0.75 * Math.min(1, secs / 1.2)), fa = Math.max(0, 1 - secs / 3.2);
+    const g = ctx.createRadialGradient(sx, sy - fr * 0.2, 0, sx, sy, fr);
+    g.addColorStop(0, `rgba(255,255,235,${fa})`); g.addColorStop(0.35, `rgba(255,214,110,${0.95 * fa})`);
+    g.addColorStop(0.75, `rgba(255,110,40,${0.7 * fa})`); g.addColorStop(1, 'rgba(160,40,20,0)');
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(sx, sy, fr, 0, Math.PI * 2); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    const te = Math.min(1, secs / 2.4), rw = R * (0.3 + 2.4 * (1 - (1 - te) ** 3));   // the shockwave, far past the blast
+    if (te < 1) { ctx.beginPath(); ctx.ellipse(sx, sy, rw, rw * 0.8, 0, 0, Math.PI * 2); ctx.strokeStyle = `rgba(255,250,235,${0.8 * (1 - te)})`; ctx.lineWidth = 8 * (1 - te) + 1; ctx.stroke(); }
   }
   // explosions: a flash, a fireball, a shockwave ring, sparks, then smoke that hangs and rises
   for (const b of game.blasts) {
@@ -8798,6 +8912,8 @@ function drawMissiles(z) {
     }
     if (b.t < 0.07) { ctx.beginPath(); ctx.arc(sx, sy, r0 * 1.3, 0, Math.PI * 2); ctx.fillStyle = `rgba(255,255,255,${0.85 * (1 - b.t / 0.07)})`; ctx.fill(); }
   }
+  // a nuclear blast lights up the whole screen white for a moment
+  if (game.flash > 0) { ctx.fillStyle = `rgba(255,252,240,${0.85 * game.flash ** 2})`; ctx.fillRect(0, 0, cw, ch); }
 }
 
 function drawBuildPreview(z) {
