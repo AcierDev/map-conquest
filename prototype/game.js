@@ -219,9 +219,7 @@ const CFG = {
   drive: {
     truck: { accel: 26, turn: 2.8, drag: { grass: 2.4, desert: 3.4, mountain: 6.5, ice: 6.5 } },   // about 11 / 7.5 / 4 tiles a second
     boat: { accel: 9, turn: 1.6, drag: 0.9 },                                            // about 10, and it drifts
-    supplies: 90,              // seconds of supplies on board
     minCrew: 10,               // a truck or boat takes the send-% of free people, but at least this many if there are
-    starve: 1,                 // people lost per second once they run out
     landReach: 2,              // a boat can put settlers ashore on free land this close
   },
   outpostRadius: 5,            // land claimed on arrival
@@ -3395,11 +3393,10 @@ function launchVehicle(i, type, C, cost) {
   C.people -= n;
   const kit = packKit(C);
   const e = { id: ++expeditionId, player: C.player, x: sx, y: sy, tx: sx, ty: sy, n, kit, from: C.id, home: i, auto: false,
-    kind: type, vx: 0, vy: 0, a, supplies: CFG.drive.supplies, trail: [[sx, sy]] };
+    kind: type, vx: 0, vy: 0, a, trail: [[sx, sy]] };
   game.expeditions.push(e);
   if (PID !== ME) return;                          // (another player's vehicle: they drive it from their screen)
-  takeWheel(e);
-  toast(`${type === 'boat' ? 'Boat' : 'Truck'} ready with ${n} people. ${say('Arrow keys or WASD to drive, Space to settle, Esc to let go', 'Steer with the arrows, and tap Settle when you like the spot')}.`);
+  takeWheel(e);                                    // (its card opens, with the controls on it)
 }
 // The playtest bot's expedition: an autopilot trip in a straight line from the border nearest the target.
 function launchExpedition(tx, ty) {
@@ -3416,7 +3413,7 @@ function takeWheel(e) {
   stopFollow(); cam.anim = null;
   if (e) game.flying = null;
   game.driving = e;
-  if (e) { setTool(null); setAiming(false); cam.zoom = Math.max(cam.zoom, 9); }
+  if (e) { setTool(null); setAiming(false); cam.zoom = Math.max(cam.zoom, 9); inspect(e); }
 }
 // X: hop into the next expedition that's waiting for a driver
 function nextVehicle() {
@@ -3457,15 +3454,6 @@ function driveStep(e, dt) {
   if (canDriveOn(e, e.x, ny)) e.y = ny; else e.vy = 0;
   const last = e.trail[e.trail.length - 1];
   if (Math.hypot(e.x - last[0], e.y - last[1]) > 1.5) e.trail.push([e.x, e.y]);   // kept whole: it becomes the colony's route home
-  e.supplies -= dt;
-  if (e.supplies < 0) {
-    e.n -= D.starve * dt;
-    if (e.n < 1) {
-      e.done = true;
-      if (game.driving === e) game.driving = null;
-      toast('The expedition ran out of supplies and was lost.');
-    }
-  }
 }
 // where this expedition would settle right now: under a truck, or the nearest shore for a boat.
 // { i, how: 'found' | 'join' } or null when there's nowhere (deep water, an AI nation's land)
@@ -7215,7 +7203,7 @@ function drawSettlementHover(z) {
 }
 // ---------- pointing and picking: a ring glides to whatever you point at; clicking one of yours opens its card ----------
 // Anything can be picked: a building, a truck or boat you drove out, a train or cargo ship on its route, a bridge.
-const kindOf = o => !o ? null : o.orbital ? 'orbital' : o.type ? 'building' : o.throttle !== undefined ? 'flight' : o.supplies !== undefined ? 'exp' : o.path && o.dir !== undefined ? 'link' : o.tiles && o.s !== undefined ? 'bridge' : null;
+const kindOf = o => !o ? null : o.orbital ? 'orbital' : o.type ? 'building' : o.throttle !== undefined ? 'flight' : o.trail && o.kit ? 'exp' : o.path && o.dir !== undefined ? 'link' : o.tiles && o.s !== undefined ? 'bridge' : null;
 const expSize = () => clamp(cam.zoom * 2.6, 26, 60);
 // what's at a screen point: a vehicle first (they move over everything), then the building on the tile (zoomed in,
 // or a station/port/pad icon from far out), then a bridge under the pointer, else the nearest settlement within reach
@@ -7317,8 +7305,8 @@ function drawRings(z) {
   ringFx.t = now;
   if (inspected && !stillThere(inspected)) inspect(null);
   const hb = pointedAt();
-  stepRing(ringFx.sel, inspected, dt, z);
-  stepRing(ringFx.hover, hb && hb !== inspected && hb !== game.flying ? hb : null, dt, z);
+  stepRing(ringFx.sel, inspected && inspected !== game.driving ? inspected : null, dt, z);   // (what you drive wears no ring)
+  stepRing(ringFx.hover, hb && hb !== inspected && hb !== game.flying && hb !== game.driving ? hb : null, dt, z);
   drawRing(ringFx.sel, [242, 193, 78], 0.7, true);
   const foe = ringFx.hover.b && !mineOf(ringFx.hover.b);
   drawRing(ringFx.hover, foe ? [255, 122, 107] : [242, 193, 78], 0, false);
@@ -7387,6 +7375,38 @@ function upgradePanel(b, c) {
     <button class="upg-go" data-act="upgrade">${label}</button>
   </div>`;
 }
+// a vehicle's picture for the HUD: one frame of its angle skin (turned a little toward you), else its old sprite
+const angIcons = {};
+function angIcon(name) {
+  const A = ANG[name];
+  if (!A) return SVG[name] || '';
+  if (!angIcons[name]) {
+    const c = document.createElement('canvas'), k = Math.round(A.frames / 12) % A.frames;   // facing 30 degrees down-right
+    c.width = c.height = A.n;
+    c.getContext('2d').drawImage(A.img, k * A.n, 0, A.n, A.n, 0, 0, A.n, A.n);
+    angIcons[name] = `<img src="${c.toDataURL()}" alt="">`;
+  }
+  return angIcons[name];
+}
+// Launch, on a station's or port's card, dressed like a city's Upgrade: from this depot to its vehicle, who goes and
+// what they take, the cost, and the big button
+function launchPanel(b, c) {
+  const veh = b.type === 'station' ? 'truck' : 'boat', V = CFG.buildings[veh], miss = missingFor(V.cost, c), crew = crewFor(c);
+  const chips = Object.entries(V.cost).filter(([, n]) => n > 0).map(([r, n]) => {
+    const have = Math.floor(c.res[r] || 0);
+    return `<span class="uc ${have >= n ? 'ok' : 'no'}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(Math.min(have, n))}</b><i>/ ${fmtNum(n)}</i></span>`;
+  }).join('');
+  const load = listRes(kitFor(c, V.cost), ['wood', 'stone', 'iron']), gains = crew >= 2 ? [`${crew} settlers`, ...(load ? [load] : [])] : [];
+  const ready = !miss && crew >= 2;
+  const label = miss ? `Need ${fmtNum(Math.ceil(V.cost[miss] - (c.res[miss] || 0)))} more ${miss} · ask your empire`
+    : crew < 2 ? `No free people to crew a ${veh}` : `Launch ${veh}`;
+  return `<div class="upg launch${ready ? ' ready' : ''}">
+    <div class="upg-h"><div class="upg-lv">${SVG[b.type] || ''}<span>${CFG.buildings[b.type].name}</span></div><div class="upg-ar">➜</div><div class="upg-lv to">${angIcon(veh)}<span>${V.name}</span></div></div>
+    ${gains.length ? `<div class="upg-gain">${gains.map(g => `<span>${g}</span>`).join('')}</div>` : ''}
+    <div class="upg-cost">${chips}</div>
+    <button class="upg-go" data-act="launch">${label}</button>
+  </div>`;
+}
 // The card of one of your buildings: what it is, the one number that matters, and a warning only when it's stuck.
 function cardBuilding(b, ui) {
   const { row, bar, note, button, hero, warn, raw } = ui;
@@ -7435,7 +7455,7 @@ function cardBuilding(b, ui) {
     case 'solar': hero('Makes', `${def.gen} MW`, 'p'); break;
     case 'station': case 'port': {
       const veh = b.type === 'station' ? 'truck' : 'boat', links = game.links.filter(L => L.a === b.i || L.b === b.i);
-      if (isMine(b.i)) button(`Launch ${veh}: ${listRes(CFG.buildings[veh].cost)}`, 'launch');
+      if (isMine(b.i)) raw(launchPanel(b, c));
       for (const L of links) {
         const other = countryAt(L.a === b.i ? L.b : L.a), here = L.a === b.i ? 0 : L.path.length - 1;
         const toHere = (L.dir > 0 ? L.path.length - 1 : 0) === here, eta = Math.abs((toHere ? here : (here ? 0 : L.path.length - 1)) - L.t) / (L.kind === 'rail' ? CFG.trainSpeed : CFG.shipSpeed);
@@ -7502,14 +7522,15 @@ function cardBuilding(b, ui) {
   }
   return [def.name, b.type, c.full];
 }
-function cardExpedition(e, { row, bar, note, hero }) {
+// a truck or boat out on an expedition: who's aboard, what they carry, and the controls in one line.
+// It opens by itself when you take the wheel.
+function cardExpedition(e, { row, note, hero }) {
   const home = liveCountry(e.from), mine = game.driving === e;
-  hero('People', `${Math.floor(e.n)}`, '', mine ? '<span class="g">Driving</span>' : 'Parked');
-  row('Supplies', e.supplies > 0 ? secs(e.supplies) : 'Out: losing a person a second', e.supplies > CFG.drive.supplies * 0.25 ? '' : 'r');
-  bar(e.supplies / CFG.drive.supplies, e.supplies > CFG.drive.supplies * 0.25 ? 'gold' : 'bad');
+  hero('Settlers', `${Math.floor(e.n)}`, '', mine ? '<span class="g">Driving</span>' : 'Parked');
   const cargo = listRes(e.kit, ['wood', 'stone', 'iron']);
   if (cargo) row('Cargo', cargo);
-  note(mine ? say('Space settles here · Esc lets go of the wheel', 'Tap Settle to found a colony here') : say('Press X to take the wheel', 'Tap Drive to take the wheel'));
+  note(mine ? say('Arrows or WASD to steer · Space to settle · Esc to park', 'Steer with the pad · Settle to found a colony')
+    : say('X to take the wheel', 'Tap Drive to take the wheel'));
   return [e.kind === 'boat' ? 'Boat' : 'Truck', e.kind === 'boat' ? 'boat' : 'truck', home ? `From ${home.short}` : 'Expedition'];
 }
 function cardLink(L, ui) {
@@ -7538,7 +7559,7 @@ function drawReachHover(z) {
   else if (t && building[t.i] === BLD_CODE.airdef) reachRing(t.i, aiOf[t.i] ? 'rgba(120,200,255,0.9)' : '#f2c14e', z, [6, 5], CFG.airDefense.range);
 }
 
-// a vehicle you drive: the trail it has left, where it would settle, the vehicle itself, and its supplies
+// a vehicle you drive: the trail it has left, where it would settle, and the vehicle itself (its card says the rest)
 function drawVehicle(e, z) {
   const mine = game.driving === e, [sx, sy] = toScreen(...shownPos(e));
   if (e.trail.length > 1) {
@@ -7560,7 +7581,6 @@ function drawVehicle(e, z) {
   const size = clamp(z * 2.6, 26, 60), spr = e.kind === 'boat' ? SPR.boat : SPR.truck, left = Math.cos(e.a) < 0;
   ctx.save();
   ctx.translate(sx, sy);
-  if (mine) dashRing(0, 0, size * 0.62, '#f2c14e', { width: 2.4, march: 6 });
   // the vehicle in the view nearest its heading, a wake or dust behind it as it goes
   const [ex, ey] = shownPos(e), sa = screenAngle(ex, ey, e.a), hdx = Math.cos(sa), hdy = Math.sin(sa);
   const sp = Math.hypot(e.vx || 0, e.vy || 0), top = e.kind === 'boat' ? 10 : 11;
@@ -7581,15 +7601,6 @@ function drawVehicle(e, z) {
   if (spr.complete) ctx.drawImage(spr, -size / 2, -size / 2, size, size);
   ctx.restore();
   }
-  // supplies bar and what's on board
-  const S = clamp(e.supplies / CFG.drive.supplies, 0, 1), bw = 64, by = sy + size * 0.62 + 6;
-  ctx.fillStyle = 'rgba(20,26,37,0.9)'; ctx.fillRect(sx - bw / 2 - 2, by - 2, bw + 4, 9);
-  ctx.fillStyle = S > 0.25 ? '#f2c14e' : '#ff7a6b'; ctx.fillRect(sx - bw / 2, by, bw * S, 5);
-  const load = Object.entries(e.kit).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${k}`).join(' · ');
-  pill(sx, by + 20, e.supplies > 0 ? `${Math.floor(e.n)} people${load ? ' · ' + load : ''} · supplies ${Math.ceil(e.supplies)}s`
-    : `${Math.floor(e.n)} people · out of supplies!`, { dot: e.supplies > 0 ? '#f2c14e' : '#ff7a6b', fg: e.supplies > 0 ? '#eef2f8' : '#ff7a6b', size: 11 });
-  if (mine) pill(sx, by + 42, say('Arrows / WASD drive · Space settle here · Esc let go', 'Steer with the pad · Settle here · Park'), { size: 11, fg: '#aab4c4' });
-  else pill(sx, by + 42, 'Parked · X to drive', { size: 11, fg: '#aab4c4' });
 }
 
 function drawSelection(z) {
