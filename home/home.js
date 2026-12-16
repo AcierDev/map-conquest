@@ -23,14 +23,14 @@ const srand = () => ((seedState = (seedState * 1103515245 + 12345) & 0x7fffffff)
 // world things (in buffer pixels; laid out again on resize)
 let trees = [], rocks = [], houses = [], workers = [], clouds = [], birds = [], smoke = [], floaters = [], sparks = [], chips = [];
 let hills = [], mountains = [];
-let town = { x: 150 }, forest = { x0: 20, x1: 90 }, quarry = { x0: 210, x1: 270 }, pile = { wood: 0, stone: 0 };
+let site = null, town = { x: 150 }, forest = { x0: 20, x1: 90 }, quarry = { x0: 210, x1: 270 }, pile = { wood: 0, stone: 0 };
 const res = { wood: 0, stone: 0, people: 12 };
 let built = 3;                                          // houses standing (the rest go up as wood and stone come in)
 
 function layout() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
   const w = innerWidth, h = innerHeight;
-  S = Math.max(2, Math.min(Math.floor(h / 135), Math.floor(w / 210)));
+  S = Math.max(2, Math.min(Math.floor(h / 135), Math.floor(w / (w < 520 ? 118 : 210))));   // (phones: bigger pixels, so the village isn't tiny)
   W = Math.ceil(w / S); H = Math.ceil(h / S);
   lo.width = W; lo.height = H;
   cv.width = Math.round(w * DPR); cv.height = Math.round(h * DPR);
@@ -59,22 +59,36 @@ function layout() {
   houses = slots.map((d, k) => ({ x: town.x + d, y: GY - 1 + (k % 2 ? 1 : 0), w: ri(10, 13), h: ri(7, 10), roof: ['#b5482f', '#8f3d2b', '#c2622f', '#7b4a8c'][k % 4], up: k < built ? 1 : 0, chim: srand() < 0.7 }));
   pile = { x: town.x - 6 };
 
-  if (!workers.length) {
-    const nW = Math.max(2, Math.round(W / 90)), nS = Math.max(2, Math.round(W / 110));
-    for (let k = 0; k < nW; k++) workers.push(newWorker('wood', k));
-    for (let k = 0; k < nS; k++) workers.push(newWorker('stone', k));
-    workers.forEach((wk, k) => {                     // start busy: some already chopping, some already on the way home
-      const tg = pickTarget(wk);
-      if (!tg) return;
-      if (k % 2) { wk.carry = true; wk.state = 'back'; wk.x = (tg.x + town.x) / 2 + rnd(-10, 10); return; }
-      tg.busy = true; wk.target = tg; wk.dir = 1;
-      wk.x = tg.x + (wk.job === 'wood' ? -4 : -tg.r - 2); wk.state = 'work'; wk.t = rnd(0.5, 2.5); wk.swing = 0;
-    });
-  } else for (const wk of workers) { wk.x = Math.min(Math.max(wk.x, 4), W - 4); wk.target = null; wk.state = 'home'; }
+  // the piles at the edge of the forest and the quarry, where the gatherers' work waits for the carriers
+  site = { wood: { x: forest.x1 + 4, n: 3 }, stone: { x: quarry.x0 - 5, n: 3 } };
+  workers = [];
+  // gatherers: always at work in the forest and the quarry, never leave it
+  const gW = Math.max(2, Math.min(4, Math.round((forest.x1 - forest.x0) / 24))), gS = Math.max(2, Math.min(4, Math.round((quarry.x1 - quarry.x0) / 22)));
+  const spread = (list, n) => { n = Math.min(n, list.length); return Array.from({ length: n }, (_, k) => list[Math.floor((k + 0.5) * list.length / n)]); };
+  spread(trees, gW).forEach((tg, k) => workers.push(gatherer('wood', k, tg)));
+  spread(rocks, gS).forEach((tg, k) => workers.push(gatherer('stone', k, tg)));
+  // carriers: walk the road between the piles and the town, all the time
+  const nC = W < 200 ? 1 : 2;
+  for (const job of ['wood', 'stone']) for (let k = 0; k < nC; k++) {
+    const wk = newWorker(job, k + 1);
+    wk.role = 'carry';
+    const from = site[job].x, f = (k + 0.5) / nC;
+    wk.x = from + (pile.x - from) * f;
+    if (k % 2) { wk.state = 'out'; wk.goal = from; } else { wk.state = 'back'; wk.carry = true; }
+    workers.push(wk);
+  }
 
   if (!clouds.length) for (let k = 0; k < 6; k++) clouds.push({ x: rnd(0, W), y: rnd(8, GY * 0.45), w: ri(18, 40), v: rnd(1.5, 4) });
 }
 
+function gatherer(job, k, tg) {
+  const wk = newWorker(job, k);
+  wk.role = 'gather'; wk.target = tg; tg.busy = true;
+  wk.dir = k % 2 ? -1 : 1;
+  wk.x = tg.x - (job === 'wood' ? 4 : tg.r + 2) * wk.dir;
+  wk.state = 'work'; wk.swing = rnd(0, 3); wk.hits = ri(0, 2);
+  return wk;
+}
 const SHIRTS = { wood: ['#3f7d3a', '#2f6aa8', '#8a4a2a'], stone: ['#6b6f86', '#9a5a2a', '#3a4d7a'] };
 function newWorker(job, k) {
   return { job, x: town.x + rnd(-8, 8), y: GY + ri(1, 4), state: 'home', t: rnd(0, 2), dir: 1, step: 0, carry: false, target: null,
@@ -94,32 +108,37 @@ function pickTarget(wk) {
 function update(dt) {
   for (const wk of workers) {
     wk.t -= dt;
-    if (wk.state === 'home') {                      // at the stockpile: drop off, then head out again
-      if (wk.t > 0) continue;
-      const tg = pickTarget(wk);
-      if (!tg) { wk.t = 1; continue; }
-      tg.busy = true; wk.target = tg; wk.state = 'out';
-      wk.goal = tg.x + (wk.job === 'wood' ? -4 : -tg.r - 2) * (tg.x > wk.x ? 1 : -1);
-    } else if (wk.state === 'out' || wk.state === 'back') {
-      const goal = wk.state === 'out' ? wk.goal : pile.x + (wk.job === 'wood' ? -2 : 4);
-      const d = goal - wk.x;
-      wk.dir = Math.sign(d) || wk.dir;
-      const mv = Math.min(Math.abs(d), wk.speed * dt * (wk.carry ? 0.8 : 1));
-      wk.x += Math.sign(d) * mv;
-      wk.step += mv;
-      if (Math.abs(d) < 0.5) {
-        if (wk.state === 'out') { wk.state = 'work'; wk.t = rnd(2.2, 3.4); wk.swing = 0; wk.dir = Math.sign(wk.target.x - wk.x) || 1; }
-        else deliver(wk);
-      }
-    } else if (wk.state === 'work') {
+    if (wk.role === 'gather') {                     // chop / mine forever; every third blow brings in a piece
       const before = Math.floor(wk.swing);
-      wk.swing += dt * 2.6;
-      if (Math.floor(wk.swing) !== before) hit(wk);
-      if (wk.t <= 0) {
-        const tg = wk.target;
-        tg.busy = false; wk.carry = true; wk.state = 'back';
-        if (wk.job === 'wood') { if (--tg.wood <= 0) { tg.stump = rnd(9, 15); } }
+      wk.swing += dt * 2.4;
+      if (Math.floor(wk.swing) !== before) {
+        hit(wk);
+        if (++wk.hits % 3 === 0) collect(wk);
       }
+      continue;
+    }
+    // carriers: out to the pile, a moment to pick up, back to town with it
+    if (wk.state === 'pick') {
+      if (wk.t > 0) continue;
+      wk.carry = true; wk.state = 'back';
+      continue;
+    }
+    if (wk.state === 'home') {
+      if (wk.t > 0) continue;
+      wk.state = 'out'; wk.goal = site[wk.job].x + rnd(-2, 2);
+    }
+    const goal = wk.state === 'out' ? wk.goal : pile.x + (wk.job === 'wood' ? -2 : 4);
+    const d = goal - wk.x;
+    wk.dir = Math.sign(d) || wk.dir;
+    const mv = Math.min(Math.abs(d), wk.speed * dt * (wk.carry ? 0.8 : 1));
+    wk.x += Math.sign(d) * mv;
+    wk.step += mv;
+    if (Math.abs(d) < 0.5) {
+      if (wk.state === 'out') {
+        const pl = site[wk.job];
+        if (pl.n > 0) { pl.n--; wk.state = 'pick'; wk.t = 0.5; }
+        else { wk.state = 'home'; wk.t = 0.6; wk.goal = pl.x; }   // nothing ready yet: wait by the pile
+      } else deliver(wk);
     }
   }
   for (const t of trees) {
@@ -144,8 +163,8 @@ function update(dt) {
   smoke = smoke.filter(s => s.a > 0);
   for (const s of sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 80 * dt; s.a -= dt * 2.5; }
   sparks = sparks.filter(s => s.a > 0);
-  for (const f of floaters) { f.y -= dt * 9; f.a -= dt * 0.7; }
-  floaters = floaters.filter(f => f.a > 0);
+  for (const f of floaters) f.t += dt;
+  floaters = floaters.filter(f => f.t < 1.6);
 }
 
 function hit(wk) {
@@ -156,26 +175,23 @@ function hit(wk) {
   for (let k = 0; k < (wk.job === 'wood' ? 3 : 4); k++) sparks.push({ x, y, vx: rnd(-25, 25), vy: rnd(-45, -15), a: 1, col });
 }
 
+// a gatherer's blow brings in a piece: "+1 wood" floats up off the tree, like the game's harvest pops
+const RES_COLOR = { wood: '#e0a96d', stone: '#d6dade' };
+function collect(wk) {
+  const tg = wk.target, pl = site[wk.job];
+  pl.n = Math.min(12, pl.n + 1);
+  const top = wk.job === 'wood' ? tg.y - tg.h - 2 : tg.y - tg.r * 1.6 - 2;
+  if (floaters.length < 30) floaters.push({ x: tg.x + rnd(-1.5, 1.5), y: top, t: 0, text: `+1 ${wk.job}`, col: RES_COLOR[wk.job] });
+}
 function deliver(wk) {
-  wk.carry = false; wk.state = 'home'; wk.t = rnd(0.4, 1.2);
+  wk.carry = false; wk.state = 'home'; wk.t = rnd(0.2, 0.6);
   res[wk.job] += 1;
-  floaters.push({ x: wk.x, y: GY - 12, a: 1, text: '+1', col: wk.job === 'wood' ? '#ffcf7a' : '#e6e6f0' });
-  showRes(wk.job);
   // a house goes up every 6 wood and 4 stone, and moves people in
   const next = houses.find(h => !h.up);
   if (next && res.wood >= built * 6 && res.stone >= built * 4) {
     next.up = 0.01; built++;
-    setTimeout(() => { res.people += 4; showRes('people'); floaters.push({ x: next.x, y: GY - 20, a: 1.3, text: '+4 people', col: '#9fd0ff' }); }, 1600);
+    setTimeout(() => { res.people += 4; floaters.push({ x: next.x, y: GY - 20, t: 0, text: '+4 people', col: '#9fd0ff' }); }, 1600);
   }
-}
-
-const resEl = { wood: 'r-wood', stone: 'r-stone', people: 'r-people' };
-function showRes(k) {
-  const b = document.getElementById(resEl[k]);
-  b.textContent = res[k];
-  const s = b.parentElement;
-  s.classList.add('bump');
-  setTimeout(() => s.classList.remove('bump'), 140);
 }
 
 // ---------------------------------------------------------------------- drawing (buffer pixels)
@@ -292,6 +308,11 @@ function drawPiles() {
   for (let k = 0; k < ns; k++) { const row = k < 4 ? 0 : k < 7 ? 1 : 2, col = row === 0 ? k : row === 1 ? k - 4 : k - 7; R(sx + col * 3 + row * 1.5, GY - 2 - row * 2, 3, 2, '#8d8ba0'); R(sx + col * 3 + row * 1.5, GY - 2 - row * 2, 1, 1, '#c2c0d4'); }
 }
 
+function drawSitePiles() {
+  const w = site.wood, st = site.stone;
+  for (let k = 0; k < Math.min(w.n, 8); k++) { const row = k < 4 ? 0 : k < 7 ? 1 : 2, col = row === 0 ? k : row === 1 ? k - 4 : 0; const x = w.x - 5 + col * 3 + row * 1.5, y = GY + 3 - row * 2; R(x, y, 3, 2, '#8a5a2b'); R(x + 2, y, 1, 2, '#d39d5e'); }
+  for (let k = 0; k < Math.min(st.n, 8); k++) { const row = k < 4 ? 0 : k < 7 ? 1 : 2, col = row === 0 ? k : row === 1 ? k - 4 : 0; const x = st.x - 5 + col * 3 + row * 1.5, y = GY + 3 - row * 2; R(x, y, 3, 2, '#8d8ba0'); R(x, y, 1, 1, '#c2c0d4'); }
+}
 function drawWorker(wk) {
   const x = Math.round(wk.x), y = Math.round(wk.y), walking = wk.state === 'out' || wk.state === 'back';
   const leg = walking ? (Math.floor(wk.step / 2) % 2) : 0;
@@ -324,7 +345,7 @@ function draw() {
   for (const t of trees) items.push([t.y, () => drawTree(t)]);
   for (const r of rocks) items.push([r.y, () => drawRock(r)]);
   for (const h of houses) items.push([h.y - 0.5, () => drawHouse(h)]);
-  items.push([GY - 0.2, drawHall], [GY - 0.1, drawPiles]);
+  items.push([GY - 0.2, drawHall], [GY - 0.1, drawPiles], [GY + 2.9, drawSitePiles]);
   for (const w of workers) items.push([w.y + 0.1, () => drawWorker(w)]);
   items.sort((a, b) => a[0] - b[0]);
   for (const [, f] of items) f();
@@ -333,14 +354,18 @@ function draw() {
 
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(lo, 0, 0, W * S * DPR, H * S * DPR);
-  // floating "+1"s, drawn at full resolution so the text stays sharp
-  ctx.textAlign = 'center';
-  ctx.font = `800 ${Math.round(5 * S * DPR)}px 'Segoe UI', Arial, sans-serif`;
+  // the harvest pops ("+1 wood"), drawn at full resolution so the text stays sharp: they pop in, rise and fade
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  const fs = Math.max(11, Math.min(20, 3.6 * S)) * DPR;
   for (const f of floaters) {
-    ctx.globalAlpha = Math.max(0, Math.min(1, f.a));
-    ctx.lineWidth = 3 * DPR; ctx.strokeStyle = 'rgba(30,20,40,0.85)';
-    ctx.strokeText(f.text, f.x * S * DPR, f.y * S * DPR);
-    ctx.fillStyle = f.col; ctx.fillText(f.text, f.x * S * DPR, f.y * S * DPR);
+    const pop = f.t < 0.2 ? 0.6 + 0.4 * (f.t / 0.2) : 1;
+    ctx.font = `800 ${Math.round(fs * pop)}px system-ui, 'Segoe UI', sans-serif`;
+    ctx.globalAlpha = Math.max(0, Math.min(1, Math.min(f.t * 8, (1.6 - f.t) * 2.5)));
+    const half = ctx.measureText(f.text).width / 2 + 4 * DPR;
+    const x = Math.max(half, Math.min(cv.width - half, f.x * S * DPR)), y = (f.y - f.t * 7) * S * DPR;   // (kept on screen)
+    ctx.lineWidth = 3 * DPR; ctx.strokeStyle = 'rgba(14,18,26,0.85)';
+    ctx.strokeText(f.text, x, y);
+    ctx.fillStyle = f.col; ctx.fillText(f.text, x, y);
   }
   ctx.globalAlpha = 1;
 }

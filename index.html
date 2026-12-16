@@ -20,16 +20,10 @@
     // Old links (?seed=42, ?join=ROOM, ?host=ROOM, cheat links) still go straight into the game.
     if (/[?&](seed|join|host|cheat|garrison|fresh|name|nation|perf)=?/.test(location.search)) location.replace('prototype/' + location.search);
   </script>
-  <link rel="stylesheet" href="home/home.css?v=1">
+  <link rel="stylesheet" href="home/home.css?v=2">
 </head>
 <body>
   <canvas id="scene"></canvas>
-
-  <div id="res">
-    <span><i class="ic wood"></i><b id="r-wood">0</b></span>
-    <span><i class="ic stone"></i><b id="r-stone">0</b></span>
-    <span><i class="ic people"></i><b id="r-people">12</b></span>
-  </div>
 
   <main id="ui">
     <h1 class="logo"><span>MAP</span> <span>CONQUEST</span></h1>
@@ -57,6 +51,6 @@
     </div>
   </main>
 
-  <script src="home/home.js?v=1"></script>
+  <script src="home/home.js?v=2"></script>
 </body>
 </html>
