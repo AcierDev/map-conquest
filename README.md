@@ -16,8 +16,9 @@ Add `?seed=123` to the address to play a specific map (this starts that map, and
 
 ## What's in the prototype
 
+- **Tips:** a tip box above the people meter. Four basic tips (grow your land, get wood, get stone, upgrade a city) play at the start of every game, each moving on once you've done it. Picking a building shows how to place it, until you close that tip with ×. *Don't show tips again* turns them off; the Build menu turns them back on.
 - **A generated disk world:** 1000 × 1000 tiles of continents, islands, grassland, desert and snowy mountains, ringed by an ice wall, floating in a starfield.
-- **The core loop:** people regrow toward the housing of your cities; click to push your border; deposits inside your territory produce wood, stone and iron; found and upgrade cities to house more people.
+- **The core loop:** people regrow toward the housing of your cities; click to push your border (each push sends a quarter of your free people); deposits inside your territory produce wood, stone and iron; found and upgrade cities to house more people.
 - **Cities:** every person lives in a city, and each city shows its own people (`212 / 300`). Found one with the Settlement tool on your land: a **Village** that houses 120, which 20 settlers move into from your other cities. Cities need 10 tiles between them, so more land means room for more cities. Land itself houses nobody.
 - **City levels:** place a settlement on one of your cities (within 2 tiles of it), or press **Upgrade** on its card: Village (120) → **Town** (300, 100 wood and 100 stone) → **City** (700) → **Metropolis** (1,600) → **Megacity** (4,000) → **Megalopolis** (10,000), each upgrade costing more stone and iron. Villages and Towns need no power. From City up, the housing past 300 only fills with power (12.5 people per MW): a City needs 32 MW to fill, a Metropolis 104 MW. Losing power never downgrades a city: it just holds no more than a Town until the power comes back, and the extra people die off slowly.
 - **Cities hold your goods:** a country can store 100 wood and stone plus 300 for every Village-sized city (a Town counts twice, a City 4 times, and so on), and iron and uranium the same way. A launch pad has its own depot.
@@ -54,7 +55,6 @@ Add `?seed=123` to the address to play a specific map (this starts that map, and
 | Click inside one of your countries | View that country in the top bar (zoomed out: fly the camera to it) |
 | Tab · Shift+Tab | Fly to your next / previous country |
 | Drag a box · C | Select solar panels or burners · paste a copy at the cursor |
-| [ / ] | People sent per click (10 / 25 / 50 / 100 %) |
 | Scroll · right-drag or WASD | Zoom · pan |
 | M | Cycle views: whole disk → Moon orbit → solar system → back |
 | Click a body, or L V R Z P G U | Lock onto the Moon, Vulcan, Aries, Zeus, Poseidon, the seed world, the Sun |

@@ -71,7 +71,7 @@ canvas#game.building { cursor: copy; }
 .bbtn .cost .no { color: var(--bad); }
 .bbtn .key { position: absolute; top: 7px; right: 7px; width: 14px; height: 14px; border-radius: 3px; background: #2a3348; font-size: 9.5px; font-weight: 700; color: var(--dim); display: grid; place-items: center; }
 
-#people { flex: 0 1 540px; min-width: 400px; height: 104px; padding: 12px 18px; display: flex; flex-direction: column; justify-content: space-between; }
+#people { flex: 0 1 540px; min-width: 400px; padding: 14px 18px 12px; display: flex; flex-direction: column; justify-content: center; position: relative; }
 .people-top { display: flex; align-items: center; gap: 10px; }
 .bar-wrap { flex: 1; margin-left: 10px; }
 .bar { position: relative; height: 13px; border-radius: 7px; background: #2b3446; overflow: visible; }
@@ -80,11 +80,28 @@ canvas#game.building { cursor: copy; }
 .bar-note { font-size: 9.5px; color: var(--dim); text-align: center; margin-top: 4px; }
 .bar-note.neg { color: var(--bad); }
 #people-rate { min-width: 78px; text-align: right; align-self: flex-start; font-size: 11.5px; }
-.people-send { display: flex; align-items: center; gap: 12px; }
-#pct-buttons { display: flex; gap: 6px; }
-.pbtn { width: 52px; height: 22px; border-radius: 6px; border: 1px solid #3d4a6a; background: var(--panel-hi); color: var(--dim); font-weight: 700; font-size: 11.5px; cursor: pointer; display: grid; place-items: center; }
-.pbtn.on { background: var(--accent); border-color: #5a4310; color: #2a1f05; }
-.send-n { color: var(--accent); font-weight: 700; font-size: 12px; }
+
+/* the tip box: sits just above the people meter */
+#tip { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); display: flex; gap: 12px; align-items: flex-start;
+  padding: 12px 14px; border: 1px solid rgba(242, 193, 78, 0.55); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+#tip[hidden] { display: none; }
+#tip.pop { animation: tip-in 0.25s ease-out; }
+@keyframes tip-in { from { opacity: 0; transform: translateY(8px); } }
+#tip .tip-ic { width: 44px; height: 44px; flex: none; border-radius: 9px; background: var(--land); display: grid; place-items: center; }
+#tip .tip-ic svg { width: 36px; height: 36px; }
+#tip .tip-main { flex: 1; min-width: 0; }
+#tip .tip-t { font-size: 14px; font-weight: 700; color: var(--accent); }
+#tip .tip-n { display: block; font-size: 9.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--dim); margin-bottom: 1px; }
+#tip .tip-d { font-size: 12.5px; line-height: 1.45; margin-top: 3px; color: var(--text); }
+#tip .tip-off { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--dim); font: inherit; font-size: 11px; text-decoration: underline; cursor: pointer; }
+#tip .tip-off:hover { color: var(--text); }
+#tip .tip-x { flex: none; width: 28px; height: 28px; margin: -4px -4px 0 0; border: 0; border-radius: 7px; background: #2a3348; color: var(--text); font-size: 18px; line-height: 1; cursor: pointer; }
+#tip .tip-x:hover { background: #38435d; }
+#tip.done { border-color: var(--good); align-items: center; }
+#tip .tip-ok { width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--good); color: #10301a; font-weight: 900; display: grid; place-items: center; }
+#tip.done .tip-t { color: var(--good); }
+#bm-tips { flex: none; white-space: nowrap; margin-left: 14px; font: inherit; font-size: 12px; padding: 5px 10px; border-radius: 8px; border: 1px solid #3d4a6a; background: var(--panel-hi); color: var(--text); cursor: pointer; align-self: flex-start; }
+#bm-tips:hover { background: #2a3348; }
 
 #help { flex: 1; min-width: 260px; padding: 10px 16px; font-size: 12px; overflow: hidden; }
 #help .help-row { margin-top: 2px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -376,11 +393,10 @@ canvas#game.building { cursor: copy; }
   .bar-wrap { margin-left: 4px; }
   .bar-note { display: none; }
   #people-rate { min-width: 0; font-size: 10.5px; }
-  .people-send { gap: 8px; }
-  .people-send > .lbl { display: none; }
-  #pct-buttons { gap: 4px; }
-  .pbtn { width: 46px; height: 28px; }
-  .send-n { font-size: 11px; }
+  #tip { padding: 9px 10px; gap: 9px; }
+  #tip .tip-ic { width: 34px; height: 34px; }
+  #tip .tip-ic svg { width: 28px; height: 28px; }
+  #tip .tip-d { font-size: 12px; }
   #build { overflow-x: auto; scrollbar-width: none; }
   #build::-webkit-scrollbar { display: none; }
   .bbtn { flex: none; width: 66px; height: 80px; padding-top: 6px; }

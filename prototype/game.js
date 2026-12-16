@@ -740,7 +740,7 @@ const game = {
   routes: [],                      // the way each colony's truck or boat came: { kind, home, colony, path } (see routePlan)
   bridges: [],                     // { s, b, tiles, len }: from shore tile s over the water `tiles` to land tile b
   bridgeStart: null,               // with the bridge tool: the tile of your coast the first click picked
-  sendPct: 25, tool: null, netDirty: true,
+  sendPct: 25, tool: null, netDirty: true,   // sendPct: every push sends a quarter of the free people (fixed: no send % buttons)
   nations: [],                     // AI nations
   hotbar: ['settlement', 'cabin', 'camp', null, null, null, null, null, null, null],   // the build bar: keys 1-9, 0
   barUsed: [3, 2, 1, 0, 0, 0, 0, 0, 0, 0], useTick: 3,   // when each slot was last built from: what you build takes the least recently used slot
@@ -4114,7 +4114,7 @@ function loadGame(sv) {
       else if (owner[n] && owner[n] !== owner[t]) pfront.add(t);
     }
   }
-  Object.assign(game, { time: sv.time, active: sv.active, peakPop: sv.peakPop, sendPct: sv.sendPct, unlocked: new Set(sv.unlocked) });
+  Object.assign(game, { time: sv.time, active: sv.active, peakPop: sv.peakPop, unlocked: new Set(sv.unlocked) });
   if (sv.hotbar) game.hotbar = sv.hotbar;
   if (sv.lastBuilt) game.lastBuilt = sv.lastBuilt;
   if (sv.barUsed) { game.barUsed = sv.barUsed; game.useTick = sv.useTick || 0; }
@@ -7926,13 +7926,13 @@ function clickAt(btn, x, y) {
         else if (c) game.active = c.id;
       }
     }
-    else if (owner[t.i] && !isMine(t.i)) act({ t: 'push', x: t.x, y: t.y, pct: game.sendPct });   // another player's land: attack it
+    else if (owner[t.i] && !isMine(t.i)) { tips.pushed = true; act({ t: 'push', x: t.x, y: t.y, pct: game.sendPct }); }   // another player's land: attack it
     else if (owner[t.i]) {                         // clicking inside one of your countries selects it
       inspect(null);
       const c = countryAt(t.i);
       if (c && cam.zoom < CFG.cityZoom) flyToCountry(c);
       else if (c && c.id !== game.active) { game.active = c.id; toast(`Viewing ${c.full}`); }
-    } else act({ t: 'push', x: t.x, y: t.y, pct: game.sendPct });
+    } else { tips.pushed = true; act({ t: 'push', x: t.x, y: t.y, pct: game.sendPct }); }
   } else if (btn === 2) {
     if (game.tool === 'bridge' && game.bridgeStart != null) game.bridgeStart = null;   // pick another start
     else if (game.tool) setTool(null);
@@ -7998,11 +7998,6 @@ window.addEventListener('keydown', e => {
   if (k === 'c' && !e.repeat) {
     const t = mouse.in ? hoverTile() : null;
     if (t) act({ t: 'paste', x: t.x, y: t.y, items: blueprint ? blueprint.items : null });
-  }
-  if (k === '[' || k === ']') {
-    const opts = [10, 25, 50, 100];
-    const j = clamp(opts.indexOf(game.sendPct) + (k === ']' ? 1 : -1), 0, opts.length - 1);
-    setPct(opts[j]);
   }
   if (k === 'm') toggleMapView();
   // lock-on keys: L Moon, V Vulcan, R Aries, Z Zeus, P Poseidon, U Sun (press again to let go)
@@ -8152,6 +8147,12 @@ function bindTouchButtons() {
   }
   $('dp-settle').addEventListener('click', () => { if (game.flying) act({ t: 'engine', id: game.flying.n }); else if (game.driving) act({ t: 'settle', id: game.driving.id }); });
   $('dp-park').addEventListener('click', () => cancelAll());
+  $('tip').addEventListener('click', e => {
+    if (e.target.closest('.tip-x')) closeTip(false);
+    else if (e.target.closest('.tip-off')) closeTip(true);
+  });
+  $('bm-tips').addEventListener('click', () => toggleTips());
+  renderTipsButton();
   $('bm-new').addEventListener('click', () => { if (confirm('Start a new map? This deletes your saved game.')) newGame(); });
 }
 // which buttons make sense right now
@@ -8439,14 +8440,6 @@ function buildMenu() {
     else if (what === 'unsupply') act({ t: 'supply', i: o.i, n: null });
     updateInspect();
   });
-  const pw = $('pct-buttons');
-  for (const p of [10, 25, 50, 100]) {
-    const el = document.createElement('div');
-    el.className = 'pbtn'; el.textContent = p + '%'; el.dataset.p = p;
-    el.addEventListener('click', () => setPct(p));
-    pw.appendChild(el);
-  }
-  setPct(game.sendPct);
 }
 function setTool(t) {
   if (t && !isUnlocked(t)) return toast(`${CFG.buildings[t].name} unlocks when your empire reaches ${CFG.buildings[t].unlock} people`);
@@ -8607,10 +8600,6 @@ function renderTechTree() {
   });
 }
 
-function setPct(p) {
-  game.sendPct = p;
-  document.querySelectorAll('.pbtn').forEach(el => el.classList.toggle('on', +el.dataset.p === p));
-}
 
 let toastTimer = 0;
 // Messages. A plain toast is a hint: one slot, the next hint replaces it. An alert (war, raids, a fallen
@@ -8653,6 +8642,113 @@ function toast(msg, opt) {
   const alerts = box.querySelectorAll('.tmsg.alert:not(.sticky), .tmsg.good');
   for (let j = 0; j < alerts.length - 3; j++) alerts[j].remove();   // at most 3 stacked
   if (!opt.sticky) setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 400); }, kind === 'alert' ? 9000 : 6000);
+}
+// ---------- tips: a box above the people meter ----------
+// The basic tips play at the start of every game, one at a time, each moving on once you've done it (or closed it).
+// A building's tip shows while you're placing that building, every time, until you close it with ×. "Don't show
+// tips again" turns them all off. What you've closed is kept in this browser (not in the save), so a new map or a
+// friend's world doesn't repeat it. Screen-only state: nothing here ever touches the game itself.
+const TIP_KEY = 'mc-tips';
+const tipStore = (() => { try { return JSON.parse(localStorage.getItem(TIP_KEY)) || {}; } catch (e) { return {}; } })();
+const tipSeen = new Set(tipStore.seen || []);
+function saveTips() {
+  tipStore.seen = [...tipSeen];
+  try { localStorage.setItem(TIP_KEY, JSON.stringify(tipStore)); } catch (e) { /* storage blocked: tips just come back */ }
+}
+const tips = { step: 0, began: false, pushed: false, had: 0, levels: null, flash: null, shown: '' };
+const myOfType = type => game.buildings.filter(b => b.type === type && owner[b.i] === ME + 1);
+const myCityLevels = () => { const m = {}; for (const b of myOfType('settlement')) m[b.i] = cityLevel(b); return m; };
+const START_TIPS = [
+  { title: 'Grow your land', icon: 'settlement',
+    text: () => `${say('Click', 'Tap')} just outside your border to push it out. Each push sends a quarter of your free people, and they regrow fastest when the meter below is half full.`,
+    done: () => tips.pushed },
+  { title: 'Get wood', icon: 'cabin',
+    text: () => `Pick the Logger's cabin and put it in a forest on your land. Its 5 workers cut the trees within 4 tiles.`,
+    start: () => { tips.had = myOfType('cabin').length; }, done: () => myOfType('cabin').length > tips.had },
+  { title: 'Get stone', icon: 'camp',
+    text: () => `Pick the Miner's camp and put it on the grey rocks on your land. Later it mines iron and uranium too.`,
+    start: () => { tips.had = myOfType('camp').length; }, done: () => myOfType('camp').length > tips.had },
+  { title: 'House more people', icon: 'settlement',
+    text: () => `When your city fills up, ${say('click', 'tap')} it and press Upgrade (or pick Settlement and ${say('click', 'tap')} the city). More housing, more people to grow with.`,
+    start: () => { tips.levels = myCityLevels(); },
+    done: () => { const now = myCityLevels(); return Object.keys(now).some(i => tips.levels[i] && now[i] > tips.levels[i]); } },
+];
+// one tip per thing you can place: what it's for and how to put it down
+const BUILD_TIPS = {
+  settlement: () => `Put it on your own land, at least 10 tiles from your other cities: 20 settlers move in and it houses 120. Put it on one of your cities instead to upgrade that city.`,
+  cabin: () => `Put it in or next to a forest on your land. Its 5 workers cut the trees within 4 tiles; two cabins close together share the same trees.`,
+  camp: () => `Put it on or next to rock on your land: grey for stone, rusty for iron, green flecks for uranium. Its 5 workers mine within 4 tiles.`,
+  station: () => `Put it on your land. It lays its own rail to your nearest station, and trains carry people and goods between your countries. Trucks leave from stations.`,
+  port: () => `Put it on your coast. It opens a sea route to your nearest port, and ships carry people and goods. Boats leave from ports.`,
+  bridge: () => `${say('Click', 'Tap')} your own coast, then the land across the water. It costs stone for every tile of water, more for each tile, so keep it short.`,
+  truck: () => say(`Click one of your stations: a truck rolls out with settlers. Drive it with the arrow keys or WASD to free land and press Space to found a colony.`,
+    `Tap one of your stations: a truck rolls out with settlers. Steer it with the pad to free land and tap Settle to found a colony.`),
+  boat: () => say(`Click one of your ports: a boat sails out with settlers. Steer it with the arrow keys or WASD to free land and press Space to found a colony.`,
+    `Tap one of your ports: a boat sails out with settlers. Steer it with the pad to free land and tap Settle to found a colony.`),
+  burner: () => `Burns wood for 8 MW of power. From City level up, cities need power to fill their extra housing, and mining rigs and some weapons need it to run.`,
+  rig: () => `${say('Click', 'Tap')} one of your logger's cabins or miner's camps to upgrade it: 3x the output, and its workers are freed. It needs 4 MW of power.`,
+  solar: () => `1.5 MW forever, with no fuel. Each panel takes a tile, so cover spare land with them.${say(' Drag a box over panels and press C to paste copies.', '')}`,
+  nuclear: () => `Must stand on the coast. Makes 8,000 MW from a little uranium: mine the green-flecked uranium with a miner's camp, and trains and ships bring it here.`,
+  mortar: () => `Fires by itself at nations you're at war with, up to 22 tiles away: their weapons first, then their cities. Each shell costs 5 iron.`,
+  turret: () => `Guns down enemy soldiers pushing into your land within 9 tiles, by itself. Put a few along a border you're attacked across.`,
+  airdef: () => `Shoots down shells and missiles aimed within 14 tiles of it. Each interception costs 8 iron, and it uses 2 MW.`,
+  silo: () => `Once it's built, ${say('press F, then click', 'tap Fire, then tap')} a target up to 110 tiles away. Each missile costs 10 wood and 60 iron.`,
+  nuke: () => `Once it's built, ${say('press K, then click', 'tap Nuke, then tap')} a target up to 220 tiles away. It wipes out everything within 16 tiles, yours too. Each bomb costs 200 iron and 50 uranium.`,
+  drill: () => `Only on polar ice. Makes rocket fuel for a launch pad in the same country, so build a pad there too. Uses 6 MW.`,
+  pad: () => `Builds a rocket for 100 iron, and your ice drills in the same country fuel it. Once it's fuelled, ${say('click', 'tap')} the pad to fly the rocket.`,
+};
+// which tip to show right now, or null
+function currentTip() {
+  if (tipStore.off || game.over || !game.started) return null;
+  while (tips.step < START_TIPS.length) {          // each step moves on once you've done it (counted from when it began)
+    const s = START_TIPS[tips.step];
+    if (!tips.began) { if (s.start) s.start(); tips.began = true; }
+    if (!s.done()) break;
+    if (tips.shown === 's' + tips.step) tips.flash = { title: s.title, until: performance.now() + 1400 };
+    tips.step++; tips.began = false;
+  }
+  if (tips.flash && performance.now() < tips.flash.until) return { key: 'f' + tips.flash.title, done: true, title: tips.flash.title, icon: null };
+  tips.flash = null;
+  const s = START_TIPS[tips.step], t = game.tool;
+  if (s && (!t || t === s.icon)) return { key: 's' + tips.step, start: true, title: s.title, icon: s.icon, text: s.text() };
+  if (t && BUILD_TIPS[t] && !tipSeen.has(t)) return { key: 'b' + t, type: t, title: CFG.buildings[t].name, icon: t, text: BUILD_TIPS[t]() };
+  return null;
+}
+function updateTips() {
+  const tip = currentTip(), box = $('tip');
+  const key = tip ? tip.key : '';
+  if (key === tips.shown) return;
+  tips.shown = key;
+  box.hidden = !tip;
+  if (!tip) return;
+  box.classList.toggle('done', !!tip.done);
+  box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
+  box.innerHTML = tip.done
+    ? `<div class="tip-ok">✓</div><div class="tip-main"><div class="tip-t">${tip.title}: done!</div></div>`
+    : `<div class="tip-ic">${SVG[tip.icon] || ''}</div>
+      <div class="tip-main">
+        <div class="tip-t">${tip.start ? `<span class="tip-n">Tip ${tips.step + 1} of ${START_TIPS.length}</span>` : '<span class="tip-n">How to build</span>'}${tip.title}</div>
+        <div class="tip-d">${tip.text}</div>
+        <button class="tip-off">Don't show tips again</button>
+      </div>
+      <button class="tip-x" title="${tip.start ? 'Next tip' : 'Got it: don\'t show this tip again'}">×</button>`;
+  box.dataset.key = key;
+}
+function closeTip(all) {
+  const key = $('tip').dataset.key || '';
+  if (all) {
+    tipStore.off = true; saveTips();
+    toast('Tips are off. Turn them back on in the Build menu.');
+  } else if (key[0] === 's') { tips.step++; tips.began = false; }
+  else if (key[0] === 'b') { tipSeen.add(key.slice(1)); saveTips(); }
+  tips.shown = null; updateTips(); renderTipsButton();
+}
+function renderTipsButton() { $('bm-tips').textContent = tipStore.off ? 'Show tips' : 'Tips off'; }
+function toggleTips() {
+  tipStore.off = !tipStore.off;
+  if (!tipStore.off) { tipSeen.clear(); tips.step = 0; tips.began = false; tips.pushed = false; }   // from the top again
+  saveTips(); renderTipsButton(); tips.shown = null; updateTips();
+  toast(tipStore.off ? 'Tips are off' : 'Tips are on: they start again from the first one');
 }
 // fly the camera to a spot on the disk, close enough to see what's happening there
 function flyToSpot([x, y]) {
@@ -8727,6 +8823,7 @@ function updateHud() {
   const C = activeCountry();
   if (!C) return;                                  // game over: nothing left to show
   if (menuOpen) updateBuildMenu();
+  updateTips();
   const mine = myCountries(), alive = mine.length;
   $('val-country').textContent = C.full;
   $('country-count').textContent = alive > 1 ? `${mine.indexOf(C) + 1} of ${alive}` : '';
@@ -8805,7 +8902,6 @@ function updateHud() {
   $('val-people').title = `${C.short}'s ${C.pw.cities} ${C.pw.cities === 1 ? 'city houses' : 'cities house'} ${fmtNum(C.capBase)} without power, plus ${fmtNum(C.powCap || 0)} of up to ${fmtNum(C.pw.capPow)} more on power (${CFG.settlement.perMW} people per spare MW). Keeps a crew of ${fmtNum(crewOf(C))}: trains and ships bring people when it's short.`;
   $('people-fill').style.width = (C.cap ? clamp(C.people / C.cap, 0, 1) * 100 : 0) + '%';
   $('people-rate').innerHTML = (inc.people >= 1 ? `<span class="incoming">+${fmtNum(inc.people)} arriving</span> ` : '') + (C.growth > 0 ? `+${C.growth.toFixed(1)} / sec` : C.growth < 0 ? `<span style="color:var(--bad)">Overcrowded: ${C.growth.toFixed(1)} / sec</span>` : (C.people > C.cap + 0.5 ? 'Crew on hand' : C.people >= C.cap - 0.5 ? 'Full' : '')) + (C.fireCap > 0 ? ` <span style="color:var(--bad)">Under fire</span>` : '');
-  $('send-n').textContent = `= ${sendFrom(C)} people`;
   $('bar-note').textContent = C.pw.workers
     ? `${fmtNum(Math.min(C.people, C.pw.workers))} at work${C.staff < 0.999 ? ` (need ${C.pw.workers})` : ''} · regrows fastest at half full`
     : 'regrows fastest at half full';
@@ -8960,7 +9056,7 @@ function updateHover() {
     const n = TC ? crewFor(TC) : 0, kit = TC ? kitFor(TC, cost) : {};
     const load = Object.entries(kit).filter(([, v]) => v > 0).map(([r, v]) => `${v} ${r}`).join(', ');
     html += `<div class="${n >= 2 ? 'g' : 'r'}">${n >= 2 ? `Carries ${n} people${load ? ', ' + load : ''}` : `No free people to crew it${TC ? ' in ' + TC.short : ''}`}</div>`;
-    html += `<div class="d">Crew and cargo: your send % (${game.sendPct}%) of ${TC ? TC.short + "'s" : 'the'} free people and stock, at least ${CFG.drive.minCrew} people and ${CFG.expeditionKit.wood} wood and ${CFG.expeditionKit.stone} stone when it has them</div>`;
+    html += `<div class="d">Crew and cargo: a quarter of ${TC ? TC.short + "'s" : 'the'} free people and stock, at least ${CFG.drive.minCrew} people and ${CFG.expeditionKit.wood} wood and ${CFG.expeditionKit.stone} stone when it has them</div>`;
     html += `<div class="d">You drive it to free land and settle a colony there. The colony's first ${bdef.vehicle} links home along the way it came.</div>`;
   } else if (type === 'settlement') {
     const S = CFG.settlement, V = S.levels[0];
