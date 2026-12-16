@@ -502,6 +502,11 @@ const SHAPES = {
     <circle cx="-7" cy="6" r="2.6" fill="#2b3038"/><circle cx="7" cy="6" r="2.6" fill="#2b3038"/>
     <circle cx="-7" cy="6" r="1" fill="#8d969e"/><circle cx="7" cy="6" r="1" fill="#8d969e"/>`,
   bolt: `<path d="M2 -11 L-7 2 H-1 L-3 11 L7 -3 H1 Z" fill="#f2c14e" stroke="#5a4310" stroke-width="0.9" stroke-linejoin="round"/>`,
+  // the wood icon: three cut logs in a little pyramid (sprites/log.png draws it in pixels)
+  log: `<ellipse cx="1" cy="11" rx="10" ry="2.2" fill="#000" opacity="0.2"/>
+    <g stroke="#3e2414" stroke-width="0.9">${[[-3, -3.5], [-8, 5], [2, 5]].map(([x, y]) =>
+      `<path d="M${x} ${y - 4.6} L${x + 7} ${y - 8.6} A4.6 4.6 0 0 1 ${x + 7} ${y + 0.6} L${x} ${y + 4.6} Z" fill="#8a5a32"/>`).join('')}
+    ${[[-8, 5], [2, 5], [-3, -3.5]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.6" fill="#e3c58d"/><circle cx="${x}" cy="${y}" r="2.8" fill="none" stroke="#c9a66b" stroke-width="1"/>`).join('')}</g>`,
   station: `<rect x="-10" y="-8" width="24" height="20" fill="#000" opacity="0.22"/>
     <rect x="-12" y="-10" width="24" height="20" rx="2" fill="#a3aab1" stroke="#4c535b" stroke-width="1"/>
     <path d="M-9 -2 V6 M-4 -2 V6 M1 -2 V6 M6 -2 V6" stroke="#6b5240" stroke-width="1.6"/>
@@ -675,7 +680,7 @@ function ladderSteps(type, have) {
   }
   return have ? null : steps;
 }
-const RES_ICON = { wood: 'tree', stone: 'rock', iron: 'ore', fuel: 'fuel', uranium: 'uranium' };
+const RES_ICON = { wood: 'log', stone: 'rock', iron: 'ore', fuel: 'fuel', uranium: 'uranium' };
 
 // ======================================================================
 // world state

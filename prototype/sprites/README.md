@@ -35,6 +35,6 @@ Running it overwrites those PNGs, so if you hand-paint one, take its name out of
 | Trees | `treeA` `treeB` `treeC` `treeD` `tree` (icon) |
 | Stone | `rockA` `rockB` `rockC` `rock` (icon) |
 | Iron ore | `oreA` `oreB` `oreC` `ore` (icon) |
-| Icons | `person` `bolt` `fuel` |
+| Icons | `person` `bolt` `log` (wood) `fuel` |
 
 Trees, stone and ore are drawn thousands of times on screen, so a skin for those changes the look of the whole map.

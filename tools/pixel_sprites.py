@@ -556,6 +556,25 @@ def bolt():
     return s.image()
 
 
+def log():
+    """The wood icon: three cut logs stacked in a little pyramid, their pale ends with rings toward you."""
+    s = Sprite()
+    logs = [(-3, -3.5), (-8, 5), (2, 5)]                         # end centres: top, bottom left, bottom right
+    r, dx, dy = 4.6, 7, -4                                       # end radius; where each log's far end lies
+    s.blob_shadow(1, 10.5, 11, 2.6)
+    for cx, cy in logs:                                          # bark: a band back to a rounded far end
+        s.disc(cx + dx, cy + dy, r, '#6e4426')
+        s.poly([(cx, cy - r), (cx + dx, cy - r + dy), (cx + dx, cy + r + dy), (cx, cy + r)], '#8a5a32')
+        s.poly([(cx, cy - r), (cx + dx, cy - r + dy), (cx + dx, cy - r * 0.2 + dy), (cx, cy - r * 0.2)], '#a8744e')   # lit top
+    for cx, cy in logs[1:] + logs[:1]:                           # the cut ends, the top one last (in front)
+        s.disc(cx, cy, r, '#e3c58d')
+        s.disc(cx, cy, r * 0.62, '#c9a66b')
+        s.disc(cx, cy, r * 0.25, '#a8814f')
+        s.disc(cx - r * 0.35, cy - r * 0.45, r * 0.2, '#f2dcae')  # light on the upper left
+    s.outline('#3e2414')
+    return s.image()
+
+
 def fuel():
     """The rocket-fuel icon: a blue drop."""
     s = Sprite()
@@ -935,7 +954,7 @@ SPRITES = {
     'turret': lambda: defence('turret'), 'turretBase': lambda: defence('turret', 'base'), 'turretGun': lambda: defence('turret', 'top'),
     'mortar': lambda: defence('mortar'), 'mortarBase': lambda: defence('mortar', 'base'), 'mortarTube': lambda: defence('mortar', 'top'),
     'airdef': lambda: defence('airdef'), 'airdefBase': lambda: defence('airdef', 'base'), 'airdefTop': lambda: defence('airdef', 'top'),
-    'rocket': rocket, 'person': person, 'bolt': bolt, 'fuel': fuel,
+    'rocket': rocket, 'person': person, 'bolt': bolt, 'fuel': fuel, 'log': log,
 }
 
 

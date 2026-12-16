@@ -177,10 +177,10 @@ function hit(wk) {
 
 // a gatherer's blow brings in a piece: "+1" and the resource's icon float up off the tree, like the game's harvest pops
 const RES_COLOR = { wood: '#e0a96d', stone: '#d6dade' };
-// the same icons as the game's top bar (a tree for wood, a rock for stone)
-const RES_ICON = { wood: 'tree', stone: 'rock' };
+// the same icons as the game's top bar (a stack of logs for wood, a rock for stone)
+const RES_ICON = { wood: 'log', stone: 'rock' };
 const ICONS = {};
-for (const k of ['tree', 'rock']) { ICONS[k] = new Image(); ICONS[k].src = `prototype/sprites/${k}.png`; }
+for (const k of ['log', 'rock']) { ICONS[k] = new Image(); ICONS[k].src = `prototype/sprites/${k}.png`; }
 function collect(wk) {
   const tg = wk.target, pl = site[wk.job];
   pl.n = Math.min(12, pl.n + 1);
