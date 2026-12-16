@@ -51,7 +51,7 @@ function layout() {
   for (let x = forest.x0 + 3; x < forest.x1; x += ri(6, 10)) trees.push({ x: x + ri(-1, 1), y: GY + ri(-2, 3), h: ri(14, 22), shake: 0, wood: ri(2, 4), stump: 0 });
   trees.sort((a, b) => a.y - b.y);
   rocks = [];
-  for (let x = quarry.x0 + 2; x < quarry.x1 - 4; x += ri(7, 11)) rocks.push({ x, y: GY + ri(-2, 3), r: ri(4, 7), shake: 0 });
+  for (let x = quarry.x0 + 2; x < quarry.x1 - 4; x += ri(7, 11)) rocks.push({ x, y: GY + ri(-2, 3), r: ri(4, 7), shake: 0, peb: ri(0, 2) ? 0 : ri(0, 1) ? 1 : -1 });
   rocks.sort((a, b) => a.y - b.y);
 
   // the town: a hall in the middle, houses around it (built ones stand; the others wait for wood and stone)
@@ -254,12 +254,38 @@ function drawTree(t) {
   }
 }
 
+// A boulder the way the game draws its rocks, seen from the side: a dark outline, a bright face up and to the left,
+// darker faces to the right and underneath, a shadow on the grass, and now and then a smaller stone beside it.
+// Painted pixel by pixel once, into a little picture of its own, then just placed each frame.
+const ROCK = { line: '#3e4348', hi: '#c2c8cd', lit: '#9aa1a8', mid: '#7b8289', dark: '#5f666d', shadow: 'rgba(0,0,0,0.22)' };
+function rockSprite(r) {
+  if (r.spr) return r.spr;
+  const big = { dx: 0, w: r.r, h: Math.round(r.r * 1.35) };
+  const parts = r.peb ? [{ dx: r.peb * (r.r + 1), w: Math.max(2, Math.round(r.r * 0.5)), h: Math.max(3, Math.round(r.r * 0.8)) }, big] : [big];
+  const PW = r.r * 4 + 8, PH = big.h + 3, ox = PW / 2, oy = big.h + 1;   // (ox, oy): the rock's foot in the picture
+  const c = document.createElement('canvas'); c.width = PW; c.height = PH;
+  const q = c.getContext('2d'), P = (x, y, col) => { q.fillStyle = col; q.fillRect(ox + x, oy + y, 1, 1); };
+  for (const p of parts) for (let x = -p.w - 1; x <= p.w + 2; x++) P(p.dx + x, 0, ROCK.shadow);   // shadow, off to the right
+  for (const p of parts) {
+    // inside: rounded on top, squarer at the foot so it sits flat on the ground
+    const inside = (x, y) => {
+      const nx = Math.abs((x + 0.5) / p.w), ny = (y + 0.5 - p.h / 2) / (p.h / 2), e = ny > 0 ? 2.2 : 4;
+      return nx ** e + Math.abs(ny) ** e <= 1.02;
+    };
+    for (let y = 0; y < p.h; y++) for (let x = -p.w; x < p.w; x++) {
+      if (!inside(x, y)) continue;
+      const nx = (x + 0.5) / p.w, ny = (y + 0.5 - p.h / 2) / (p.h / 2);
+      const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
+      const col = edge ? ROCK.line : ny - nx > 0.35 ? ROCK.hi : nx > 0.45 ? ROCK.dark : ny < -0.35 ? ROCK.mid : ROCK.lit;
+      P(p.dx + x, -1 - y, col);
+    }
+  }
+  r.spr = { c, ox, oy };
+  return r.spr;
+}
 function drawRock(r) {
-  const sh = r.shake ? Math.round(Math.sin(now * 50) * r.shake) : 0, x = r.x + sh;
-  g.fillStyle = '#6d6b7e'; g.beginPath(); g.ellipse(x, r.y - r.r * 0.55, r.r, r.r * 0.75, 0, Math.PI, 0); g.fill();
-  R(x - r.r, r.y - 1, r.r * 2, 1, '#55536a');
-  g.fillStyle = '#9896ab'; g.beginPath(); g.ellipse(x - r.r * 0.25, r.y - r.r * 0.7, r.r * 0.55, r.r * 0.45, 0, Math.PI, 0); g.fill();
-  R(x - r.r * 0.45, r.y - r.r * 1.05, 2, 1, '#c8c6d8');
+  const sh = r.shake ? Math.round(Math.sin(now * 50) * r.shake) : 0, s = rockSprite(r);
+  g.drawImage(s.c, Math.round(r.x + sh - s.ox), Math.round(r.y - s.oy));
 }
 
 function drawHouse(h) {
