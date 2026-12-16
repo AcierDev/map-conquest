@@ -108,12 +108,12 @@ function pickTarget(wk) {
 function update(dt) {
   for (const wk of workers) {
     wk.t -= dt;
-    if (wk.role === 'gather') {                     // chop / mine forever; every third blow brings in a piece
+    if (wk.role === 'gather') {                     // chop / mine forever; every sixth blow brings in a piece
       const before = Math.floor(wk.swing);
       wk.swing += dt * 2.4;
       if (Math.floor(wk.swing) !== before) {
         hit(wk);
-        if (++wk.hits % 3 === 0) collect(wk);
+        if (++wk.hits % 6 === 0) collect(wk);
       }
       continue;
     }
@@ -175,13 +175,17 @@ function hit(wk) {
   for (let k = 0; k < (wk.job === 'wood' ? 3 : 4); k++) sparks.push({ x, y, vx: rnd(-25, 25), vy: rnd(-45, -15), a: 1, col });
 }
 
-// a gatherer's blow brings in a piece: "+1 wood" floats up off the tree, like the game's harvest pops
+// a gatherer's blow brings in a piece: "+1" and the resource's icon float up off the tree, like the game's harvest pops
 const RES_COLOR = { wood: '#e0a96d', stone: '#d6dade' };
+// the same icons as the game's top bar (a tree for wood, a rock for stone)
+const RES_ICON = { wood: 'tree', stone: 'rock' };
+const ICONS = {};
+for (const k of ['tree', 'rock']) { ICONS[k] = new Image(); ICONS[k].src = `prototype/sprites/${k}.png`; }
 function collect(wk) {
   const tg = wk.target, pl = site[wk.job];
   pl.n = Math.min(12, pl.n + 1);
   const top = wk.job === 'wood' ? tg.y - tg.h - 2 : tg.y - tg.r * 1.6 - 2;
-  if (floaters.length < 30) floaters.push({ x: tg.x + rnd(-1.5, 1.5), y: top, t: 0, text: `+1 ${wk.job}`, col: RES_COLOR[wk.job] });
+  if (floaters.length < 30) floaters.push({ x: tg.x + rnd(-1.5, 1.5), y: top, t: 0, text: '+1', icon: RES_ICON[wk.job], col: RES_COLOR[wk.job] });
 }
 function deliver(wk) {
   wk.carry = false; wk.state = 'home'; wk.t = rnd(0.2, 0.6);
@@ -387,11 +391,18 @@ function draw() {
     const pop = f.t < 0.2 ? 0.6 + 0.4 * (f.t / 0.2) : 1;
     ctx.font = `800 ${Math.round(fs * pop)}px system-ui, 'Segoe UI', sans-serif`;
     ctx.globalAlpha = Math.max(0, Math.min(1, Math.min(f.t * 8, (1.6 - f.t) * 2.5)));
-    const half = ctx.measureText(f.text).width / 2 + 4 * DPR;
+    const img = f.icon && ICONS[f.icon], ic = img && img.complete && img.naturalWidth ? Math.round(fs * pop * 1.8) : 0;   // the icon after the "+1"
+    const tw = ctx.measureText(f.text).width, gap = ic ? 2 * DPR : 0, half = (tw + gap + ic) / 2 + 4 * DPR;
     const x = Math.max(half, Math.min(cv.width - half, f.x * S * DPR)), y = (f.y - f.t * 7) * S * DPR;   // (kept on screen)
+    const tx = x - (gap + ic) / 2;
     ctx.lineWidth = 3 * DPR; ctx.strokeStyle = 'rgba(14,18,26,0.85)';
-    ctx.strokeText(f.text, x, y);
-    ctx.fillStyle = f.col; ctx.fillText(f.text, x, y);
+    ctx.strokeText(f.text, tx, y);
+    ctx.fillStyle = f.col; ctx.fillText(f.text, tx, y);
+    if (ic) {                                      // on a dark disc, so a tree still reads in front of the forest
+      const ix = Math.round(tx + tw / 2 + gap), iy = Math.round(y - ic / 2);
+      ctx.fillStyle = 'rgba(14,18,26,0.7)'; ctx.beginPath(); ctx.arc(ix + ic / 2, iy + ic / 2, ic * 0.46, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(img, ix, iy, ic, ic);
+    }
   }
   ctx.globalAlpha = 1;
 }
