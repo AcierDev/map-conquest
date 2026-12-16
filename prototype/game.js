@@ -589,6 +589,7 @@ for (const [name, inner] of Object.entries(SHAPES)) {
 }
 
 SHAPES.portHouse = SHAPES.port;                   // the harbour house a port is drawn with on the map (see drawPort)
+SHAPES.stationHouse = SHAPES.station;             // the station hall drawn beside its track on the map (see drawRailStation)
 // Pixel-art skins. Put a PNG named after any SHAPES key in prototype/sprites/ (sprites/boat.png,
 // sprites/settle1.png, ...) and list the name in sprites/sprites.json: it replaces the drawn shape on the map
 // and in the HUD. Anything not listed keeps its drawn shape. See sprites/README.md.
@@ -5812,6 +5813,48 @@ function drawPort(b, z, k) {
   // the harbour house, a little inland, its crane toward the sea
   drawTurnedSprite('portHouse', sx - dx * u * 0.18, sy - dy * u * 0.18 - u * 0.1, u * 1.3, 0, dx < -0.2);
 }
+// A station sits on its real rail line: the track runs through its tile along the way its rail leaves (ending in
+// a buffer stop behind it), the hall stands beside the track, and a truck waits by the hall, ready to launch.
+// A station with no rail yet gets a short stretch of track, buffers at both ends.
+function drawRailStation(b, z, k) {
+  const x = b.i % W + 0.5, y = ((b.i / W) | 0) + 0.5, L = game.links.find(q => q.kind === 'rail' && (q.a === b.i || q.b === b.i));
+  let vx = 1, vy = 0;
+  if (L) {
+    const n = L.path.length - 1, t = L.path[L.a === b.i ? Math.min(1, n) : Math.max(0, n - 1)], [tx, ty] = tileCenter(t);
+    const d = Math.hypot(tx - x, ty - y);
+    if (d > 0.01) { vx = (tx - x) / d; vy = (ty - y) / d; }
+  }
+  const [sx, sy] = toScreen(x, y), [ax, ay] = toScreen(x + vx, y + vy);
+  const D = Math.hypot(ax - sx, ay - sy) || 1, dx = (ax - sx) / D, dy = (ay - sy) / D, u = z * k;
+  // the track: sleepers, then two rails, the way strokeRoute draws a rail line, so it runs on into the line
+  const back = u * 0.9, front = L ? u * 0.5 : u * 0.9, nx = -dy, ny = dx;
+  const seg = () => { ctx.beginPath(); ctx.moveTo(sx - dx * back, sy - dy * back); ctx.lineTo(sx + dx * front, sy + dy * front); };
+  ctx.lineCap = 'butt';
+  seg(); ctx.setLineDash([Math.max(1.5, z * 0.13), Math.max(3, z * 0.3)]);
+  ctx.lineWidth = Math.max(4, z * 0.6); ctx.strokeStyle = '#6b4f3a'; ctx.stroke(); ctx.setLineDash([]);
+  for (const o of [-0.13, 0.13]) {
+    ctx.beginPath(); ctx.moveTo(sx - dx * back + nx * o * u, sy - dy * back + ny * o * u); ctx.lineTo(sx + dx * front + nx * o * u, sy + dy * front + ny * o * u);
+    ctx.lineWidth = Math.max(1, z * 0.06); ctx.strokeStyle = '#59616a'; ctx.stroke();
+  }
+  const buffer = (px, py) => {                      // a buffer stop: a red beam across the end of the track
+    ctx.beginPath(); ctx.moveTo(px - nx * u * 0.24, py - ny * u * 0.24); ctx.lineTo(px + nx * u * 0.24, py + ny * u * 0.24);
+    ctx.lineWidth = Math.max(2, u * 0.12); ctx.strokeStyle = '#2a1f1a'; ctx.stroke();
+    ctx.lineWidth = Math.max(1, u * 0.07); ctx.strokeStyle = '#c9553a'; ctx.stroke();
+  };
+  buffer(sx - dx * back, sy - dy * back);
+  if (!L) buffer(sx + dx * front, sy + dy * front);
+  // the hall beside the track, on the side away from the viewer (up the screen), and a truck parked by it
+  const side = ny < 0 || (Math.abs(ny) < 0.2 && nx < 0) ? 1 : -1, px = nx * side, py = ny * side;
+  const off = u * (0.55 + 0.4 * Math.abs(px));     // the hall is wider than it is tall: further out beside an upright track
+  const hx = sx + px * off - dx * u * 0.15, hy = sy + py * off - dy * u * 0.15;
+  // the truck stands beside the hall: toward the track's buffer end, or (by an upright track) on the hall's far side
+  const tdir = Math.abs(dx) > 0.35 ? -Math.sign(dx) : Math.sign(px) || 1;
+  const tx = hx + tdir * u * 0.95, ty = hy + u * 0.12;
+  const truck = () => drawTurnedSprite('truck', tx, ty, u * 0.7, 0, tdir < 0);
+  if (ty < hy) truck();
+  drawTurnedSprite('stationHouse', hx, hy - u * 0.2, u * 1.3);
+  if (ty >= hy) truck();
+}
 function drawSprite(name, wx, wy, sizePx, alpha = 1) {
   const ras = RAS[name];
   if (!ras) return;
@@ -6090,6 +6133,7 @@ function render() {
       const k = popScale(b);
       if (DEFENCE_TOPS[b.type]) { drawDefence(b, z * k); continue; }
       if (b.type === 'port' && RAS.portHouse) { drawPort(b, z, k); continue; }
+      if (b.type === 'station' && RAS.stationHouse) { drawRailStation(b, z, k); continue; }
       drawSprite(b.type, x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * (b.type === 'solar' ? 1.15 : b.type === 'pad' ? 1.7 : 1.25));
     }
     for (const b of game.buildings) {               // workers out on the tiles, then smoke on top of everything

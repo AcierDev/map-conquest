@@ -301,28 +301,38 @@ def pad():
     return s.image(shadow=(16, 29, 14))
 
 
-def station():
-    """Train station, front-on: a plaster hall with a red hipped roof and a clock, rails along the front."""
-    s = Sprite()
-    # rails in front: wooden sleepers under two steel rails
-    for x in range(3, 29, 3):
-        s.rect(x, 23, 2, 5, 'b')
-    s.rect(2, 24, 28, 1, 'M'); s.rect(2, 26, 28, 1, 'm')
+def station_hall(s):
+    """The station hall, front-on: plaster under a red hipped roof with a clock, on a stone platform."""
     s.rect(4, 21, 24, 2, 't'); s.rect(4, 21, 24, 1, '#e8dcc0')          # stone platform
-    # the hall
     s.rect(6, 11, 20, 10, 'w'); s.rect(24, 11, 2, 10, 'W')
     s.rect(14, 15, 4, 6, 'd'); s.px(15, 14, 'd'); s.px(16, 14, 'd')      # arched door
     for x in (8, 20):                                                     # tall windows
         s.rect(x, 14, 2, 4, 'y'); s.px(x, 13, 'y')
-    # red hipped roof, lit on the left
-    for row in range(5):
+    for row in range(5):                                                  # red hipped roof, lit on the left
         y = 10 - row
         for x in range(4 + row, 28 - row):
             s.px(x, y, 'R' if x < 16 else 'r')
     s.rect(4, 10, 24, 1, 'q')
     s.rect(14, 4, 4, 3, 'e'); s.px(15, 5, 'k'); s.px(16, 5, 'k'); s.px(16, 4, 'k')   # clock on the ridge
+
+
+def station():
+    """Build-menu icon: the station hall with rails along the front."""
+    s = Sprite()
+    for x in range(3, 29, 3):                                             # wooden sleepers under two steel rails
+        s.rect(x, 23, 2, 5, 'b')
+    s.rect(2, 24, 28, 1, 'M'); s.rect(2, 26, 28, 1, 'm')
+    station_hall(s)
     s.outline()
     return s.image(shadow=(16, 29, 14))
+
+
+def station_house():
+    """The hall alone: on the map the game lays the track beside it, along the station's real rail line."""
+    s = Sprite()
+    station_hall(s)
+    s.outline()
+    return s.image(shadow=(16, 24, 13))
 
 
 def harbour(s):
@@ -973,7 +983,7 @@ SPRITES = {
     'settle1': settle1, 'settle2': settle2, 'settle3': settle3, 'settle4': settle4,
     'settlement': settle2,             # build-menu icon
     'rig': rig, 'camp': camp, 'silo': silo, 'pad': pad,
-    'station': station, 'port': port, 'portHouse': port_house, 'burner': burner, 'solar': solar, 'drill': drill,
+    'station': station, 'stationHouse': station_house, 'port': port, 'portHouse': port_house, 'burner': burner, 'solar': solar, 'drill': drill,
     'turret': lambda: defence('turret'), 'turretBase': lambda: defence('turret', 'base'), 'turretGun': lambda: defence('turret', 'top'),
     'mortar': lambda: defence('mortar'), 'mortarBase': lambda: defence('mortar', 'base'), 'mortarTube': lambda: defence('mortar', 'top'),
     'airdef': lambda: defence('airdef'), 'airdefBase': lambda: defence('airdef', 'base'), 'airdefTop': lambda: defence('airdef', 'top'),
