@@ -2446,8 +2446,9 @@ const poweredShare = c => c && c.pw && c.pw.capPow > 0 ? clamp((c.powCap || 0) /
 // An AI nation's cities count as fully powered.
 function settlementCap(b) {
   const lvl = cityLevel(b);
-  if (!owner[b.i]) return levelDef(lvl).housing;
-  return unpoweredHousing(lvl) + poweredHousing(lvl) * poweredShare(countryAt(b.i));
+  const extra = b.garrison || 0;                   // a garrison (the ?garrison= cheat): that many more people it holds
+  if (!owner[b.i]) return levelDef(lvl).housing + extra;
+  return unpoweredHousing(lvl) + poweredHousing(lvl) * poweredShare(countryAt(b.i)) + extra;
 }
 // the people a city may not be shelled below (only troops finish it)
 const shellFloor = b => CFG.settlement.shellFloor * settlementCap(b);
@@ -3898,8 +3899,26 @@ function resetSimCaches() {
 
 // ---------- saving ----------
 let noSave = false;
+// A cheat, for playing around: ?garrison=500000&nation=Lordinoris gives that nation's biggest city that many more
+// people, who live there and defend it (it's saved). Done once: the link's ?garrison is then taken off the address.
+function applyGarrison(n, name) {
+  const key = name.trim().toLowerCase();
+  const nat = game.nations.find(q => q.alive && key && (q.full.toLowerCase().includes(key) || q.short.toLowerCase().includes(key)));
+  const msg = t => setTimeout(() => toast(t, { alert: true }), 1500);
+  if (!nat || !(n > 0)) return msg(`Garrison: no nation called "${name}" on this map`);
+  const k = nat.id + 1, city = allCities().filter(b => aiOf[b.i] === k).sort((a, b) => settlementCap(b) - settlementCap(a))[0];
+  if (!city) return msg(`Garrison: ${nat.full} has no city`);
+  city.garrison = (city.garrison || 0) + n;
+  recomputeNations();
+  city.pop = (city.pop || 0) + n; nat.people = Math.min(nat.cap, nat.people + n);
+  const u = new URL(location.href); u.searchParams.delete('garrison'); u.searchParams.delete('nation');
+  history.replaceState(null, '', u);
+  setTimeout(() => saveGame(), 500);
+  msg(`${fmtNum(n)} people now hold ${cityName(city)} in ${nat.full}`);
+  cam.x = city.i % W + 0.5; cam.y = ((city.i / W) | 0) + 0.5;
+}
 // what a building remembers across a reload besides where it is: its tallies, and a launch pad's rocket and pause
-const KEPT = ['shots', 'stops', 'killed', 'rocket', 'paused', 'supply', 'up', 'pop'];
+const KEPT = ['shots', 'stops', 'killed', 'rocket', 'paused', 'supply', 'up', 'pop', 'garrison'];
 function keptState(b) {
   let out = null;
   for (const k of KEPT) if (b[k]) (out || (out = {}))[k] = k === 'rocket' ? { iron: b.rocket.iron, fuel: b.rocket.fuel } : b[k];
@@ -9119,6 +9138,7 @@ function start() {
       return;
     }
   }
+  if (params.has('garrison')) applyGarrison(+params.get('garrison') || 0, params.get('nation') || '');
   buildMenu();
   bindTouchButtons();
   checkUnlocks(true);
