@@ -405,7 +405,7 @@ const NET = (() => {
 
   // ---------------------------------------------------------------- boot (called by game.js once the world is made)
   function boot() {
-    addInviteButton();
+    addLeaveButton();
     if (HOST) return startHosting(HOST);
     if (JOIN) { noSave = true; showJoin(); backgroundTicker(); }
   }
@@ -462,21 +462,24 @@ const NET = (() => {
     hideOverlay();
     document.body.appendChild(el(`<div id="mp-ov"><div class="mp-card"><h2>Shared world</h2><p>${msg}</p><button class="mp-go" onclick="location.reload()">Reload</button></div></div>`));
   }
-  function addInviteButton() {                     // on the HUD (mouse) and on the touch bar (phones)
-    if (JOIN) return;
-    const press = () => (S.role === 'host' ? toggleInvite() : startHosting());
+  function addLeaveButton() {                      // on the HUD (mouse) and on the touch bar (phones): back to the home screen
+    const leave = () => {
+      const others = S.role === 'host' ? members.size : 0;
+      if (others && !confirm(`Leave the game? Your world runs on your screen, so ${others === 1 ? 'the friend' : `the ${others} friends`} playing in it will be cut off.`)) return;
+      location.href = '../';                       // (the game saves itself as the page closes)
+    };
     const bar = document.getElementById('hudbtns'), home = document.querySelector('#tbar [data-act="home"]');
     if (bar) {
       const b = document.createElement('button');
-      b.className = 'hudbtn'; b.id = 'mp-btn'; b.title = 'Play this world with friends: they get an empire of their own on your map';
-      b.textContent = 'Invite';
-      b.addEventListener('click', press);
+      b.className = 'hudbtn'; b.id = 'mp-btn'; b.title = 'Leave the game and go back to the home screen (your game is saved)';
+      b.textContent = 'Leave game';
+      b.addEventListener('click', leave);
       bar.appendChild(b);
     }
     if (home) {
       const b = document.createElement('button');
-      b.textContent = 'Invite';
-      b.addEventListener('click', e => { e.stopPropagation(); press(); });
+      b.textContent = 'Leave';
+      b.addEventListener('click', e => { e.stopPropagation(); leave(); });
       home.after(b);
     }
   }
@@ -513,6 +516,7 @@ const NET = (() => {
     style();
     let box = document.getElementById('mp-list');
     if (!box) { box = document.createElement('div'); box.id = 'mp-list'; document.body.appendChild(box); }
+    if (S.role === 'host' && !box.onclick) { box.onclick = toggleInvite; box.style.pointerEvents = 'auto'; box.style.cursor = 'pointer'; box.title = 'Show the invite link'; }
     const online = S.role === 'host' ? new Set([0, ...members.values()]) : new Set(S.online || []);
     box.innerHTML = game.players.map((p, k) => p && `<div><i style="background:${rgb(p.col)}"></i>${p.name.replace(/</g, '&lt;')}${k === ME ? ' (you)' : ''}${online.has(k) || k === ME ? '' : ' <span style="opacity:0.5">away</span>'}</div>`).filter(Boolean).join('');
   }
