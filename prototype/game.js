@@ -140,9 +140,9 @@ const CFG = {
                desc: 'Makes 8,000 MW from uranium, enough to fill 10 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it. Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant.' },
     // collectors: a deposit only produces once something works it. Early on that's people.
     cabin:   { cat: 'Resources', name: "Logger's cabin", cap: 0, unlock: 0, cost: { wood: 5, stone: 10 }, workers: 5, on: ['forest'],
-               desc: 'Build it in a forest: it cuts the trees within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. Two close together share the same trees.' },
+               desc: 'Build it in a forest: it cuts the trees within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. It can\'t go within 4 tiles of another cabin.' },
     camp:    { cat: 'Resources', name: "Miner's camp",   cap: 0, unlock: 0, cost: { wood: 15, stone: 5 }, workers: 5, on: ['stone', 'iron', 'uranium'],
-               desc: 'Build it on stone, iron or uranium: it mines the rock within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. Two close together share the same rock.' },
+               desc: 'Build it on stone, iron or uranium: it mines the rock within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. It can\'t go within 4 tiles of another camp.' },
     // weapons
     mortar:  { cat: 'Military', name: 'Mortar', cap: 0, unlock: 300, cost: { wood: 20, stone: 20 }, weapon: 'shell',
                desc: 'Fires by itself at the weapons and defenses of any nation you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell kills a few of the people defending it. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.' },
@@ -3182,6 +3182,11 @@ function canBuild(i, type) {
     if (building[i]) return 'Something is already built here';
     if (depositOf[i] < 0 || !def.on.includes(deposits[depositOf[i]].type))
       return type === 'cabin' ? "Logger's cabins go in a forest: put it on the trees" : "Miner's camps go on stone, iron or uranium: put it on the rock";
+    // and not inside the reach of another one of yours (or a rig, which works everything): each works its own patch
+    const R = CFG.collectorReach, x = i % W, y = (i / W) | 0;
+    const near = game.buildings.find(b => (b.type === type || b.type === 'rig') && owner[b.i] === owner[i]
+      && (b.i % W - x) ** 2 + (((b.i / W) | 0) - y) ** 2 <= R * R);
+    if (near) return `Too close to your ${CFG.buildings[near.type].name.toLowerCase()}: it already works the ${type === 'cabin' ? 'trees' : 'rock'} within ${R} tiles of it`;
   } else if (depositOf[i] >= 0) return "Can't build on a resource deposit";
   if (building[i]) {
     const have = buildingAt(i).type;
@@ -8663,21 +8668,24 @@ const START_TIPS = [
     text: () => `${say('Click', 'Tap')} just outside your border to push it out. Each push sends a quarter of your free people, and they regrow fastest when the meter below is half full.`,
     done: () => tips.pushed },
   { title: 'Get wood', icon: 'cabin',
-    text: () => `Pick the Logger's cabin and put it in a forest on your land. Its 5 workers cut the trees within 4 tiles.`,
+    text: () => `Pick the Logger's cabin and put it in a forest on your land, more than 4 tiles from your other cabins (no forest that far yet? Push your border out to one). Its 5 workers cut the trees within 4 tiles.`,
     start: () => { tips.had = myOfType('cabin').length; }, done: () => myOfType('cabin').length > tips.had },
   { title: 'Get stone', icon: 'camp',
-    text: () => `Pick the Miner's camp and put it on the grey rocks on your land. Later it mines iron and uranium too.`,
+    text: () => `Pick the Miner's camp and put it on the grey rocks on your land, more than 4 tiles from your other camps (none that far yet? Push your border out to more rock). Later it mines iron and uranium too.`,
     start: () => { tips.had = myOfType('camp').length; }, done: () => myOfType('camp').length > tips.had },
-  { title: 'House more people', icon: 'settlement',
-    text: () => `When your city fills up, ${say('click', 'tap')} it and press Upgrade (or pick Settlement and ${say('click', 'tap')} the city). More housing, more people to grow with.`,
+  { title: 'Found a new village', icon: 'settlement',
+    text: () => `Everyone lives in a city, and each city only houses so many, so your people stop growing once they're full. Pick Settlement and put it on your land, at least ${CFG.settlement.spacing} tiles from your other cities: it houses ${fmtNum(levelDef(1).housing)} more, ${CFG.buildings.settlement.people} settlers move in from your cities, and your population grows into the new room. It also guards the land around it.`,
+    start: () => { tips.had = myOfType('settlement').length; }, done: () => myOfType('settlement').length > tips.had },
+  { title: 'Upgrade a city', icon: 'settlement',
+    text: () => `A village houses ${fmtNum(levelDef(1).housing)}. Upgrade it to a ${levelDef(2).name} for ${listRes(upgradeStep(1).cost, ['wood', 'stone', 'iron']).replace(/ · /g, ' and ')} and it houses ${fmtNum(levelDef(2).housing)}: ${say('click', 'tap')} the city and press Upgrade, or pick Settlement and ${say('click', 'tap')} the city. Bigger levels come after that: ${levelDef(3).name}, ${levelDef(4).name} and up.`,
     start: () => { tips.levels = myCityLevels(); },
     done: () => { const now = myCityLevels(); return Object.keys(now).some(i => tips.levels[i] && now[i] > tips.levels[i]); } },
 ];
 // one tip per thing you can place: what it's for and how to put it down
 const BUILD_TIPS = {
   settlement: () => `Put it on your own land, at least 10 tiles from your other cities: 20 settlers move in and it houses 120. Put it on one of your cities instead to upgrade that city.`,
-  cabin: () => `Put it in or next to a forest on your land. Its 5 workers cut the trees within 4 tiles; two cabins close together share the same trees.`,
-  camp: () => `Put it on or next to rock on your land: grey for stone, rusty for iron, green flecks for uranium. Its 5 workers mine within 4 tiles.`,
+  cabin: () => `Put it in or next to a forest on your land. Its 5 workers cut the trees within 4 tiles, so it can't go within 4 tiles of another cabin.`,
+  camp: () => `Put it on or next to rock on your land: grey for stone, rusty for iron, green flecks for uranium. Its 5 workers mine within 4 tiles, so it can't go within 4 tiles of another camp.`,
   station: () => `Put it on your land. It lays its own rail to your nearest station, and trains carry people and goods between your countries. Trucks leave from stations.`,
   port: () => `Put it on your coast. It opens a sea route to your nearest port, and ships carry people and goods. Boats leave from ports.`,
   bridge: () => `${say('Click', 'Tap')} your own coast, then the land across the water. It costs stone for every tile of water, more for each tile, so keep it short.`,
