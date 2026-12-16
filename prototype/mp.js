@@ -345,6 +345,7 @@ const NET = (() => {
       };
       status('');
       showInvite();
+      lobbyAnnounce(lib);
     } else {
       tx.nope.onMessage = m => refuse(m && m.why === 'full' ? 'This world is full.' : 'The host is on another version of the game. Reload both pages and try again.');
       tx.ticks.onMessage = (batch, { peerId }) => {
@@ -366,6 +367,29 @@ const NET = (() => {
     }
     setInterval(() => { if (S.role === 'host' && tx.who) tx.who.send([0, ...members.values()]); }, 3000);
     setInterval(renderPlayers, 1500);               // (players come and go between frames: keep the list fresh)
+  }
+  // Every shared world is public: it announces itself every few seconds in the home page's lobby room (home/home.js
+  // lists what it hears, and drops a game it hasn't heard from in 15 s).
+  const LOBBY_ROOM = 'map-conquest-lobby-v1';
+  function lobbyAnnounce(lib) {
+    let lobby;
+    try { lobby = lib.joinRoom({ appId: 'factory-conquest-shared-worlds' }, LOBBY_ROOM); } catch (e) { return console.warn('Lobby:', e); }
+    const ad = lobby.makeAction('ad');
+    const since = Date.now();
+    const gname = () => {
+      let n = null;
+      try { n = localStorage.getItem('mf-mp-gname-' + S.room); } catch (e) { /* storage blocked */ }
+      return (n || `${(game.players && game.players[0] && game.players[0].name) || 'Host'}'s world`).slice(0, 32);
+    };
+    const card = () => ({
+      v: 1, proto: PROTO, room: S.room, seed: SEED, name: gname(), host: (game.players && game.players[0] && game.players[0].name) || 'Host',
+      col: (game.players && game.players[0] && game.players[0].col) || PLAYER_COL[0], players: 1 + members.size, max: MAX_PLAYERS, since: S.debug.since || (S.debug.since = since),
+    });
+    const send = target => { try { ad.send(card(), target ? { target } : undefined); } catch (e) { /* not connected yet */ } };
+    lobby.onPeerJoin = peer => send(peer);         // someone opened the home page: show up right away
+    setInterval(() => send(), 4000);
+    addEventListener('pagehide', () => { try { ad.send({ ...card(), closed: 1 }); } catch (e) { /* */ } });
+    S.debug.lobby = lobby;
   }
   function sayHello(peer) {
     tx.hello.send({ v: PROTO, token: myToken(), name: localName() || 'Friend', col: myCol }, { target: peer });
@@ -428,6 +452,7 @@ const NET = (() => {
       go.disabled = true; name.disabled = true;
       connect();
     });
+    if (Q.has('go') && named()) return go.click();   // (from the home page's Join button: name already given)
     if (!TOUCH) setTimeout(() => name.focus(), 50);
   }
   function status(t) { const s = document.getElementById('mp-st'); if (s) s.textContent = t; else if (t && S.role === 'guest' && !welcomed && S.debug.joinedAt) toast(t); }

@@ -2,13 +2,49 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Factory Conquest</title>
-  <!-- Factory Conquest lives in prototype/; this page just forwards there (query string like ?seed=42 is kept) -->
-  <meta http-equiv="refresh" content="0; url=prototype/">
-  <script>location.replace('prototype/' + location.search);</script>
-  <style>body { background: #04050b; color: #eef2f8; font-family: 'Segoe UI', Arial, sans-serif; display: grid; place-items: center; height: 100vh; margin: 0; } a { color: #f2c14e; }</style>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Map Conquest</title>
+  <script>
+    // Old links (?seed=42, ?join=ROOM, ?host=ROOM, cheat links) still go straight into the game.
+    if (/[?&](seed|join|host|cheat|garrison|fresh|name|nation)=?/.test(location.search)) location.replace('prototype/' + location.search);
+  </script>
+  <link rel="stylesheet" href="home/home.css?v=1">
 </head>
 <body>
-  <a href="prototype/">Launch Factory Conquest</a>
+  <canvas id="scene"></canvas>
+
+  <div id="res">
+    <span><i class="ic wood"></i><b id="r-wood">0</b></span>
+    <span><i class="ic stone"></i><b id="r-stone">0</b></span>
+    <span><i class="ic people"></i><b id="r-people">12</b></span>
+  </div>
+
+  <main id="ui">
+    <h1 class="logo"><span>MAP</span> <span>CONQUEST</span></h1>
+    <p class="tag">Grow a settlement. Build an empire. Conquer the map.</p>
+
+    <div class="card">
+      <label class="namerow">Your name
+        <input id="name" maxlength="24" placeholder="Type your name" autocomplete="nickname">
+      </label>
+
+      <button class="big solo" id="solo"><span class="em">▶</span> Play solo</button>
+      <button class="big host" id="host"><span class="em">⚔</span> Host a multiplayer game</button>
+
+      <div id="hostform" hidden>
+        <label>Game name <input id="gname" maxlength="32" placeholder="My world"></label>
+        <div class="choice">
+          <button class="mid" id="host-saved">Open my saved world</button>
+          <button class="mid" id="host-new">New map</button>
+        </div>
+        <p class="note">Every multiplayer game is public: it shows up in the list below for anyone on this page, and it stays open while your game tab is open.</p>
+      </div>
+
+      <h2>Live games <span id="live-n"></span></h2>
+      <div id="games"><div class="empty" id="empty">Looking for games…</div></div>
+    </div>
+  </main>
+
+  <script src="home/home.js?v=1"></script>
 </body>
 </html>

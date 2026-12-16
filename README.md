@@ -1,8 +1,12 @@
-# Factory Conquest
+# Map Conquest
+
+(It was called Factory Conquest, and before that Map Factory.)
 
 A Factorio-style growth game played entirely from a **map view**, in the spirit of openfront.io. Your territory is a border line that grows across a seeded **disk world floating in space**. People are the currency, and every one of them lives in a city: your cities' levels set how many you can have; you spend people to claim land, and the land you own produces the resources that build and grow more cities.
 
-**▶ Play Factory Conquest in your browser:** https://yclen.github.io/map-factory/
+**▶ Play Map Conquest in your browser:** https://yclen.github.io/map-factory/
+
+The link opens the home page: a little animated settlement, **Play solo**, **Host a multiplayer game**, and the list of **live games**. Every multiplayer game is public: while its host's tab is open it shows up in that list for anyone on the home page, with a Join button (up to 8 players). The home page lives in [`index.html`](index.html) and [`home/`](home/); hosted games announce themselves to it from [`prototype/mp.js`](prototype/mp.js) (`lobbyAnnounce`), over the same peer-to-peer connection the shared worlds use.
 
 **Your game autosaves in your browser** every 10 seconds; just open the link again to carry on. Press **N** in game for a fresh map.
 

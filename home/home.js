@@ -1,0 +1,450 @@
+'use strict';
+/*
+ * Map Conquest home page: a little living settlement in the background (loggers chop the forest, miners break stone,
+ * both carry it home, and the town grows), the menu (play solo, host a public game) and the list of live games.
+ *
+ * Live games: every hosted game's tab announces itself in a shared lobby room (prototype/mp.js, lobbyAnnounce) every
+ * few seconds, through the same Trystero / Nostr relays the shared worlds use. This page sits in that room and lists
+ * whoever it hears; a game that stops announcing (its host closed the tab) drops off after 15 s.
+ */
+
+// ====================================================================== the scene
+const cv = document.getElementById('scene');
+const ctx = cv.getContext('2d');
+const lo = document.createElement('canvas');           // the pixel-art buffer, scaled up crisp onto the page
+const g = lo.getContext('2d');
+let S = 3, W = 300, H = 180, GY = 140, DPR = 1;
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const ri = (a, b) => Math.floor(rnd(a, b + 1));
+let seedState = 1234567;
+const srand = () => ((seedState = (seedState * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+
+// world things (in buffer pixels; laid out again on resize)
+let trees = [], rocks = [], houses = [], workers = [], clouds = [], birds = [], smoke = [], floaters = [], sparks = [], chips = [];
+let hills = [], mountains = [];
+let town = { x: 150 }, forest = { x0: 20, x1: 90 }, quarry = { x0: 210, x1: 270 }, pile = { wood: 0, stone: 0 };
+const res = { wood: 0, stone: 0, people: 12 };
+let built = 3;                                          // houses standing (the rest go up as wood and stone come in)
+
+function layout() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  const w = innerWidth, h = innerHeight;
+  S = Math.max(2, Math.min(Math.floor(h / 135), Math.floor(w / 210)));
+  W = Math.ceil(w / S); H = Math.ceil(h / S);
+  lo.width = W; lo.height = H;
+  cv.width = Math.round(w * DPR); cv.height = Math.round(h * DPR);
+  GY = H - Math.max(20, Math.min(40, Math.round(H * 0.15)));
+
+  const narrow = W < 240;
+  town.x = Math.round(W * 0.5);
+  forest = { x0: 4, x1: Math.round(W * (narrow ? 0.27 : 0.3)) };
+  quarry = { x0: Math.round(W * (narrow ? 0.74 : 0.72)), x1: W - 6 };
+
+  seedState = 99;
+  mountains = [];
+  for (let x = -20; x < W + 40; x += ri(26, 46)) mountains.push({ x, w: ri(50, 90), h: ri(28, 52), snow: srand() < 0.6 });
+  hills = [];
+  for (let x = -10; x < W + 30; x += ri(18, 34)) hills.push({ x, w: ri(40, 70), h: ri(10, 20) });
+
+  trees = [];
+  for (let x = forest.x0 + 3; x < forest.x1; x += ri(6, 10)) trees.push({ x: x + ri(-1, 1), y: GY + ri(-2, 3), h: ri(14, 22), shake: 0, wood: ri(2, 4), stump: 0 });
+  trees.sort((a, b) => a.y - b.y);
+  rocks = [];
+  for (let x = quarry.x0 + 2; x < quarry.x1 - 4; x += ri(7, 11)) rocks.push({ x, y: GY + ri(-2, 3), r: ri(4, 7), shake: 0 });
+  rocks.sort((a, b) => a.y - b.y);
+
+  // the town: a hall in the middle, houses around it (built ones stand; the others wait for wood and stone)
+  const slots = [-14, 14, -28, 28, -42, 42, -56, 56, -70, 70].filter(d => town.x + d > forest.x1 + 8 && town.x + d < quarry.x0 - 8);
+  houses = slots.map((d, k) => ({ x: town.x + d, y: GY - 1 + (k % 2 ? 1 : 0), w: ri(10, 13), h: ri(7, 10), roof: ['#b5482f', '#8f3d2b', '#c2622f', '#7b4a8c'][k % 4], up: k < built ? 1 : 0, chim: srand() < 0.7 }));
+  pile = { x: town.x - 6 };
+
+  if (!workers.length) {
+    const nW = Math.max(2, Math.round(W / 90)), nS = Math.max(2, Math.round(W / 110));
+    for (let k = 0; k < nW; k++) workers.push(newWorker('wood', k));
+    for (let k = 0; k < nS; k++) workers.push(newWorker('stone', k));
+    workers.forEach((wk, k) => {                     // start busy: some already chopping, some already on the way home
+      const tg = pickTarget(wk);
+      if (!tg) return;
+      if (k % 2) { wk.carry = true; wk.state = 'back'; wk.x = (tg.x + town.x) / 2 + rnd(-10, 10); return; }
+      tg.busy = true; wk.target = tg; wk.dir = 1;
+      wk.x = tg.x + (wk.job === 'wood' ? -4 : -tg.r - 2); wk.state = 'work'; wk.t = rnd(0.5, 2.5); wk.swing = 0;
+    });
+  } else for (const wk of workers) { wk.x = Math.min(Math.max(wk.x, 4), W - 4); wk.target = null; wk.state = 'home'; }
+
+  if (!clouds.length) for (let k = 0; k < 6; k++) clouds.push({ x: rnd(0, W), y: rnd(8, GY * 0.45), w: ri(18, 40), v: rnd(1.5, 4) });
+}
+
+const SHIRTS = { wood: ['#3f7d3a', '#2f6aa8', '#8a4a2a'], stone: ['#6b6f86', '#9a5a2a', '#3a4d7a'] };
+function newWorker(job, k) {
+  return { job, x: town.x + rnd(-8, 8), y: GY + ri(1, 4), state: 'home', t: rnd(0, 2), dir: 1, step: 0, carry: false, target: null,
+    shirt: SHIRTS[job][k % 3], speed: rnd(14, 19) };
+}
+
+// ---------------------------------------------------------------------- simulation
+function pickTarget(wk) {
+  if (wk.job === 'wood') {
+    const ok = trees.filter(t => !t.stump && !t.busy);
+    return ok.length ? ok[ri(0, ok.length - 1)] : null;
+  }
+  const ok = rocks.filter(r => !r.busy);
+  return ok.length ? ok[ri(0, ok.length - 1)] : null;
+}
+
+function update(dt) {
+  for (const wk of workers) {
+    wk.t -= dt;
+    if (wk.state === 'home') {                      // at the stockpile: drop off, then head out again
+      if (wk.t > 0) continue;
+      const tg = pickTarget(wk);
+      if (!tg) { wk.t = 1; continue; }
+      tg.busy = true; wk.target = tg; wk.state = 'out';
+      wk.goal = tg.x + (wk.job === 'wood' ? -4 : -tg.r - 2) * (tg.x > wk.x ? 1 : -1);
+    } else if (wk.state === 'out' || wk.state === 'back') {
+      const goal = wk.state === 'out' ? wk.goal : pile.x + (wk.job === 'wood' ? -2 : 4);
+      const d = goal - wk.x;
+      wk.dir = Math.sign(d) || wk.dir;
+      const mv = Math.min(Math.abs(d), wk.speed * dt * (wk.carry ? 0.8 : 1));
+      wk.x += Math.sign(d) * mv;
+      wk.step += mv;
+      if (Math.abs(d) < 0.5) {
+        if (wk.state === 'out') { wk.state = 'work'; wk.t = rnd(2.2, 3.4); wk.swing = 0; wk.dir = Math.sign(wk.target.x - wk.x) || 1; }
+        else deliver(wk);
+      }
+    } else if (wk.state === 'work') {
+      const before = Math.floor(wk.swing);
+      wk.swing += dt * 2.6;
+      if (Math.floor(wk.swing) !== before) hit(wk);
+      if (wk.t <= 0) {
+        const tg = wk.target;
+        tg.busy = false; wk.carry = true; wk.state = 'back';
+        if (wk.job === 'wood') { if (--tg.wood <= 0) { tg.stump = rnd(9, 15); } }
+      }
+    }
+  }
+  for (const t of trees) {
+    t.shake = Math.max(0, t.shake - dt * 3);
+    if (t.stump && (t.stump -= dt) <= 0) { t.stump = 0; t.wood = ri(2, 4); t.grow = 0; }
+    if (t.grow != null && t.grow < 1) t.grow = Math.min(1, t.grow + dt * 0.5);
+  }
+  for (const r of rocks) r.shake = Math.max(0, r.shake - dt * 4);
+  for (const h of houses) if (h.up > 0 && h.up < 1) h.up = Math.min(1, h.up + dt * 0.6);
+
+  for (const c of clouds) { c.x += c.v * dt; if (c.x > W + 10) { c.x = -c.w - rnd(0, 30); c.y = rnd(8, GY * 0.45); } }
+  if (Math.random() < dt * 0.08 && birds.length < 6) {
+    const y = rnd(14, GY * 0.5);
+    for (let k = 0; k < ri(2, 4); k++) birds.push({ x: -8 - k * 7, y: y + k * 3 * (k % 2 ? 1 : -1), v: rnd(16, 20), p: rnd(0, 6) });
+  }
+  for (const b of birds) { b.x += b.v * dt; b.p += dt * 9; }
+  birds = birds.filter(b => b.x < W + 10);
+
+  for (const h of houses) if (h.up >= 1 && h.chim && Math.random() < dt * 1.6) smoke.push({ x: h.x + 3, y: h.y - h.h - 5, a: 1, r: 1 });
+  if (Math.random() < dt * 2) smoke.push({ x: town.x + 1, y: GY - 23, a: 1, r: 1 });
+  for (const s of smoke) { s.y -= dt * 6; s.x += dt * 3; s.a -= dt * 0.35; s.r += dt * 0.9; }
+  smoke = smoke.filter(s => s.a > 0);
+  for (const s of sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 80 * dt; s.a -= dt * 2.5; }
+  sparks = sparks.filter(s => s.a > 0);
+  for (const f of floaters) { f.y -= dt * 9; f.a -= dt * 0.7; }
+  floaters = floaters.filter(f => f.a > 0);
+}
+
+function hit(wk) {
+  const tg = wk.target;
+  tg.shake = 1;
+  const x = tg.x - 1 * wk.dir, y = wk.job === 'wood' ? GY - 4 : tg.y - tg.r;
+  const col = wk.job === 'wood' ? '#d9a35e' : '#ffe9a0';
+  for (let k = 0; k < (wk.job === 'wood' ? 3 : 4); k++) sparks.push({ x, y, vx: rnd(-25, 25), vy: rnd(-45, -15), a: 1, col });
+}
+
+function deliver(wk) {
+  wk.carry = false; wk.state = 'home'; wk.t = rnd(0.4, 1.2);
+  res[wk.job] += 1;
+  floaters.push({ x: wk.x, y: GY - 12, a: 1, text: '+1', col: wk.job === 'wood' ? '#ffcf7a' : '#e6e6f0' });
+  showRes(wk.job);
+  // a house goes up every 6 wood and 4 stone, and moves people in
+  const next = houses.find(h => !h.up);
+  if (next && res.wood >= built * 6 && res.stone >= built * 4) {
+    next.up = 0.01; built++;
+    setTimeout(() => { res.people += 4; showRes('people'); floaters.push({ x: next.x, y: GY - 20, a: 1.3, text: '+4 people', col: '#9fd0ff' }); }, 1600);
+  }
+}
+
+const resEl = { wood: 'r-wood', stone: 'r-stone', people: 'r-people' };
+function showRes(k) {
+  const b = document.getElementById(resEl[k]);
+  b.textContent = res[k];
+  const s = b.parentElement;
+  s.classList.add('bump');
+  setTimeout(() => s.classList.remove('bump'), 140);
+}
+
+// ---------------------------------------------------------------------- drawing (buffer pixels)
+const R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+
+function drawSky() {
+  const sk = g.createLinearGradient(0, 0, 0, GY);
+  sk.addColorStop(0, '#22204a'); sk.addColorStop(0.45, '#5b3f78'); sk.addColorStop(0.78, '#d0707a'); sk.addColorStop(1, '#f6b36a');
+  g.fillStyle = sk; g.fillRect(0, 0, W, GY + 2);
+  // a few stars up top
+  seedState = 7;
+  for (let k = 0; k < W / 6; k++) { const x = srand() * W, y = srand() * GY * 0.35; if (srand() < 0.5 + 0.5 * Math.sin(now * 1.5 + k)) R(x, y, 1, 1, 'rgba(255,240,220,0.7)'); }
+  // the low sun
+  const sx = Math.round(W * 0.78), sy = Math.round(GY - 30);
+  g.fillStyle = 'rgba(255,214,140,0.25)'; g.beginPath(); g.arc(sx, sy, 18, 0, 7); g.fill();
+  g.fillStyle = '#ffd98a'; g.beginPath(); g.arc(sx, sy, 11, 0, 7); g.fill();
+  g.fillStyle = '#fff1c2'; g.beginPath(); g.arc(sx - 2, sy - 2, 6, 0, 7); g.fill();
+}
+
+function drawBack() {
+  for (const m of mountains) {
+    g.fillStyle = '#4a3366';
+    g.beginPath(); g.moveTo(m.x, GY - 6); g.lineTo(m.x + m.w / 2, GY - 6 - m.h); g.lineTo(m.x + m.w, GY - 6); g.fill();
+    g.fillStyle = '#5a3f78';
+    g.beginPath(); g.moveTo(m.x + m.w / 2, GY - 6 - m.h); g.lineTo(m.x + m.w, GY - 6); g.lineTo(m.x + m.w * 0.62, GY - 6); g.fill();
+    if (m.snow) { g.fillStyle = '#f3d8e6'; g.beginPath(); g.moveTo(m.x + m.w / 2, GY - 6 - m.h); g.lineTo(m.x + m.w / 2 + 7, GY - 6 - m.h + 9); g.lineTo(m.x + m.w / 2 + 2, GY - 6 - m.h + 7); g.lineTo(m.x + m.w / 2 - 2, GY - 6 - m.h + 10); g.lineTo(m.x + m.w / 2 - 7, GY - 6 - m.h + 9); g.fill(); }
+  }
+  for (const c of clouds) {
+    R(c.x, c.y, c.w, 4, 'rgba(255,214,200,0.55)');
+    R(c.x + 4, c.y - 3, c.w - 10, 3, 'rgba(255,226,212,0.6)');
+    R(c.x + c.w * 0.3, c.y - 5, c.w * 0.3, 2, 'rgba(255,236,224,0.6)');
+  }
+  for (const b of birds) { const up = Math.sin(b.p) > 0; R(b.x, b.y, 1, 1, '#2a1d3d'); R(b.x - 2, b.y + (up ? -1 : 1), 2, 1, '#2a1d3d'); R(b.x + 1, b.y + (up ? -1 : 1), 2, 1, '#2a1d3d'); }
+  for (const h of hills) { g.fillStyle = '#2f6a45'; g.beginPath(); g.ellipse(h.x + h.w / 2, GY, h.w / 2, h.h, 0, Math.PI, 0); g.fill(); }
+}
+
+function drawGround() {
+  R(0, GY, W, H - GY, '#4f8f3a');
+  R(0, GY, W, 2, '#7fc251');
+  R(0, GY + 2, W, 1, '#69ad45');
+  seedState = 3;
+  for (let k = 0; k < W / 3; k++) { const x = srand() * W, y = GY + 3 + srand() * (H - GY - 3); R(x, y, 1, 1, srand() < 0.5 ? '#5fa344' : '#447d32'); }
+  // the dirt road between the forest, the town and the quarry
+  R(forest.x0, GY + 4, quarry.x1 - forest.x0, 3, '#a7814f');
+  R(forest.x0, GY + 4, quarry.x1 - forest.x0, 1, '#c09862');
+  R(0, GY + 12, W, H, '#3f7a2f');
+  R(0, GY + 12, W, 1, '#4a8a36');
+}
+
+function drawTree(t) {
+  if (t.stump) { R(t.x - 1, t.y - 2, 3, 2, '#6b4424'); R(t.x - 1, t.y - 2, 3, 1, '#c99a62'); return; }
+  const s = t.grow != null && t.grow < 1 ? 0.3 + 0.7 * t.grow : 1;
+  const h = Math.round(t.h * s), sh = t.shake ? Math.round(Math.sin(now * 40) * t.shake * 1.2) : 0;
+  R(t.x - 1, t.y - 4, 2, 4, '#6b4424');
+  for (let k = 0; k < 3; k++) {                    // three stacked layers of pine
+    const ly = t.y - 3 - k * h * 0.28, lw = (7 - k * 2) * s + 1, lh = h * 0.42;
+    g.fillStyle = k === 0 ? '#1f5a32' : k === 1 ? '#277040' : '#30854c';
+    g.beginPath(); g.moveTo(t.x - lw + sh * (k + 1) * 0.5, ly); g.lineTo(t.x + sh * (k + 1) * 0.6, ly - lh); g.lineTo(t.x + lw + sh * (k + 1) * 0.5, ly); g.fill();
+    R(t.x + sh * (k + 1) * 0.6 - 1, ly - lh * 0.6, 1, 2, '#58b06a');
+  }
+}
+
+function drawRock(r) {
+  const sh = r.shake ? Math.round(Math.sin(now * 50) * r.shake) : 0, x = r.x + sh;
+  g.fillStyle = '#6d6b7e'; g.beginPath(); g.ellipse(x, r.y - r.r * 0.55, r.r, r.r * 0.75, 0, Math.PI, 0); g.fill();
+  R(x - r.r, r.y - 1, r.r * 2, 1, '#55536a');
+  g.fillStyle = '#9896ab'; g.beginPath(); g.ellipse(x - r.r * 0.25, r.y - r.r * 0.7, r.r * 0.55, r.r * 0.45, 0, Math.PI, 0); g.fill();
+  R(x - r.r * 0.45, r.y - r.r * 1.05, 2, 1, '#c8c6d8');
+}
+
+function drawHouse(h) {
+  if (!h.up) {                                       // a marked plot waiting for materials
+    R(h.x - h.w / 2, h.y - 1, h.w, 1, '#8a6a42');
+    R(h.x - h.w / 2, h.y - 3, 1, 3, '#8a6a42'); R(h.x + h.w / 2 - 1, h.y - 3, 1, 3, '#8a6a42');
+    return;
+  }
+  const u = h.up < 1 ? h.up : 1, hh = Math.round(h.h * u), x = Math.round(h.x - h.w / 2), y = h.y;
+  R(x, y - hh, h.w, hh, '#e6cfa0');
+  R(x, y - hh, 1, hh, '#c8ad7c');
+  R(x + h.w - 1, y - hh, 1, hh, '#b99c6c');
+  if (u >= 1) {
+    R(x + 2, y - 4, 2, 4, '#5a3a22');                   // door
+    const lit = Math.sin(now * 0.7 + h.x) > -0.6;
+    R(x + h.w - 5, y - h.h + 2, 3, 2, lit ? '#ffd36b' : '#6d5a44');   // window
+    g.fillStyle = h.roof;
+    g.beginPath(); g.moveTo(x - 2, y - h.h); g.lineTo(h.x, y - h.h - 6); g.lineTo(x + h.w + 2, y - h.h); g.fill();
+    R(x - 2, y - h.h, h.w + 4, 1, 'rgba(0,0,0,0.25)');
+    if (h.chim) R(x + 2, y - h.h - 5, 2, 4, '#7a5a4a');
+  } else {                                          // going up: scaffolding
+    R(x - 1, y - h.h, 1, h.h, '#a07a4a'); R(x + h.w, y - h.h, 1, h.h, '#a07a4a'); R(x - 1, y - h.h, h.w + 2, 1, '#a07a4a');
+  }
+}
+
+function drawHall() {
+  const x = town.x, y = GY;
+  R(x - 9, y - 16, 18, 16, '#d9bf8c');
+  R(x - 9, y - 16, 2, 16, '#b8a072');
+  R(x - 2, y - 6, 4, 6, '#4a2e1a');
+  R(x - 6, y - 12, 3, 3, '#ffd36b'); R(x + 3, y - 12, 3, 3, '#ffd36b');
+  g.fillStyle = '#a8432e';
+  g.beginPath(); g.moveTo(x - 12, y - 16); g.lineTo(x, y - 25); g.lineTo(x + 12, y - 16); g.fill();
+  R(x - 12, y - 16, 24, 1, '#6e2a1c');
+  // the flag on top, waving
+  R(x, y - 37, 1, 13, '#3a2a1c');
+  for (let k = 0; k < 7; k++) R(x + 1 + k, y - 37 + Math.round(Math.sin(now * 5 - k * 0.8) * 0.8), 1, 4, k % 2 ? '#2f7de1' : '#3a8bf0');
+}
+
+function drawPiles() {
+  // the wood and stone piles beside the hall grow as things are brought in
+  const nw = Math.min(10, Math.ceil(res.wood / 3)), ns = Math.min(9, Math.ceil(res.stone / 3));
+  const wx = pile.x - 18;
+  for (let k = 0; k < nw; k++) { const row = k < 4 ? 0 : k < 7 ? 1 : k < 9 ? 2 : 3, col = row === 0 ? k : row === 1 ? k - 4 : row === 2 ? k - 7 : 0; R(wx + col * 3 + row * 1.5, GY - 2 - row * 2, 3, 2, '#8a5a2b'); R(wx + col * 3 + row * 1.5 + 2, GY - 2 - row * 2, 1, 2, '#d39d5e'); }
+  const sx = town.x + 13;
+  for (let k = 0; k < ns; k++) { const row = k < 4 ? 0 : k < 7 ? 1 : 2, col = row === 0 ? k : row === 1 ? k - 4 : k - 7; R(sx + col * 3 + row * 1.5, GY - 2 - row * 2, 3, 2, '#8d8ba0'); R(sx + col * 3 + row * 1.5, GY - 2 - row * 2, 1, 1, '#c2c0d4'); }
+}
+
+function drawWorker(wk) {
+  const x = Math.round(wk.x), y = Math.round(wk.y), walking = wk.state === 'out' || wk.state === 'back';
+  const leg = walking ? (Math.floor(wk.step / 2) % 2) : 0;
+  R(x - 1, y - 2, 1, 2, '#3a2a22'); R(x + 1, y - 2, 1, 2, '#3a2a22');   // legs
+  if (leg) R(x - 1 + wk.dir, y - 1, 1, 1, '#3a2a22');
+  R(x - 1, y - 5, 3, 3, wk.shirt);                                       // body
+  R(x - 1, y - 7, 3, 2, '#f0c79a');                                      // head
+  R(x - 1, y - 8, 3, 1, wk.job === 'wood' ? '#c23b2b' : '#e8b62c');      // cap
+  if (wk.carry) {
+    if (wk.job === 'wood') { R(x - 3, y - 10, 7, 2, '#8a5a2b'); R(x + 3, y - 10, 1, 2, '#d39d5e'); }
+    else { R(x - 1, y - 11, 3, 3, '#8d8ba0'); R(x - 1, y - 11, 1, 1, '#c2c0d4'); }
+  } else if (wk.state === 'work') {                                      // the axe or pick, swinging
+    const ph = wk.swing % 1, up = ph < 0.55;
+    const hx = x + wk.dir * 2, hy = y - 5;
+    if (up) { R(hx, hy - 4, 1, 4, '#7a5a3a'); R(hx - (wk.job === 'wood' ? 0 : 1), hy - 5, wk.job === 'wood' ? 2 : 3, 1, '#c8c8d8'); }
+    else { R(hx, hy, 3 * wk.dir, 1, '#7a5a3a'); R(hx + 3 * wk.dir, hy - 1, 1, wk.job === 'wood' ? 2 : 3, '#c8c8d8'); }
+  } else {
+    R(x + wk.dir * 2, y - 5, 1, 4, '#7a5a3a');                          // tool held by their side
+  }
+}
+
+let now = 0;
+function draw() {
+  g.clearRect(0, 0, W, H);
+  drawSky();
+  drawBack();
+  drawGround();
+  // everything on the ground, back to front
+  const items = [];
+  for (const t of trees) items.push([t.y, () => drawTree(t)]);
+  for (const r of rocks) items.push([r.y, () => drawRock(r)]);
+  for (const h of houses) items.push([h.y - 0.5, () => drawHouse(h)]);
+  items.push([GY - 0.2, drawHall], [GY - 0.1, drawPiles]);
+  for (const w of workers) items.push([w.y + 0.1, () => drawWorker(w)]);
+  items.sort((a, b) => a[0] - b[0]);
+  for (const [, f] of items) f();
+  for (const s of smoke) { g.fillStyle = `rgba(230,220,230,${s.a * 0.55})`; g.fillRect(Math.round(s.x - s.r / 2), Math.round(s.y - s.r / 2), Math.ceil(s.r), Math.ceil(s.r)); }
+  for (const s of sparks) R(s.x, s.y, 1, 1, s.col);
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(lo, 0, 0, W * S * DPR, H * S * DPR);
+  // floating "+1"s, drawn at full resolution so the text stays sharp
+  ctx.textAlign = 'center';
+  ctx.font = `800 ${Math.round(5 * S * DPR)}px 'Segoe UI', Arial, sans-serif`;
+  for (const f of floaters) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, f.a));
+    ctx.lineWidth = 3 * DPR; ctx.strokeStyle = 'rgba(30,20,40,0.85)';
+    ctx.strokeText(f.text, f.x * S * DPR, f.y * S * DPR);
+    ctx.fillStyle = f.col; ctx.fillText(f.text, f.x * S * DPR, f.y * S * DPR);
+  }
+  ctx.globalAlpha = 1;
+}
+
+let last = performance.now();
+function loop(t) {
+  const dt = Math.min(0.1, (t - last) / 1000);
+  last = t; now += dt;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+layout();
+addEventListener('resize', layout);
+requestAnimationFrame(loop);
+
+// ====================================================================== the menu
+const $ = id => document.getElementById(id);
+const store = {
+  get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } },
+};
+const nameIn = $('name');
+nameIn.value = store.get('mf-mp-name') || '';
+nameIn.addEventListener('input', () => { store.set('mf-mp-name', nameIn.value.trim()); nameIn.classList.remove('need'); });
+function needName() {
+  const n = nameIn.value.trim();
+  if (n) { store.set('mf-mp-name', n); return n; }
+  nameIn.classList.remove('need'); void nameIn.offsetWidth; nameIn.classList.add('need');
+  nameIn.focus();
+  return null;
+}
+const hasSave = (() => { try { const v = JSON.parse(localStorage.getItem('map-factory-save-v1')); return !!(v && v.seed); } catch (e) { return false; } })();
+if (hasSave) $('solo').innerHTML = '<span class="em">▶</span> Continue solo';
+else { $('host-saved').hidden = true; $('host-new').textContent = 'Start the game'; }
+
+$('solo').onclick = () => { location.href = 'prototype/'; };
+$('host').onclick = () => {
+  const f = $('hostform');
+  f.hidden = !f.hidden;
+  if (!f.hidden) { const n = nameIn.value.trim(); if (!$('gname').value) $('gname').placeholder = n ? `${n}'s world` : 'My world'; $('gname').focus(); }
+};
+const newRoom = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+function host(fresh) {
+  const n = needName();
+  if (!n) return;
+  if (fresh && hasSave && !confirm('A new map replaces your saved solo world on this device. Start a new map?')) return;
+  const gname = ($('gname').value.trim() || `${n}'s world`).slice(0, 32);
+  const room = newRoom();
+  store.set('mf-mp-gname-' + room, gname);
+  const seed = fresh ? `seed=${(Math.random() * 1e6) | 0}&` : '';
+  location.href = `prototype/?${seed}host=${room}`;
+}
+$('host-saved').onclick = () => host(false);
+$('host-new').onclick = () => host(true);
+
+// ====================================================================== the live games
+const LIB = 'https://cdn.jsdelivr.net/npm/trystero@0.26.0/+esm';
+const LOBBY_APP = 'factory-conquest-shared-worlds', LOBBY_ROOM = 'map-conquest-lobby-v1';
+const games = new Map();                                // room -> { ad, at }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? 'just started' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+function okAd(a) {
+  return a && typeof a === 'object' && typeof a.room === 'string' && /^[a-z0-9]{4,16}$/.test(a.room) && Number.isFinite(+a.seed);
+}
+function renderGames() {
+  const t = Date.now();
+  for (const [k, v] of games) if (t - v.at > 15000) games.delete(k);
+  const list = [...games.values()].sort((a, b) => (b.ad.players || 0) - (a.ad.players || 0) || a.ad.since - b.ad.since);
+  $('live-n').textContent = list.length ? `(${list.length})` : '';
+  const box = $('games');
+  if (!list.length) { box.innerHTML = `<div class="empty">${lobbyUp ? 'No games running right now. Host one!' : 'Looking for games…'}</div>`; return; }
+  const have = new Set();
+  for (const { ad } of list) {
+    have.add(ad.room);
+    const full = (ad.players || 0) >= (ad.max || 8);
+    const col = Array.isArray(ad.col) ? `rgb(${ad.col.map(n => +n | 0).join(',')})` : '#2f7de1';
+    const html = `<i class="flag" style="background:${col}"></i><div class="info"><div class="gn">${esc(ad.name || 'A world')}</div>` +
+      `<div class="meta">${esc(ad.host || 'Someone')} · ${ad.players || 1}/${ad.max || 8} players · ${ago(Date.now() - (ad.since || Date.now()))}</div></div>` +
+      `<button ${full ? 'disabled' : ''}>${full ? 'Full' : 'Join'}</button>`;
+    let row = box.querySelector(`[data-room="${ad.room}"]`);
+    if (!row) { row = document.createElement('div'); row.className = 'game'; row.dataset.room = ad.room; }
+    if (row.dataset.html !== html) {
+      row.dataset.html = html; row.innerHTML = html;
+      row.querySelector('button').onclick = () => { if (needName()) location.href = `prototype/?seed=${+ad.seed | 0}&join=${ad.room}&go=1`; };
+    }
+    box.appendChild(row);                           // (keeps the sorted order)
+  }
+  for (const el of [...box.children]) if (!el.dataset.room || !have.has(el.dataset.room)) el.remove();
+}
+let lobbyUp = false;
+(async () => {
+  let lib;
+  try { lib = await import(LIB); }
+  catch (e) { $('games').innerHTML = '<div class="empty">Could not reach the game list. Check your connection and reload.</div>'; return; }
+  const room = lib.joinRoom({ appId: LOBBY_APP }, LOBBY_ROOM);
+  const adAction = room.makeAction('ad');
+  adAction.onMessage = (ad) => {
+    if (!okAd(ad)) return;
+    if (ad.closed) { games.delete(ad.room); return renderGames(); }
+    games.set(ad.room, { ad, at: Date.now() });
+    renderGames();
+  };
+  window.__lobby = { room, games };
+  setTimeout(() => { lobbyUp = true; renderGames(); }, 6000);
+})();
+setInterval(renderGames, 2000);
