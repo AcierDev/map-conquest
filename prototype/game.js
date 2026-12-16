@@ -59,7 +59,7 @@ const CFG = {
                          { name: 'Megalopolis', housing: 10000, zone: 14, store: 32, cost: { stone: 6000, iron: 2500 } }] },
   startResources: { wood: 50, stone: 50, iron: 0 },
   // An expedition takes the same share of its country's stockpile as of its people (the send %),
-  // and at least this much if home has it: enough for a station with some track, or a cabin and a camp.
+  // and at least this much if home has it: enough for a cabin and a camp.
   expeditionKit: { wood: 40, stone: 40 },
   // what one train / ship carries per trip. Goods and people ride the vehicle, so long routes deliver slower and later.
   vehicles: { rail: { cargo: 30, people: 20 }, sea: { cargo: 40, people: 16 } },
@@ -78,11 +78,6 @@ const CFG = {
   // so a colony that is building a lot keeps getting stocked. For goods someone asks for (or is busy spending),
   // the others give down to their `floor` (base + their own asks, busy spending and rockets), not just their surplus.
              askTau: 150, usedTau: 90, busyMin: 40 },   // busy = spent at least busyMin of it lately (a building spree)
-  // Freighters: every port has one. Every `every` s the idle ones look over the whole empire and sail straight to the
-  // port of the country that needs goods most (asked-for goods count `urgent` x, nearer ports win), carrying up to
-  // `cargo` goods of what this country can spare; shipments under `min` goods wait unless asked for. On the way back
-  // they bring whatever home is short of.
-  freight: { cargo: 50, every: 1.5, min: 10, urgent: 4 },
 
   // people regrowth:  growth/sec = rate * P * (1 - P/C) + base
   growthRate: 0.06, growthBase: 0.3,
@@ -113,19 +108,19 @@ const CFG = {
     settlement: { cat: 'Housing', name: 'Settlement', unlock: 0, cost: { wood: 40, stone: 40 }, people: 20,
                desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them.' },
     station: { cat: 'Transport', name: 'Station', cap: 0,  unlock: 0, cost: { wood: 15, stone: 10 },
-               desc: 'Lays its own rail to your nearest station. Trains carry people and cargo between your countries.' },
+               desc: 'Launch trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.' },
     port:    { cat: 'Transport', name: 'Port',    cap: 0,  unlock: 0, cost: { wood: 20, stone: 10 },
-               desc: 'On the coast. Opens a sea route to your nearest port. Ships carry people and cargo.' },
+               desc: 'On the coast. Launch boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.' },
     // not a building on one tile: a span over the water, built in two clicks (see bridgePlan). The cost shown is
     // its first tile of water; every tile after that costs a little more (CFG.bridge).
     bridge:  { cat: 'Transport', name: 'Bridge', span: true, unlock: 0, cost: { stone: 8 },
                desc: 'Click your own coast, then the land across the water. Costs stone for every tile of water it crosses, and each tile costs more than the last, so long bridges get expensive fast. Joins the land on both ends into one country; trucks drive over it and rail follows it. A bridge to free land claims the tile it lands on.' },
-    // vehicles: not buildings. Pick one, then click one of your stations (truck) or ports (boat): it rolls out
-    // from there with settlers and a starter package, and you drive it to found a colony (see launchVehicle).
+    // vehicles: not buildings, and not in the build menu. Launch on a station's (truck) or port's (boat) card: it rolls
+    // out from there with settlers and a starter package, and you drive it to found a colony (see launchVehicle).
     truck:   { cat: 'Vehicles', name: 'Truck', vehicle: 'station', unlock: 0, cost: { wood: 20, stone: 10 },
-               desc: 'Click one of your stations to roll one out with settlers and a starter package, then drive it to free land and settle. Build a station in the new colony and its rail follows the road the truck took.' },
+               desc: 'Launched from a station. Drive it to free land and settle: the colony gets its own station, with rail back along the road the truck took.' },
     boat:    { cat: 'Vehicles', name: 'Boat', vehicle: 'port', unlock: 0, cost: { wood: 30 },
-               desc: 'Click one of your ports to launch one with settlers and a starter package, then sail it to free land and settle. Build a port in the new colony and its shipping lane follows the way the boat sailed.' },
+               desc: 'Launched from a port. Sail it to free land and settle: the colony gets its own port, with a shipping lane back along the way the boat sailed.' },
     // energy: every country has its own power budget (supply from plants, demand from machines)
     burner:  { cat: 'Energy', name: 'Wood burner', cap: 0, unlock: 200, cost: { wood: 10, stone: 20 }, gen: 8,
                desc: 'Burns wood for 8 MW of power, up to 0.25 wood/s. It only burns what your country needs.' },
@@ -213,14 +208,9 @@ const CFG = {
     nuke:    { name: 'Nuclear bomb', range: 220, reload: 90, radius: 16, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { iron: 200, uranium: 50 } },
   },
 
-  // rail: a new station links itself to the nearest station by the cheapest land route
-  trackCostPerTile: { wood: 0.15, stone: 0.15 },
-  trackWeight: { grass: 1, desert: 1.5, mountain: 3, ice: 3 },   // track through mountains or ice costs 3x
-  railMaxLength: 120,          // max weighted track length for one link
   // Bridges: tile k of water a bridge crosses costs `stone` + `grow` x (k - 1) stone, so a bridge of L tiles costs
   // stone x L + grow x L(L-1)/2: 10 tiles = 125, 20 = 350, 30 = 675, 50 = 1625. At most `maxLen` tiles of water.
   bridge: { stone: 8, grow: 1, maxLen: 50 },
-  seaMaxLength: 500,           // max sea route length (tiles)
   trainSpeed: 12, shipSpeed: 9,
 
   expeditionSpeed: 18,         // tiles per second (autopilot only: the playtest bot's expeditions)
@@ -735,7 +725,6 @@ const game = {
   time: 0, landTiles: 0, ownedCount: 0,
   ownedDep: { forest: 0, stone: 0, iron: 0, uranium: 0 },
   buildings: [], stations: [], ports: [], links: [],
-  freight: [],                     // freighters out from a port: { freight, kind: 'sea', home, dest, path, t, dir, cargo, to }
   pushes: [], expeditions: [], floats: [],
   routes: [],                      // the way each colony's truck or boat came: { kind, home, colony, path } (see routePlan)
   bridges: [],                     // { s, b, tiles, len }: from shore tile s over the water `tiles` to land tile b
@@ -2685,7 +2674,8 @@ function recomputeBuildings() {
   game.bldDirty = false;
 }
 
-// Links carry smart shipments. Every country has a wish list (supplyWish): what it wants in stock. A train or
+// Supply lines carry smart shipments. A station or port links to just one other: the one whose truck or boat founded
+// its colony (see arriveAs), along the way the vehicle came. Every country has a wish list (supplyWish): what it wants in stock. A train or
 // ship leaving a stop loads what the countries down the line are short of (needBeyond), out of what this country
 // has above its own wish list. So goods flow from the best-supplied countries to the neediest, hop by hop, and a
 // colony two links away gets fed through the one in between. Ice colonies (rocket country) wish for a lot of stone
@@ -2774,11 +2764,16 @@ function loadAt(L, src, dst) {
   L.cargo = null; L.to = -1;
   if (!src || !dst || src === dst) return;
   const V = CFG.vehicles[L.kind], cargo = { wood: 0, stone: 0, iron: 0, uranium: 0, people: 0, from: src.id };
-  const wish = supplyWish(src), need = needBeyond(src, dst), want = {};
-  let total = 0;
-  for (const r of CARGO_RES) { want[r] = Math.min(need[r], spareOf(src, r, need.press[r])); total += want[r]; }
-  const k = total > V.cargo ? V.cargo / total : 1; // a full load is split across what's wanted
-  for (const r of CARGO_RES) { cargo[r] = Math.floor(want[r] * k); src.res[r] -= cargo[r]; }
+  const wish = supplyWish(src), need = needBeyond(src, dst);
+  let room = V.cargo;
+  for (const press of [true, false]) {             // goods someone down the line asked for first, then the rest
+    const rs = CARGO_RES.filter(r => !!need.press[r] === press), want = {};
+    let total = 0;
+    for (const r of rs) { want[r] = Math.min(need[r], spareOf(src, r, press)); total += want[r]; }
+    const k = total > room ? room / total : 1;     // a full hold is split across what's wanted
+    for (const r of rs) { cargo[r] = Math.floor(want[r] * k); room -= cargo[r]; }
+  }
+  for (const r of CARGO_RES) src.res[r] -= cargo[r];
   // people: first to the countries down the line short of their crew, out of what this one has above its own crew
   const spare = Math.max(0, src.people - wish.people);
   let ppl = Math.min(V.people, need.people, spare);
@@ -2792,7 +2787,7 @@ function loadAt(L, src, dst) {
 // goods (and people) on their way to a country right now, and from where (bySrc: country -> amount of goods)
 function incomingTo(C) {
   const inc = { wood: 0, stone: 0, iron: 0, uranium: 0, people: 0, bySrc: new Map() };
-  for (const list of [game.links, game.freight]) for (const L of list) {
+  for (const L of game.links) {
     if (!L.cargo || liveCountry(L.to) !== C) continue;
     for (const r of ['wood', 'stone', 'iron', 'uranium', 'people']) inc[r] += L.cargo[r] || 0;
     const from = liveCountry(L.cargo.from ?? -1), goods = cargoSum(L.cargo);
@@ -2801,127 +2796,28 @@ function incomingTo(C) {
   return inc;
 }
 
-// ---------- freighters: any port ships to any other, wherever the need is ----------
-// Each port has one freighter. An idle one looks over every country with a port, scores what it could bring each
-// (goods that country is short of and this one can spare; asked-for goods count CFG.freight.urgent times; nearer
-// is better) and sails straight there. It unloads, takes back whatever home is short of, and comes home to wait.
-let freightTimer = 0;
-const seaRoutes = new Map();                       // "a>b" -> sea path from port a to port b, or null (the sea never changes)
-function freightPath(a, b) {
-  const key = a + '>' + b;
-  if (!seaRoutes.has(key)) { const r = seaPath(a, [b]); seaRoutes.set(key, r ? r.path : null); }
-  return seaRoutes.get(key);
-}
 // what T is short of right now: its wish list less what it holds and what's on its way
 function shortOf(T) {
   const w = supplyWish(T), inc = incomingTo(T), s = {};
   for (const r of CARGO_RES) s[r] = Math.max(0, w[r] - T.res[r] - inc[r]);
   return s;
 }
-// load a freighter at S for T: the goods T is pressing for first (sharing the hold between them), then the rest of
-// T's shortfall in whatever room is left
-function freightLoad(S, T, short) {
-  const cargo = { wood: 0, stone: 0, iron: 0, uranium: 0, people: 0, from: S.id };
-  let room = CFG.freight.cargo;
-  for (const press of [true, false]) {
-    const rs = CARGO_RES.filter(r => pressing(T, r) === press), want = {};
-    let total = 0;
-    for (const r of rs) { want[r] = Math.max(0, Math.min(short[r], spareOf(S, r, press))); total += want[r]; }
-    const k = total > room ? room / total : 1;
-    for (const r of rs) { cargo[r] = Math.floor(want[r] * k); room -= cargo[r]; }
-  }
-  for (const r of CARGO_RES) S.res[r] -= cargo[r];
-  return cargoSum(cargo) > 0 ? cargo : null;
-}
-// how much an idle port in S could do for T, or 0 when it isn't worth a trip
-function freightScore(S, T, short) {
-  const F = CFG.freight;
-  let goods = 0, score = 0, urgent = false;
-  for (const r of CARGO_RES) {
-    const press = pressing(T, r), g = Math.min(short[r], spareOf(S, r, press), F.cargo);
-    goods += g; score += g * (press ? F.urgent : 1);
-    if (press && g >= 1) urgent = true;
-  }
-  return goods >= F.min || urgent ? score : 0;
-}
-function dispatchFreight() {
-  const out = new Set(game.freight.map(F => F.home)), byCountry = new Map(), sent = [];
-  for (const p of game.ports) {
-    const C = countryAt(p);
-    if (C && building[p] === BLD_CODE.port) { if (!byCountry.has(C)) byCountry.set(C, []); byCountry.get(C).push(p); }
-  }
-  if (byCountry.size < 2) return sent;
-  for (const [S, ports] of byCountry) for (const p of ports) {
-    if (out.has(p)) continue;
-    const px = p % W, py = (p / W) | 0, picks = [];
-    for (const [T, tps] of byCountry) {
-      if (T === S) continue;
-      const short = shortOf(T), score = freightScore(S, T, short);
-      if (score <= 0) continue;
-      const near = tps.map(q => [q, Math.hypot(q % W - px, ((q / W) | 0) - py)]).sort((a, b) => a[1] - b[1]);
-      picks.push({ T, short, ports: near, score: score / (near[0][1] + 40) });
-    }
-    picks.sort((a, b) => b.score - a.score);
-    for (const pk of picks) {
-      const dest = pk.ports.map(([q]) => q).find(q => freightPath(p, q));
-      if (dest === undefined) continue;            // no water between them
-      const cargo = freightLoad(S, pk.T, pk.short);
-      if (!cargo) break;
-      const F = { freight: true, kind: 'sea', home: p, dest, path: freightPath(p, dest), t: 0, dir: 1, cargo, to: pk.T.id };
-      game.freight.push(F); out.add(p); sent.push(F);
-      break;
-    }
-  }
-  return sent;
-}
-function stepFreight(dt) {
-  for (const F of game.freight) {
-    F.t += CFG.shipSpeed * dt * F.dir;
-    const end = F.path.length - 1;
-    if (F.dir > 0 && F.t >= end) {                 // arrived: unload, take back what home is short of, turn round
-      F.t = end; F.dir = -1;
-      const T = building[F.dest] === BLD_CODE.port ? countryAt(F.dest) : null, home = countryAt(F.home);
-      if (T && F.cargo) {
-        const [x, y] = tileCenter(F.dest), from = liveCountry(F.cargo.from);
-        floatText(x, y - 1, `+${listRes(F.cargo, CARGO_RES)}${from && from !== T ? ' from ' + from.short : ''}`, '#7bd389');
-        unloadAt(F, T);
-      }
-      if (T && home && home !== T && !F.cargo) F.cargo = freightLoad(T, home, shortOf(home));
-      if (F.cargo) F.to = (home || liveCountry(F.cargo.from) || { id: -1 }).id;   // cargo still aboard (port gone): it goes home
-    } else if (F.dir < 0 && F.t <= 0) {            // home: unload whatever it carries and wait for the next job
-      F.t = 0; F.done = true;
-      const home = countryAt(F.home) || liveCountry(F.to);
-      if (home && F.cargo) unloadAt(F, home);
-    }
-  }
-  if (game.freight.some(F => F.done)) game.freight = game.freight.filter(F => !F.done);
-}
-// A build failed for lack of goods: ask the empire for them, send what can be sent now, and say what's coming.
+// A build failed for lack of goods: the country asks for them, and its supply lines bring what's asked first.
 function askFor(C, cost) {
   const short = Object.entries(cost).filter(([r, n]) => C.res[r] < n);
   const goods = short.filter(([r]) => CARGO_RES.includes(r));
   if (!goods.length) return toast(`${C.short} doesn't have enough ${short.length ? short[0][0] : 'resources'}`);
   if (!C.ask) C.ask = { wood: 0, stone: 0, iron: 0, uranium: 0 };
   for (const [r, n] of goods) C.ask[r] = Math.min(storeOf(C, r), C.ask[r] + n);
-  dispatchFreight();
   const what = goods.map(([r, n]) => `${Math.ceil(n - C.res[r])} ${r}`).join(' and ');
-  // what's on its way to C with any of those goods, and the soonest arrival
-  const from = new Set();
-  let soon = Infinity, any = false;
-  for (const list of [game.links, game.freight]) for (const L of list) {
+  let soon = Infinity;
+  for (const L of game.links) {
     if (!L.cargo || liveCountry(L.to) !== C || !goods.some(([r]) => L.cargo[r] >= 1)) continue;
-    any = true;
-    const f = liveCountry(L.cargo.from); if (f) from.add(f.short);
     const end = L.dir > 0 ? L.path.length - 1 : 0;
     soon = Math.min(soon, Math.abs(end - L.t) / (L.kind === 'rail' ? CFG.trainSpeed : CFG.shipSpeed));
   }
-  const mine = game.ports.filter(p => countryAt(p) === C), linked = game.links.some(L => countryAt(L.a) === C || countryAt(L.b) === C);
-  const others = game.ports.filter(p => { const o = countryAt(p); return o && o !== C; });
-  if (any) return toast(`${C.short} is short ${what}. On its way${from.size ? ' from ' + [...from].join(', ') : ''}: first there in ${secs(soon)}`);
-  if (!mine.length && !linked) return toast(`${C.short} is short ${what}. Build a port (or a station) there and the rest of your empire will ship it in.`);
-  if (mine.length && !linked && !others.some(p => mine.some(q => freightPath(p, q))))
-    return toast(`${C.short} is short ${what}. ${others.length ? 'No ship of yours can reach its port by sea' : 'Your other countries need a port too'} (or link it by rail).`);
-  toast(`${C.short} is short ${what}. Asked your empire: nobody has it to spare yet${mine.length ? '' : ' (a port there lets any port ship it in)'}.`);
+  const linked = game.links.some(L => countryAt(L.a) === C || countryAt(L.b) === C);
+  toast(`${C.short} is short ${what}. ${soon < Infinity ? `On its way: ${secs(soon)}` : linked ? 'Asked for it down its supply line.' : 'It has no supply line.'}`);
 }
 
 // which of your countries is closest to a spot (measured to its border)
@@ -2963,90 +2859,7 @@ function checkUnlocks(quiet = false) {
   if (menuOpen && changed) renderBuildMenu();
 }
 
-// ---------- route finding ----------
-const gScore = new Float32Array(N), cameFrom = new Int32Array(N);
-const seen = new Int32Array(N), closed = new Int32Array(N);
-let stampN = 0;
-
-// cheapest land route from a new station to the nearest existing one (A*, 8 directions)
-function railPath(start, targets) {
-  const st = ++stampN;
-  const tset = new Set(targets);
-  const tx = targets.map(t => t % W), ty = targets.map(t => (t / W) | 0);
-  const h = i => {
-    const x = i % W, y = (i / W) | 0;
-    let m = Infinity;
-    for (let k = 0; k < tx.length; k++) {
-      const dx = Math.abs(x - tx[k]), dy = Math.abs(y - ty[k]);
-      const d = Math.max(dx, dy) + 0.414 * Math.min(dx, dy);
-      if (d < m) m = d;
-    }
-    return m;
-  };
-  const heap = new MinHeap();
-  seen[start] = st; gScore[start] = 0; cameFrom[start] = -1;
-  heap.push(start, h(start));
-  while (heap.size) {
-    const cur = heap.pop();
-    if (closed[cur] === st) continue;
-    closed[cur] = st;
-    if (cur !== start && tset.has(cur)) {
-      const path = [];
-      for (let p = cur; p !== -1; p = cameFrom[p]) path.push(p);
-      return { path: path.reverse(), to: cur, weighted: gScore[cur] };
-    }
-    const g = gScore[cur];
-    const x = cur % W, y = (cur / W) | 0;
-    for (const [dx, dy, diag] of DIRS8) {
-      const nx = x + dx, ny = y + dy;
-      if (!inb(nx, ny)) continue;
-      const n = idx(nx, ny);
-      if (!railable(n) || closed[n] === st) continue;      // land, or a bridge
-      if (diag && (!railable(idx(x + dx, y)) || !railable(idx(x, y + dy))) && !(bridgeAt[n] && bridgeAt[cur])) continue;
-      const ng = g + (CFG.trackWeight[landKey(n)] || 1) * (diag ? 1.414 : 1);
-      if (ng > CFG.railMaxLength) continue;
-      if (seen[n] !== st || ng < gScore[n]) { seen[n] = st; gScore[n] = ng; cameFrom[n] = cur; heap.push(n, ng + h(n)); }
-    }
-  }
-  return null;
-}
-
-// shortest sea route from a new port to the nearest existing port (BFS over ocean)
-function seaPath(port, targets) {
-  const st = ++stampN;
-  const oceanNeighbors = t => {
-    const out = [], x = t % W, y = (t / W) | 0;
-    for (const [dx, dy] of DIRS8) {
-      const nx = x + dx, ny = y + dy;
-      if (inb(nx, ny) && biome[idx(nx, ny)] === OCEAN) out.push(idx(nx, ny));
-    }
-    return out;
-  };
-  const goal = new Map();
-  for (const t of targets) for (const n of oceanNeighbors(t)) goal.set(n, t);
-  const q = [];
-  for (const n of oceanNeighbors(port)) { seen[n] = st; cameFrom[n] = -1; gScore[n] = 1; q.push(n); }
-  for (let hd = 0; hd < q.length; hd++) {
-    const cur = q[hd];
-    if (goal.has(cur)) {
-      const path = [];
-      for (let p = cur; p !== -1; p = cameFrom[p]) path.push(p);
-      return { path: [port, ...path.reverse(), goal.get(cur)], to: goal.get(cur) };
-    }
-    if (gScore[cur] > CFG.seaMaxLength) continue;
-    const x = cur % W, y = (cur / W) | 0;
-    for (const [dx, dy, diag] of DIRS8) {
-      const nx = x + dx, ny = y + dy;
-      if (!inb(nx, ny)) continue;
-      const n = idx(nx, ny);
-      if (biome[n] !== OCEAN || seen[n] === st) continue;
-      if (diag && biome[idx(x + dx, y)] !== OCEAN && biome[idx(x, y + dy)] !== OCEAN) continue;
-      seen[n] = st; cameFrom[n] = cur; gScore[n] = gScore[cur] + 1; q.push(n);
-    }
-  }
-  return null;
-}
-
+// ---------- supply lines home ----------
 // The shortest way from tile i to any tile of a route's path, over land (truck) or water (boat), within
 // CFG.routeReach steps. A port starts from the water beside it. { path: the tiles after i, k: index reached } or null.
 function legTo(i, route) {
@@ -3078,7 +2891,7 @@ function legTo(i, route) {
   }
   return null;
 }
-// A colony's first station (port) follows the road (sea lane) its truck (boat) took from home, if that
+// A colony's station (port) links back along the road (sea lane) its truck (boat) took from home, if that
 // station (port) still stands: from tile i to the nearest point of the route, then along it back home.
 function routePlan(i, type) {
   const kind = type === 'station' ? 'truck' : 'boat', C = countryAt(i);
@@ -3088,51 +2901,19 @@ function routePlan(i, type) {
     if (!leg) continue;
     const path = [i];
     for (const t of [...leg.path, ...r.path.slice(0, leg.k).reverse(), r.home]) if (path[path.length - 1] !== t) path.push(t);
-    let extra = null;
-    if (type === 'station') {                      // track is paid by length, heavier through mountains and ice
-      let weighted = 0;
-      for (let k = 1; k < path.length; k++) {
-        const a = path[k - 1], b = path[k];
-        weighted += Math.hypot(a % W - b % W, ((a / W) | 0) - ((b / W) | 0)) * (CFG.trackWeight[landKey(b)] || 1);
-      }
-      extra = {};
-      for (const [res, v] of Object.entries(CFG.trackCostPerTile)) extra[res] = Math.ceil(v * weighted);
-    }
     const home = countryAt(r.home);
-    return { path, to: r.home, tiles: path.length, extra, route: r, homeName: home ? home.short : 'home' };
+    return { path, to: r.home, tiles: path.length, extra: null, route: r, homeName: home ? home.short : 'home' };
   }
   return null;
 }
 
-// what placing a station/port at tile i would link to (cached while hovering)
+// what placing a station/port at tile i would link to: only the way home of a colony whose own one is gone (cached while hovering)
 let planCache = { key: null, val: null };
 function linkPlan(i, type) {
   const key = `${type}:${i}:${game.stations.length}:${game.ports.length}:${game.routes.length}:${game.bridges.length}`;
   if (planCache.key === key) return planCache.val;
-  let val = routePlan(i, type);                    // a colony's vehicle route comes first
-  if (!val && type === 'station') {
-    const others = game.stations.filter(t => t !== i && landGroup(t) === landGroup(i));   // bridges join landmasses
-    if (!game.stations.length) val = { note: 'First station: it links up when you build a second one' };
-    else if (!others.length) val = { note: 'No other station on this landmass. Use ports, or a bridge, to cross water.' };
-    else {
-      const r = railPath(i, others);
-      if (!r) val = { note: `No station within ${CFG.railMaxLength} tiles of track. It will be built unlinked.` };
-      else {
-        const tc = {};
-        for (const [k, v] of Object.entries(CFG.trackCostPerTile)) tc[k] = Math.ceil(v * r.weighted);
-        val = { path: r.path, to: r.to, tiles: r.path.length, extra: tc };
-      }
-    }
-  } else if (!val) {
-    const others = game.ports.filter(t => t !== i);
-    if (!others.length) val = { note: 'First port: it links up when you build a second one' };
-    else {
-      const r = seaPath(i, others);
-      val = r ? { path: r.path, to: r.to, tiles: r.path.length, extra: null } : { note: 'No sea route to your other ports' };
-    }
-  }
-  planCache = { key, val };
-  return val;
+  planCache = { key, val: routePlan(i, type) };
+  return planCache.val;
 }
 
 // ======================================================================
@@ -3350,7 +3131,7 @@ const sendFrom = (C, pct = pctNow()) => Math.floor((C ? freePeople(C) : 0) * pct
 
 function startPush(tx, ty, pct = pctNow()) {
   const b = biome[idx(tx, ty)];
-  if (b === OCEAN) return toast(`Can't expand into water. Build a port, then launch a boat from it (build menu, Vehicles).`);
+  if (b === OCEAN) return toast(`Can't expand into water. Build a port and launch a boat from it.`);
   if (b === WALL || b === VOID) return toast('Nothing to claim there: that is the edge of the world.');
   if (!frontier.size) return toast('Nowhere left to expand');
   const { country: src } = nearestCountryTo(tx, ty);
@@ -3471,9 +3252,9 @@ function crewFor(C) {
   const free = Math.floor(freePeople(C));
   return free < 2 ? 0 : Math.min(free, Math.max(sendFrom(C), CFG.drive.minCrew));
 }
-// Vehicles (build menu, Vehicles): a truck rolls out of one of your stations, a boat out of one of your ports,
-// with the send-% of the country's free people and a starter package. You drive it (see driveStep); where it
-// settles it founds a colony that remembers the way it came (game.routes), for that colony's first station or port.
+// Vehicles (Launch, on a station's or port's card): a truck rolls out of one of your stations, a boat out of one of
+// your ports, with the send-% of the country's free people and a starter package. You drive it (see driveStep); where
+// it settles it founds a colony with its own station or port, linked home the way the vehicle came (see arriveAs).
 function launchVehicle(i, type, C, cost) {
   const n = crewFor(C);
   if (n < 2) return toast(`${C.short} has no free people to crew a ${type}: its ${Math.floor(C.people)} people are working its cabins and camps or out on a push. Wait for it to grow.`);
@@ -3494,7 +3275,6 @@ function launchVehicle(i, type, C, cost) {
   const e = { id: ++expeditionId, player: C.player, x: sx, y: sy, tx: sx, ty: sy, n, kit, from: C.id, home: i, auto: false,
     kind: type, vx: 0, vy: 0, a, supplies: CFG.drive.supplies, trail: [[sx, sy]] };
   game.expeditions.push(e);
-  noteBuilt(type);
   if (PID !== ME) return;                          // (another player's vehicle: they drive it from their screen)
   takeWheel(e);
   toast(`${type === 'boat' ? 'Boat' : 'Truck'} ready with ${n} people. ${say('Arrow keys or WASD to drive, Space to settle, Esc to let go', 'Steer with the arrows, and tap Settle when you like the spot')}.`);
@@ -3519,7 +3299,7 @@ function takeWheel(e) {
 // X: hop into the next expedition that's waiting for a driver
 function nextVehicle() {
   const list = [...game.expeditions.filter(e => !e.auto && !e.done && (e.player ?? 0) === ME), ...game.flights.filter(f => !f.done && (f.player ?? 0) === ME)];
-  if (!list.length) return toast(`No vehicle or rocket is out. Pick a truck or boat in the build menu (${say('E', 'Build')}), then click one of your stations or ports.`);
+  if (!list.length) return toast(`No vehicle or rocket is out. ${say('Click', 'Tap')} a station or port to launch one.`);
   const next = list[(list.indexOf(game.flying || game.driving) + 1) % list.length];
   if (game.flights.includes(next)) takeRocket(next); else { game.flying = null; takeWheel(next); }
 }
@@ -3633,33 +3413,28 @@ function arriveAs(e) {
   }
   if (site >= 0) { placeBuilding(site, 'settlement'); popIn(site); }
   recomputeNetwork();
-  // a boat's settlers build a port where they came ashore, free, and its shipping lane follows the boat home
-  let port = -1;
-  if (e.kind === 'boat') {
+  // the settlers build their own station (truck) or port (boat) where they stopped, free, and its rail or shipping
+  // lane runs back along the way the vehicle came to the one it left from: the colony's supply line home
+  const type = e.kind === 'boat' ? 'port' : 'station';
+  let depot = -1, linked = false;
+  if (e.home != null && e.kind) {
     let pd = Infinity;
     for (let dy = -r - 1; dy <= r + 1; dy++) for (let dx = -r - 1; dx <= r + 1; dx++) {
       const x = cx + dx, y = cy + dy;
-      if (!inb(x, y) || canBuild(idx(x, y), 'port') || countryAt(idx(x, y)) !== liveCountry(col.id)) continue;
+      if (!inb(x, y) || canBuild(idx(x, y), type) || countryAt(idx(x, y)) !== liveCountry(col.id)) continue;
       const d = Math.hypot(x + 0.5 - e.x, y + 0.5 - e.y);
-      if (d < pd) { pd = d; port = idx(x, y); }
+      if (d < pd) { pd = d; depot = idx(x, y); }
     }
-    if (port >= 0) {
-      placeBuilding(port, 'port'); popIn(port);
-      const plan = linkPlan(port, 'port');
-      if (plan && plan.path) layLink(port, 'port', plan);
+    if (depot >= 0) {
+      placeBuilding(depot, type); popIn(depot);
+      const plan = routePlan(depot, type);
+      if (plan) { layLink(depot, type, plan); linked = true; }
       recomputeBuildings();
     }
   }
   const live = liveCountry(col.id);
   if (live !== col) { toast(`The settlers joined ${live.full}`); return; }
-  const kitTxt = Object.entries(e.kit).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${k}`).join(', ') || 'nothing';
-  const linked = port >= 0 && game.links.some(L => L.a === port);
-  const via = port >= 0 ? (linked ? 'They built a port where they landed, and ships already sail your boat\'s course home with people and cargo.'
-      : 'They built a port where they landed; it links up once you have another port it can reach.')
-    : e.home == null ? 'Link it home to share people and cargo.'
-    : e.kind === 'boat' ? 'Build a port here and its shipping lane follows your boat home.'
-    : 'Build a station here and its rail follows your truck home.';
-  toast(`Founded ${col.full}! Its settlement grows as you claim the land around it, with its own stockpile (${kitTxt}). ${via}`);
+  toast(`Founded ${col.full}!${linked ? ` ${type === 'port' ? 'Ships' : 'Trains'} now run supplies home.` : ''}`);
 }
 
 
@@ -3883,9 +3658,6 @@ function tick(dt) {
     else if (L.t <= 0) { L.t = 0; L.dir = 1; unloadAt(L, A); loadAt(L, A, B); }
   }
   stepDemand(dt);
-  stepFreight(dt);
-  freightTimer += dt;
-  if (freightTimer >= CFG.freight.every) { freightTimer = 0; dispatchFreight(); }
   for (const f of game.flights) stepFlight(f, dt);
   for (const st of game.orbitals) stepOrbit(st, dt);
   stepSupplyRuns(dt);
@@ -4020,7 +3792,6 @@ function saveGame() {
     const back = game.countries.map(() => ({ people: 0, wood: 0, stone: 0, iron: 0, uranium: 0 }));
     for (const q of game.pushes) { const c = liveCountry(q.country); if (c) back[c.id].people += q.budget; }
     for (const e of game.expeditions) { const c = liveCountry(e.from); if (c) { back[c.id].people += e.n; for (const r in e.kit) back[c.id][r] += e.kit[r]; } }
-    for (const F of game.freight) { const c = F.cargo && liveCountry(F.to); if (c) for (const r of CARGO_RES) back[c.id][r] += F.cargo[r] || 0; }   // freighters aren't saved: their goods land
     const data = {
       v: SAVE_V, lv: 1, seed: SEED, savedAt: Date.now(), time: game.time, active: game.active, peakPop: game.peakPop,
       sendPct: game.sendPct, unlocked: [...game.unlocked], hotbar: game.hotbar, barUsed: game.barUsed, useTick: game.useTick, seenTech: [...game.seenTech],
@@ -4090,7 +3861,6 @@ function loadGame(sv) {
     if (paused) b.paused = true;
   }
   game.links = sv.links;
-  game.freight = [];
   game.routes = Array.isArray(sv.routes) ? sv.routes : [];
   clearBridges();
   for (const [s, b, len, tiles] of sv.bridges || []) addBridge({ s, b, len, tiles });
@@ -4109,7 +3879,8 @@ function loadGame(sv) {
     const used = sv.barUsed || sv.hotbar.map((t, k) => 10 - k);
     const recent = sv.hotbar.map((t, k) => ({ t, u: used[k] || 0 })).filter(o => o.t && CFG.buildings[o.t] && !FIXED_SLOTS.includes(o.t))
       .sort((a, b) => b.u - a.u).slice(0, 2);
-    if (sv.hotbar.length === 5) game.hotbar = [...FIXED_SLOTS, sv.hotbar[3] || null, sv.hotbar[4] || null];   // already the new bar: same places
+    const slot = t => (t && CFG.buildings[t] && !CFG.buildings[t].vehicle ? t : null);   // trucks and boats launch from their card now
+    if (sv.hotbar.length === 5) game.hotbar = [...FIXED_SLOTS, slot(sv.hotbar[3]), slot(sv.hotbar[4])];   // already the new bar: same places
     else game.hotbar = [...FIXED_SLOTS, recent[0] ? recent[0].t : null, recent[1] ? recent[1].t : null];
     game.barUsed = sv.hotbar.length === 5 && sv.barUsed ? sv.barUsed : [0, 0, 0, 2, 1];
     game.useTick = Math.max(2, sv.useTick || 0);
@@ -6138,7 +5909,7 @@ function cargoLabel(c) {
 const VEH_FAR = 2;                                // below this zoom trains and ships are a few pixels, not pictures
 function drawVehicles(z) {
   if (z < VEH_FAR) return drawVehiclesFar();
-  for (const L of game.links.concat(game.freight)) {
+  for (const L of game.links) {
     const [wx, wy, ang] = vehiclePos(L);
     const [sx, sy] = toScreen(wx, wy);
     if (sx < -60 || sy < -60 || sx > cw + 60 || sy > ch + 60) continue;
@@ -6164,7 +5935,7 @@ function drawVehicles(z) {
 function drawVehiclesFar() {
   const hullE = new Path2D(), deck = new Path2D(), hull = new Path2D(), crateE = new Path2D(), crate = new Path2D();
   const rail = new Path2D(), wagon = new Path2D(), engine = new Path2D();
-  for (const L of game.links.concat(game.freight)) {
+  for (const L of game.links) {
     const [wx, wy, ang] = vehiclePos(L);
     const [sx, sy] = toScreen(wx, wy);
     if (sx < -20 || sy < -20 || sx > cw + 20 || sy > ch + 20) continue;
@@ -7171,7 +6942,7 @@ function pickAt(x, y) {
   for (const st of game.orbitals) if (near(shownOrbit(st), stationSize(st, z) * 0.6)) return st;
   for (const f of game.flights) if (!f.done && near(shownFlight(f), clamp(z * 2.4, 18, 64) * 0.6)) return f;
   for (const e of game.expeditions) if (!e.auto && !e.done && near(shownPos(e), expSize() * 0.55)) return e;
-  if (z >= 1) for (const L of game.links.concat(game.freight)) if (near(vehiclePos(L), Math.max(10, z * 1.1))) return L;
+  if (z >= 1) for (const L of game.links) if (near(vehiclePos(L), Math.max(10, z * 1.1))) return L;
   if (inb(tx, ty)) {
     const t = idx(tx, ty);
     if (building[t] && building[t] !== BLD_CODE.settlement) {
@@ -7211,7 +6982,7 @@ function stillThere(o) {
     case 'exp': return game.expeditions.includes(o) && !o.done;
     case 'flight': return game.flights.includes(o) && !o.done;
     case 'orbital': return game.orbitals.includes(o);
-    case 'link': return game.links.includes(o) || game.freight.includes(o);
+    case 'link': return game.links.includes(o);
     case 'bridge': return game.bridges.includes(o);
   }
   return false;
@@ -7380,16 +7151,12 @@ function cardBuilding(b, ui) {
     }
     case 'solar': hero('Makes', `${def.gen} MW`, 'p'); break;
     case 'station': case 'port': {
-      const links = game.links.filter(L => L.a === b.i || L.b === b.i);
-      if (!links.length) warn(`No route yet: it links up when you build another ${b.type}${b.type === 'station' ? ` within ${CFG.railMaxLength} tiles` : ' across the water'}`);
+      const veh = b.type === 'station' ? 'truck' : 'boat', links = game.links.filter(L => L.a === b.i || L.b === b.i);
+      if (isMine(b.i)) button(`Launch ${veh}: ${listRes(CFG.buildings[veh].cost)}`, 'launch');
       for (const L of links) {
         const other = countryAt(L.a === b.i ? L.b : L.a), here = L.a === b.i ? 0 : L.path.length - 1;
         const toHere = (L.dir > 0 ? L.path.length - 1 : 0) === here, eta = Math.abs((toHere ? here : (here ? 0 : L.path.length - 1)) - L.t) / (L.kind === 'rail' ? CFG.trainSpeed : CFG.shipSpeed);
         row(`To ${other ? other.short : '?'}`, `${L.kind === 'rail' ? 'Train' : 'Ship'} ${toHere ? 'here in' : 'there in'} ${secs(eta)}`);
-      }
-      if (b.type === 'port') {
-        const F = game.freight.find(q => q.home === b.i);
-        if (F) row('Freighter', `${F.dir > 0 ? 'out to' : 'home from'} ${(countryAt(F.dest) || { short: '?' }).short}`, 'g');
       }
       const asks = CARGO_RES.filter(r => pressing(c, r));
       if (asks.length) warn(`${c.short} is asking for ${asks.join(', ')}`);
@@ -7462,14 +7229,7 @@ function cardExpedition(e, { row, bar, note, hero }) {
   note(mine ? say('Space settles here · Esc lets go of the wheel', 'Tap Settle to found a colony here') : say('Press X to take the wheel', 'Tap Drive to take the wheel'));
   return [e.kind === 'boat' ? 'Boat' : 'Truck', e.kind === 'boat' ? 'boat' : 'truck', home ? `From ${home.short}` : 'Expedition'];
 }
-function cardFreighter(F, { row, hero }) {
-  const home = countryAt(F.home), there = countryAt(F.dest), end = F.dir > 0 ? F.path.length - 1 : 0;
-  hero('Heading to', F.dir > 0 ? (there ? there.short : '?') : `${home ? home.short : '?'} (home)`, '', `in ${secs(Math.abs(end - F.t) / CFG.shipSpeed)}`);
-  row('Carrying', F.cargo ? listRes(F.cargo, CARGO_RES) || 'nothing' : 'nothing', F.cargo ? 'g' : 'd');
-  return ['Freighter', 'ship', `${home ? home.short : '?'} → ${there ? there.short : '?'}`];
-}
 function cardLink(L, ui) {
-  if (L.freight) return cardFreighter(L, ui);
   const { row, hero } = ui;
   const A = countryAt(L.a), B = countryAt(L.b), to = L.dir > 0 ? B : A, end = L.dir > 0 ? L.path.length - 1 : 0;
   const speed = L.kind === 'rail' ? CFG.trainSpeed : CFG.shipSpeed;
@@ -7856,7 +7616,7 @@ function clickAt(btn, x, y) {
     if (game.tool === 'bridge' && game.bridgeStart != null) game.bridgeStart = null;   // pick another start
     else if (game.tool) setTool(null);
     else if (blueprint) clearSelection();
-    else if (!owner[t.i]) toast('Expeditions now leave from a station or port: pick a truck or boat in the build menu (Vehicles), then click one.');
+    else if (!owner[t.i]) toast(`Expeditions leave from a station or port: ${say('click', 'tap')} one and launch.`);
   }
 }
 canvas.addEventListener('mouseenter', () => { mouse.in = true; });
@@ -8276,7 +8036,6 @@ const BUILD_TABS = [
   { id: 'mining', name: 'Mining', cats: ['Resources'] },
   { id: 'power', name: 'Power', cats: ['Energy'] },
   { id: 'weapons', name: 'Weapons', cats: ['Military'] },
-  { id: 'vehicles', name: 'Vehicles', cats: ['Vehicles'] },
   { id: 'space', name: 'Space', cats: ['Space'] },
 ];
 const tabOf = type => BUILD_TABS.find(t => t.cats.includes(CFG.buildings[type].cat)) || BUILD_TABS[0];
@@ -8332,6 +8091,7 @@ function buildMenu() {
     else if (what === 'upgrade' && o.type === 'settlement') act({ t: 'upgrade', i: o.i });
     else if (what === 'supply') act({ t: 'supply', i: o.i, n: Number(btn.dataset.n) });
     else if (what === 'unsupply') act({ t: 'supply', i: o.i, n: null });
+    else if (what === 'launch' && (o.type === 'station' || o.type === 'port')) act({ t: 'build', i: o.i, type: o.type === 'port' ? 'boat' : 'truck' });
     updateInspect();
   });
 }
@@ -8563,11 +8323,9 @@ const BUILD_TIPS = {
   settlement: () => `Houses more people. Must be 10 tiles from your other cities.`,
   cabin: () => `Put it in a forest. Cuts wood within 4 tiles.`,
   camp: () => `Put it on rocks. Mines stone, iron or uranium within 4 tiles.`,
-  station: () => `Lays rail to your nearest station. Trains carry people and goods.`,
-  port: () => `Goes on the coast. Ships carry people and goods to your other ports.`,
+  station: () => `Launch a truck from it. Where the truck settles, rail runs back here.`,
+  port: () => `Goes on the coast. Launch a boat from it. Where it lands, ships run back here.`,
   bridge: () => `${say('Click', 'Tap')} your coast, then the land across the water.`,
-  truck: () => `${say('Click', 'Tap')} a station, then drive to free land and settle a colony.`,
-  boat: () => `${say('Click', 'Tap')} a port, then sail to free land and settle a colony.`,
   burner: () => `Burns wood for power. Bigger cities need power to fill up.`,
   rig: () => `${say('Click', 'Tap')} a cabin or camp to upgrade it: 3x output, runs on power.`,
   solar: () => `Free power, forever.`,
@@ -8946,22 +8704,16 @@ function updateHover() {
     const load = Object.entries(kit).filter(([, v]) => v > 0).map(([r, v]) => `${v} ${r}`).join(', ');
     html += `<div class="${n >= 2 ? 'g' : 'r'}">${n >= 2 ? `Carries ${n} people${load ? ', ' + load : ''}` : `No free people to crew it${TC ? ' in ' + TC.short : ''}`}</div>`;
     html += `<div class="d">Crew and cargo: a quarter of ${TC ? TC.short + "'s" : 'the'} free people and stock, at least ${CFG.drive.minCrew} people and ${CFG.expeditionKit.wood} wood and ${CFG.expeditionKit.stone} stone when it has them</div>`;
-    html += `<div class="d">You drive it to free land and settle a colony there. The colony's first ${bdef.vehicle} links home along the way it came.</div>`;
+    html += `<div class="d">You drive it to free land and settle a colony there. The colony gets its own ${bdef.vehicle}, linked home along the way it came.</div>`;
   } else if (type === 'settlement') {
     const S = CFG.settlement, V = S.levels[0];
     html += `<div class="g">A village: ${bdef.people} settlers move in from your other cities, and it houses ${V.housing}${TC ? ' in ' + TC.short : ''}</div>`;
     html += `<div class="d">Stores ${fmtNum(CFG.storage.wood.city * V.store)} wood and stone, ${fmtNum(CFG.storage.iron.city * V.store)} iron. Protects the land within ${V.zone} tiles while it has people.</div>`;
     html += `<div class="d">${say('Click', 'Tap')} it later to upgrade it: Town, then City and up.</div>`;
   } else if (plan) {
-    if (plan.route) {
-      html += type === 'station'
-        ? `<div class="g">Rail along the road your truck took: ${plan.tiles} tiles of track to ${plan.homeName}</div>`
-        : `<div class="g">Shipping lane along your boat's course: ${plan.tiles} tiles to ${plan.homeName}</div>`;
-    } else if (plan.path) {
-      html += type === 'station'
-        ? `<div class="g">Rail link: ${plan.tiles} tiles of track to your nearest station</div>`
-        : `<div class="g">Sea route: ${plan.tiles} tiles to your nearest port</div>`;
-    } else html += `<div class="d">${plan.note}</div>`;
+    html += type === 'station'
+      ? `<div class="g">Rail along the road your truck took: ${plan.tiles} tiles to ${plan.homeName}</div>`
+      : `<div class="g">Shipping lane along your boat's course: ${plan.tiles} tiles to ${plan.homeName}</div>`;
   } else if (bdef.gen) {
     html += `<div class="g">+${bdef.gen} MW power${TC ? ' for ' + TC.short : ''}</div>`;
     if (type === 'burner') html += `<div class="d">Burns up to ${CFG.power.burnerWood} wood/s, only as much as is needed</div>`;
@@ -9392,7 +9144,7 @@ function start() {
 }
 
 // handy for debugging/testing in the browser console
-window.__game = { simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, makeStation, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, moonBiomeAt, moonBiome, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, dispatchFreight, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing };
+window.__game = { simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, makeStation, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, moonBiomeAt, moonBiome, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing };
 init();
 
 // ?perf (remembered on this device until ?perf=0): a speed meter in the corner, to find out what makes a phone lag.

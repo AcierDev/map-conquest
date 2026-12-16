@@ -127,7 +127,7 @@ const NET = (() => {
     const g = {};
     for (const k of Object.keys(game)) if (!LOCAL.has(k)) g[k] = game[k];
     return { game: g, arr: ARRAYS(), frontier, pfront,
-      vars: { rocketCount, stationCount, freightTimer, pushId, expeditionId, netTimer, landTimer, aiTimer, aiFireTimer, settleSid,
+      vars: { rocketCount, stationCount, pushId, expeditionId, netTimer, landTimer, aiTimer, aiFireTimer, settleSid,
         landFullAt, capitalTile, spawn, landRoot } };
   }
   function applyRoots(R) {
@@ -140,7 +140,7 @@ const NET = (() => {
     pfront.clear();
     for (const i of R.pfront || []) pfront.add(i);   // players' shared borders (where one can push into another)
     const V = R.vars;
-    rocketCount = V.rocketCount; stationCount = V.stationCount; freightTimer = V.freightTimer; pushId = V.pushId;
+    rocketCount = V.rocketCount; stationCount = V.stationCount; pushId = V.pushId;
     expeditionId = V.expeditionId; netTimer = V.netTimer; landTimer = V.landTimer; aiTimer = V.aiTimer; aiFireTimer = V.aiFireTimer;
     settleSid = V.settleSid; landFullAt = V.landFullAt; capitalTile = V.capitalTile; spawn = V.spawn; landRoot = V.landRoot;
     // this screen's own view: nothing driven or aimed, the HUD on one of its own countries, the land repainted
