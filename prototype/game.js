@@ -236,9 +236,9 @@ const CFG = {
     ironPer: 1200, stonePer: 1500,         // one iron deposit per so many Moon tiles, one stone deposit per so many
     uraniumPer: 1000, uraniumSize: [7, 14], // uranium: far richer than on your world (about 50 deposits, bigger ones)
     // Ice near the poles: none nearer the equator than `from` (share of the radius); from there to the pole, the
-    // chance a patch starts rises as (how far along)^`power`, so it gets denser toward each pole. `count` patches
-    // in all (half at each pole), each `size` tiles.
-    ice: { from: 0.55, power: 1.5, count: 24, size: [6, 16] },
+    // chance a patch starts rises as (how far along)^`power`, and patches grow from `size[0]` tiles out there to
+    // `size[1]` at the pole, so the ice thickens into a nearly solid cap. `count` patches in all, half at each pole.
+    ice: { from: 0.55, power: 3, count: 100, size: [6, 70] },
   },
   // the sun: the disk circles it once a "year". The game stays centred on the disk, so normally
   // the sun appears to circle you; lock onto the sun to see your world going around it instead.
@@ -1038,14 +1038,15 @@ function generateMoon() {
       const i = moonTiles[(r() * moonTiles.length) | 0];
       if (!free(i) || !start(i)) continue;
       const before = deposits.length;
-      addDeposit(type, growBlob(i % W, (i / W) | 0, size[0] + ((r() * (size[1] - size[0])) | 0), j => free(j) && grow(j), r));
+      const n = typeof size === 'function' ? size(i) : size[0] + ((r() * (size[1] - size[0])) | 0);
+      addDeposit(type, growBlob(i % W, (i / W) | 0, n, j => free(j) && grow(j), r));
       if (deposits.length > before) made++;
     }
   };
   const n = moonTiles.length;
   const north = i => ((i / W) | 0) < moonGridY;
   for (const pole of [north, i => !north(i)])     // half near each pole, thicker the nearer the pole
-    scatter('ice', Math.round(IC.count / 2), IC.size, i => polar(i) && pole(i) && r() < iceT(i) ** IC.power, i => polar(i) && pole(i));
+    scatter('ice', Math.round(IC.count / 2), i => Math.round(IC.size[0] + (IC.size[1] - IC.size[0]) * iceT(i) * (0.6 + r() * 0.4)), i => polar(i) && pole(i) && r() < iceT(i) ** IC.power, i => polar(i) && pole(i));
   scatter('iron', Math.round(n / M.ironPer), [8, 16], i => !polar(i) && (plains(i) || r() < 0.25), i => !polar(i));
   scatter('stone', Math.round(n / M.stonePer), [8, 16], i => !polar(i) && (!plains(i) || r() < 0.25), i => !polar(i));
   scatter('uranium', Math.round(n / M.uraniumPer), M.uraniumSize, i => !polar(i), i => !polar(i));   // plenty, all over (it doesn't glow here)
