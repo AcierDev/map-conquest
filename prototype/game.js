@@ -588,6 +588,7 @@ for (const [name, inner] of Object.entries(SHAPES)) {
   SPR[name] = img;
 }
 
+SHAPES.portHouse = SHAPES.port;                   // the harbour house a port is drawn with on the map (see drawPort)
 // Pixel-art skins. Put a PNG named after any SHAPES key in prototype/sprites/ (sprites/boat.png,
 // sprites/settle1.png, ...) and list the name in sprites/sprites.json: it replaces the drawn shape on the map
 // and in the HUD. Anything not listed keeps its drawn shape. See sprites/README.md.
@@ -5775,6 +5776,42 @@ function drawLockHover(z) {
   canvas.style.cursor = 'pointer';
 }
 
+// A port faces the real sea: a wooden pier from its tile out over the water, a boat moored at the end (bobbing),
+// and the harbour house mirrored so its crane reaches toward the water.
+const portPiers = new WeakMap();                   // per port: { vx, vy, len } in tiles (the sea never changes)
+function portPier(b) {
+  let P = portPiers.get(b);
+  if (P) return P;
+  const S = nukeSeaOf(b), x = b.i % W + 0.5, y = ((b.i / W) | 0) + 0.5;
+  let len = 1.4;
+  for (let d = 0.5; d <= 4; d += 0.25) {           // walk out until the pier is over water, then a little further
+    const tx = Math.floor(x + S.vx * d), ty = Math.floor(y + S.vy * d);
+    if (inb(tx, ty) && biome[idx(tx, ty)] === OCEAN) { len = Math.min(3, d + 0.9); break; }
+  }
+  P = { vx: S.vx, vy: S.vy, len };
+  portPiers.set(b, P);
+  return P;
+}
+function drawPort(b, z, k) {
+  const P = portPier(b), x = b.i % W + 0.5, y = ((b.i / W) | 0) + 0.5;
+  const [sx, sy] = toScreen(x, y), [ex, ey] = toScreen(x + P.vx * P.len, y + P.vy * P.len);
+  const L = Math.hypot(ex - sx, ey - sy) || 1, dx = (ex - sx) / L, dy = (ey - sy) / L, u = z * k;
+  // the pier: planks across a wooden deck, posts down its sides, a dark rim
+  ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.atan2(dy, dx));
+  const w = u * 0.36, R = (x0, y0, ww, hh, c) => { ctx.fillStyle = c; ctx.fillRect(x0, y0, ww, hh); };
+  R(0, -w / 2 - 1, L + 1, w + 2, '#2a1f1a');
+  R(0, -w / 2, L, w, '#a67c52'); R(0, -w / 2, L, w * 0.2, '#c99a6a'); R(0, w / 2 - w * 0.18, L, w * 0.18, '#6b4a2b');
+  const gap = Math.max(3, u * 0.16);
+  for (let t = u * 0.45; t < L - 1; t += gap) R(t, -w / 2, Math.max(1, u * 0.025), w, '#7d5a3a');
+  for (let t = u * 0.6; t < L; t += u * 0.55) { R(t - u * 0.05, -w / 2 - u * 0.07, u * 0.1, u * 0.07, '#4e3a2b'); R(t - u * 0.05, w / 2, u * 0.1, u * 0.07, '#4e3a2b'); }
+  ctx.restore();
+  // a boat tied up beside the pier's end, rocking on the swell
+  const side = dx < 0 ? -1 : 1, px = -dy * side, py = dx * side;   // the pier's side away from the viewer's left
+  const bob = Math.sin(game.time * 1.8 + b.i % 7) * u * 0.04;
+  drawTurnedSprite('boat', ex - dx * u * 0.35 + px * u * 0.5, ey - dy * u * 0.35 + py * u * 0.5 + bob, u * 0.95, 0, dx < -0.2);
+  // the harbour house, a little inland, its crane toward the sea
+  drawTurnedSprite('portHouse', sx - dx * u * 0.18, sy - dy * u * 0.18 - u * 0.1, u * 1.3, 0, dx < -0.2);
+}
 function drawSprite(name, wx, wy, sizePx, alpha = 1) {
   const ras = RAS[name];
   if (!ras) return;
@@ -6052,6 +6089,7 @@ function render() {
       if (b.type === 'settlement' || b.type === 'nuclear' || x < x0 || x > x1 || y < y0 || y > y1) continue;
       const k = popScale(b);
       if (DEFENCE_TOPS[b.type]) { drawDefence(b, z * k); continue; }
+      if (b.type === 'port' && RAS.portHouse) { drawPort(b, z, k); continue; }
       drawSprite(b.type, x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * (b.type === 'solar' ? 1.15 : b.type === 'pad' ? 1.7 : 1.25));
     }
     for (const b of game.buildings) {               // workers out on the tiles, then smoke on top of everything
@@ -8748,7 +8786,7 @@ function updateHover() {
   } else if (type === 'pad') {
     html += `<div class="g">Holds ${bdef.tank} rocket fuel and builds rockets</div>`;
     html += `<div class="d">Ice drills in this country pipe their fuel here by themselves. Each rocket takes ${CFG.rocket.iron} iron, then ${CFG.rocket.tank} fuel.</div>`;
-  } else if (type === 'port') html += `<div class="d">Must be on the coast. Links to your other ports by sea.</div>`;
+  } else if (type === 'port') html += `<div class="d">Must be on the coast. Launch boats from it.</div>`;
   else html += `<div class="d">Links to your nearest station by rail.</div>`;
   html += `<div class="d">Cost: ${costTxt}${bdef.people ? ` · ${bdef.people} people` : ''}${plan && plan.extra ? ' (incl. track)' : ''}${TC ? ', paid by ' + TC.short : ''}</div>`;
   if (miss) html += `<div class="r">Not enough ${miss}</div>`;

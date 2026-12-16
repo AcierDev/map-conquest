@@ -325,30 +325,53 @@ def station():
     return s.image(shadow=(16, 29, 14))
 
 
-def port():
-    """Harbour, front-on: a wooden pier over the water, a gold crane lifting a container off it."""
+def harbour(s):
+    """A harbour house, front-on: a red-roofed warehouse with a big loading door, containers stacked beside it and a
+    gold crane whose boom reaches out to the right (the game mirrors it so the boom points at the sea)."""
+    # the warehouse: plaster over a stone footing, a timber-framed loading door, a small lit window
+    s.rect(4, 14, 15, 12, 'w'); s.rect(17, 14, 2, 12, 'W')
+    s.rect(4, 24, 15, 2, 't'); s.rect(4, 24, 15, 1, '#e8dcc0')
+    s.rect(8, 17, 7, 7, 'd'); s.rect(8, 17, 7, 1, 'b'); s.rect(8, 17, 1, 7, 'b'); s.rect(14, 17, 1, 7, 'b')
+    s.line(9, 18, 13, 22, 'b')                                            # brace across the door
+    s.rect(5, 16, 2, 2, 'y')
+    for row in range(5):                                                  # red gable roof, lit on the left
+        y = 13 - row
+        for x in range(3 + row, 20 - row):
+            s.px(x, y, 'R' if x < 11 else 'r')
+    s.rect(3, 13, 17, 1, 'q')
+    # containers on the quay, beside the warehouse
+    s.rect(19, 21, 6, 5, '#2f7de1'); s.rect(19, 21, 6, 1, '#6aa8f0'); s.rect(24, 21, 1, 5, '#1c4f99')
+    s.rect(20, 17, 5, 4, '#e07a54'); s.rect(20, 17, 5, 1, lighten('#e07a54')); s.rect(24, 17, 1, 4, darken('#e07a54', 0.7))
+    # the crane: a gold lattice tower behind the containers, its boom out to the right with a hook
+    s.rect(25, 6, 3, 20, 'O'); s.rect(27, 6, 1, 20, 'o')
+    for y in range(8, 24, 3):
+        s.px(26, y, 'o')
+    s.rect(17, 4, 14, 2, 'O'); s.rect(17, 5, 14, 1, 'o')                   # the boom, and a short counter-jib
+    s.rect(17, 6, 2, 2, 'n')                                              # counterweight
+    s.line(25, 7, 21, 5, 'o'); s.line(27, 7, 30, 5, 'o')                 # braces
+    s.rect(30, 6, 1, 5, 'n')                                              # cable
+    s.rect(28, 11, 3, 3, '#5aa55a'); s.rect(28, 11, 3, 1, lighten('#5aa55a'))   # a crate on the hook
+    s.rect(26, 2, 1, 2, 'n')                                              # mast tip
+
+
+def port_house():
     s = Sprite()
-    # water along the bottom, with a few wave glints
-    s.rect(2, 22, 28, 6, 'u')
-    for x, y in ((4, 24), (5, 24), (12, 26), (13, 26), (24, 23), (25, 23), (27, 26)):
-        s.px(x, y, 'U')
-    # pier: planks on posts
-    s.rect(3, 18, 22, 3, '#a67c52'); s.rect(3, 18, 22, 1, '#c99a6a'); s.rect(3, 20, 22, 1, 'b')
-    for x in range(4, 25, 5):
-        s.rect(x, 21, 2, 4, 'b')
-    s.rect(4, 16, 2, 2, 'n'); s.rect(22, 16, 2, 2, 'n')                    # bollards
-    s.rect(10, 14, 6, 4, '#2f7de1'); s.rect(10, 14, 6, 1, '#6aa8f0'); s.rect(15, 14, 1, 4, '#1c4f99')   # container on the pier
-    # crane: a gold tower on the pier, its boom reaching out over the water
-    s.rect(24, 5, 3, 13, 'O'); s.rect(26, 5, 1, 13, 'o')
-    for y in range(7, 17, 3):
-        s.px(25, y, 'o')
-    s.rect(5, 4, 22, 2, 'O'); s.rect(5, 5, 22, 1, 'o')
-    s.line(23, 6, 18, 4, 'o')                                             # brace
-    s.rect(7, 6, 1, 6, 'n')                                               # cable
-    s.rect(4, 12, 7, 4, '#e07a54'); s.rect(4, 12, 7, 1, lighten('#e07a54')); s.rect(10, 12, 1, 4, darken('#e07a54', 0.7))   # container on the hook
+    harbour(s)
     s.outline()
-    s.sh = set()                                                           # it stands in water: no ground shadow
-    return s.image()
+    return s.image(shadow=(16, 28, 14))
+
+
+def port():
+    """Build-menu icon: the harbour house with a short pier and a little water under the crane."""
+    s = Sprite()
+    harbour(s)
+    s.rect(19, 26, 12, 2, '#a67c52'); s.rect(19, 26, 12, 1, '#c99a6a')    # pier planks
+    for x in (21, 26, 30):
+        s.rect(x, 28, 1, 2, 'b')
+    s.outline()
+    for x, y in ((20, 30), (21, 30), (25, 30), (26, 30), (29, 30)):       # ripples (no outline)
+        s.px(x, y, 'U')
+    return s.image(shadow=(12, 28, 9))
 
 
 def burner():
@@ -950,7 +973,7 @@ SPRITES = {
     'settle1': settle1, 'settle2': settle2, 'settle3': settle3, 'settle4': settle4,
     'settlement': settle2,             # build-menu icon
     'rig': rig, 'camp': camp, 'silo': silo, 'pad': pad,
-    'station': station, 'port': port, 'burner': burner, 'solar': solar, 'drill': drill,
+    'station': station, 'port': port, 'portHouse': port_house, 'burner': burner, 'solar': solar, 'drill': drill,
     'turret': lambda: defence('turret'), 'turretBase': lambda: defence('turret', 'base'), 'turretGun': lambda: defence('turret', 'top'),
     'mortar': lambda: defence('mortar'), 'mortarBase': lambda: defence('mortar', 'base'), 'mortarTube': lambda: defence('mortar', 'top'),
     'airdef': lambda: defence('airdef'), 'airdefBase': lambda: defence('airdef', 'base'), 'airdefTop': lambda: defence('airdef', 'top'),
