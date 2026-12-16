@@ -978,16 +978,17 @@ MAP = {
     'oreA': oreA, 'oreB': oreB, 'oreC': oreC, 'ore': oreA,                      # ore = iron icon
 }
 
+# (the rocket and the launch pad are drawn at 64x64 by rocket_sprites.py)
 SPRITES = {
     **MAP,
     'settle1': settle1, 'settle2': settle2, 'settle3': settle3, 'settle4': settle4,
     'settlement': settle2,             # build-menu icon
-    'rig': rig, 'camp': camp, 'silo': silo, 'pad': pad,
+    'rig': rig, 'camp': camp, 'silo': silo,
     'station': station, 'stationHouse': station_house, 'port': port, 'portHouse': port_house, 'burner': burner, 'solar': solar, 'drill': drill,
     'turret': lambda: defence('turret'), 'turretBase': lambda: defence('turret', 'base'), 'turretGun': lambda: defence('turret', 'top'),
     'mortar': lambda: defence('mortar'), 'mortarBase': lambda: defence('mortar', 'base'), 'mortarTube': lambda: defence('mortar', 'top'),
     'airdef': lambda: defence('airdef'), 'airdefBase': lambda: defence('airdef', 'base'), 'airdefTop': lambda: defence('airdef', 'top'),
-    'rocket': rocket, 'person': person, 'bolt': bolt, 'fuel': fuel, 'log': log,
+    'person': person, 'bolt': bolt, 'fuel': fuel, 'log': log,
 }
 
 

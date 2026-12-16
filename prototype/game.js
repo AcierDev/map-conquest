@@ -598,6 +598,7 @@ for (const [name, inner] of Object.entries(SHAPES)) {
 
 SHAPES.portHouse = SHAPES.port;                   // the harbour house a port is drawn with on the map (see drawPort)
 SHAPES.stationHouse = SHAPES.station;             // the station hall drawn beside its track on the map (see drawRailStation)
+SHAPES.padDeck = SHAPES.pad;                      // the pad without its rocket (see drawRockets)
 // Pixel-art skins. Put a PNG named after any SHAPES key in prototype/sprites/ (sprites/boat.png,
 // sprites/settle1.png, ...) and list the name in sprites/sprites.json: it replaces the drawn shape on the map
 // and in the HUD. Anything not listed keeps its drawn shape. See sprites/README.md.
@@ -1916,7 +1917,7 @@ function launchRocket(b) {
   const f = { x, y, vx: 0, vy: 0, a: Math.atan2(y - DISK.cy, x - DISK.cx), fuel: b.rocket.fuel, throttle: 1, engine: false,
     landed: true, left: false, orbit: false, t: 0, trail: [[x, y]], n: ++rocketCount, over: FLY_HOME, h: 0, vh: 0 };
   f.pad = b.i; f.home = countryAt(b.i) ? countryAt(b.i).id : null; f.player = PID;
-  b.rocket = null;
+  b.rocket = null; b.launchAt = game.time;         // (the gantry's arms swing back)
   game.flights.push(f);
   if (PID !== ME) return;                          // (another player's rocket: they fly it from their screen)
   takeRocket(f);
@@ -2098,7 +2099,7 @@ function endFlight(f) {
   if (game.flying === f) game.flying = null;
 }
 // where a rocket is drawn: carried on between sim steps at its own speed, so it glides (one parked on the Moon goes round with it)
-const rocketSize = z => clamp(z * 4, 26, 120);
+const rocketSize = z => Math.max(z * 4, 26);   // a rocket and its pad span 4 tiles (never under 26 px)
 const shownFlight = f => f.done || (f.landed && f.over !== FLY_MOON) ? [f.x, f.y] : [f.x + f.vx * lead, f.y + f.vy * lead];
 function flightStatus(f) {
   const F = CFG.rocket.flight, r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy);
@@ -2145,8 +2146,148 @@ function drawAtmosphere(z) {
   ctx.fillStyle = g;
   ctx.beginPath(); ctx.arc(sx, sy, A, 0, Math.PI * 2); ctx.arc(sx, sy, R, 0, Math.PI * 2, true); ctx.fill('evenodd');
 }
+// ---------- rocket effects: flames, smoke, launch billows, Moon dust, steering puffs, venting ----------
+// All drawn on this screen only (they never touch the shared world): a list of soft puffs, each in world tiles,
+// or in the Moon's tiles (m) so dust stays on its ground as it goes round.
+const RFX = { list: [], last: 0 };
+function puff(x, y, vx, vy, life, r0, r1, col, a, o = {}) {
+  if (RFX.list.length > 1100) return;
+  RFX.list.push({ x, y, vx, vy, t: 0, life, r0, r1, col, a, drag: o.drag ?? 1.2, rise: o.rise || 0, hot: o.hot || 0, m: !!o.m });
+}
+const frnd = (a, b) => a + Math.random() * (b - a);
+// air round a rocket, 0..1 (smoke only shows where there's air to carry it)
+function airAround(f) {
+  if (f.over === FLY_MOON) return 0;
+  if (f.over) return Math.exp(-Math.max(0, f.h || 0) / CFG.rocket.flight.scaleH);
+  return airAt(Math.hypot(f.x - DISK.cx, f.y - DISK.cy));
+}
+// what a rocket throws off this frame
+function rocketEmit(f, z, dt) {
+  const size = rocketSize(z), sc = size / (4 * z), fx = Math.cos(f.a), fy = Math.sin(f.a), nx = -fy, ny = fx;
+  const [px, py] = shownFlight(f), tail = size * 0.42 / z, bx = px - fx * tail, by = py - fy * tail;
+  const air = airAround(f), thr = f.burning ? f.throttle : 0, rate = (r) => { let n = r * dt; let k = Math.floor(n); if (Math.random() < n - k) k++; return k; };
+  if (thr > 0) {
+    // exhaust smoke: thick and white low down, thinning out with the air; left behind where it was made
+    for (let k = rate(70 * thr * air); k > 0; k--) {
+      const s = frnd(6, 12) * sc, j = frnd(-1, 1) * 2 * sc;
+      puff(bx + frnd(-0.3, 0.3) * sc, by + frnd(-0.3, 0.3) * sc, -fx * s + nx * j + f.vx * 0.15, -fy * s + ny * j + f.vy * 0.15,
+        frnd(2.5, 4.5), 0.35 * sc, frnd(1.8, 2.8) * sc, frnd(205, 235), 0.55, { hot: 0.18, drag: 1.4 });
+    }
+    // lifting off its pad: clouds blast out sideways through the flame trench and roll across the ground
+    if (f.over === FLY_HOME && !f.left && (f.h || 0) < 14) {
+      const near = 1 - (f.h || 0) / 14, gx = f.pad != null ? f.pad % W + 0.5 : px, gy = f.pad != null ? ((f.pad / W) | 0) + 0.5 + 1.2 * sc : py;
+      for (let k = rate(90 * thr * near); k > 0; k--) {
+        const side = Math.random() < 0.5 ? -1 : 1, s = frnd(10, 26) * sc;
+        puff(gx + side * frnd(0.5, 1.5) * sc, gy + frnd(-0.4, 0.4) * sc, side * s, frnd(-3, 1.5) * sc, frnd(5, 9), 0.8 * sc, frnd(3, 5.5) * sc, frnd(215, 245), 0.7,
+          { hot: 0.12, drag: 1.1, rise: -0.25 * sc });
+      }
+    }
+    // low over the Moon: the engine blasts the dust out in a ring under it (no air: it flies and falls, no smoke)
+    if (f.over === FLY_MOON && (f.h || 0) < 20) {
+      const near = 1 - (f.h || 0) / 20;
+      for (let k = rate(110 * thr * near); k > 0; k--) {
+        const ang = Math.random() * Math.PI * 2, s = frnd(8, 18) * sc;
+        puff(f.gx + Math.cos(ang) * 0.6 * sc, f.gy + Math.sin(ang) * 0.6 * sc, Math.cos(ang) * s, Math.sin(ang) * s, frnd(0.8, 1.6),
+          0.3 * sc, frnd(0.9, 1.5) * sc, frnd(120, 150), 0.6, { m: true, drag: 2.2 });
+      }
+    }
+  }
+  // steering: puffs from the jets by the nose, out the side away from the turn
+  const turn = ((f.in || 0) & IN.right ? 1 : 0) - ((f.in || 0) & IN.left ? 1 : 0);
+  if (turn && !f.landed) {
+    const tip = size * 0.36 / z, tx = px + fx * tip, ty = py + fy * tip;
+    for (let k = rate(30); k > 0; k--) {
+      const s = frnd(5, 9) * sc;
+      puff(tx - nx * turn * 0.25 * sc, ty - ny * turn * 0.25 * sc, -nx * turn * s + f.vx, -ny * turn * s + f.vy, frnd(0.35, 0.6), 0.12 * sc, 0.6 * sc, 240, 0.8, { drag: 3 });
+    }
+  }
+}
+// a rocket waiting on its pad vents white vapour off its side, now and then (fuelling, more once it's full)
+function padVent(b, z, dt, ready) {
+  const size = rocketSize(z), sc = size / (4 * z), x = b.i % W + 0.5 + (37 - 32) / 64 * size / z, y = ((b.i / W) | 0) + 0.5 + (24 - 32) / 64 * size / z;
+  if (Math.random() < dt * (ready ? 5 : 2)) puff(x, y, frnd(2, 4) * sc, frnd(-1.5, 0.5) * sc, frnd(0.8, 1.5), 0.08 * sc, 0.45 * sc, 245, 0.45, { drag: 1.5 });
+}
+function stepRfx() {
+  const now = performance.now(), dt = RFX.last ? Math.min(0.1, (now - RFX.last) / 1000) : 0;
+  RFX.last = now;
+  for (const p of RFX.list) {
+    p.t += dt / p.life;
+    const k = Math.exp(-p.drag * dt);
+    p.vx *= k; p.vy = p.vy * k + p.rise * dt * 4;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+  }
+  RFX.list = RFX.list.filter(p => p.t < 1);
+  return dt;
+}
+function drawRfx(z) {
+  for (const p of RFX.list) {
+    const [sx, sy] = p.m ? toScreenRaw(...moonToWorld(p.x, p.y)) : toScreenRaw(p.x, p.y);
+    const e = 1 - (1 - p.t) ** 2, r = (p.r0 + (p.r1 - p.r0) * e) * z;
+    if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
+    const a = p.a * (1 - p.t) ** 1.3 * Math.min(1, p.t * 12);
+    const hot = p.t < p.hot ? 1 - p.t / p.hot : 0, c = p.col;   // fresh exhaust smoke glows orange for a moment
+    const R = Math.round(c + (255 - c) * hot), G = Math.round(c + (170 - c) * hot), B = Math.round(c + (90 - c) * hot);
+    ctx.fillStyle = `rgba(${R},${G},${B},${a.toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(sx, sy, Math.max(0.8, r), 0, Math.PI * 2); ctx.fill();
+    if (r > 4) {                                   // a lit top on the bigger puffs, so they read as round clouds
+      ctx.fillStyle = `rgba(255,255,255,${(a * 0.35).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(sx - r * 0.25, sy - r * 0.3, r * 0.55, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+// The flame, in the rocket's own frame (nose up, the box `size` across): a bright core, an orange body and a soft glow;
+// in thick air it's tight with shock diamonds in it, in vacuum it fans out into a wide pale plume. The two
+// boosters burn beside it, smaller.
+function drawFlame(size, thr, air) {
+  const vac = 1 - air, t = performance.now() / 1000;
+  const flick = () => 0.88 + Math.random() * 0.24;
+  const one = (x0, w0, L, core) => {
+    const y0 = size * 0.375, spread = w0 * (1 + vac * 2.2);
+    ctx.globalCompositeOperation = 'lighter';
+    // glow
+    const g = ctx.createRadialGradient(x0, y0 + L * 0.25, 0, x0, y0 + L * 0.25, L * 0.75);
+    g.addColorStop(0, `rgba(255,170,80,${0.35 * thr})`); g.addColorStop(1, 'rgba(255,120,40,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x0, y0 + L * 0.25, L * 0.75, 0, Math.PI * 2); ctx.fill();
+    // body: orange in air, pale blue-white in vacuum
+    const b = ctx.createLinearGradient(0, y0, 0, y0 + L);
+    b.addColorStop(0, vac > 0.5 ? 'rgba(220,235,255,0.9)' : 'rgba(255,200,90,0.95)');
+    b.addColorStop(0.45, vac > 0.5 ? 'rgba(150,180,255,0.45)' : 'rgba(255,120,40,0.75)');
+    b.addColorStop(1, 'rgba(255,80,30,0)');
+    ctx.fillStyle = b;
+    ctx.beginPath(); ctx.moveTo(x0 - w0 / 2, y0);
+    ctx.quadraticCurveTo(x0 - spread, y0 + L * 0.45, x0, y0 + L);
+    ctx.quadraticCurveTo(x0 + spread, y0 + L * 0.45, x0 + w0 / 2, y0); ctx.closePath(); ctx.fill();
+    // core
+    const cl = L * (0.35 + 0.15 * air);
+    ctx.fillStyle = 'rgba(255,250,225,0.95)';
+    ctx.beginPath(); ctx.moveTo(x0 - w0 * 0.32, y0); ctx.quadraticCurveTo(x0, y0 + cl * 1.1, x0 + w0 * 0.32, y0); ctx.closePath(); ctx.fill();
+    // shock diamonds: bright knots down a hard-running flame in the air
+    if (core && air > 0.3 && thr > 0.6) {
+      for (let k = 1; k <= 3; k++) {
+        const dy = y0 + L * (0.18 + 0.17 * k), d = w0 * (0.42 - k * 0.08) * (0.9 + 0.2 * Math.sin(t * 40 + k));
+        ctx.fillStyle = `rgba(255,255,235,${0.75 - k * 0.15})`;
+        ctx.beginPath(); ctx.moveTo(x0, dy - d * 1.5); ctx.lineTo(x0 + d, dy); ctx.lineTo(x0, dy + d * 1.5); ctx.lineTo(x0 - d, dy); ctx.closePath(); ctx.fill();
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  };
+  const L = size * (0.55 + 1.1 * thr) * (1 + vac * 0.5);
+  one(-size * 0.117, size * 0.06, L * 0.55 * flick(), false);
+  one(size * 0.117, size * 0.06, L * 0.55 * flick(), false);
+  one(0, size * 0.14, L * flick(), true);
+}
+const drawRocketImg = size => {
+  if (!RAS.rocket) return;
+  const img = size * dpr > 70 ? RAS.rocket[0] : RAS.rocket[1], sm = ctx.imageSmoothingEnabled;
+  if (PIXEL_ART.has('rocket')) ctx.imageSmoothingEnabled = size * dpr < img.width;
+  ctx.drawImage(img, -size / 2, -size / 2, size, size);
+  ctx.imageSmoothingEnabled = sm;
+};
 function drawFlights(z) {
   const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
+  const fdt = stepRfx(); RFX.dt = fdt;
+  for (const f of game.flights) if (!f.done && (!f.landed || f.burning)) rocketEmit(f, z, fdt);
+  drawRfx(z);
   for (const f of game.flights) {
     if (f.done) continue;
     const mine = game.flying === f;
@@ -2210,14 +2351,8 @@ function drawFlights(z) {
       ctx.restore();
     }
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(rot);
-    if (f.burning) {                                // the exhaust: longer with more throttle, flickering
-      const L = size * (0.35 + 0.7 * f.throttle) * (0.85 + 0.3 * Math.random());
-      const g = ctx.createLinearGradient(0, size * 0.4, 0, size * 0.4 + L);
-      g.addColorStop(0, 'rgba(255,240,180,0.95)'); g.addColorStop(0.4, 'rgba(255,150,50,0.8)'); g.addColorStop(1, 'rgba(255,90,30,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.moveTo(-size * 0.12, size * 0.4); ctx.lineTo(size * 0.12, size * 0.4); ctx.lineTo(0, size * 0.4 + L); ctx.closePath(); ctx.fill();
-    }
-    if (RAS.rocket) ctx.drawImage(RAS.rocket[size * dpr > 44 ? 0 : 1], -size / 2, -size / 2, size, size);
+    if (f.burning) drawFlame(size, f.throttle, airAround(f));
+    drawRocketImg(size);
     ctx.restore();
     if (mine) { ctx.strokeStyle = 'rgba(242,193,78,0.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(sx, sy, size * 0.75, 0, Math.PI * 2); ctx.stroke(); }
   }
@@ -2464,33 +2599,52 @@ function togglePad(b) {
   const st = rocketState(b);
   toast(b.paused ? 'Launch pad paused: it takes no more iron or fuel' : st === 'ready' ? 'Launch pad resumed: its rocket is ready' : 'Launch pad resumed: building and fuelling its rocket');
 }
-// the rocket on its pad (detail view): faint while it is being built, with a bar for its iron, then its fuel
+// The launch pad (detail view): its deck, gantry and fuel tanks, the rocket standing on it as big as it flies, and the
+// gantry's two arms holding it (they swing back as it lifts off). A rocket fuelling or ready vents vapour off its side.
+// Under the deck, a bar for the rocket's fuel going in.
 function drawRockets(z, x0, y0, x1, y1) {
+  const size = rocketSize(z), u = size / 64;
   for (const b of game.buildings) {
     if (b.type !== 'pad') continue;
     const x = b.i % W, y = (b.i / W) | 0;
-    if (x < x0 - 2 || x > x1 + 2 || y < y0 - 3 || y > y1 + 2) continue;
-    const R = CFG.rocket, st = rocketState(b);
+    if (x < x0 - 4 || x > x1 + 4 || y < y0 - 4 || y > y1 + 4) continue;
+    const R = CFG.rocket, st = rocketState(b), [sx, sy] = toScreen(x + 0.5, y + 0.5);
+    if (RAS.padDeck) {
+      drawSprite('padDeck', x + 0.5, y + 0.5, size);
+      if (b.rocket) {
+        ctx.save(); ctx.translate(sx, sy); drawRocketImg(size); ctx.restore();
+        if (st === 'ready' || st === 'fuelling') padVent(b, z, RFX.dt || 0, st === 'ready');
+      }
+      // the arms: out to the rocket while one stands there, swinging up and back after a launch
+      const k = b.rocket ? 0 : b.launchAt != null ? clamp((game.time - b.launchAt) / 1.2, 0, 1) : 1, ang = -1.2 * (k * k * (3 - 2 * k));
+      for (const hy of [23.5, 35.5]) {
+        const hx0 = sx + (20 - 32) * u, hy0 = sy + (hy - 32) * u, L = 8.5 * u;
+        const ex = hx0 + Math.cos(ang) * L, ey = hy0 + Math.sin(ang) * L;
+        ctx.lineCap = 'butt';
+        ctx.strokeStyle = '#2a1f1a'; ctx.lineWidth = Math.max(2, 2.2 * u); ctx.beginPath(); ctx.moveTo(hx0, hy0); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.strokeStyle = '#7d858f'; ctx.lineWidth = Math.max(1, 1.1 * u); ctx.beginPath(); ctx.moveTo(hx0, hy0); ctx.lineTo(ex, ey); ctx.stroke();
+      }
+    } else if (b.rocket) drawSprite('rocket', x + 0.45, y + 0.2, z * 1.5);
+    const by = sy + size * 0.5 + 3;                // under the deck
     if (!b.rocket) {                               // waiting for the iron to build one
-      if (z >= CFG.cityZoom && owner[b.i]) {
-        const [sx, sy] = toScreen(x + 0.5, y + 1.45), txt = b.paused ? 'Paused' : `Needs ${R.iron} iron`;
+      if (z >= CFG.cityZoom && owner[b.i] && !(b.launchAt != null && game.time - b.launchAt < 4)) {
+        const txt = b.paused ? 'Paused' : `Needs ${R.iron} iron`;
         ctx.font = `700 ${Math.round(clamp(z * 0.42, 9, 13))}px 'Segoe UI', Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText(txt, sx, sy);
-        ctx.fillStyle = b.paused ? '#c4cad2' : '#e8a77f'; ctx.fillText(txt, sx, sy);
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText(txt, sx, by);
+        ctx.fillStyle = b.paused ? '#c4cad2' : '#e8a77f'; ctx.fillText(txt, sx, by);
       }
       continue;
     }
-    drawSprite('rocket', x + 0.45, y + 0.2, z * 1.5, st === 'building' ? 0.25 + 0.6 * b.rocket.iron / R.iron : 1);
     if (st === 'ready' && !b.paused) continue;
-    const [sx, sy] = toScreen(x + 0.5, y + 1.45), w = z * 1.4, h = Math.max(2.5, z * 0.14);
+    const w = size * 0.6, h = Math.max(2.5, z * 0.14);
     const f = st === 'building' ? b.rocket.iron / R.iron : b.rocket.fuel / R.tank;
-    ctx.fillStyle = 'rgba(20,26,37,0.85)'; ctx.fillRect(sx - w / 2 - 1, sy - 1, w + 2, h + 2);
-    ctx.fillStyle = b.paused ? '#8a9198' : st === 'building' ? '#bd7b56' : '#5fc4f0'; ctx.fillRect(sx - w / 2, sy, w * f, h);
+    ctx.fillStyle = 'rgba(20,26,37,0.85)'; ctx.fillRect(sx - w / 2 - 1, by - 1, w + 2, h + 2);
+    ctx.fillStyle = b.paused ? '#8a9198' : st === 'building' ? '#bd7b56' : '#5fc4f0'; ctx.fillRect(sx - w / 2, by, w * f, h);
     if (z >= CFG.cityZoom) {                       // say what the bar is: the rocket being built, or its fuel going in
       ctx.font = `700 ${Math.round(clamp(z * 0.42, 9, 13))}px 'Segoe UI', Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
       const txt = b.paused ? 'Paused' : `${st === 'building' ? 'Building' : 'Fuel'} ${Math.floor(f * 100)}%`;
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText(txt, sx, sy + h + 3);
-      ctx.fillStyle = b.paused ? '#c4cad2' : st === 'building' ? '#e8a77f' : '#8fd8ff'; ctx.fillText(txt, sx, sy + h + 3);
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText(txt, sx, by + h + 3);
+      ctx.fillStyle = b.paused ? '#c4cad2' : st === 'building' ? '#e8a77f' : '#8fd8ff'; ctx.fillText(txt, sx, by + h + 3);
     }
   }
 }
@@ -6516,6 +6670,7 @@ function drawDetail(V, z) {
     if (DEFENCE_TOPS[b.type]) { drawDefence(b, z * k); continue; }
     if (b.type === 'port' && RAS.portHouse) { drawPort(b, z, k); continue; }
     if (b.type === 'station' && RAS.stationHouse) { drawRailStation(b, z, k); continue; }
+    if (b.type === 'pad' && RAS.padDeck) continue;   // (drawn with its rocket: see drawRockets)
     drawSprite(b.type, x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * (b.type === 'solar' ? 1.15 : b.type === 'pad' ? 1.7 : 1.25));
   }
   for (const b of game.buildings) {               // workers out on the tiles, then smoke on top of everything
@@ -9580,7 +9735,7 @@ function start() {
 }
 
 // handy for debugging/testing in the browser console
-window.__game = { launchRocket, predictPath, moonAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, FLY_MOON, moonColony: (x = moonGridX, y = moonGridY, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), moonGridX, moonGridY, MOON_X0, MOON_Y0, MOON_S, onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, makeStation, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, moonBiomeAt, moonBiome, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing };
+window.__game = { RFX, launchRocket, predictPath, moonAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, FLY_MOON, moonColony: (x = moonGridX, y = moonGridY, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), moonGridX, moonGridY, MOON_X0, MOON_Y0, MOON_S, onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, makeStation, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, moonBiomeAt, moonBiome, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing };
 init();
 
 // ?perf (remembered on this device until ?perf=0): a speed meter in the corner, to find out what makes a phone lag.
