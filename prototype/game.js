@@ -3915,13 +3915,27 @@ function cheatAs(pid, cmd) {
   const say = t => { if (pid === ME) setTimeout(() => alert(t), 300); };   // a pop-up, on the cheater's screen only
   const n = Math.max(0, Math.min(1e7, +cmd.n || 0)), key = String(cmd.nation || '').trim().toLowerCase();
   const done = [];
+  const biggest = L => L.sort((a, b) => settlementCap(b) - settlementCap(a))[0];
+  // &nation= may name a player's country (yours or a friend's): then it, and its player, get the people and cheats
+  const pc = key && key !== 'me' ? game.countries.find(c => c.alive && c.tiles && (c.short.toLowerCase().includes(key) || c.full.toLowerCase().includes(key))) : null;
+  const tp = pc ? pc.player : pid;                 // the player the cheats are for
   if (cmd.god) {
     if (!game.cheaters) game.cheaters = [];
-    if (!game.cheaters.includes(pid)) game.cheaters.push(pid);
-    done.push('unlimited resources and every building unlocked, nuclear silo included');
+    if (!game.cheaters.includes(tp)) game.cheaters.push(tp);
+    done.push(`unlimited resources and every building unlocked for ${pc ? pc.full : 'you'}`);
+    // and a nuclear silo, ready to fire, in that country (or your biggest)
+    const C = pc || myCountries(pid).sort((a, b) => b.tiles - a.tiles)[0];
+    if (C && !game.buildings.some(b => b.type === 'nuke' && countryOf[b.i] === C.id)) {
+      let spot = -1, bd = Infinity;
+      for (let t = 0; t < N; t++) {
+        if (countryOf[t] !== C.id || !owner[t] || building[t] || depositOf[t] >= 0) continue;
+        const d = (t % W - C.lx) ** 2 + (((t / W) | 0) - C.ly) ** 2;
+        if (d > 9 && d < bd) { bd = d; spot = t; }
+      }
+      if (spot >= 0) { placeBuilding(spot, 'nuke'); done.push(`a nuclear silo in ${C.short} (K to aim)`); }
+    }
   }
-  const biggest = L => L.sort((a, b) => settlementCap(b) - settlementCap(a))[0];
-  if (n > 0 && key && key !== 'me') {
+  if (n > 0 && key && key !== 'me' && !pc) {
     const nat = game.nations.find(q => q.alive && (q.full.toLowerCase().includes(key) || q.short.toLowerCase().includes(key)));
     const city = nat && biggest(allCities().filter(b => aiOf[b.i] === nat.id + 1));
     if (!city) done.push(nat ? `${nat.full} has no city` : `no nation called "${cmd.nation}" here (nations: ${game.nations.filter(q => q.alive).map(q => q.short).join(', ')})`);
@@ -3938,8 +3952,8 @@ function cheatAs(pid, cmd) {
     if (home && pid === ME) { game.active = home.id; cam.x = home.lx; cam.y = home.ly; }
   }
   const homeCity = home && allCities().find(b => countryOf[b.i] === home.id);
-  if (n > 0 && !(key && key !== 'me')) {
-    let city = homeCity || biggest(allCities().filter(b => owner[b.i] === pid + 1));
+  if (n > 0 && (pc || !(key && key !== 'me'))) {
+    let city = homeCity || biggest(allCities().filter(b => pc ? countryOf[b.i] === pc.id && owner[b.i] : owner[b.i] === pid + 1));
     if (!city) {                                   // no city left: a small one, in the middle of your biggest country
       const C = myCountries(pid).sort((a, b) => b.tiles - a.tiles)[0];
       let spot = -1, bd = Infinity;
@@ -3956,7 +3970,7 @@ function cheatAs(pid, cmd) {
       recomputeBuildings();
       const C = countryAt(city.i);
       city.pop = (city.pop || 0) + n; if (C) C.people = (C.people || 0) + n;
-      done.push(`${fmtNum(n)} more people in your ${cityName(city)}`);
+      done.push(`${fmtNum(n)} more people in ${pc ? pc.full + "'s" : 'your'} ${cityName(city)}`);
       if (pid === ME) { cam.x = city.i % W + 0.5; cam.y = ((city.i / W) | 0) + 0.5; if (C) game.active = C.id; }
     }
   }
@@ -3966,7 +3980,7 @@ function cheatAs(pid, cmd) {
     const C = home || (city && countryAt(city.i)) || myCountries(pid)[0];
     if (C) { const old = C.short; C.short = nm; C.full = C.full.includes(old) ? C.full.replace(old, nm) : nm; game.landDirty = true; done.push(`your country is now called ${nm}`); }
   }
-  if (pid === ME) { checkUnlocks(); refreshBuildBar(); }
+  if (pid === ME || tp === ME) { checkUnlocks(); refreshBuildBar(); }
   say(done.length ? `Cheat: ${done.join('; ')}.` : 'Cheat: nothing to do. Use ?cheat and/or ?garrison=500000');
 }
 // the link's cheat, sent once this screen has an empire (a friend's screen: once it has joined the shared world)
