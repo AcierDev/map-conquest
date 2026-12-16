@@ -6429,10 +6429,10 @@ function paintDeposits(g, x0, y0, x1, y1, s, devK, map) {
 // Up close the deposits are thousands of sprites a frame, so they're cached: each 8 x 8-tile chunk keeps an image
 // of exactly its own square of the finished picture (everything within 2 tiles of it is drawn in the usual order,
 // clipped to the square), so the chunks fit together into the same picture with no seams. Chunks sit on a
-// device-pixel grid fixed to the world, and are redrawn only when the zoom settles at a new level, or when a
-// building goes up or comes down on or near one. While zooming (or with the camera turned) it draws directly.
-const DEP_CH = 8, depCache = new Map();
-let depView = { z: 0, dpr: 0, at: 0 }, depMem = 0, depCount = 0;
+// device-pixel grid fixed to the world, and are redrawn when the zoom settles at a new level (stretched to fit
+// while it moves), or when a building goes up or comes down on or near one. With the camera turned it draws directly.
+const DEP_CH = 8, DEPV = { cz: 0, s: 0, dpr: 0, zSeen: 0, zAt: 0 };   // DEPV: the zoom and scale the cached set was drawn at
+let depCache = new Map(), depPrev = null, depMem = 0, depCount = 0;   // depPrev: the set before, standing in while this one fills
 function depSig(X0, Y0) {                         // what a chunk's picture depends on: deposits and buildings near it
   let h = 0; depCount = 0;
   for (let y = Math.max(0, Y0 - 3); y < Math.min(H, Y0 + DEP_CH + 3); y++) for (let x = Math.max(0, X0 - 3); x < Math.min(W, X0 + DEP_CH + 3); x++) {
@@ -6497,25 +6497,47 @@ function drawUraniumGlow(z) {
 }
 function drawDepositsDetail(x0, y0, x1, y1, z) {
   const now = performance.now();
-  if (z !== depView.z || dpr !== depView.dpr) { depView = { z, dpr, at: now }; depCache.clear(); depMem = 0; }
-  if (cam.rot || now - depView.at < 200 || z * dpr > 64) { paintDeposits(ctx, x0, y0, x1, y1, z, dpr, toScreen); return; }
-  const s = z * dpr, ver = Object.keys(RAS).length * 1000 + PIXEL_ART.size;   // (sprites that finish loading later redraw the chunks)
-  const offX = Math.round((cam.x * z - cw / 2) * dpr), offY = Math.round((cam.y * z - ch / 2) * dpr);   // the screen's corner on that grid
-  // Chunks that need drawing get a few milliseconds a frame. One that isn't ready yet is drawn directly, clipped to
-  // its own square: since every chunk is exactly its square of the picture, cached and direct ones fit together.
+  if (cam.rot || z * dpr > 64) { paintDeposits(ctx, x0, y0, x1, y1, z, dpr, toScreen); return; }
+  if (z !== DEPV.zSeen) { DEPV.zSeen = z; DEPV.zAt = now; }
+  // A set of chunks is drawn at one zoom. While the zoom moves, that set is stretched to fit; a new set (at the
+  // current zoom) starts when the zoom settles at a new level, or drifts too far to stretch. Until a new set's
+  // chunk is ready, the old set's stretched picture stands in for it, so crossing into this view never stalls.
+  const settled = now - DEPV.zAt > 200, r = z / DEPV.cz;
+  if (dpr !== DEPV.dpr || !DEPV.cz || (r !== 1 && (settled || r < 0.6 || r > 1.6))) {
+    depPrev = DEPV.cz && dpr === DEPV.dpr && depCache.size ? { map: depCache, s: DEPV.s } : null;
+    depCache = new Map(); depMem = 0;
+    Object.assign(DEPV, { cz: z, s: z * dpr, dpr });
+  }
+  const s = DEPV.s, sNow = z * dpr, ver = Object.keys(RAS).length * 1000 + PIXEL_ART.size;   // (sprites that finish loading later redraw the chunks)
+  const fx = (cam.x * z - cw / 2) * dpr, fy = (cam.y * z - ch / 2) * dpr, offX = Math.round(fx), offY = Math.round(fy);   // the screen's corner, device pixels
+  const blit = (e, es) => {                        // a chunk's picture (drawn at scale es) onto the screen at the current zoom
+    if (!e.c) return;
+    const q = sNow / es;
+    if (q === 1) { ctx.drawImage(e.c, e.px0 - offX, e.py0 - offY); return; }
+    const ax = Math.floor(e.px0 * q - fx), ay = Math.floor(e.py0 * q - fy);   // (whole pixels, a hair over: no seams between chunks)
+    ctx.drawImage(e.c, ax, ay, Math.ceil((e.px0 + e.c.width) * q - fx) - ax, Math.ceil((e.py0 + e.c.height) * q - fy) - ay);
+  };
+  // Chunks that need drawing get a few milliseconds a frame. One that isn't ready yet shows the old set's picture,
+  // or failing that is drawn directly, clipped to its own square (cached and direct ones fit together), as long as
+  // the frame has time: past that it's left for the next frames, so arriving at this zoom never stalls a frame.
   // Time left over goes to the ring of chunks just outside the view, so panning finds them ready.
-  const t0 = performance.now(), cx0 = Math.floor(x0 / DEP_CH), cx1 = Math.floor(x1 / DEP_CH), cy0 = Math.floor(y0 / DEP_CH), cy1 = Math.floor(y1 / DEP_CH);
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+  const t0 = now, cx0 = Math.floor(x0 / DEP_CH), cx1 = Math.floor(x1 / DEP_CH), cy0 = Math.floor(y0 / DEP_CH), cy1 = Math.floor(y1 / DEP_CH);
+  let usedPrev = false;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = sNow !== s;
   for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
     let e = depCached(cx, cy, ver, t0);
     if (!e && performance.now() - t0 < 4) e = depChunk(cx, cy, s, ver);
-    if (e) { if (e.c) ctx.drawImage(e.c, e.px0 - offX, e.py0 - offY); continue; }
-    const X0 = cx * DEP_CH, Y0 = cy * DEP_CH, X1 = Math.min(W, X0 + DEP_CH), Y1 = Math.min(H, Y0 + DEP_CH), px0 = Math.round(X0 * s), py0 = Math.round(Y0 * s);
-    ctx.save(); ctx.beginPath(); ctx.rect(px0 - offX, py0 - offY, Math.round(X1 * s) - px0, Math.round(Y1 * s) - py0); ctx.clip();
-    paintDeposits(ctx, Math.max(0, X0 - 2), Math.max(0, Y0 - 2), Math.min(W - 1, X1 + 1), Math.min(H - 1, Y1 + 1), s, 1, (wx, wy) => [wx * s - offX, wy * s - offY]);
+    if (e) { blit(e, s); continue; }
+    const p = depPrev && depPrev.map.get(cy * 4096 + cx);
+    if (p && p.ver === ver) { ctx.imageSmoothingEnabled = true; blit(p, depPrev.s); ctx.imageSmoothingEnabled = sNow !== s; usedPrev = true; continue; }
+    if (performance.now() - t0 > 6) continue;
+    const X0 = cx * DEP_CH, Y0 = cy * DEP_CH, X1 = Math.min(W, X0 + DEP_CH), Y1 = Math.min(H, Y0 + DEP_CH), px0 = Math.round(X0 * sNow), py0 = Math.round(Y0 * sNow);
+    ctx.save(); ctx.beginPath(); ctx.rect(px0 - offX, py0 - offY, Math.round(X1 * sNow) - px0, Math.round(Y1 * sNow) - py0); ctx.clip();
+    paintDeposits(ctx, Math.max(0, X0 - 2), Math.max(0, Y0 - 2), Math.min(W - 1, X1 + 1), Math.min(H - 1, Y1 + 1), sNow, 1, (wx, wy) => [wx * sNow - offX, wy * sNow - offY]);
     ctx.restore();
   }
   ctx.restore();
+  if (!usedPrev) depPrev = null;                   // the new set covers the view: let the old one go
   for (let cy = cy0 - 1; cy <= cy1 + 1; cy++) for (let cx = cx0 - 1; cx <= cx1 + 1; cx++) {
     if (cy >= cy0 && cy <= cy1 && cx >= cx0 && cx <= cx1) continue;
     if (performance.now() - t0 >= 4) return;
