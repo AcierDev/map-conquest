@@ -1002,10 +1002,9 @@ function generateWorld() {
 // A player joins a shared world: an empire of their own on a free spot, as far from everyone else as can be found,
 // with forest and stone in reach if possible. Every screen works it out the same way (simRand is shared there).
 const okCol = c => Array.isArray(c) && c.length === 3 && c.every(v => Number.isInteger(v) && v >= 0 && v <= 255) ? c : null;
-function joinPlayer(pid, { name, col } = {}) {
-  if (!Number.isInteger(pid) || pid < 0 || pid >= SYS || myCountries(pid).length) return;   // (already has an empire)
-  (game.players || (game.players = []))[pid] = { name: String(name || `Player ${pid + 1}`).slice(0, 24), col: okCol(col) || PLAYER_COL[pid % PLAYER_COL.length] };
-  for (let p = 0; p < pid; p++) if (!game.players[p]) game.players[p] = null;   // (no holes: the array is copied as JSON)
+// a new home for player pid on free land, as far as can be from everyone else: a small country with a village,
+// a cabin and a camp. Returns the country (or null: no room anywhere). Joining players start here; so does ?fresh.
+function foundHome(pid) {
   const R = CFG.startRadius, Rb = R + 3;
   const others = [...game.countries.filter(c => c.alive && c.tiles), ...game.nations.filter(n => n.alive && n.tiles)].map(c => [c.lx, c.ly]);
   const freeDep = (x, y, type) => deposits.find(d => d.type === type && (d.cx - x) ** 2 + (d.cy - y) ** 2 < (R - 1) ** 2 && !owner[d.tiles[0]] && !aiOf[d.tiles[0]]);
@@ -1026,7 +1025,7 @@ function joinPlayer(pid, { name, col } = {}) {
     const score = far + land * 0.2 + (freeDep(x, y, 'forest') ? 80 : 0) + (freeDep(x, y, 'stone') ? 50 : 0);
     if (score > bs) { bs = score; best = { x, y }; }
   }
-  if (!best) return asPlayer(pid, () => toast('There is no free land left to start on'));
+  if (!best) { asPlayer(pid, () => toast('There is no free land left to start on')); return null; }
   const home = newCountry({ res: { ...CFG.startResources }, player: pid });
   let cap = -1, capD = Infinity;
   for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
@@ -1037,18 +1036,26 @@ function joinPlayer(pid, { name, col } = {}) {
   }
   if (cap >= 0) placeBuilding(cap, 'settlement');
   for (const type of ['forest', 'stone']) {        // the start's cabin and camp, like the first player's
-    const d = freeDep(best.x, best.y, type) || deposits.find(q => q.type === type && q.tiles.some(t => owner[t] === pid + 1));
+    const d = freeDep(best.x, best.y, type) || deposits.find(q => q.type === type && q.tiles.some(t => countryOf[t] === home.id));
     if (!d) continue;
     const mid = t => (t % W - d.cx) ** 2 + (((t / W) | 0) - d.cy) ** 2;
-    const t = d.tiles.filter(q => owner[q] === pid + 1 && !building[q]).reduce((a, b) => (a < 0 || mid(b) < mid(a) ? b : a), -1);
+    const t = d.tiles.filter(q => countryOf[q] === home.id && !building[q]).reduce((a, b) => (a < 0 || mid(b) < mid(a) ? b : a), -1);
     if (t >= 0) placeBuilding(t, type === 'forest' ? 'cabin' : 'camp');
   }
   recomputeNetwork();
   const c = liveCountry(home.id);
   if (c) c.people = Math.min(CFG.startPeople, c.cap);
+  return c;
+}
+function joinPlayer(pid, { name, col } = {}) {
+  if (!Number.isInteger(pid) || pid < 0 || pid >= SYS || myCountries(pid).length) return;   // (already has an empire)
+  (game.players || (game.players = []))[pid] = { name: String(name || `Player ${pid + 1}`).slice(0, 24), col: okCol(col) || PLAYER_COL[pid % PLAYER_COL.length] };
+  for (let p = 0; p < pid; p++) if (!game.players[p]) game.players[p] = null;   // (no holes: the array is copied as JSON)
+  const c = foundHome(pid);
+  if (!c) return;
   if (game.peaks) game.peaks[pid] = c ? c.people : 0;
   if (pid === ME && c) game.active = c.id;
-  asPlayer(SYS, () => toast(`${game.players[pid].name} joined the world`, { good: true, at: [best.x + 0.5, best.y + 0.5] }));
+  asPlayer(SYS, () => toast(`${game.players[pid].name} joined the world`, { good: true, at: [c.lx, c.ly] }));
   return c;
 }
 
@@ -2657,7 +2664,7 @@ function recomputeBuildings() {
     const def = CFG.buildings[b.type], c = game.countries[countryOf[b.i]];
     if (b.type === 'settlement') {               // housing that needs no power, and what its levels add on power
       const lvl = cityLevel(b);
-      c.capBase += unpoweredHousing(lvl); c.pw.capPow += poweredHousing(lvl);
+      c.capBase += unpoweredHousing(lvl) + (b.garrison || 0); c.pw.capPow += poweredHousing(lvl);   // (a garrison: the ?garrison cheat)
       c.pw.cities++; c.pw.cityStore += levelDef(lvl).store;
     }
     if (def.store) for (const r in def.store) c.pw.depot[r] = (c.pw.depot[r] || 0) + def.store[r];
@@ -2941,7 +2948,7 @@ function nearestCountryTo(tx, ty) {
 // ---------- unlocks: your empire's peak population opens up new buildings ----------
 // (in a shared world every player's peak is kept in game.peaks; game.peakPop is this screen's player's)
 const peakOf = pid => (game.peaks ? game.peaks[pid] || 0 : game.peakPop);
-const isUnlocked = (type, pid = PID) => peakOf(pid) >= (CFG.buildings[type].unlock || 0);
+const isUnlocked = (type, pid = PID) => isCheater(pid) || peakOf(pid) >= (CFG.buildings[type].unlock || 0);
 function checkUnlocks(quiet = false) {
   let changed = quiet;                             // quiet = the first check at start: always draw the bar
   for (const [type, b] of Object.entries(CFG.buildings)) {
@@ -3772,6 +3779,7 @@ function tick(dt) {
     if (c.tier + 1 < TITLE_TIERS.length && c.cap >= TITLE_TIERS[c.tier + 1].cap) retitle(c);
     c.store = {};                                  // how much of each resource this country can hold
     for (const r in CFG.storage) c.store[r] = CFG.storage[r].base + CFG.storage[r].city * P.cityStore + (P.depot[r] || 0);
+    if (isCheater(c.player)) for (const r in c.store) { c.store[r] = 99999; c.res[r] = 99999; }   // the ?cheat link: never runs out
     c.staff = P.workers > 0 ? Math.min(1, c.people / P.workers) : 1;   // too few people: collectors slow down
     for (const t of DEP_TYPES) {
       const r = DEP_RES[t];
@@ -3899,23 +3907,77 @@ function resetSimCaches() {
 
 // ---------- saving ----------
 let noSave = false;
-// A cheat, for playing around: ?garrison=500000&nation=Lordinoris gives that nation's biggest city that many more
-// people, who live there and defend it (it's saved). Done once: the link's ?garrison is then taken off the address.
-function applyGarrison(n, name) {
-  const key = name.trim().toLowerCase();
-  const nat = game.nations.find(q => q.alive && key && (q.full.toLowerCase().includes(key) || q.short.toLowerCase().includes(key)));
-  const msg = t => setTimeout(() => toast(t, { alert: true }), 1500);
-  if (!nat || !(n > 0)) return msg(`Garrison: no nation called "${name}" on this map`);
-  const k = nat.id + 1, city = allCities().filter(b => aiOf[b.i] === k).sort((a, b) => settlementCap(b) - settlementCap(a))[0];
-  if (!city) return msg(`Garrison: ${nat.full} has no city`);
-  city.garrison = (city.garrison || 0) + n;
-  recomputeNations();
-  city.pop = (city.pop || 0) + n; nat.people = Math.min(nat.cap, nat.people + n);
-  const u = new URL(location.href); u.searchParams.delete('garrison'); u.searchParams.delete('nation');
-  history.replaceState(null, '', u);
-  setTimeout(() => saveGame(), 500);
-  msg(`${fmtNum(n)} people now hold ${cityName(city)} in ${nat.full}`);
-  cam.x = city.i % W + 0.5; cam.y = ((city.i / W) | 0) + 0.5;
+// Cheats, for playing around, from the link: ?cheat (unlimited resources, every building unlocked) and
+// ?garrison=500000 (that many more people in your biggest city; with &nation=Name in that nation's instead).
+// They run as a command like any other, so in a shared world every screen applies them (see cheatAs).
+const isCheater = pid => !!(game.cheaters && game.cheaters.includes(pid));
+function cheatAs(pid, cmd) {
+  const say = t => { if (pid === ME) setTimeout(() => alert(t), 300); };   // a pop-up, on the cheater's screen only
+  const n = Math.max(0, Math.min(1e7, +cmd.n || 0)), key = String(cmd.nation || '').trim().toLowerCase();
+  const done = [];
+  if (cmd.god) {
+    if (!game.cheaters) game.cheaters = [];
+    if (!game.cheaters.includes(pid)) game.cheaters.push(pid);
+    done.push('unlimited resources and every building unlocked, nuclear silo included');
+  }
+  const biggest = L => L.sort((a, b) => settlementCap(b) - settlementCap(a))[0];
+  if (n > 0 && key && key !== 'me') {
+    const nat = game.nations.find(q => q.alive && (q.full.toLowerCase().includes(key) || q.short.toLowerCase().includes(key)));
+    const city = nat && biggest(allCities().filter(b => aiOf[b.i] === nat.id + 1));
+    if (!city) done.push(nat ? `${nat.full} has no city` : `no nation called "${cmd.nation}" here (nations: ${game.nations.filter(q => q.alive).map(q => q.short).join(', ')})`);
+    else {
+      city.garrison = (city.garrison || 0) + n; recomputeNations();
+      city.pop = (city.pop || 0) + n; nat.people = Math.min(nat.cap, nat.people + n);
+      done.push(`${fmtNum(n)} more people in ${nat.full}'s ${cityName(city)}`);
+    }
+  }
+  let home = null;
+  if (cmd.fresh) {                                 // &fresh: a small new country of yours on free land far from everyone
+    home = foundHome(pid);
+    done.push(home ? 'a small new country far from everyone' : 'no free land left for a new country');
+    if (home && pid === ME) { game.active = home.id; cam.x = home.lx; cam.y = home.ly; }
+  }
+  const homeCity = home && allCities().find(b => countryOf[b.i] === home.id);
+  if (n > 0 && !(key && key !== 'me')) {
+    let city = homeCity || biggest(allCities().filter(b => owner[b.i] === pid + 1));
+    if (!city) {                                   // no city left: a small one, in the middle of your biggest country
+      const C = myCountries(pid).sort((a, b) => b.tiles - a.tiles)[0];
+      let spot = -1, bd = Infinity;
+      if (C) for (let t = 0; t < N; t++) {
+        if (owner[t] !== pid + 1 || countryOf[t] !== C.id || building[t] || depositOf[t] >= 0) continue;
+        const d = (t % W - C.lx) ** 2 + (((t / W) | 0) - C.ly) ** 2;
+        if (d < bd) { bd = d; spot = t; }
+      }
+      if (spot >= 0) { placeBuilding(spot, 'settlement'); city = buildingAt(spot); done.push('a new Village'); }
+    }
+    if (!city) done.push("no land of yours to put a city on");
+    else {
+      city.garrison = (city.garrison || 0) + n;
+      recomputeBuildings();
+      const C = countryAt(city.i);
+      city.pop = (city.pop || 0) + n; if (C) C.people = (C.people || 0) + n;
+      done.push(`${fmtNum(n)} more people in your ${cityName(city)}`);
+      if (pid === ME) { cam.x = city.i % W + 0.5; cam.y = ((city.i / W) | 0) + 0.5; if (C) game.active = C.id; }
+    }
+  }
+  const nm = String(cmd.name || '').replace(/[<>&"]/g, '').trim().slice(0, 24);
+  if (nm) {                                        // &name=: your country (the one holding your biggest city) is called that
+    const city = homeCity || biggest(allCities().filter(b => owner[b.i] === pid + 1));
+    const C = home || (city && countryAt(city.i)) || myCountries(pid)[0];
+    if (C) { const old = C.short; C.short = nm; C.full = C.full.includes(old) ? C.full.replace(old, nm) : nm; game.landDirty = true; done.push(`your country is now called ${nm}`); }
+  }
+  if (pid === ME) { checkUnlocks(); refreshBuildBar(); }
+  say(done.length ? `Cheat: ${done.join('; ')}.` : 'Cheat: nothing to do. Use ?cheat and/or ?garrison=500000');
+}
+// the link's cheat, sent once this screen has an empire (a friend's screen: once it has joined the shared world)
+function sendLinkCheat() {
+  const go = () => {
+    if (!myCountries(ME).length) return setTimeout(go, 1000);
+    act({ t: 'cheat', god: params.has('cheat'), n: +params.get('garrison') || 0, nation: params.get('nation') || '', name: params.get('name') || '', fresh: params.has('fresh') });
+    const u = new URL(location.href); for (const k of ['cheat', 'garrison', 'nation', 'name', 'fresh']) u.searchParams.delete(k);
+    history.replaceState(null, '', u);            // done once: reloading won't do it again
+  };
+  setTimeout(go, NET.on ? 3000 : 800);
 }
 // what a building remembers across a reload besides where it is: its tallies, and a launch pad's rocket and pause
 const KEPT = ['shots', 'stops', 'killed', 'rocket', 'paused', 'supply', 'up', 'pop', 'garrison'];
@@ -3958,7 +4020,7 @@ function saveGame() {
       orbitals: game.orbitals.map(st => [st.n, st.x, st.y, st.vx, st.vy, st.home, st.pad, st.people, st.level, st.res.wood, st.res.stone, st.res.iron, st.runs]),
       supplyRuns: game.supplyRuns.map(r => [r.st, r.t, r.T, r.fx, r.fy, r.cargo.people, r.cargo.wood, r.cargo.stone, r.cargo.iron]),
       runs, cam: { x: cam.x, y: cam.y, zoom: cam.zoom },
-      players: game.players || null, peaks: game.peaks || null, rs: game.rs ?? null,   // a shared world's players
+      players: game.players || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null,   // a shared world's players
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     game.savedAt = game.time;
@@ -4031,6 +4093,7 @@ function loadGame(sv) {
   if (sv.barUsed) { game.barUsed = sv.barUsed; game.useTick = sv.useTick || 0; }
   else { game.barUsed = game.hotbar.map((t, k) => (t ? 10 - k : 0)); game.useTick = 10; }   // a save from before: keep its order
   game.seenTech = new Set(sv.seenTech || sv.unlocked);   // from before NEW tags: nothing is new
+  if (sv.cheaters) game.cheaters = sv.cheaters;
   if (sv.players) { game.players = sv.players; game.peaks = sv.peaks || [sv.peakPop]; game.rs = sv.rs || 1; }
   scanNationTiles();
   buildFronts();
@@ -7639,6 +7702,7 @@ function applyAs(pid, cmd) {
       case 'build': return CFG.buildings[cmd.type] ? tryBuild(cmd.i, cmd.type) : undefined;
       case 'bridge': return buildBridge(cmd.s, cmd.i);
       case 'push': return startPush(cmd.x, cmd.y, clamp(+cmd.pct || 25, 1, 100));
+      case 'cheat': return cheatAs(PID, cmd);
       case 'fire': return fireMissile(cmd.x, cmd.y, cmd.w === 'nuke' ? 'nuke' : 'missile');
       case 'paste': return pasteAt(cmd.x, cmd.y, cmd.items);
       case 'upgrade': return own && b.type === 'settlement' ? upgradeCity(b) : undefined;
@@ -9138,7 +9202,7 @@ function start() {
       return;
     }
   }
-  if (params.has('garrison')) applyGarrison(+params.get('garrison') || 0, params.get('nation') || '');
+  if (['garrison', 'cheat', 'name', 'fresh'].some(k => params.has(k))) sendLinkCheat();
   buildMenu();
   bindTouchButtons();
   checkUnlocks(true);

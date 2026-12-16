@@ -126,7 +126,7 @@ const NET = (() => {
   function snapRoots() {
     const g = {};
     for (const k of Object.keys(game)) if (!LOCAL.has(k)) g[k] = game[k];
-    return { game: g, arr: ARRAYS(), frontier,
+    return { game: g, arr: ARRAYS(), frontier, pfront,
       vars: { rocketCount, stationCount, freightTimer, pushId, expeditionId, netTimer, landTimer, aiTimer, aiFireTimer, settleSid,
         landFullAt, capitalTile, spawn, landRoot } };
   }
@@ -137,6 +137,8 @@ const NET = (() => {
     for (const k in R.arr) A[k].set(R.arr[k]);
     frontier.clear();
     for (const i of R.frontier) frontier.add(i);
+    pfront.clear();
+    for (const i of R.pfront || []) pfront.add(i);   // players' shared borders (where one can push into another)
     const V = R.vars;
     rocketCount = V.rocketCount; stationCount = V.stationCount; freightTimer = V.freightTimer; pushId = V.pushId;
     expeditionId = V.expeditionId; netTimer = V.netTimer; landTimer = V.landTimer; aiTimer = V.aiTimer; aiFireTimer = V.aiFireTimer;
