@@ -273,6 +273,44 @@ canvas#game.building { cursor: copy; }
 #inspect .ibar.gold i { background: var(--accent); }
 #inspect .ibar.power i { background: #8fd3ff; }
 #inspect .ibar.bad i { background: var(--bad); }
+/* the one number that matters, big */
+#inspect .ihero { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; }
+#inspect .ihero span { font-size: 10.5px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--dim); }
+#inspect .ihero b { font-size: 19px; font-weight: 800; color: var(--text); }
+#inspect .ihero b.g { color: var(--good); } #inspect .ihero b.r { color: var(--bad); } #inspect .ihero b.p { color: #8fd3ff; }
+#inspect .ihero em { margin-left: auto; font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--dim); }
+#inspect .ihero + .ibar { height: 8px; border-radius: 4px; margin-top: 6px; }
+/* only when something is stuck */
+#inspect .iwarn { margin-top: 8px; padding: 6px 9px; border-radius: 7px; background: rgba(255, 122, 107, 0.12); border-left: 3px solid var(--bad); color: #ffb3a8; font-size: 11.5px; line-height: 1.4; }
+#inspect .ichips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+#inspect .ichips span { font-size: 10.5px; color: var(--dim); background: #232b3c; border-radius: 6px; padding: 3px 7px; }
+/* a city's Upgrade panel */
+#inspect .upg { margin-top: 12px; padding: 10px; border-radius: 10px; background: linear-gradient(180deg, #232c40, #1b2232); border: 1px solid #36425e; }
+#inspect .upg.ready { border-color: rgba(242, 193, 78, 0.7); box-shadow: 0 0 0 1px rgba(242, 193, 78, 0.15), 0 0 18px rgba(242, 193, 78, 0.12); }
+#inspect .upg-h { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+#inspect .upg-lv { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 700; color: var(--dim); }
+#inspect .upg-lv svg { width: 40px; height: 40px; padding: 3px; border-radius: 8px; background: var(--land); image-rendering: pixelated; opacity: 0.75; }
+#inspect .upg-lv.to { color: var(--accent); }
+#inspect .upg-lv.to svg { width: 48px; height: 48px; opacity: 1; box-shadow: 0 0 0 2px rgba(242, 193, 78, 0.6); }
+#inspect .upg-ar { color: var(--accent); font-size: 18px; }
+#inspect .upg-gain { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 9px; }
+#inspect .upg-gain span { font-size: 10.5px; font-weight: 700; color: var(--good); background: rgba(123, 211, 137, 0.1); border-radius: 5px; padding: 2px 6px; }
+#inspect .upg-cost { display: flex; justify-content: center; gap: 6px; margin-top: 9px; }
+#inspect .uc { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 7px; background: #141a26; font-size: 12px; }
+#inspect .uc svg { width: 16px; height: 16px; }
+#inspect .uc b { font-weight: 800; } #inspect .uc i { font-style: normal; color: var(--dim); font-size: 11px; }
+#inspect .uc.ok b { color: var(--good); } #inspect .uc.no b { color: var(--bad); }
+#inspect .uc.no { box-shadow: inset 0 0 0 1px rgba(255, 122, 107, 0.45); }
+#inspect .upg-go { display: block; width: 100%; margin-top: 10px; padding: 9px 8px; border-radius: 8px; border: 1px solid #3d4a6a;
+  background: #2a3348; color: var(--dim); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+#inspect .upg.ready .upg-go { border-color: #8a6414; color: #2a1f05; font-size: 13.5px;
+  background: linear-gradient(180deg, #ffd66e, #e9a82a); box-shadow: 0 3px 0 #8a6414; animation: upg-glow 2.4s ease-in-out infinite; }
+#inspect .upg.ready .upg-go:hover { filter: brightness(1.08); }
+#inspect .upg.ready .upg-go:active { transform: translateY(2px); box-shadow: 0 1px 0 #8a6414; }
+@keyframes upg-glow { 50% { box-shadow: 0 3px 0 #8a6414, 0 0 16px rgba(255, 214, 110, 0.55); } }
+#inspect .upg.max { display: flex; align-items: center; gap: 10px; }
+#inspect .upg.max .upg-lv { flex: none; }
+#inspect .upg-maxt { color: var(--good); font-weight: 700; font-size: 12px; }
 #inspect .ibtn { display: block; width: 100%; margin-top: 8px; padding: 7px 8px; border: 1px solid var(--accent); border-radius: 8px;
   background: rgba(242, 193, 78, 0.14); color: var(--accent); font: 700 12px inherit; font-family: inherit; cursor: pointer; text-align: center; }
 #inspect .ibtn:hover { background: rgba(242, 193, 78, 0.26); }

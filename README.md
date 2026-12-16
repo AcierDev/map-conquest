@@ -51,7 +51,7 @@ Add `?seed=123` to the address to play a specific map (this starts that map, and
 | K, then click | Fire a nuclear bomb from a nuclear silo in range (on a phone: the **Nuke** button) |
 | Settlement tool, then hover | Shows the zone the new village would protect (green), or in red the city it's too close to |
 | Point at anything | A ring glides onto it (a building, a city, a truck or boat, a train, cargo ship or freighter, a bridge) |
-| Click anything of yours | Open its card on the left with live stats, starting with what it makes and uses per second: a city's people, housing with and without power, MW used, what it stores and the land it protects; what a collector makes per second; a burner's MW and wood burned; a weapon's range, reload and shots fired; a drill's fuel; a pad's rocket; a station's routes and trains; a train's cargo and arrival; a truck's people, cargo and supplies; a bridge's length and cost · Esc or × closes it |
+| Click anything of yours | Open its card on the left: what it is, whose it is, and the one number that matters (a city's people, a cabin's wood per second, a burner's MW, a weapon's reload, a rocket's fuel), with a red warning only when it's stuck (no power, storage full, nothing to work). A city's card also shows its power and the **Upgrade** panel: the next level, what it adds, the cost (green when you have it, red when you're short) and the button · Esc or × closes it |
 | Click inside one of your countries | View that country in the top bar (zoomed out: fly the camera to it) |
 | Tab · Shift+Tab | Fly to your next / previous country |
 | Drag a box · C | Select solar panels or burners · paste a copy at the cursor |

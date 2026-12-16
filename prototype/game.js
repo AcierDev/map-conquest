@@ -7251,7 +7251,10 @@ function updateInspect() {
   const note = (s, cls = 'd') => rows.push(`<div class="in ${cls}">${s}</div>`);
   const sep = () => rows.push('<div class="isep"></div>');
   const button = (label, act, ok = true, n = '') => rows.push(`<button class="ibtn" data-act="${act}" data-n="${n}"${ok ? '' : ' disabled'}>${label}</button>`);
-  const ui = { row, bar, note, sep, button };
+  const hero = (k, v, cls = '', side = '') => rows.push(`<div class="ihero"><span>${k}</span><b class="${cls}">${v}</b>${side ? `<em>${side}</em>` : ''}</div>`);
+  const warn = s => rows.push(`<div class="iwarn">${s}</div>`);
+  const raw = h => rows.push(h);
+  const ui = { row, bar, note, sep, button, hero, warn, raw };
   const kind = kindOf(o);
   const [title, icon, sub] = kind === 'orbital' ? cardStation(o, ui) : kind === 'exp' ? cardExpedition(o, ui) : kind === 'link' ? cardLink(o, ui) : kind === 'bridge' ? cardBridge(o, ui) : cardBuilding(o, ui);
   const key = `${kind}:${o.i ?? ''}:${icon}`;
@@ -7271,288 +7274,175 @@ function reloadRows(b, { row, bar }) {
   if (left > 0.05 && b.rd) { row('Status', `Reloading · ${left.toFixed(1)}s`, 'r'); bar(1 - left / b.rd, 'gold'); }
   else row('Status', 'Loaded', 'g');
 }
-// what upgrading this city would do (was the settlement tool's hover over a city; kept for the upgrade card)
-function upgradeTip(b) {
-  const c = countryAt(b.i), S = CFG.settlement, lvl = cityLevel(b), step = upgradeStep(lvl);
-  if (!step) return [`<div class="t">${cityName(b)}</div><div class="d">As big as a city gets</div>`, true];
-  const next = levelDef(lvl + 1), mw = step.pow / S.perMW;
-  const miss = missingFor(step.cost, c), spare = c.mw ? Math.max(0, c.mw.max - c.mw.need) : 0;
-  const unfilled = Math.max(0, (c.pw.capPow - (c.powCap || 0)) / S.perMW);   // MW its cities already lack
-  let html = `<div class="t">Upgrade ${cityName(b)} to ${next.name}</div>`;
-  html += step.pow ? `<div class="g">+${fmtNum(step.add)} homes: ${fmtNum(step.pow)} of them run on power and need ${fmtNum(mw)} MW</div>`
-    : `<div class="g">+${fmtNum(step.add)} homes, no power needed</div>`;
-  if (step.pow) html += spare - unfilled >= mw ? `<div class="g">${c.short} has the spare power: they fill up right away</div>`
-    : `<div class="d">${c.short} has ${fmtNum(Math.max(0, spare - unfilled))} MW to spare for them: they only fill as far as the power reaches. Without power it still houses ${fmtNum(unpoweredHousing(lvl + 1))}.</div>`;
-  html += `<div class="g">Stores ${next.store / levelDef(lvl).store}x as much and protects the land within ${next.zone} tiles</div>`;
-  html += `<div class="d">Cost: ${listRes(step.cost, ['wood', 'stone', 'iron'])}, paid by ${c.short}</div>`;
-  if (miss) html += `<div class="r">Not enough ${miss}: click to ask your other countries to ship it</div>`;
-  return [html, !!miss];
+// A city's Upgrade panel: this level → the next, what it adds, the cost as chips (green: you have it, red: short)
+// and the button. Short of something, the button still works: it asks your other countries to ship it.
+function upgradePanel(b, c) {
+  const lvl = cityLevel(b), step = upgradeStep(lvl), S = CFG.settlement;
+  const ic = l => SVG['settle' + (Math.min(l - 1, 3) + 1)] || '';
+  if (!step) return `<div class="upg max"><div class="upg-lv">${ic(lvl)}<span>${levelDef(lvl).name}</span></div><div class="upg-maxt">As big as a city gets</div></div>`;
+  const A = levelDef(lvl), B = levelDef(lvl + 1), miss = missingFor(step.cost, c);
+  const chips = Object.entries(step.cost).filter(([, n]) => n > 0).map(([r, n]) => {
+    const have = Math.floor(c.res[r] || 0);
+    return `<span class="uc ${have >= n ? 'ok' : 'no'}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(Math.min(have, n))}</b><i>/ ${fmtNum(n)}</i></span>`;
+  }).join('');
+  const gains = [`+${fmtNum(step.add)} homes`, `Zone ${A.zone} → ${B.zone} tiles`, `${+(B.store / A.store).toFixed(1)}× storage`];
+  if (step.pow) gains.push(`Needs ${fmtNum(step.pow / S.perMW)} MW`);
+  const label = miss ? `Need ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} more ${miss} · ask your empire` : `Upgrade to ${B.name}`;
+  return `<div class="upg${miss ? '' : ' ready'}">
+    <div class="upg-h"><div class="upg-lv">${ic(lvl)}<span>${A.name}</span></div><div class="upg-ar">➜</div><div class="upg-lv to">${ic(lvl + 1)}<span>${B.name}</span></div></div>
+    <div class="upg-gain">${gains.map(g => `<span>${g}</span>`).join('')}</div>
+    <div class="upg-cost">${chips}</div>
+    <button class="upg-go" data-act="upgrade">${label}</button>
+  </div>`;
 }
+// The card of one of your buildings: what it is, the one number that matters, and a warning only when it's stuck.
 function cardBuilding(b, ui) {
-  const { row, bar, note, sep, button } = ui;
+  const { row, bar, note, button, hero, warn, raw } = ui;
   const c = countryAt(b.i), def = CFG.buildings[b.type], S = CFG.settlement;
+  const powerWarn = () => { if (c.sat < 0.999) warn(`Short of power: running at ${Math.round(c.sat * 100)}%`); };
   if (b.type === 'settlement') {
     const lvl = cityLevel(b), D = levelDef(lvl), cap = settlementCap(b), pop = b.pop || 0, ST = CFG.storage;
     const unp = unpoweredHousing(lvl), maxPow = poweredHousing(lvl), powered = Math.max(0, cap - unp);
-    const draw = Math.min(Math.max(0, pop - unp), powered) / S.perMW;   // what its people on power draw right now
-    row('People', `${fmtNum(pop)} / ${Math.round(cap)}`);
+    const full = pop >= cap - 0.5, growing = !full && c.growth > 0.005;
+    hero('People', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}`, '',
+      underFire(b) ? `<span class="r">Under attack · ${fireLeft(b)}s</span>` : full ? 'Full' : growing ? '<span class="g">Growing</span>' : 'Waiting for people');
     bar(cap > 0 ? pop / cap : 0);
-    if (underFire(b)) row('Growth', `Under attack (${fireLeft(b)}s)`, 'r');
-    else row('Growth', pop < cap - 0.5 ? (c.growth > 0.005 ? 'Growing' : 'Waiting for people') : 'Full', pop < cap - 0.5 && c.growth > 0.005 ? 'g' : '');
-    sep();
-    if (maxPow > 0) {
-      row('Housing', `${fmtNum(D.housing)}`);
-      row('Without power', `${fmtNum(unp)}`);
-      row('On power', `+${Math.round(powered)} of ${fmtNum(maxPow)}`, powered > 0.5 ? 'g' : 'r');
+    if (maxPow > 0) {                                // from City up, the housing past `unpowered` runs on power
+      const need = maxPow / S.perMW, have = powered / S.perMW;
+      row('Power', `${fmtNum(have)} / ${fmtNum(need)} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');
       bar(powered / maxPow, 'power');
-      row('Uses', `${draw.toFixed(1)} of ${fmtNum(maxPow / S.perMW)} MW`, draw > 0.05 ? 'u' : '');
-      if (maxPow - powered > 0.5) {
-        const mw = Math.max(0, (c.pw.capPow - (c.powCap || 0)) / S.perMW);
-        note(`${c.short}'s cities are ${Math.round(poweredShare(c) * 100)}% powered: ${fmtNum(Math.ceil(mw))} MW more would fill them`, 'r');
-      } else note('Fully powered', 'g');
-    } else {
-      row('Housing', `${fmtNum(D.housing)}`);
-      note(`Needs no power. From City up, housing past ${fmtNum(S.unpowered)} runs on power`);
+      if (maxPow - powered > 0.5) warn(`Short of power: ${fmtNum(Math.round(maxPow - powered))} homes stay empty. Build burners or solar in ${c.short}.`);
     }
-    row('Stores', `${fmtNum(ST.wood.city * D.store)} wood, stone · ${fmtNum(ST.iron.city * D.store)} iron`);
-    row('Protects', `Land within ${D.zone} tiles`);
-    note('While it has people, enemies must fight them to take that land');
-    {
-      const step = upgradeStep(lvl);
-      if (step) {
-        const miss = missingFor(step.cost, c);
-        button(`Upgrade to ${levelDef(lvl + 1).name}: ${listRes(step.cost, ['wood', 'stone', 'iron'])} · +${fmtNum(step.add)} homes${step.pow ? `, ${fmtNum(step.pow / S.perMW)} MW` : ''}`, 'upgrade', true);
-        if (miss) note(`Not enough ${miss}: upgrading asks your other countries to ship it`, 'r');
-      } else note('As big as a city gets', 'g');
-    }
+    raw(`<div class="ichips"><span>Protects ${D.zone} tiles</span><span>Stores ${fmtNum(ST.wood.city * D.store)} wood and stone</span></div>`);
+    raw(upgradePanel(b, c));
     return [D.name, 'settle' + (Math.min(lvl - 1, 3) + 1), c.full];
   }
-  const M = c.mw || { gen: 0, max: 0, need: 0 }, ST = c.store || {};   // (no store yet before the first tick after a load)
+  const M = c.mw || { gen: 0, max: 0, need: 0 };
   switch (b.type) {
     case 'cabin': case 'camp': case 'rig': {
-      const tiles = DEP_TYPES.filter(k => b.work && b.work[k]);
-      if (!tiles.length) note('Nothing in reach to work: build it next to a deposit', 'r');
-      for (const k of tiles) row(`${k[0].toUpperCase() + k.slice(1)} tiles worked`, `${b.work[k]}`);
-      const out = outputOf(b);
-      for (const r in out) {
-        const full = isFull(c, r);
-        row('Makes', `+${out[r].toFixed(2)} ${r} / sec`, full ? 'r' : 'g');
-        if (full) note(`${c.short}'s ${r} storage is full: nothing is coming in until it's used`, 'r');
-      }
-      if (b.type !== 'rig') {
-        row('Uses', `${def.workers} workers`, c.staff < 0.999 ? 'r' : 'u');
-        if (c.staff < 0.999) note(`${c.short} is short of people: working at ${Math.round(c.staff * 100)}%`, 'r');
-      } else {
-        row('Uses', `${def.use} MW`, c.sat < 0.999 ? 'r' : 'u');
-        if (c.sat < 0.999) note(`Short of power: running at ${Math.round(c.sat * 100)}%`, 'r');
-        note(`${CFG.power.rigMult}x a crew's output, no workers`);
-      }
-      row('Reach', `${CFG.collectorReach} tiles`);
-      sep();
-      row(`${c.short} stock`, tiles.map(k => DEP_RES[k]).filter((r, i, a) => a.indexOf(r) === i).map(r => `${fmtNum(c.res[r])} / ${fmtNum(ST[r] || 0)} ${r}`).join(' · ') || '-');
+      const out = outputOf(b), res = Object.keys(out).filter(r => out[r] > 0);
+      if (!DEP_TYPES.some(k => b.work && b.work[k])) { hero('Makes', 'Nothing', 'r'); warn('Nothing in reach to work: it needs a deposit within 4 tiles'); break; }
+      hero('Makes', res.length ? res.map(r => `+${out[r].toFixed(2)} ${r} / sec`).join(' · ') : 'Nothing right now', res.length ? 'g' : 'r');
+      for (const r of Object.keys(out)) if (isFull(c, r)) warn(`${c.short}'s ${r} storage is full: nothing comes in until it's used`);
+      if (b.type === 'rig') powerWarn();
+      else if (c.staff < 0.999) warn(`${c.short} is short of workers: working at ${Math.round(c.staff * 100)}%`);
       break;
     }
-    case 'burner': {
-      const per = c.pw.burners ? M.burn / c.pw.burners : 0, load = per / CFG.power.burnerWood;
-      row('Makes', `${(load * def.gen).toFixed(1)} of ${def.gen} MW`, 'p');
+    case 'burner': case 'nuclear': {
+      const nuke = b.type === 'nuclear', fuel = nuke ? 'uranium' : 'wood';
+      const per = nuke ? (c.pw.nukes ? (M.burnU || 0) / c.pw.nukes : 0) : (c.pw.burners ? M.burn / c.pw.burners : 0);
+      const load = per / (nuke ? CFG.power.nukeUranium : CFG.power.burnerWood);
+      hero('Makes', `${fmtNum(load * def.gen)} / ${fmtNum(def.gen)} MW`, 'p');
       bar(load, 'power');
-      row('Uses', `${per.toFixed(2)} wood / sec`, per > 0.001 ? 'u' : 'd');
-      if (per <= 0.001) note(c.res.wood < 1 && M.need > M.gen ? 'Out of wood: the fire is out' : 'Idle: nothing needs its power right now', c.res.wood < 1 && M.need > M.gen ? 'r' : 'd');
-      sep();
-      row(`${c.short} power`, `${fmtNum(M.need)} / ${fmtNum(M.max)} MW`);
-      if (M.machines) row('· machines', `${fmtNum(M.machines)} MW`);
-      if (M.city >= 0.05) row('· cities', `${fmtNum(M.city)} MW`);
-      row(`${c.short} wood`, `${fmtNum(c.res.wood)} (${((c.rates || {}).wood || 0) >= 0 ? '+' : ''}${(c.rates.wood || 0).toFixed(2)} / sec)`, (c.rates.wood || 0) < 0 ? 'r' : '');
+      if (per <= (nuke ? 0.0001 : 0.001)) {
+        if ((c.res[fuel] || 0) < (nuke ? 0.05 : 1)) warn(`Out of ${fuel}: ${nuke ? 'mine some, or ship it in' : 'the fire is out'}`);
+        else note('Idle: nothing needs its power right now');
+      }
       break;
     }
-    case 'nuclear': {
-      const per = c.pw.nukes ? (M.burnU || 0) / c.pw.nukes : 0, load = per / CFG.power.nukeUranium;
-      row('Makes', `${(load * def.gen).toFixed(1)} of ${def.gen} MW`, 'p');
-      bar(load, 'power');
-      row('Uses', `${per.toFixed(3)} uranium / sec`, per > 0.0001 ? 'u' : 'd');
-      if (per <= 0.0001) note((c.res.uranium || 0) < 0.05 ? 'Out of uranium: mine some, or ship it in from a country that has it' : 'Idle: nothing needs its power right now', (c.res.uranium || 0) < 0.05 ? 'r' : 'd');
-      sep();
-      row(`${c.short} power`, `${fmtNum(M.need)} / ${fmtNum(M.max)} MW`);
-      if (M.machines) row('· machines', `${fmtNum(M.machines)} MW`);
-      if (M.city >= 0.05) row('· cities', `${fmtNum(M.city)} MW`);
-      row(`${c.short} uranium`, `${fmtNum(c.res.uranium || 0)} (${((c.rates || {}).uranium || 0) >= 0 ? '+' : ''}${((c.rates || {}).uranium || 0).toFixed(3)} / sec)`, ((c.rates || {}).uranium || 0) < 0 ? 'r' : '');
-      break;
-    }
-    case 'solar': {
-      row('Makes', `${def.gen} MW`, 'p');
-      row('Uses', 'Nothing', 'd');
-      note('Free, from the sun: used before any burner');
-      sep();
-      row(`${c.short} power`, `${fmtNum(M.need)} / ${fmtNum(M.max)} MW`);
-      row(`${c.short} panels`, `${c.pw.solar} · ${fmtNum(c.pw.solar * def.gen)} MW`);
-      break;
-    }
+    case 'solar': hero('Makes', `${def.gen} MW`, 'p'); break;
     case 'station': case 'port': {
-      const links = game.links.filter(L => L.a === b.i || L.b === b.i), V = CFG.vehicles[b.type === 'station' ? 'rail' : 'sea'];
-      if (!links.length) note(`No route yet: it links to your nearest ${b.type} when one is built ${b.type === 'station' ? `within ${CFG.railMaxLength} tiles of track` : 'across the water'}`, 'r');
+      const links = game.links.filter(L => L.a === b.i || L.b === b.i);
+      if (!links.length) warn(`No route yet: it links up when you build another ${b.type}${b.type === 'station' ? ` within ${CFG.railMaxLength} tiles` : ' across the water'}`);
       for (const L of links) {
         const other = countryAt(L.a === b.i ? L.b : L.a), here = L.a === b.i ? 0 : L.path.length - 1;
         const toHere = (L.dir > 0 ? L.path.length - 1 : 0) === here, eta = Math.abs((toHere ? here : (here ? 0 : L.path.length - 1)) - L.t) / (L.kind === 'rail' ? CFG.trainSpeed : CFG.shipSpeed);
-        row(`Route to ${other ? other.short : '?'}`, `${L.path.length} tiles`);
-        row(`· ${L.kind === 'rail' ? 'train' : 'ship'}`, toHere ? `arriving in ${secs(eta)}` : `leaving, there in ${secs(eta)}`);
-        row('· carrying', L.cargo ? listRes(L.cargo) || 'nothing' : 'nothing', L.cargo && listRes(L.cargo) ? 'g' : 'd');
+        row(`To ${other ? other.short : '?'}`, `${L.kind === 'rail' ? 'Train' : 'Ship'} ${toHere ? 'here in' : 'there in'} ${secs(eta)}`);
       }
-      if (b.type === 'port') {                    // its own freighter, free to sail to any of your ports
-        const F = game.freight.find(q => q.home === b.i), T = F && countryAt(F.dir > 0 ? F.dest : F.home);
-        row('Freighter', !F ? (game.ports.length > 1 ? 'In port: sails wherever goods are needed' : 'In port: needs a second port to sail to')
-          : `${F.dir > 0 ? 'out to' : 'coming home from'} ${F.dir > 0 ? (T ? T.short : '?') : (countryAt(F.dest) || { short: '?' }).short}, ${secs(Math.abs((F.dir > 0 ? F.path.length - 1 : 0) - F.t) / CFG.shipSpeed)}`, F ? 'g' : 'd');
-        if (F && F.cargo) row('· carrying', listRes(F.cargo, CARGO_RES), 'g');
+      if (b.type === 'port') {
+        const F = game.freight.find(q => q.home === b.i);
+        if (F) row('Freighter', `${F.dir > 0 ? 'out to' : 'home from'} ${(countryAt(F.dest) || { short: '?' }).short}`, 'g');
       }
       const asks = CARGO_RES.filter(r => pressing(c, r));
-      if (asks.length) row(`${c.short} is asking for`, asks.map(r => askOf(c, r) >= 1 ? `${Math.ceil(askOf(c, r))} ${r}` : `${r} (building with it)`).join(', '), 'r');
-      sep();
-      row('Each trip', `${V.cargo} goods · ${V.people} people`);
-      note(`${say('Click', 'Tap')} it with a ${b.type === 'station' ? 'truck' : 'boat'} picked in the build menu to send an expedition from here`);
+      if (asks.length) warn(`${c.short} is asking for ${asks.join(', ')}`);
       break;
     }
     case 'mortar': {
       const Wp = CFG.weapons.shell;
       reloadRows(b, ui);
-      if (c.res.iron < Wp.cost.iron + CFG.mortarReserve) note(`Holding fire: ${c.short} keeps ${CFG.mortarReserve} iron back`, 'r');
-      row('Uses', `${Wp.cost.iron} iron a shell · up to ${(Wp.cost.iron / Wp.reload).toFixed(1)} / sec`, 'u');
-      row('Range', `${Wp.range} tiles`); row('Reload', `${Wp.reload}s`);
-      row('Shells fired', `${b.shots || 0}`);
-      note('Fires by itself at the weapons of nations at war with you');
+      row('Range', `${Wp.range} tiles`);
+      if (c.res.iron < Wp.cost.iron + CFG.mortarReserve) warn(`Holding fire: ${c.short} keeps ${CFG.mortarReserve} iron back`);
       break;
     }
-    case 'nuke': {
-      const Wp = CFG.weapons.nuke;
+    case 'silo': case 'nuke': {
+      const Wp = CFG.weapons[b.type === 'nuke' ? 'nuke' : 'missile'];
       reloadRows(b, ui);
-      row('Range', `${Wp.range} tiles`); row('Reload', `${Wp.reload}s${c.sat < 0.999 ? ` (slower: ${Math.round(c.sat * 100)}% power)` : ''}`, c.sat < 0.999 ? 'r' : '');
-      row('Blast', `wipes out everything within ${Wp.radius} tiles`, 'r');
-      row('Uses', `${def.use} MW · ${listRes(Wp.cost, ['iron', 'uranium'])} a bomb`, c.sat < 0.999 ? 'r' : 'u');
-      row('Bombs fired', `${b.shots || 0}`);
-      note(say('Press K, then click a target to fire', 'Tap Nuke, then tap a target'));
-      break;
-    }
-    case 'silo': {
-      const Wp = CFG.weapons.missile;
-      reloadRows(b, ui);
-      row('Range', `${Wp.range} tiles`); row('Reload', `${Wp.reload}s${c.sat < 0.999 ? ` (slower: ${Math.round(c.sat * 100)}% power)` : ''}`, c.sat < 0.999 ? 'r' : '');
-      row('Uses', `${def.use} MW · ${listRes(Wp.cost, ['wood', 'iron'])} a missile`, c.sat < 0.999 ? 'r' : 'u');
-      row('Missiles fired', `${b.shots || 0}`);
-      note(say('Press F, then click a target to fire', 'Tap Fire, then tap a target'));
+      row('Range', `${Wp.range} tiles`);
+      powerWarn();
+      note(b.type === 'nuke' ? say('Press K, then click a target', 'Tap Nuke, then tap a target') : say('Press F, then click a target', 'Tap Fire, then tap a target'));
       break;
     }
     case 'turret': {
-      const T = CFG.turret, firing = b.fire != null && game.time - b.fire < 0.6;
-      row('Status', firing ? 'Firing' : 'Watching', firing ? 'r' : 'g');
-      row('Uses', `${firing ? (T.kills * T.iron).toFixed(2) : '0'} iron / sec${firing ? '' : ` (${(T.kills * T.iron).toFixed(2)} firing)`}`, 'u');
-      row('Range', `${T.range} tiles`); row('Fire rate', `${T.kills} soldiers / sec`);
+      const firing = b.fire != null && game.time - b.fire < 0.6;
+      hero('Status', firing ? 'Firing' : 'Watching', firing ? 'r' : 'g');
       row('Soldiers stopped', `${Math.floor(b.killed || 0)}`);
       break;
     }
     case 'airdef': {
-      const A = CFG.airDefense;
       reloadRows(b, ui);
-      row('Covers', `${A.range} tiles around it`); row('Reload', `${A.reload}s${c.sat < 0.999 ? ' (slower: short of power)' : ''}`, c.sat < 0.999 ? 'r' : '');
-      row('Uses', `${def.use} MW · ${A.cost.iron} iron a shot stopped`, c.sat < 0.999 ? 'r' : 'u');
       row('Shots stopped', `${b.stops || 0}`);
+      powerWarn();
       break;
     }
     case 'drill': {
       if (pipesDirty) buildPipes();
       const pp = pipeOf(b.i), rate = pp && c.fuelFlow ? def.fuel * c.sat : 0;
-      row('Makes', `+${rate.toFixed(2)} fuel / sec`, rate > 0 ? 'g' : 'r');
-      if (!pp) note(`Waiting: no launch pad in ${c.short} to pipe it to`, 'r');
-      else if (!c.fuelFlow) note('Waiting: no rocket being fuelled right now (still being built, ready, or paused)', 'r');
-      else note(`Pumping into the rocket on the pad, with ${c.pw.drills - 1 ? `${c.pw.drills - 1} other drill${c.pw.drills > 2 ? 's' : ''}` : 'no other drills'}`, 'g');
-      row('Uses', `${def.use} MW`, c.sat < 0.999 ? 'r' : 'u');
-      if (pp) row('Pipe to pad', `${Math.round(pp.len)} tile${Math.round(pp.len) === 1 ? '' : 's'}`);
-      if (c.sat < 0.999) note(`Short of power: running at ${Math.round(c.sat * 100)}%`, 'r');
+      hero('Makes', `+${rate.toFixed(2)} fuel / sec`, rate > 0 ? 'g' : 'r');
+      if (!pp) warn(`Waiting: no launch pad in ${c.short} to pipe it to`);
+      else if (!c.fuelFlow) note('Waiting: no rocket is being fuelled right now');
+      powerWarn();
       break;
     }
     case 'pad': {
-      const R = CFG.rocket, st = rocketState(b), k = b.rocket, drills = c.pw.drills, perDrill = CFG.buildings.drill.fuel;
-      const fuel = k ? k.fuel : 0, on = !b.paused;
-      row('Rocket', !on ? 'Paused' : { none: 'Waiting for iron', building: 'Fuelling', fuelling: 'Fuelling', ready: 'Fuelled: ready to launch' }[st], st === 'ready' ? 'g' : !on || st === 'none' ? 'r' : '');
-      // the main thing: how full the rocket is, and how fast the drills are filling it
-      row('Fuelled', `${Math.floor(fuel / R.tank * 100)}% · ${Math.floor(fuel)} / ${R.tank}`, st === 'ready' ? 'g' : 'p');
+      const R = CFG.rocket, st = rocketState(b), k = b.rocket, drills = c.pw.drills, fuel = k ? k.fuel : 0, on = !b.paused;
+      hero('Rocket', !on ? 'Paused' : { none: 'Waiting for iron', building: 'Fuelling', fuelling: `Fuelling · ${Math.floor(fuel / R.tank * 100)}%`, ready: 'Ready to launch' }[st],
+        st === 'ready' ? 'g' : !on || st === 'none' ? 'r' : 'p');
       bar(fuel / R.tank, st === 'ready' ? '' : 'power');
-      if (st === 'fuelling' && on) {
-        row('Fuelling at', `+${(b.useFuel || 0).toFixed(2)} fuel / sec`, b.useFuel > 0 ? 'g' : 'r');
-        if (b.useFuel > 0) note(`${drills} ice drill${drills > 1 ? 's' : ''} pumping it full · full in ${secs((R.tank - fuel) / b.useFuel)}`, 'g');
-        else note(drills ? `${c.short}'s ice drills have no power` : `No ice drills in ${c.short}: build some on polar ice to fuel it`, 'r');
-      } else if (st === 'none') note(`Builds one at once when ${c.short} has ${R.iron + R.ironReserve} iron (${R.iron} for the rocket, ${R.ironReserve} kept back): it has ${fmtNum(c.res.iron)}`, 'r');
-      else if (st === 'ready') note(b.supply ? 'Loading the supply rocket: it leaves once home has something to send' : `${say('Click', 'Tap')} the pad to launch`, 'g');
-      row('Ice drills', `${drills} · up to ${(drills * perDrill).toFixed(1)} fuel / sec`, drills ? '' : 'r');
-      note(`Each drill adds ${perDrill} fuel / sec on full power: more drills, faster fuelling`);
-      sep();
-      row('Each rocket', `${R.iron} iron, built at once`, 'u');
-      const mineSt = game.orbitals.filter(q => q.home === c.id);
-      if (b.supply && stationByN(b.supply)) {
-        row('Supplying', `Space Station ${b.supply}`, 'g');
-        note('Each fuelled rocket flies up by itself with people and goods');
-        button('Stop: build rockets to fly myself', 'unsupply');
-      } else for (const q of mineSt) button(`Supply Space Station ${q.n} with it`, 'supply', true, q.n);
-      if (st !== 'ready') note(`${say('Click', 'Tap')} the pad to ${b.paused ? 'resume' : 'pause'} it`);
+      if (on && st === 'fuelling' && !(b.useFuel > 0)) warn(drills ? `${c.short}'s ice drills have no power` : `No ice drills in ${c.short}: build some on polar ice`);
+      else if (on && st === 'none') warn(`Needs ${R.iron + R.ironReserve} iron to build a rocket: ${c.short} has ${fmtNum(c.res.iron)}`);
+      else if (st === 'ready') note(b.supply ? 'Loading the supply rocket' : `${say('Click', 'Tap')} the pad to launch`);
+      if (b.supply && stationByN(b.supply)) { row('Supplying', `Space Station ${b.supply}`, 'g'); button('Stop supplying: fly the rockets myself', 'unsupply'); }
+      else for (const q of game.orbitals.filter(q => q.home === c.id)) button(`Supply Space Station ${q.n} with it`, 'supply', true, q.n);
       break;
     }
-    default: if (def.desc) note(def.desc.split('. ')[0] + '.');
+    default: break;
   }
   if (b.dmg > 0.01) {
-    sep();
     const hp = hpOf(b);
-    row('Damage', `${(hp - b.dmg).toFixed(1)} / ${hp} hits left`, 'r');
+    warn(`Damaged: ${(hp - b.dmg).toFixed(1)} of ${hp} hits left, mending one every ${CFG.hp.repairSec}s`);
     bar(1 - b.dmg / hp, 'bad');
-    note(`Mends one hit every ${CFG.hp.repairSec}s`);
   }
   return [def.name, b.type, c.full];
 }
-function cardExpedition(e, { row, bar, note, sep }) {
-  const home = liveCountry(e.from), mine = game.driving === e, speed = Math.hypot(e.vx || 0, e.vy || 0);
-  row('Status', mine ? 'Driving' : 'Parked', mine ? 'g' : '');
-  row('People', `${Math.floor(e.n)}`);
-  row('Cargo', listRes(e.kit, ['wood', 'stone', 'iron']) || 'nothing');
+function cardExpedition(e, { row, bar, note, hero }) {
+  const home = liveCountry(e.from), mine = game.driving === e;
+  hero('People', `${Math.floor(e.n)}`, '', mine ? '<span class="g">Driving</span>' : 'Parked');
   row('Supplies', e.supplies > 0 ? secs(e.supplies) : 'Out: losing a person a second', e.supplies > CFG.drive.supplies * 0.25 ? '' : 'r');
   bar(e.supplies / CFG.drive.supplies, e.supplies > CFG.drive.supplies * 0.25 ? 'gold' : 'bad');
-  row('Speed', `${speed.toFixed(1)} tiles / sec`);
-  sep();
+  const cargo = listRes(e.kit, ['wood', 'stone', 'iron']);
+  if (cargo) row('Cargo', cargo);
   note(mine ? say('Space settles here · Esc lets go of the wheel', 'Tap Settle to found a colony here') : say('Press X to take the wheel', 'Tap Drive to take the wheel'));
   return [e.kind === 'boat' ? 'Boat' : 'Truck', e.kind === 'boat' ? 'boat' : 'truck', home ? `From ${home.short}` : 'Expedition'];
 }
-function cardFreighter(F, { row, note, sep }) {
+function cardFreighter(F, { row, hero }) {
   const home = countryAt(F.home), there = countryAt(F.dest), end = F.dir > 0 ? F.path.length - 1 : 0;
-  row('Heading to', F.dir > 0 ? (there ? there.short : '?') : `${home ? home.short : '?'} (home)`);
-  row('Arrives in', secs(Math.abs(end - F.t) / CFG.shipSpeed));
+  hero('Heading to', F.dir > 0 ? (there ? there.short : '?') : `${home ? home.short : '?'} (home)`, '', `in ${secs(Math.abs(end - F.t) / CFG.shipSpeed)}`);
   row('Carrying', F.cargo ? listRes(F.cargo, CARGO_RES) || 'nothing' : 'nothing', F.cargo ? 'g' : 'd');
-  const T = F.dir > 0 ? there : home;
-  if (T) { const asks = CARGO_RES.filter(r => pressing(T, r)); if (asks.length) row(`${T.short} needs`, asks.join(', '), 'r'); }
-  sep();
-  row('Route', `${F.path.length} tiles`);
-  row('Each trip', `up to ${CFG.freight.cargo} goods`);
-  note('Sails from its port to whichever of your countries needs goods most, then brings home what home is short of');
   return ['Freighter', 'ship', `${home ? home.short : '?'} → ${there ? there.short : '?'}`];
 }
 function cardLink(L, ui) {
   if (L.freight) return cardFreighter(L, ui);
-  const { row, note, sep } = ui;
+  const { row, hero } = ui;
   const A = countryAt(L.a), B = countryAt(L.b), to = L.dir > 0 ? B : A, end = L.dir > 0 ? L.path.length - 1 : 0;
-  const speed = L.kind === 'rail' ? CFG.trainSpeed : CFG.shipSpeed, V = CFG.vehicles[L.kind];
-  row('Heading to', to ? to.short : '?');
-  row('Arrives in', secs(Math.abs(end - L.t) / speed));
+  const speed = L.kind === 'rail' ? CFG.trainSpeed : CFG.shipSpeed;
+  hero('Heading to', to ? to.short : '?', '', `in ${secs(Math.abs(end - L.t) / speed)}`);
   row('Carrying', L.cargo ? listRes(L.cargo) || 'nothing' : 'nothing', L.cargo && listRes(L.cargo) ? 'g' : 'd');
-  sep();
-  row('Route', `${L.path.length} tiles`);
-  row('Speed', `${speed} tiles / sec`);
-  row('Round trip', secs(2 * (L.path.length - 1) / speed));
-  row('Each trip', `${V.cargo} goods · ${V.people} people`);
-  note('Loads what the countries down the line are short of, people included');
   return [L.kind === 'rail' ? 'Train' : 'Cargo ship', L.kind === 'rail' ? 'engine' : 'ship', `${A ? A.short : '?'} ⇄ ${B ? B.short : '?'}`];
 }
-function cardBridge(br, { row, note }) {
-  const n = br.len, on = new Set(br.tiles);
-  const A = countryAt(br.s), Z = countryAt(br.b), rails = game.links.filter(L => L.kind === 'rail' && L.path.some(t => on.has(t))).length;
-  row('Over the water', `${n} tiles`);
-  row('Built for', `${fmtNum(bridgeCost(n).stone)} stone`);
-  row('Joins', A && Z && A !== Z ? `${A.short} and ${Z.short}` : A ? `${A.short}, both shores` : '-');
-  row('Rail lines on it', `${rails}`);
-  note('Trucks drive over it; rail follows it');
+function cardBridge(br, { row, hero }) {
+  const A = countryAt(br.s), Z = countryAt(br.b);
+  hero('Joins', A && Z && A !== Z ? `${A.short} and ${Z.short}` : A ? `${A.short}, both shores` : '-');
+  row('Length', `${br.len} tiles of water`);
   return ['Bridge', 'bridge', A ? A.full : 'Bridge'];
 }
 
@@ -8422,12 +8312,12 @@ function buildMenu() {
   document.querySelector('#inspect .ix').addEventListener('click', () => { if (camRide && camRide.o === inspected && !game.flying) camRide = null; inspect(null); });
   // buttons on a card (rebuilt as the numbers change, so catch the press itself)
   $('inspect').addEventListener('pointerdown', e => {
-    const what = e.target.dataset && e.target.dataset.act, o = inspected;
-    if (!what || e.target.disabled || !o) return;
+    const btn = e.target.closest && e.target.closest('[data-act]'), what = btn && btn.dataset.act, o = inspected;
+    if (!what || btn.disabled || !o) return;
     e.preventDefault();
     if (what === 'expand') act({ t: 'expand', n: o.n });
     else if (what === 'upgrade' && o.type === 'settlement') act({ t: 'upgrade', i: o.i });
-    else if (what === 'supply') act({ t: 'supply', i: o.i, n: Number(e.target.dataset.n) });
+    else if (what === 'supply') act({ t: 'supply', i: o.i, n: Number(btn.dataset.n) });
     else if (what === 'unsupply') act({ t: 'supply', i: o.i, n: null });
     updateInspect();
   });
