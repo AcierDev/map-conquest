@@ -28,7 +28,7 @@ starts the save server in the background (no window) and opens http://localhost:
 if 8170 is busy). Save is then one click. The server stops by itself 15 minutes after the last Builder page closes; its
 log is `%TEMP%/biome-builder-server.log`. To make the shortcut again: `python tools/launch_builder.pyw --shortcut`.
 By hand: `python tools/builder_server.py` (or the **biome-builder** preview, the same server on port 8171).
-On GitHub Pages (`/map-factory/biome-builder/`) you can look and try things, but Save only works through the desktop
+On GitHub Pages (`/map-conquest/biome-builder/`) you can look and try things, but Save only works through the desktop
 icon. Unsaved changes are kept per address, so changes made online don't show up in the desktop version.
 
 **A biome design** (galaxy-demo/js/biomes.js has the exact format):

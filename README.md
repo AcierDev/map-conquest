@@ -4,13 +4,13 @@
 
 A Factorio-style growth game played entirely from a **map view**, in the spirit of openfront.io. Your territory is a border line that grows across a seeded **disk world floating in space**. People are the currency, and every one of them lives in a city: your cities' levels set how many you can have; you spend people to claim land, and the land you own produces the resources that build and grow more cities.
 
-**▶ Play Map Conquest in your browser:** https://yclen.github.io/map-factory/
+**▶ Play Map Conquest in your browser:** https://yclen.github.io/map-conquest/
 
 The link opens the home page: a little animated settlement, **Play solo**, **Host a multiplayer game**, and the list of **live games**. Every multiplayer game is public: while its host's tab is open it shows up in that list for anyone on the home page, with a Join button (up to 8 players). The home page lives in [`index.html`](index.html) and [`home/`](home/); hosted games announce themselves to it from [`prototype/mp.js`](prototype/mp.js) (`lobbyAnnounce`), over the same peer-to-peer connection the shared worlds use.
 
 **Your game autosaves in your browser** every 10 seconds; just open the link again to carry on. Press **N** in game for a fresh map.
 
-Add `?seed=123` to the address to play a specific map (this starts that map, and its autosave replaces your current one), for example https://yclen.github.io/map-factory/?seed=42. Every seed gives a different world, a different Moon, and its own procedurally generated far planet.
+Add `?seed=123` to the address to play a specific map (this starts that map, and its autosave replaces your current one), for example https://yclen.github.io/map-conquest/?seed=42. Every seed gives a different world, a different Moon, and its own procedurally generated far planet.
 
 ![The core loop](art/core-loop.svg)
 
@@ -65,7 +65,7 @@ Add `?seed=123` to the address to play a specific map (this starts that map, and
 
 ## Test Game 1 (a side game on the same world)
 
-[`conquest/`](conquest/) is a side game, separate from Factory Conquest: a faster game on the same seeded disk and solar system: a territory-conquest game against 22 AI nations. Open `conquest/index.html`, or once pushed, https://yclen.github.io/map-factory/conquest/ (`?seed=42` works here too).
+[`conquest/`](conquest/) is a side game, separate from Factory Conquest: a faster game on the same seeded disk and solar system: a territory-conquest game against 22 AI nations. Open `conquest/index.html`, or once pushed, https://yclen.github.io/map-conquest/conquest/ (`?seed=42` works here too).
 
 - **Spawn** anywhere on the disk with 25,000 troops. Troops, gold and combat follow OpenFront's published rules: the troop cap is 2 × (tiles^0.6 × 1,000 + 50,000) plus 250,000 per city, troops regrow fastest at about 42% full, and gold comes in at 1,000 a second.
 - **Click land to attack it** with a share of your troops (20% by default). One click picks the way there: over your border on foot, by **boat** if a sea route exists, or by **rocket** if the land is on another world.
