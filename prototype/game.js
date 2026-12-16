@@ -5197,16 +5197,21 @@ function drawMoon(z) {
   ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(sx, sy, rr * 1.18, 0, Math.PI * 2); ctx.fill();
   // body: tidally locked, so it turns as it orbits and the same face always points at the disk
   ctx.imageSmoothingEnabled = z < 1.5;
+  // its ground is tiles, so its rim would be a staircase: cut it to a true circle (drawn smooth), just inside the
+  // outermost tiles so no gap shows
+  const rc = (MOON.r - 0.75) * z;
+  ctx.save(); ctx.beginPath(); ctx.arc(sx, sy, rc, 0, Math.PI * 2); ctx.clip();
   drawMoonImage(terrainCanvas);
   flushLayer(fillLayer); flushLayer(borderLayer);
   drawMoonImage(fillLayer.c);
   if (z < PIXEL_BORDER_BELOW) drawMoonImage(borderLayer.c);
+  ctx.restore();
   // sunlight comes from the actual sun, so the day/night shadow swings round as the moon orbits (phases)
   const [ssx, ssy] = toScreen(...sunPos().slice(0, 2));
   let ldx = ssx - sx, ldy = ssy - sy;
   const ll = Math.hypot(ldx, ldy) || 1; ldx /= ll; ldy /= ll;
   ctx.save();
-  ctx.beginPath(); ctx.arc(sx, sy, rr, 0, Math.PI * 2); ctx.clip();
+  ctx.beginPath(); ctx.arc(sx, sy, rc, 0, Math.PI * 2); ctx.clip();
   const lg = ctx.createLinearGradient(sx + ldx * rr, sy + ldy * rr, sx - ldx * rr * 1.4, sy - ldy * rr * 1.4);
   const nk = clamp(1.15 - z * 0.25, 0.35, 1);       // up close the night side is lighter, so the ground stays readable
   lg.addColorStop(0, 'rgba(0,0,12,0)'); lg.addColorStop(0.45, `rgba(0,0,12,${0.12 * nk})`); lg.addColorStop(0.75, `rgba(0,0,12,${0.5 * nk})`); lg.addColorStop(1, `rgba(0,0,12,${0.82 * nk})`);
@@ -6303,7 +6308,12 @@ function drawBorderLines(V, z) {
 // the chunk cache lies flat on your world's grid)
 function drawDetail(V, z) {
   const { x0, y0, x1, y1 } = V;
-  if (V.moon) paintDeposits(ctx, x0, y0, x1, y1, z, dpr, toScreen); else drawDepositsDetail(x0, y0, x1, y1, z);
+  if (V.moon) {                                  // (cut to the Moon's rim, as its ground is)
+    const F = moonFrame(), [sx, sy] = toScreenRaw(F.x, F.y);
+    ctx.save(); ctx.beginPath(); ctx.arc(sx, sy, (MOON.r - 0.75) * z, 0, Math.PI * 2); ctx.clip();
+    paintDeposits(ctx, x0, y0, x1, y1, z, dpr, toScreen);
+    ctx.restore();
+  } else drawDepositsDetail(x0, y0, x1, y1, z);
   for (const b of game.buildings) {
     const x = b.i % W, y = (b.i / W) | 0;
     if (b.type === 'settlement' && x >= x0 - 9 && x <= x1 + 9 && y >= y0 - 9 && y <= y1 + 9) drawSettlementDetail(b, z * popScale(b));
