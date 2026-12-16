@@ -2650,6 +2650,8 @@ function recomputeHarvest() {
   }
 }
 // what a new collector of this type on tile i would work: tiles nobody works yet, by kind, and tiles already taken
+// how many tiles a work tally covers, every kind counted (uranium included)
+const tilesWorked = w => DEP_TYPES.reduce((n, k) => n + (w[k] || 0), 0);
 function harvestGain(i, type) {
   const side = sideOf(i), kinds = HARVESTS[type], fresh = { forest: 0, stone: 0, iron: 0, uranium: 0 };
   let shared = 0;
@@ -4583,7 +4585,7 @@ function outputOf(b) {
 const isFull = (c, r) => !!(c && c.store && !(c.res[r] < c.store[r] - 0.01));   // no room left for any more of it
 // how hard its crew is going, 0..1: 0 when there's nobody, no power, nothing to work, or nowhere left to put it
 function effortOf(b) {
-  if (!b.work || !(b.work.forest + b.work.stone + b.work.iron)) return 0;
+  if (!b.work || !tilesWorked(b.work)) return 0;
   if (!owner[b.i]) return 1;
   const c = game.countries[countryOf[b.i]], out = outputOf(b);
   if (!Object.keys(out).some(r => !isFull(c, r))) return 0;     // storage full: they down tools
@@ -4686,7 +4688,7 @@ function drawWorkers(b, z) {
   }
   const u = Math.max(1, z / 14), cabin = b.type === 'cabin';
   spots.forEach((t, w) => {
-    if (t === undefined || (w === 1 && (b.work.forest + b.work.stone + b.work.iron) < 4)) return;
+    if (t === undefined || (w === 1 && tilesWorked(b.work) < 4)) return;
     const tx = t % W, ty = (t / W) | 0, face = tx > bx || (tx === bx && ty > by) ? 1 : -1;   // face the tile, away from home
     const [fx, fy] = toScreen(tx + 0.5 - face * 0.1, ty + 0.8);                                    // feet: out at the tree or rock
     const iron = depositOf[t] >= 0 && deposits[depositOf[t]].type === 'iron';
@@ -8962,10 +8964,10 @@ function updateHover() {
     const R = CFG.collectorReach, rate = w => DEP_TYPES.filter(k => w[k]).map(k => `${(w[k] * CFG.prodPerTile[k] * (type === 'rig' ? CFG.power.rigMult : 1)).toFixed(1)} ${DEP_RES[k]}/s`).join(' · ');
     if (type === 'rig') {
       const old = building[t.i] ? buildingAt(t.i) : null;
-      if (old && old.work) html += `<div class="g">${rate(old.work) || 'nothing in reach'} from the ${old.work.forest + old.work.stone + old.work.iron} tiles it works</div>`;
+      if (old && old.work) html += `<div class="g">${rate(old.work) || 'nothing in reach'} from the ${tilesWorked(old.work)} tiles it works</div>`;
       html += `<div class="d">Uses ${bdef.use} MW and frees the workers; no power, no output</div>`;
     } else {
-      const g = owner[t.i] ? harvestGain(t.i, type) : { fresh: { forest: 0, stone: 0, iron: 0, uranium: 0 }, shared: 0 }, n = g.fresh.forest + g.fresh.stone + g.fresh.iron;
+      const g = owner[t.i] ? harvestGain(t.i, type) : { fresh: { forest: 0, stone: 0, iron: 0, uranium: 0 }, shared: 0 }, n = tilesWorked(g.fresh);
       html += `<div class="${n ? 'g' : 'r'}">${n ? `+${rate(g.fresh)} from ${n} tiles in reach` : `No ${bdef.on.join(' or ')} to work within ${R} tiles`}</div>`;
       if (g.shared) html += `<div class="d">${g.shared} more tiles here are already worked by another collector</div>`;
       html += `<div class="d">Works ${bdef.on.join(' and ')} within ${R} tiles · employs ${bdef.workers} people</div>`;
