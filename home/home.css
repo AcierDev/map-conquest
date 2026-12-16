@@ -55,3 +55,5 @@ h2::before { content: ''; width: 9px; height: 9px; border-radius: 50%; backgroun
 
 @media (max-height: 700px) { #ui { top: 2vh; } .tag { margin: 8px 0; } .big { padding: 11px; font-size: 17px; } }
 @media (max-width: 520px) { .tag { font-size: 12px; } #ui { top: 3vh; } }
+/* wide screens: the title on one line, so the menu sits higher and the village below stays in view */
+@media (min-width: 760px) { .logo { white-space: nowrap; } }
