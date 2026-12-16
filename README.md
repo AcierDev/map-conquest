@@ -16,7 +16,7 @@ Add `?seed=123` to the address to play a specific map (this starts that map, and
 
 ## What's in the prototype
 
-- **Tips:** a tip box above the people meter. Four basic tips (grow your land, get wood, get stone, found a new village) play at the start of every game, each moving on once you've done it; a fifth, on upgrading, waits until one of your cities is full. Picking a building shows how to place it, until you close that tip with ×. *Don't show tips again* turns them off; the Build menu turns them back on.
+- **Tips:** a tip box above the people meter. Four basic tips (grow your land, get wood, get stone, build a new settlement) play at the start of every game, each moving on once you've done it; a fifth, on upgrading, waits until one of your cities is full. Picking a building shows how to place it, until you close that tip with ×. *Don't show tips again* turns them off; the Build menu turns them back on.
 - **A generated disk world:** 1000 × 1000 tiles of continents, islands, grassland, desert and snowy mountains, ringed by an ice wall, floating in a starfield.
 - **The core loop:** people regrow toward the housing of your cities; click to push your border (each push sends a quarter of your free people); deposits inside your territory produce wood, stone and iron; found and upgrade cities to house more people.
 - **Cities:** every person lives in a city, and each city shows its own people (`212 / 300`). Found one with the Settlement tool on your land: a **Village** that houses 120, which 20 settlers move into from your other cities. Cities need 10 tiles between them, so more land means room for more cities. Land itself houses nobody.
