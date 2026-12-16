@@ -712,6 +712,10 @@ const aiOf = new Uint8Array(N);              // which AI nation owns each tile (
 const bridgeAt = new Uint8Array(N);          // how many bridges run over each water tile (rail follows these)
 const bridgeWide = new Uint8Array(N);        // bridge tiles and the water right beside them: where a truck can drive
 const bridgeEnd = new Uint8Array(N);         // land tiles a bridge lands on (one of its two ends)
+// 1 = nuked wasteland: land a nuclear bomb burned, for good. It belongs to no one after the blast, its deposits are
+// gone, and it's as hard to claim (and to lay track or drive across) as mountains. Kept as game.nuked (see scarLand).
+const nuked = new Uint8Array(N);
+const landKey = i => (nuked[i] ? 'mountain' : BIOME_KEY[biome[i]]);   // which CFG costs a land tile uses
 const onBridge = i => bridgeAt[i] > 0 && biome[i] === OCEAN;
 const railable = i => isLand(i) || bridgeAt[i] > 0;
 const deposits = [];
@@ -1007,7 +1011,7 @@ const okCol = c => Array.isArray(c) && c.length === 3 && c.every(v => Number.isI
 function foundHome(pid) {
   const R = CFG.startRadius, Rb = R + 3;
   const others = [...game.countries.filter(c => c.alive && c.tiles), ...game.nations.filter(n => n.alive && n.tiles)].map(c => [c.lx, c.ly]);
-  const freeDep = (x, y, type) => deposits.find(d => d.type === type && (d.cx - x) ** 2 + (d.cy - y) ** 2 < (R - 1) ** 2 && !owner[d.tiles[0]] && !aiOf[d.tiles[0]]);
+  const freeDep = (x, y, type) => deposits.find(d => d.type === type && d.tiles.length && (d.cx - x) ** 2 + (d.cy - y) ** 2 < (R - 1) ** 2 && !owner[d.tiles[0]] && !aiOf[d.tiles[0]]);
   let best = null, bs = -Infinity;
   for (let t = 0; t < 2500; t++) {
     const a = simRand() * Math.PI * 2, r = Math.sqrt(simRand()) * DISK.R * 0.8;
@@ -1164,7 +1168,7 @@ function claim(i, cid, conquer = false) {
   return true;
 }
 
-const tileCost = i => CFG.tileCost[BIOME_KEY[biome[i]]];
+const tileCost = i => CFG.tileCost[landKey(i)];
 // per-country tile stats, kept up to date one tile at a time
 function resetTileStats(c) {
   c.tiles = 0; c.sx = 0; c.sy = 0; c.box = [Infinity, Infinity, -Infinity, -Infinity];
@@ -1418,7 +1422,7 @@ function aiThink(n) {
   if (want && (n.iron || 0) >= price) { const sp = aiSpot(n, base % W, (base / W) | 0, 6); if (sp >= 0) { placeBuilding(sp, want); n.iron -= price; game.bldDirty = true; } }
   // mine: a camp on any iron in its land that nobody works yet
   for (const d of deposits) {
-    if (d.type !== 'iron' || aiOf[d.tiles[0]] !== n.id + 1) continue;
+    if (d.type !== 'iron' || !d.tiles.length || aiOf[d.tiles[0]] !== n.id + 1) continue;
     const t = d.tiles.find(q => aiOf[q] === n.id + 1 && !isHarvested(q) && !building[q]);
     if (t !== undefined) { placeBuilding(t, 'camp'); game.bldDirty = true; break; }
   }
@@ -2311,7 +2315,7 @@ function drawPipes(z) {
 const servStamp = new Int32Array(N), servD = new Uint16Array(N), servBy = new Int32Array(N);
 let servN = 0;
 const sideOf = i => (owner[i] ? countryOf[i] + 1 : -aiOf[i]);        // whose land a tile is: +country, -nation, 0 nobody
-const landCapAt = i => CFG.landCap[BIOME_KEY[biome[i]]] || 0;
+const landCapAt = i => CFG.landCap[landKey(i)] || 0;
 const isServed = i => servStamp[i] === servN;
 function eachInReach(i, fn, R = CFG.settlement.reach) {             // every tile within R (a settlement's reach, by default) of tile i
   const cx = i % W, cy = (i / W) | 0;
@@ -3007,7 +3011,7 @@ function railPath(start, targets) {
       const n = idx(nx, ny);
       if (!railable(n) || closed[n] === st) continue;      // land, or a bridge
       if (diag && (!railable(idx(x + dx, y)) || !railable(idx(x, y + dy))) && !(bridgeAt[n] && bridgeAt[cur])) continue;
-      const ng = g + (CFG.trackWeight[BIOME_KEY[biome[n]]] || 1) * (diag ? 1.414 : 1);
+      const ng = g + (CFG.trackWeight[landKey(n)] || 1) * (diag ? 1.414 : 1);
       if (ng > CFG.railMaxLength) continue;
       if (seen[n] !== st || ng < gScore[n]) { seen[n] = st; gScore[n] = ng; cameFrom[n] = cur; heap.push(n, ng + h(n)); }
     }
@@ -3097,7 +3101,7 @@ function routePlan(i, type) {
       let weighted = 0;
       for (let k = 1; k < path.length; k++) {
         const a = path[k - 1], b = path[k];
-        weighted += Math.hypot(a % W - b % W, ((a / W) | 0) - ((b / W) | 0)) * (CFG.trackWeight[BIOME_KEY[biome[b]]] || 1);
+        weighted += Math.hypot(a % W - b % W, ((a / W) | 0) - ((b / W) | 0)) * (CFG.trackWeight[landKey(b)] || 1);
       }
       extra = {};
       for (const [res, v] of Object.entries(CFG.trackCostPerTile)) extra[res] = Math.ceil(v * weighted);
@@ -3542,7 +3546,7 @@ function driveStep(e, dt) {
   e.a += turn * V.turn * dt;
   const hx = Math.cos(e.a), hy = Math.sin(e.a);
   const under = idx(Math.floor(e.x), Math.floor(e.y));
-  const drag = e.kind === 'boat' ? V.drag : biome[under] === OCEAN ? V.drag.grass : V.drag[BIOME_KEY[biome[under]]] || 3;   // a bridge drives like grass
+  const drag = e.kind === 'boat' ? V.drag : biome[under] === OCEAN ? V.drag.grass : V.drag[landKey(under)] || 3;   // a bridge drives like grass
   e.vx += (hx * thr * V.accel - e.vx * drag) * dt;
   e.vy += (hy * thr * V.accel - e.vy * drag) * dt;
   if (e.kind === 'truck') {                        // wheels: kill the sideways part of the motion quickly
@@ -3899,6 +3903,7 @@ const simTick = dt => asPlayer(SYS, () => tick(dt));
 // Caches that some sim steps read (which tiles are served, harvested, planned): in a shared world every screen drops
 // and rebuilds them at the same moment (whenever someone joins), so a fresh copy of the world steps like the old one.
 function resetSimCaches() {
+  scarCraters();                                  // (a shared world just joined: its craters on this screen too)
   landFull = true;
   planCache = { key: null, val: null };
   recomputeBuildings();
@@ -4034,7 +4039,7 @@ function saveGame() {
       orbitals: game.orbitals.map(st => [st.n, st.x, st.y, st.vx, st.vy, st.home, st.pad, st.people, st.level, st.res.wood, st.res.stone, st.res.iron, st.runs]),
       supplyRuns: game.supplyRuns.map(r => [r.st, r.t, r.T, r.fx, r.fy, r.cargo.people, r.cargo.wood, r.cargo.stone, r.cargo.iron]),
       runs, cam: { x: cam.x, y: cam.y, zoom: cam.zoom },
-      players: game.players || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null,   // a shared world's players
+      players: game.players || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null,   // a shared world's players
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     game.savedAt = game.time;
@@ -4109,6 +4114,8 @@ function loadGame(sv) {
   else { game.barUsed = game.hotbar.map((t, k) => (t ? 10 - k : 0)); game.useTick = 10; }   // a save from before: keep its order
   game.seenTech = new Set(sv.seenTech || sv.unlocked);   // from before NEW tags: nothing is new
   if (sv.cheaters) game.cheaters = sv.cheaters;
+  game.nuked = Array.isArray(sv.nuked) ? sv.nuked : [];
+  scarCraters();                                   // the nuked wasteland, and the deposits it took
   if (sv.players) { game.players = sv.players; game.peaks = sv.peaks || [sv.peakPop]; game.rs = sv.rs || 1; }
   scanNationTiles();
   buildFronts();
@@ -4348,12 +4355,15 @@ function explode(x, y, m) {
     }
   }
   recomputeBuildings();                            // lost settlements: nations lose the people who lived there
+  const waste = Wp.wipe ? falloutLand(cx, cy, R) : null;   // a nuclear bomb: the land is no one's, and scarred for good
   const killed = Math.round(before - everyone()) + lost;
   if (Wp.wipe) {
     nukeBlast(x, y, R);
     const parts = [`${fmtNum(killed)} killed`];
     if (citiesGone) parts.push(`${citiesGone} cit${citiesGone === 1 ? 'y' : 'ies'} wiped out`);
     if (wrecked) parts.push(`${wrecked} building${wrecked === 1 ? '' : 's'} destroyed`);
+    if (waste.taken) parts.push(`${fmtNum(waste.taken)} tiles of land lost`);
+    if (waste.deps) parts.push(`${waste.deps} resource tile${waste.deps === 1 ? '' : 's'} destroyed`);
     floatText(x, y - R - 2, parts.join(' · '), '#ffd36b');
     toast(`Nuclear blast: ${parts.join(', ')}.`, { alert: true, at: [x, y] });
     return;
@@ -4395,6 +4405,95 @@ function nukeBlast(x, y, R) {
     addSmoke(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.5, 0, 0, true,
       { life: 8 + Math.random() * 3, size: cap ? 6 : 3.2, rise: cap ? 26 : 10 + j, hot: cap ? 0.6 : 1, vx: Math.cos(a) * 0.3, vy: 0 });
   }
+}
+
+// ---------- nuked wasteland: what a nuclear bomb leaves behind, for good ----------
+// Mark the land within R of (cx, cy) as nuked and take its deposits off the map. Safe to run again on the same spot
+// (loading a save, joining a shared world). Returns the land tiles inside, how many were newly nuked, and how many
+// deposit tiles went.
+function scarLand(cx, cy, R) {
+  const tiles = [];
+  let fresh = 0, deps = 0;
+  for (let dy = -Math.ceil(R); dy <= Math.ceil(R); dy++) for (let dx = -Math.ceil(R); dx <= Math.ceil(R); dx++) {
+    if (dx * dx + dy * dy > R * R + 0.5 || !inb(cx + dx, cy + dy)) continue;
+    const i = idx(cx + dx, cy + dy);
+    if (!isLand(i)) continue;
+    tiles.push(i);
+    if (!nuked[i]) { nuked[i] = 1; fresh++; }
+    if (depositOf[i] >= 0) { depositOf[i] = -1; deps++; }
+  }
+  for (const d of deposits) {                      // what's left of a deposit the blast cut into (maybe nothing)
+    if (!d.tiles.some(t => nuked[t])) continue;
+    d.tiles = d.tiles.filter(t => !nuked[t]);
+    if (d.tiles.length) {
+      d.cx = d.tiles.reduce((a, t) => a + (t % W), 0) / d.tiles.length;
+      d.cy = d.tiles.reduce((a, t) => a + ((t / W) | 0), 0) / d.tiles.length;
+    }
+  }
+  return { tiles, fresh, deps };
+}
+// A nuclear bomb went off: the land it hit is no one's now (players' and nations' alike), so anyone can claim it
+// again, at the price of mountains. Runs on every screen of a shared world, like the blast. Returns how many owned
+// tiles were lost and how many deposit tiles went.
+function falloutLand(cx, cy, R) {
+  (game.nuked || (game.nuked = [])).push([cx, cy, R]);
+  const { tiles, deps } = scarLand(cx, cy, R);
+  let taken = 0;
+  for (const i of tiles) {
+    if (owner[i]) { owner[i] = 0; countryOf[i] = -1; game.ownedCount--; taken++; }
+    if (aiOf[i]) { aiOf[i] = 0; taken++; }
+  }
+  rebuildFrontiers();
+  for (const i of tiles) {                         // the blasted land and the new borders around it
+    const x = i % W, y = (i / W) | 0;
+    paintTerr(i);
+    for (const [dx, dy] of DIRS4) {
+      if (!inb(x + dx, y + dy)) continue;
+      const n = idx(x + dx, y + dy);
+      if (owner[n] || aiOf[n]) paintTerr(n);
+    }
+  }
+  scanNationTiles(); buildFronts(); recomputeNations();
+  recomputeNetwork();                              // a country cut in two splits; one with no land left is gone
+  game.landDirty = game.bldDirty = true;
+  paintCrater(cx, cy, R);
+  return { taken, deps };
+}
+// unowned land touching players' land (where pushes go), and players' tiles touching another player's
+function rebuildFrontiers() {
+  frontier.clear(); pfront.clear();
+  for (let t = 0; t < N; t++) {
+    if (!owner[t]) continue;
+    const x = t % W, y = (t / W) | 0;
+    for (const [dx, dy] of DIRS4) {
+      if (!inb(x + dx, y + dy)) continue;
+      const n = idx(x + dx, y + dy);
+      if (!owner[n] && isLand(n)) frontier.add(n);
+      else if (owner[n] && owner[n] !== owner[t]) pfront.add(t);
+    }
+  }
+}
+// the colour of nuked ground: charred grey-brown, flecked here and there with sickly green
+const wasteCol = (x, y) => (hash2(x, y, SEED + 21) < 0.06 ? [118, 142, 64]
+  : mix([50, 46, 42], [86, 76, 64], hash2(x, y, SEED + 22)));
+// repaint the nuked tiles around (cx, cy) on the terrain image (paintTerrain does the same for the whole map)
+function paintCrater(cx, cy, R) {
+  const r = Math.ceil(R), x0 = Math.max(0, cx - r), y0 = Math.max(0, cy - r), x1 = Math.min(W - 1, cx + r), y1 = Math.min(H - 1, cy + r);
+  if (!terrainCanvas.width || x1 < x0 || y1 < y0) return;   // (not painted yet: paintTerrain will draw them)
+  const g = terrainCanvas.getContext('2d'), w = x1 - x0 + 1, img = g.getImageData(x0, y0, w, y1 - y0 + 1), d = img.data;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (!nuked[idx(x, y)]) continue;
+    const c = wasteCol(x, y), j = (hash2(x, y, SEED + 9) - 0.5) * 10, o = ((y - y0) * w + (x - x0)) * 4;
+    d[o] = c[0] + j; d[o + 1] = c[1] + j; d[o + 2] = c[2] + j; d[o + 3] = 255;
+  }
+  g.putImageData(img, x0, y0);
+}
+// put back every crater in game.nuked: after loading a save, or joining a shared world (whose snapshot carries
+// game.nuked and the tile owners, but not this screen's own terrain and deposit list)
+function scarCraters() {
+  let fresh = 0;
+  for (const [x, y, R] of game.nuked || []) fresh += scarLand(x, y, R).fresh;
+  if (fresh) for (const [x, y, R] of game.nuked) paintCrater(x, y, R);
 }
 
 // ---------- little effects: buildings popping up, rings, freshly claimed land glowing ----------
@@ -4675,6 +4774,7 @@ function paintTerrain() {
         : mix([46, 52, 50], [64, 70, 66], hash2(x, y, SEED + 5));   // in near-black rock: nothing else on the map looks like it
       else c = mix(IRON, [110, 66, 50], hash2(x, y, SEED + 3) * 0.5);
     }
+    if (nuked[i]) c = wasteCol(x, y);              // nuked wasteland (see scarLand)
     const j = (hash2(x, y, SEED + 9) - 0.5) * (b === OCEAN ? 4 : 10);
     const o = i * 4;
     d[o] = c[0] + j; d[o + 1] = c[1] + j; d[o + 2] = c[2] + j; d[o + 3] = 255;
@@ -6374,7 +6474,7 @@ function depChunk(cx, cy, s, ver) {
 function drawUraniumGlow(z) {
   ctx.globalCompositeOperation = 'lighter';
   for (const d of deposits) {
-    if (d.type !== 'uranium') continue;
+    if (d.type !== 'uranium' || !d.tiles.length) continue;   // (a nuked deposit has no tiles left)
     const [sx, sy] = toScreen(d.cx + 0.5, d.cy + 0.5), close = z >= CFG.detailZoom, r = Math.max(16, Math.sqrt(d.tiles.length) * (close ? 1.2 : 2.4) * z);
     if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
     const pulse = (0.5 + 0.5 * Math.sin(game.time * 2.4 + d.cx * 0.37)) * (close ? 0.6 : 1);
@@ -8730,7 +8830,7 @@ function updateHover() {
   const t = mouse.in ? hoverTile() : null;
   if (!t) { $('hover-info').innerHTML = '&nbsp;'; tip.style.display = 'none'; return; }
   const b = biome[t.i];
-  let info = BIOME_NAME[b];
+  let info = nuked[t.i] ? 'Nuked wasteland' : BIOME_NAME[b];
   if (b === WALL) info += ' · the edge of the world';
   if (onBridge(t.i)) info += ' · bridge';
   if (isLand(t.i)) {
