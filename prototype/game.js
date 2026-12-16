@@ -654,6 +654,7 @@ function drawFx(fx, f, sx, sy, size, cy = 0.5, rot = 0, alpha = 1) {
   if (alpha !== 1) ctx.globalAlpha = 1;
   ctx.imageSmoothingEnabled = smooth;
 }
+const AIMED_BY = { silo: 'missile', nuke: 'nuke' };   // the buildings you aim yourself, and what they fire
 const DEP_SPRITE = { forest: 'tree', stone: 'rock', iron: 'ore' };
 const DEP_RES = { forest: 'wood', stone: 'stone', iron: 'iron', uranium: 'uranium' };
 const DEP_TYPES = ['forest', 'stone', 'iron', 'uranium'];
@@ -1559,7 +1560,7 @@ function aiFire() {
 // the people defending a nation's tile: those of the city whose zone covers it (0 if none: then it's just land)
 const defenseAt = i => { const g = aiOf[i] ? guardAt(i, 1, allCities()) : null; return g ? g.pop : 0; };
 
-const newPower = () => ({ burners: 0, solar: 0, nukes: 0, need: 0, capPow: 0, workers: 0, drills: 0, pads: 0, padList: [], cities: 0, cityStore: 0, depot: {},
+const newPower = () => ({ ammo: {}, burners: 0, solar: 0, nukes: 0, need: 0, capPow: 0, workers: 0, drills: 0, pads: 0, padList: [], cities: 0, cityStore: 0, depot: {},
   rigDep: { forest: 0, stone: 0, iron: 0, uranium: 0 }, colDep: { forest: 0, stone: 0, iron: 0, uranium: 0 } });
 // people not working a collector: only they can be sent on pushes and expeditions
 const freePeople = c => Math.max(0, c.people - c.pw.workers);
@@ -2663,6 +2664,8 @@ function recomputeBuildings() {
     if (b.type === 'burner') c.pw.burners++;
     if (b.type === 'solar') c.pw.solar++;
     if (b.type === 'nuclear') c.pw.nukes++;
+    if (AIMED_BY[b.type]) for (const [r, n] of Object.entries(CFG.weapons[AIMED_BY[b.type]].cost))   // a silo: keep a shot's worth in stock
+      c.pw.ammo[r] = Math.max(c.pw.ammo[r] || 0, n);
     if (b.type === 'drill') c.pw.drills++;
     if (b.type === 'pad') { c.pw.pads++; c.pw.padList.push(b); }
     if (def.workers) c.pw.workers += def.workers;
@@ -2707,7 +2710,7 @@ function supplyWish(C) {
   const S = CFG.supply, w = { people: crewOf(C) };
   for (const r of CARGO_RES) {
     const store = storeOf(C, r);
-    w[r] = Math.min(store, Math.max(S.base[r], store * S.keep) + (isRocketCountry(C) ? S.ice[r] : 0) + (r === 'uranium' && C.pw.nukes ? S.nuke : 0) + demandOf(C, r));
+    w[r] = Math.min(store, Math.max(S.base[r], store * S.keep) + (isRocketCountry(C) ? S.ice[r] : 0) + (r === 'uranium' && C.pw.nukes ? S.nuke : 0) + (C.pw.ammo[r] || 0) + demandOf(C, r));
   }
   return w;
 }
@@ -4170,7 +4173,9 @@ function fireMissile(tx, ty, kind = 'missile') {
   if (!inR.length) return toast(`Out of range: ${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles`);
   if (!ready) return toast(`Reloading: ${Math.ceil(Math.min(...inR.map(o => o.b.ready)) - game.time)}s`);
   const s = ready.b, Wp = ready.Wp, C = countryAt(s.i), miss = missingFor(Wp.cost, C);
-  if (miss) return toast(`${C.short} doesn't have enough ${miss} for a ${Wp.name.toLowerCase()}`);
+  const small = Object.entries(Wp.cost).find(([r, n]) => storeOf(C, r) < n);
+  if (small) return toast(`${C.short} can only store ${Math.floor(storeOf(C, small[0]))} ${small[0]}, and a ${Wp.name.toLowerCase()} needs ${small[1]}: grow or upgrade its cities`);
+  if (miss) return toast(`${C.short} has ${Math.floor(C.res[miss] || 0)} of the ${Wp.cost[miss]} ${miss} a ${Wp.name.toLowerCase()} needs: trains and ships are bringing more, or mine it there`);
   for (const [r, n] of Object.entries(Wp.cost)) C.res[r] -= n;
   // a powered weapon reloads slower when its country is short of power
   s.rd = Wp.reload / (CFG.buildings[s.type].use ? Math.max(0.25, C.sat) : 1);
