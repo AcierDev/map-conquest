@@ -8758,10 +8758,18 @@ function updateHud() {
   flightHud();
   const M = C.mw, short = M.machines > 0 && C.sat < 0.999;
   const cityShort = C.pw.capPow > 0.5 && poweredShare(C) < 0.995;
-  $('val-power').textContent = M.need || M.max ? `${fmtNum(M.need)} / ${fmtNum(M.max)} MW` : C.pw.capPow > 0.5 ? `0 / 0 MW` : '-';
+  // Shown as "used / can make" with a fill bar, and the spare MW beside the label, so 4 / 48 reads as plenty, not a shortage.
+  if (M.need || M.max || C.pw.capPow > 0.5) {
+    const f = M.max ? clamp(M.need / M.max, 0, 1) : 1, bad = short || cityShort;
+    const col = bad ? '#ff6b6b' : f > 0.85 ? '#f2c14e' : '#9dff7a';
+    $('val-power').style.whiteSpace = 'nowrap';
+    $('val-power').innerHTML = `${fmtNum(M.need)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(M.max)} MW used</span>
+      <div style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
+      <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${col};border-radius:2px"></div></div>`;
+  } else $('val-power').textContent = '-';
   $('val-power').title = `Using ${fmtNum(M.need)} of the ${fmtNum(M.max)} MW ${C.short} can make (machines ${fmtNum(M.machines || 0)}, cities ${fmtNum(M.city || 0)})`;
   $('val-power').classList.toggle('short', short || cityShort);
-  $('rate-power').textContent = short ? `${Math.round(C.sat * 100)}% POWERED` : C.pw.capPow > 0.5 ? `CITIES ${Math.round(poweredShare(C) * 100)}%` : M.need ? 'OK' : '';
+  $('rate-power').textContent = short ? `${Math.round(C.sat * 100)}% POWERED` : cityShort ? `CITIES ${Math.round(poweredShare(C) * 100)}%` : M.max > M.need ? `${fmtNum(M.max - M.need)} SPARE` : M.need ? 'OK' : '';
   $('rate-power').classList.toggle('neg', short || cityShort);
   $('val-terr').textContent = (game.ownedCount / game.landTiles * 100).toFixed(1) + '%';
   $('val-time').textContent = fmtTime(game.time);
