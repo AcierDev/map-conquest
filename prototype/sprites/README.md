@@ -42,7 +42,7 @@ Trees, stone and ore are drawn thousands of times on screen, so a skin for those
 ## Angle skins (vehicles)
 
 `angles/truck.png`, `boat.png`, `ship.png`, `engine.png`, `wagon.png` (empty) and `wagonFull.png` (loaded) are strips of
-8 square frames, one per 45° of heading on the screen: facing right, down-right, down, down-left, left, up-left, up,
-up-right. The game shows the frame nearest the way a vehicle is heading. They're drawn by `tools/vehicle_angles.py`
+24 square frames, one per 15° of heading on the screen, starting facing right and turning clockwise (down, left,
+up). The game works out the step from the strip's width. The game shows the frame nearest the way a vehicle is heading. They're drawn by `tools/vehicle_angles.py`
 from small block models (`python tools/vehicle_angles.py --sheet` also writes a preview sheet). Without a strip the
 vehicle falls back to its one-view sprite above.

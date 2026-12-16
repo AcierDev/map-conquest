@@ -646,8 +646,8 @@ for (const name of ['blastS', 'blastM', 'blastA', 'scorch']) {
   img.onload = () => { FX[name] = { img, n: img.height, frames: Math.max(1, Math.round(img.width / img.height)) }; };
   img.src = `sprites/${name}.png?t=${Date.now()}`;
 }
-// Angle skins (sprites/angles/<name>.png, drawn by tools/vehicle_angles.py): a strip of 8 square frames, one per
-// 45 degrees of heading on the screen, from facing right round through facing down. A vehicle wears the frame
+// Angle skins (sprites/angles/<name>.png, drawn by tools/vehicle_angles.py): a strip of square frames (24: one per
+// 15 degrees of heading on the screen), from facing right round through facing down. A vehicle wears the frame
 // nearest the way it's heading. `scale`: how much bigger than the old one-view sprite the frame is drawn, since the
 // model fills less of its square. Without the PNG the vehicle keeps its old turned sprite.
 const ANG = {}, ANG_SCALE = { truck: 1.6, boat: 1.55, ship: 1, engine: 1.55, wagon: 1.55, wagonFull: 1.55 };
@@ -665,7 +665,7 @@ function screenAngle(wx, wy, a) {
 function drawAngled(name, sx, sy, size, ang) {
   const A = ANG[name];
   if (!A) return false;
-  const k = ((Math.round(ang / (Math.PI / 4)) % A.frames) + A.frames) % A.frames, s = size * ANG_SCALE[name];
+  const k = ((Math.round(ang / (Math.PI * 2 / A.frames)) % A.frames) + A.frames) % A.frames, s = size * ANG_SCALE[name];
   const smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = s * dpr < A.n;       // pixel art: hard edges when enlarged
   ctx.drawImage(A.img, k * A.n, 0, A.n, A.n, sx - s / 2, sy - s / 2, s, s);

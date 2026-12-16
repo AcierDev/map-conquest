@@ -1,10 +1,10 @@
 """Angle skins for vehicles: each vehicle is a small model of coloured blocks (voxels), rendered as 32x32 pixel art
 from 8 headings in the game's top-down three-quarter view, lit from the top left like every other sprite.
 
-    python tools/vehicle_angles.py            # writes prototype/sprites/angles/<name>.png, one strip of 8 frames each
+    python tools/vehicle_angles.py            # writes prototype/sprites/angles/<name>.png, one strip of 24 frames each
     python tools/vehicle_angles.py --sheet    # also the preview sheet, tools/previews/vehicle_angles.png
 
-A strip is 8 square frames of 64x64, left to right, heading 0, 45, ... 315 degrees on screen (0 = facing right,
+A strip is 24 square frames of 64x64, left to right, heading 0, 15, ... 345 degrees on screen (0 = facing right,
 90 = facing down the screen). The game draws the frame nearest a vehicle's heading (see drawAngled).
 
 Model axes: f = forward (the way it drives), s = to its right, z = up. One voxel = one pixel.
@@ -231,7 +231,7 @@ def wagon(load=True):
 
 
 MODELS = {'truck': truck, 'boat': boat, 'ship': ship, 'engine': engine, 'wagon': lambda: wagon(False), 'wagonFull': wagon}
-HEADS = [k * math.pi / 4 for k in range(8)]                  # right, down-right, down, ... up-right
+HEADS = [k * math.pi / 12 for k in range(24)]                # every 15 degrees: right, then round through down, left, up
 K = 2                                                        # pixels per voxel: 64x64 frames
 
 
