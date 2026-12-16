@@ -44,13 +44,13 @@ const CFG = {
   // keeps its own count, b.pop). A city's level sets how many it houses. Villages and Towns need no power; from City
   // up, the housing past `unpowered` only fills with power: `perMW` people per MW, shared out evenly between the
   // country's cities. Losing power never downgrades a city: it just holds no more than a Town until power comes back.
-  // Place a settlement on one of your cities (within `snap` tiles) or press Upgrade on its card to raise its level.
+  // Press Upgrade on a city's card to raise its level.
   // A new city must be at least `spacing` tiles from every other city. Each city protects the land in its `zone`:
   // while it has people, enemies can't claim that land, and pushing into it fights the city's people one for one
   // until none are left. Shelling alone never takes a city below `shellFloor` of its housing: only troops finish it.
   // Each city also stores goods: `store` x the per-city amounts in CFG.storage.
   // People above a country's housing die off slowly (`shrink` = share of the excess per second).
-  settlement: { reach: 12, perMW: 12.5, shrink: 0.01, snap: 2, spacing: 10, unpowered: 300, shellFloor: 0.1,
+  settlement: { reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, unpowered: 300, shellFloor: 0.1,
                 levels: [{ name: 'Village', housing: 120, zone: 5, store: 1 },
                          { name: 'Town', housing: 300, zone: 6, store: 2, cost: { wood: 100, stone: 100 } },
                          { name: 'City', housing: 700, zone: 8, store: 4, cost: { stone: 300, iron: 80 } },
@@ -111,7 +111,7 @@ const CFG = {
   buildings: {
     // the one housing building: every person lives in one. See CFG.settlement for levels, power, zones and storage.
     settlement: { cat: 'Housing', name: 'Settlement', unlock: 0, cost: { wood: 40, stone: 40 }, people: 20,
-               desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Place one on a city you already have to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them.' },
+               desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them.' },
     station: { cat: 'Transport', name: 'Station', cap: 0,  unlock: 0, cost: { wood: 15, stone: 10 },
                desc: 'Lays its own rail to your nearest station. Trains carry people and cargo between your countries.' },
     port:    { cat: 'Transport', name: 'Port',    cap: 0,  unlock: 0, cost: { wood: 20, stone: 10 },
@@ -2468,20 +2468,6 @@ function settlementCap(b) {
 }
 // the people a city may not be shelled below (only troops finish it)
 const shellFloor = b => CFG.settlement.shellFloor * settlementCap(b);
-// one of your cities within `snap` tiles of tile i (the nearest), for the settlement tool to upgrade
-function upgradeTargetAt(i) {
-  if (i == null || i < 0) return null;
-  const R = CFG.settlement.snap, x = i % W, y = (i / W) | 0;
-  let best = null, bd = Infinity;
-  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
-    if (!inb(x + dx, y + dy)) continue;
-    const j = idx(x + dx, y + dy);
-    if (building[j] !== BLD_CODE.settlement || !isMine(j)) continue;
-    const d = dx * dx + dy * dy;
-    if (d < bd) { bd = d; best = j; }
-  }
-  return best == null ? null : buildingAt(best);
-}
 // the nearest city (anyone's) closer to tile i than CFG.settlement.spacing, or null: no new city may go there
 function crowdingCity(i) {
   const x = i % W, y = (i / W) | 0, R = CFG.settlement.spacing;
@@ -3169,6 +3155,7 @@ function canBuild(i, type) {
     : `Click one of your ${want}s: a ${CFG.buildings[type].name.toLowerCase()} rolls out from there`;
   if (type === 'drill' && biome[i] !== ICE) return 'Ice drills only work on ice: settle a polar ice cap first';
   if (type === 'settlement') {
+    if (building[i] === BLD_CODE.settlement) return `That's already a city: ${say('click', 'tap')} it to upgrade it`;
     const near = crowdingCity(i);
     if (near) return `Too close to ${aiOf[near.i] ? nationAt(near.i).short + "'s" : 'your'} ${cityName(near).toLowerCase()}: cities need ${CFG.settlement.spacing} tiles between them`;
   }
@@ -3228,7 +3215,6 @@ function layLink(i, type, plan) {
     : type === 'station' ? `Rail link: ${plan.tiles} tiles` : `Sea route: ${plan.tiles} tiles`, '#7bd389');
 }
 function tryBuild(i, type) {
-  if (type === 'settlement') { const u = upgradeTargetAt(i); if (u) return upgradeCity(u); }
   if (!isUnlocked(type)) return toast(`${CFG.buildings[type].name} unlocks when your empire reaches ${CFG.buildings[type].unlock} people`);
   const why = canBuild(i, type);
   if (why) return toast(why);
@@ -7285,7 +7271,7 @@ function reloadRows(b, { row, bar }) {
   if (left > 0.05 && b.rd) { row('Status', `Reloading · ${left.toFixed(1)}s`, 'r'); bar(1 - left / b.rd, 'gold'); }
   else row('Status', 'Loaded', 'g');
 }
-// what upgrading this city would do: shown by the settlement tool over the city
+// what upgrading this city would do (was the settlement tool's hover over a city; kept for the upgrade card)
 function upgradeTip(b) {
   const c = countryAt(b.i), S = CFG.settlement, lvl = cityLevel(b), step = upgradeStep(lvl);
   if (!step) return [`<div class="t">${cityName(b)}</div><div class="d">As big as a city gets</div>`, true];
@@ -7336,7 +7322,7 @@ function cardBuilding(b, ui) {
       if (step) {
         const miss = missingFor(step.cost, c);
         button(`Upgrade to ${levelDef(lvl + 1).name}: ${listRes(step.cost, ['wood', 'stone', 'iron'])} · +${fmtNum(step.add)} homes${step.pow ? `, ${fmtNum(step.pow / S.perMW)} MW` : ''}`, 'upgrade', true);
-        note(miss ? `Not enough ${miss}: upgrading asks your other countries to ship it` : say('Or press 1 (Settlement) and click the city', 'Or pick Settlement and tap the city twice'), miss ? 'r' : 'd');
+        if (miss) note(`Not enough ${miss}: upgrading asks your other countries to ship it`, 'r');
       } else note('As big as a city gets', 'g');
     }
     return [D.name, 'settle' + (Math.min(lvl - 1, 3) + 1), c.full];
@@ -8676,14 +8662,15 @@ const START_TIPS = [
   { title: 'Found a new village', icon: 'settlement',
     text: () => `Everyone lives in a city, and each city only houses so many, so your people stop growing once they're full. Pick Settlement and put it on your land, at least ${CFG.settlement.spacing} tiles from your other cities: it houses ${fmtNum(levelDef(1).housing)} more, ${CFG.buildings.settlement.people} settlers move in from your cities, and your population grows into the new room. It also guards the land around it.`,
     start: () => { tips.had = myOfType('settlement').length; }, done: () => myOfType('settlement').length > tips.had },
-  { title: 'Upgrade a city', icon: 'settlement',
-    text: () => `A village houses ${fmtNum(levelDef(1).housing)}. Upgrade it to a ${levelDef(2).name} for ${listRes(upgradeStep(1).cost, ['wood', 'stone', 'iron']).replace(/ · /g, ' and ')} and it houses ${fmtNum(levelDef(2).housing)}: ${say('click', 'tap')} the city and press Upgrade, or pick Settlement and ${say('click', 'tap')} the city. Bigger levels come after that: ${levelDef(3).name}, ${levelDef(4).name} and up.`,
+  // later: only once one of your cities has filled up
+  { title: 'Upgrade a full city', icon: 'settlement', when: () => myOfType('settlement').some(b => (b.pop || 0) >= settlementCap(b) - 0.5),
+    text: () => `One of your cities is full. A village houses ${fmtNum(levelDef(1).housing)}; upgrade it to a ${levelDef(2).name} for ${listRes(upgradeStep(1).cost, ['wood', 'stone', 'iron']).replace(/ · /g, ' and ')} and it houses ${fmtNum(levelDef(2).housing)}. ${say('Click', 'Tap')} the city and press Upgrade on its card. Bigger levels come after that: ${levelDef(3).name}, ${levelDef(4).name} and up.`,
     start: () => { tips.levels = myCityLevels(); },
     done: () => { const now = myCityLevels(); return Object.keys(now).some(i => tips.levels[i] && now[i] > tips.levels[i]); } },
 ];
 // one tip per thing you can place: what it's for and how to put it down
 const BUILD_TIPS = {
-  settlement: () => `Put it on your own land, at least 10 tiles from your other cities: 20 settlers move in and it houses 120. Put it on one of your cities instead to upgrade that city.`,
+  settlement: () => `Put it on your own land, at least 10 tiles from your other cities: 20 settlers move in and it houses 120. To upgrade a city instead, ${say('click', 'tap')} the city itself.`,
   cabin: () => `Put it in or next to a forest on your land. Its 5 workers cut the trees within 4 tiles, so it can't go within 4 tiles of another cabin.`,
   camp: () => `Put it on or next to rock on your land: grey for stone, rusty for iron, green flecks for uranium. Its 5 workers mine within 4 tiles, so it can't go within 4 tiles of another camp.`,
   station: () => `Put it on your land. It lays its own rail to your nearest station, and trains carry people and goods between your countries. Trucks leave from stations.`,
@@ -8718,7 +8705,7 @@ function currentTip() {
   if (tips.flash && performance.now() < tips.flash.until) return { key: 'f' + tips.flash.title, done: true, title: tips.flash.title, icon: null };
   tips.flash = null;
   const s = START_TIPS[tips.step], t = game.tool;
-  if (s && (!t || t === s.icon)) return { key: 's' + tips.step, start: true, title: s.title, icon: s.icon, text: s.text() };
+  if (s && (!s.when || s.when()) && (!t || t === s.icon)) return { key: 's' + tips.step, start: true, title: s.title, icon: s.icon, text: s.text() };
   if (t && BUILD_TIPS[t] && !tipSeen.has(t)) return { key: 'b' + t, type: t, title: CFG.buildings[t].name, icon: t, text: BUILD_TIPS[t]() };
   return null;
 }
@@ -9050,7 +9037,6 @@ function updateHover() {
     tip.style.display = 'none'; return;
   }
   if (game.tool === 'bridge') { const [html, bad] = bridgeTip(t); placeTip(html, bad); return; }
-  if (game.tool === 'settlement') { const u = upgradeTargetAt(t.i); if (u) { const [html, bad] = upgradeTip(u); placeTip(html, bad); return; } }
   const type = game.tool, bdef = CFG.buildings[type];
   const why = canBuild(t.i, type);
   const plan = planFor(t.i, type);
@@ -9060,6 +9046,13 @@ function updateHover() {
   const costTxt = Object.entries(cost).map(([r, n]) => `${n} ${r}`).join(' · ');
   const have = !why && building[t.i] ? buildingAt(t.i).type : null;
   let html = `<div class="t">${bdef.vehicle ? `Launch a ${bdef.name.toLowerCase()}` : have ? `Upgrade ${CFG.buildings[have].name} → ${bdef.name}` : `Place ${bdef.name}`}</div>`;
+  if (why) {                                       // can't go here: just say why, nothing about what it would have done
+    tip.innerHTML = html + `<div class="r">${why}</div>`;
+    tip.classList.add('bad'); tip.style.display = 'block';
+    tip.style.left = Math.min(mouse.x + 18, cw - 290) + 'px';
+    tip.style.top = Math.min(mouse.y + 18, ch - 120) + 'px';
+    return;
+  }
   if (bdef.vehicle) {
     const n = TC ? crewFor(TC) : 0, kit = TC ? kitFor(TC, cost) : {};
     const load = Object.entries(kit).filter(([, v]) => v > 0).map(([r, v]) => `${v} ${r}`).join(', ');
@@ -9070,7 +9063,7 @@ function updateHover() {
     const S = CFG.settlement, V = S.levels[0];
     html += `<div class="g">A village: ${bdef.people} settlers move in from your other cities, and it houses ${V.housing}${TC ? ' in ' + TC.short : ''}</div>`;
     html += `<div class="d">Stores ${fmtNum(CFG.storage.wood.city * V.store)} wood and stone, ${fmtNum(CFG.storage.iron.city * V.store)} iron. Protects the land within ${V.zone} tiles while it has people.</div>`;
-    html += `<div class="d">Place a settlement on it later to upgrade it: Town, then City and up, where the extra housing runs on power.</div>`;
+    html += `<div class="d">${say('Click', 'Tap')} it later to upgrade it: Town, then City and up.</div>`;
   } else if (plan) {
     if (plan.route) {
       html += type === 'station'
@@ -9118,8 +9111,7 @@ function updateHover() {
   } else if (type === 'port') html += `<div class="d">Must be on the coast. Links to your other ports by sea.</div>`;
   else html += `<div class="d">Links to your nearest station by rail.</div>`;
   html += `<div class="d">Cost: ${costTxt}${bdef.people ? ` · ${bdef.people} people` : ''}${plan && plan.extra ? ' (incl. track)' : ''}${TC ? ', paid by ' + TC.short : ''}</div>`;
-  if (why) html += `<div class="r">${why}</div>`;
-  else if (miss) html += `<div class="r">Not enough ${miss}</div>`;
+  if (miss) html += `<div class="r">Not enough ${miss}</div>`;
   else if (bdef.people && TC && freePeople(TC) < bdef.people) html += `<div class="r">Needs ${bdef.people} free people</div>`;
   tip.innerHTML = html;
   tip.classList.toggle('bad', !!(why || miss));
@@ -9389,17 +9381,6 @@ function drawBuildPreview(z) {
     else if (p.tiles && p.tiles.length) drawBridge(p.s, p.tiles[p.tiles.length - 1], z, '#ff7a6b');
     return;
   }
-  if (type === 'settlement') {
-    const u = upgradeTargetAt(t.i);
-    if (u) {
-      const step = upgradeStep(cityLevel(u)), [sx, sy] = toScreen(...tileCenter(u.i)), ok = !!step && !missingFor(step.cost, countryAt(u.i));
-      const r = Math.max(14, z * 3.2) * (1 + 0.06 * Math.sin(game.time * 6));
-      ctx.setLineDash([6, 5]); ctx.lineWidth = 3; ctx.strokeStyle = ok ? '#8fd3ff' : '#ff7a6b';
-      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-      pill(sx, sy - r - 12, step ? `Upgrade to ${levelDef(cityLevel(u) + 1).name}` : `${cityName(u)}: as big as it gets`, { fg: ok ? '#8fd3ff' : '#ff7a6b', border: ok ? '#8fd3ff' : '#ff7a6b', size: 12 });
-      return;
-    }
-  }
   const plan = planFor(t.i, type);
   const ok = !canBuild(t.i, type) && !missingFor(totalCost(type, plan, t.i), countryAt(t.i) || activeCountry());
   if (plan && plan.path) strokeRoute(plan.path, type === 'station' ? 'rail' : 'sea', z, true);
@@ -9523,7 +9504,7 @@ function start() {
 }
 
 // handy for debugging/testing in the browser console
-window.__game = { simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, makeStation, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, moonBiomeAt, moonBiome, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, dispatchFreight, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing, upgradeTargetAt };
+window.__game = { simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, makeStation, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, moonBiomeAt, moonBiome, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, dispatchFreight, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing };
 init();
 
 // ?perf (remembered on this device until ?perf=0): a speed meter in the corner, to find out what makes a phone lag.
