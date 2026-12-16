@@ -4608,7 +4608,10 @@ function paintTerrain() {
       const t = deposits[dep].type;
       if (t === 'forest') c = hash2(x, y, SEED + 1) > 0.5 ? FOREST_A : FOREST_B;
       else if (t === 'stone') c = mix(STONE, [120, 124, 128], hash2(x, y, SEED + 2) * 0.5);
-      else if (t === 'ice') c = hash2(x, y, SEED + 7) < 0.08 ? [176, 200, 222] : mix([214, 228, 240], [244, 248, 252], hash2(x, y, SEED + 6));   // white polar ice, a crack here and there
+      else if (t === 'ice') {                     // polar ice, like your world's caps: drifts of white and pale blue, with crevasses
+        c = mix([196, 216, 234], [242, 247, 251], clamp((detail[i] - 0.5) * 2.2 + 0.55 + (hash2(x, y, SEED + 6) - 0.5) * 0.15, 0, 1));
+        if (detail[i] > 0.6 && detail[i] < 0.625) c = mix(c, [140, 172, 204], 0.65);
+      }
       else if (t === 'uranium' && onMoon(i)) c = mix([58, 74, 56], [88, 106, 72], hash2(x, y, SEED + 5));   // dull green-black ore: no glow on the Moon
       else if (t === 'uranium') c = hash2(x, y, SEED + 4) < 0.45 ? mix([150, 255, 90], [200, 255, 120], hash2(x, y, SEED + 5))   // glowing green ore
         : mix([46, 52, 50], [64, 70, 66], hash2(x, y, SEED + 5));   // in near-black rock: nothing else on the map looks like it
@@ -6350,15 +6353,15 @@ function drawDetail(V, z) {
 // Forests and deposits up close. Each tile gets a patch of ground (forest floor, gravel, rust-stained earth)
 // and one to three pieces picked by the tile's own hash: mixed trees with stands of conifers, boulders and
 // rubble, ore chunks with bright flecks. Thick in the middle of a deposit, thinner and smaller at its edge.
-const GROUND = { ice: 'rgba(236,244,250,0.6)', forest: 'rgba(32,62,30,0.36)', stone: 'rgba(118,122,126,0.38)', iron: 'rgba(120,66,44,0.42)', uranium: 'rgba(44,58,38,0.5)' };
+const GROUND = { forest: 'rgba(32,62,30,0.36)', stone: 'rgba(118,122,126,0.38)', iron: 'rgba(120,66,44,0.42)', uranium: 'rgba(44,58,38,0.5)' };
 const ROCKS = { stone: ['rockA', 'rockB', 'rockC'], iron: ['oreA', 'oreB', 'oreC'], uranium: ['uranium', 'uranium', 'rockC'] };   // uranium: its own green-crystal rock, with a few plain ones
 // Paint the deposits of tiles x0..x1, y0..y1 into context g: `s` = g pixels per tile, `devK` = device pixels per
 // g pixel, map(wx, wy) = where a world point lands in g. Used straight onto the screen, and for the chunk cache.
 function paintDeposits(g, x0, y0, x1, y1, s, devK, map) {
-  const ground = { forest: new Path2D(), stone: new Path2D(), iron: new Path2D(), uranium: new Path2D(), ice: new Path2D() };
+  const ground = { forest: new Path2D(), stone: new Path2D(), iron: new Path2D(), uranium: new Path2D() };
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const dep = depositOf[idx(x, y)];
-    if (dep < 0) continue;
+    if (dep < 0 || deposits[dep].type === 'ice') continue;   // (ice is just its ground: nothing drawn over it)
     const [sx, sy] = map(x + 0.5 + (hash2(x, y, 31) - 0.5) * 0.3, y + 0.5 + (hash2(x, y, 32) - 0.5) * 0.3);
     const r = s * (0.62 + hash2(x, y, 33) * 0.2), gp = ground[deposits[dep].type];
     gp.moveTo(sx + r, sy); gp.arc(sx, sy, r, 0, Math.PI * 2);
@@ -6376,6 +6379,7 @@ function paintDeposits(g, x0, y0, x1, y1, s, devK, map) {
     const i = idx(x, y), dep = depositOf[i];
     if (dep < 0 || building[i]) continue;
     const t = deposits[dep].type;
+    if (t === 'ice') continue;
     let same = 0;
     for (const [dx, dy] of DIRS4) if (inb(x + dx, y + dy) && depositOf[idx(x + dx, y + dy)] === dep) same++;
     const inner = same === 4, n = inner ? (t === 'forest' ? 2 : 2 + (hash2(x, y, 41) < 0.35 ? 1 : 0)) : 1;
@@ -6386,15 +6390,6 @@ function paintDeposits(g, x0, y0, x1, y1, s, devK, map) {
       if (t === 'forest') {
         const name = pine ? (h3 < 0.78 ? 'treeC' : 'treeB') : h3 < 0.42 ? 'treeA' : h3 < 0.76 ? 'treeB' : h3 < 0.92 ? 'treeD' : 'treeC';
         sprite(name, wx, wy, s * (1.75 + h1 * 0.9) * (inner ? 1 : 0.78));
-      } else if (t === 'ice') {                     // a chunky ice boulder: lit top, blue shaded side, dark outline
-        const [fx, fy] = map(wx, wy), r = s * (inner && k === 0 ? 0.56 : 0.38) * (0.8 + h1 * 0.5), q = h3 * 0.6 - 0.3;
-        const P = [[-1, 0.1], [-0.7 + q * 0.3, -0.6], [0.1, -0.85], [0.85, -0.45 + q * 0.2], [1, 0.25], [0.5, 0.7], [-0.6, 0.6]];
-        const path = pts => { g.beginPath(); pts.forEach(([a, b], n) => n ? g.lineTo(fx + a * r, fy + b * r) : g.moveTo(fx + a * r, fy + b * r)); g.closePath(); };
-        g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.ellipse(fx + r * 0.15, fy + r * 0.75, r * 0.95, r * 0.28, 0, 0, Math.PI * 2); g.fill();
-        path(P); g.fillStyle = '#9ec3e2'; g.fill();                                     // the shaded body
-        path([[-1, 0.1], [-0.7 + q * 0.3, -0.6], [0.1, -0.85], [0.85, -0.45 + q * 0.2], [0.35, 0.05], [-0.3, 0.2]]); g.fillStyle = '#eef7ff'; g.fill();   // the lit top
-        path(P); g.strokeStyle = '#4d6f8f'; g.lineWidth = Math.max(0.8, s * 0.045); g.stroke();
-        g.fillStyle = 'rgba(255,255,255,0.95)'; g.fillRect(fx - r * 0.35, fy - r * 0.55, r * 0.22, r * 0.14);   // a glint
       } else {
         const big = inner && k === 0, name = ROCKS[t][big ? (h3 < 0.6 ? 0 : 1) : h3 < 0.3 ? 0 : h3 < 0.65 ? 1 : 2];
         sprite(name, wx, wy, s * (big ? 2.1 + h1 * 0.6 : 1.35 + h1 * 0.7));
