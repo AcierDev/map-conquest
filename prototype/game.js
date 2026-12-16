@@ -4021,7 +4021,7 @@ function saveGame() {
     for (const F of game.freight) { const c = F.cargo && liveCountry(F.to); if (c) for (const r of CARGO_RES) back[c.id][r] += F.cargo[r] || 0; }   // freighters aren't saved: their goods land
     const data = {
       v: SAVE_V, lv: 1, seed: SEED, savedAt: Date.now(), time: game.time, active: game.active, peakPop: game.peakPop,
-      sendPct: game.sendPct, unlocked: [...game.unlocked], hotbar: game.hotbar, barUsed: game.barUsed, useTick: game.useTick, seenTech: [...game.seenTech],
+      sendPct: game.sendPct, unlocked: [...game.unlocked], hotbar: game.hotbar, lastBuilt: game.lastBuilt || null, barUsed: game.barUsed, useTick: game.useTick, seenTech: [...game.seenTech],
       countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, alive: c.alive, mergedInto: c.mergedInto,
         people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, fuel: c.res.fuel || 0, uranium: (c.res.uranium || 0) + back[c.id].uranium } })),
       nations: game.nations.map(n => ({ people: n.people, alive: n.alive, hostile: !!n.hostile, iron: n.iron ?? CFG.iron.aiStart })),
@@ -4104,6 +4104,7 @@ function loadGame(sv) {
   }
   Object.assign(game, { time: sv.time, active: sv.active, peakPop: sv.peakPop, sendPct: sv.sendPct, unlocked: new Set(sv.unlocked) });
   if (sv.hotbar) game.hotbar = sv.hotbar;
+  if (sv.lastBuilt) game.lastBuilt = sv.lastBuilt;
   if (sv.barUsed) { game.barUsed = sv.barUsed; game.useTick = sv.useTick || 0; }
   else { game.barUsed = game.hotbar.map((t, k) => (t ? 10 - k : 0)); game.useTick = 10; }   // a save from before: keep its order
   game.seenTech = new Set(sv.seenTech || sv.unlocked);   // from before NEW tags: nothing is new
@@ -8244,7 +8245,9 @@ const newCount = types => types.filter(isNewTech).length;
 let menuHover = null;
 // something was just built from `type`: it goes on the bar
 function noteBuilt(type) {
-  if (!CFG.buildings[type]) return;
+  if (!CFG.buildings[type] || PID !== ME) return;   // (a friend's build in a shared world: their bar, not this screen's)
+  game.lastBuilt = type;                          // a phone's bar: its last button is always this
+  if (TOUCH) { if (isNewTech(type)) { game.seenTech.add(type); renderNewBadges(); } return renderBuildBar(); }
   let k = game.hotbar.indexOf(type);
   if (k < 0) {
     k = game.hotbar.indexOf(null);
@@ -8258,23 +8261,32 @@ function noteBuilt(type) {
 function renderBuildBar() {
   const wrap = $('build');
   wrap.innerHTML = '';
-  const order = game.hotbar.map((t, k) => k);
-  order.forEach(k => {
-    const type = game.hotbar[k];
-    if (!type || !CFG.buildings[type] || !isUnlocked(type)) return;
+  let order = game.hotbar.map((t, k) => k).filter(k => { const t = game.hotbar[k]; return t && CFG.buildings[t] && isUnlocked(t); });
+  // A phone shows only the buttons that fit (no scrolling): the first slots, always the same, and last of all
+  // whatever you built most recently (if it isn't one of those already).
+  let latest = -1;
+  if (TOUCH) {
+    const fit = Math.max(2, Math.floor((wrap.parentElement.clientWidth + 6) / 72));
+    const last = game.lastBuilt && CFG.buildings[game.lastBuilt] && isUnlocked(game.lastBuilt) ? game.lastBuilt : null;
+    const fixed = order.filter(k => game.hotbar[k] !== last).slice(0, last ? fit - 1 : fit);
+    order = fixed.map(k => ({ k, type: game.hotbar[k] }));
+    if (last) { order.push({ k: -1, type: last }); latest = order.length - 1; }
+  } else order = order.map(k => ({ k, type: game.hotbar[k] }));
+  order.forEach(({ k, type }, n) => {
     const b = CFG.buildings[type];
     const el = document.createElement('div');
-    el.className = 'bbtn' + (game.tool === type ? ' sel' : ''); el.dataset.type = type;
+    el.className = 'bbtn' + (game.tool === type ? ' sel' : '') + (n === latest ? ' latest' : ''); el.dataset.type = type;
     const cost = Object.entries(b.cost).map(([r, n]) =>
       `<span data-r="${r}" data-n="${n}">${SVG[RES_ICON[r]]}${n}</span>`).join('');
-    el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">${SVG[type]}</div>
+    el.innerHTML = `<div class="key">${SLOT_KEYS[k] || ''}</div><div class="tile">${SVG[type]}</div>
       <div class="name">${b.name}</div><div class="cost">${cost}</div>`;
     el.title = 'Right-click to take it off the bar';
     el.addEventListener('click', () => setTool(game.tool === type ? null : type));
-    el.addEventListener('contextmenu', e => { e.preventDefault(); game.hotbar[k] = null; renderBuildBar(); });
+    el.addEventListener('contextmenu', e => { e.preventDefault(); if (k >= 0) game.hotbar[k] = null; renderBuildBar(); });
     wrap.appendChild(el);
   });
 }
+if (TOUCH) addEventListener('resize', () => renderBuildBar());   // turned sideways: more buttons fit
 function pinToBar(type, k) {
   if (!isUnlocked(type)) return toast(`${CFG.buildings[type].name} isn't unlocked yet`);
   const old = game.hotbar.indexOf(type);

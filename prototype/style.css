@@ -383,13 +383,16 @@ canvas#game.building { cursor: copy; }
   .send-n { font-size: 11px; }
   #build { overflow-x: auto; scrollbar-width: none; }
   #build::-webkit-scrollbar { display: none; }
-  .bbtn { flex: none; width: 70px; height: 80px; padding-top: 6px; }
+  .bbtn { flex: none; width: 66px; height: 80px; padding-top: 6px; }
   .bbtn .tile { width: 38px; height: 36px; }
   .bbtn .tile svg { width: 32px; height: 32px; }
   .bbtn { height: auto; min-height: 80px; padding-bottom: 5px; }   /* a long name takes two lines, not cut off */
-  .bbtn .name { font-size: 10.5px; margin-top: 4px; white-space: normal; text-align: center; line-height: 1.1; max-width: 66px; }
+  .bbtn .name { font-size: 10.5px; margin-top: 4px; white-space: normal; text-align: center; line-height: 1.1; max-width: 62px; }
   .bbtn .cost { font-size: 10px; }
   .bbtn .key { display: none; }
+  .bbtn.latest { margin-left: 4px; overflow: visible; }   /* the phone bar's last button: your latest build */
+  .bbtn.latest::before { content: 'LATEST'; position: absolute; top: -7px; left: 50%; transform: translateX(-50%); font-size: 8px; font-weight: 800; letter-spacing: 0.5px; background: var(--accent); color: #1a1408; padding: 1px 5px; border-radius: 6px; }
+  #build { padding-top: 7px; }
 
   #buildmenu, #techtree { width: calc(100vw - 16px); padding: 14px; top: calc(var(--top-h, 118px) + 50px); max-height: calc(100% - var(--top-h, 118px) - 60px); }
   #techtree { padding-bottom: 4px; }
