@@ -742,8 +742,8 @@ const game = {
   bridgeStart: null,               // with the bridge tool: the tile of your coast the first click picked
   sendPct: 25, tool: null, netDirty: true,   // sendPct: every push sends a quarter of the free people (fixed: no send % buttons)
   nations: [],                     // AI nations
-  hotbar: ['settlement', 'cabin', 'camp', null, null, null, null, null, null, null],   // the build bar: keys 1-9, 0
-  barUsed: [3, 2, 1, 0, 0, 0, 0, 0, 0, 0], useTick: 3,   // when each slot was last built from: what you build takes the least recently used slot
+  hotbar: ['settlement', 'cabin', 'camp', null, null],   // the build bar, keys 1-5: three fixed slots, then your 2 latest other builds
+  barUsed: [0, 0, 0, 0, 0], useTick: 0,           // when each recent slot was last built from: something new takes the older one
   seenTech: new Set(),    // unlocked buildings you've looked at in the E menu (the rest show NEW)
   missiles: [], blasts: [], scorch: [], tracers: [], smoke: [], aiming: false,
   raids: [],                       // waves of a nation's soldiers pushing into your land
@@ -2951,7 +2951,6 @@ function checkUnlocks(quiet = false) {
   for (const [type, b] of Object.entries(CFG.buildings)) {
     if (game.unlocked.has(type) || !isUnlocked(type, ME)) continue;
     game.unlocked.add(type);
-    addToBar(type);                                // new unlocks (and, on load, anything newly unlocked by an update) take a free slot
     changed = true;
     if (!quiet) toast(`Unlocked: ${b.name}! Your empire reached ${fmtNum(b.unlock)} people. ${say('Press E', 'Tap Build')} → ${tabOf(type).name} to build it.`, { good: true });
   }
@@ -4024,7 +4023,7 @@ function saveGame() {
     for (const F of game.freight) { const c = F.cargo && liveCountry(F.to); if (c) for (const r of CARGO_RES) back[c.id][r] += F.cargo[r] || 0; }   // freighters aren't saved: their goods land
     const data = {
       v: SAVE_V, lv: 1, seed: SEED, savedAt: Date.now(), time: game.time, active: game.active, peakPop: game.peakPop,
-      sendPct: game.sendPct, unlocked: [...game.unlocked], hotbar: game.hotbar, lastBuilt: game.lastBuilt || null, barUsed: game.barUsed, useTick: game.useTick, seenTech: [...game.seenTech],
+      sendPct: game.sendPct, unlocked: [...game.unlocked], hotbar: game.hotbar, barUsed: game.barUsed, useTick: game.useTick, seenTech: [...game.seenTech],
       countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, alive: c.alive, mergedInto: c.mergedInto,
         people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, fuel: c.res.fuel || 0, uranium: (c.res.uranium || 0) + back[c.id].uranium } })),
       nations: game.nations.map(n => ({ people: n.people, alive: n.alive, hostile: !!n.hostile, iron: n.iron ?? CFG.iron.aiStart })),
@@ -4106,10 +4105,15 @@ function loadGame(sv) {
     }
   }
   Object.assign(game, { time: sv.time, active: sv.active, peakPop: sv.peakPop, unlocked: new Set(sv.unlocked) });
-  if (sv.hotbar) game.hotbar = sv.hotbar;
-  if (sv.lastBuilt) game.lastBuilt = sv.lastBuilt;
-  if (sv.barUsed) { game.barUsed = sv.barUsed; game.useTick = sv.useTick || 0; }
-  else { game.barUsed = game.hotbar.map((t, k) => (t ? 10 - k : 0)); game.useTick = 10; }   // a save from before: keep its order
+  if (sv.hotbar) {                                 // keep the 2 most recently used builds that aren't one of the fixed three
+    const used = sv.barUsed || sv.hotbar.map((t, k) => 10 - k);
+    const recent = sv.hotbar.map((t, k) => ({ t, u: used[k] || 0 })).filter(o => o.t && CFG.buildings[o.t] && !FIXED_SLOTS.includes(o.t))
+      .sort((a, b) => b.u - a.u).slice(0, 2);
+    if (sv.hotbar.length === 5) game.hotbar = [...FIXED_SLOTS, sv.hotbar[3] || null, sv.hotbar[4] || null];   // already the new bar: same places
+    else game.hotbar = [...FIXED_SLOTS, recent[0] ? recent[0].t : null, recent[1] ? recent[1].t : null];
+    game.barUsed = sv.hotbar.length === 5 && sv.barUsed ? sv.barUsed : [0, 0, 0, 2, 1];
+    game.useTick = Math.max(2, sv.useTick || 0);
+  }
   game.seenTech = new Set(sv.seenTech || sv.unlocked);   // from before NEW tags: nothing is new
   if (sv.cheaters) game.cheaters = sv.cheaters;
   game.nuked = Array.isArray(sv.nuked) ? sv.nuked : [];
@@ -7863,8 +7867,8 @@ window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   const slot = SLOT_KEYS.indexOf(k);
   if (slot >= 0 && !e.repeat) {
-    if (menuOpen && menuHover) pinToBar(menuHover, slot);          // in the E menu: put the hovered building on that key
-    else if (game.hotbar[slot]) setTool(game.tool === game.hotbar[slot] ? null : game.hotbar[slot]);
+    if (game.hotbar[slot] && isUnlocked(game.hotbar[slot])) setTool(game.tool === game.hotbar[slot] ? null : game.hotbar[slot]);
+    else if (!game.hotbar[slot]) toggleBuildMenu(true);
   }
   if (k === 'escape') cancelAll();
   if (k === ' ' && game.driving) { e.preventDefault(); if (!e.repeat) act({ t: 'settle', id: game.driving.id }); }
@@ -8227,11 +8231,11 @@ function applyFollow() {
 function iconFill() {
   document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = SVG[el.dataset.icon]; });
 }
-// The build bar is a hotbar: 10 slots on keys 1-9, 0. It fills itself with what you build: something new
-// takes an empty slot, or the one you built from least recently (what's already on it keeps its key).
-// In the E menu, hover any building and press a number to pin it to that key (right-click a bar button to clear it).
-// On a phone too, the slots stay in their order, so a button doesn't move while you reach for it.
-const SLOT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+// The build bar: 5 slots on keys 1-5, the same on a phone. The first three are always Settlement, Logger's cabin
+// and Miner's camp. The last two are your 2 latest builds of anything else: something new takes the slot you
+// built from less recently, so the other one keeps its key. Empty, a slot opens the build menu.
+const SLOT_KEYS = ['1', '2', '3', '4', '5'];
+const FIXED_SLOTS = ['settlement', 'cabin', 'camp'];
 // the E menu's tabs, each a few of the buildings' categories
 const BUILD_TABS = [
   { id: 'settle', name: 'Settlement', cats: ['Housing', 'Transport'] },
@@ -8247,64 +8251,39 @@ const tabTypes = tab => Object.keys(CFG.buildings).filter(t => tab.cats.includes
 // NEW: unlocked by your population, and not looked at in the E menu yet (the starting buildings never are)
 const isNewTech = type => isUnlocked(type) && (CFG.buildings[type].unlock || 0) > 0 && !game.seenTech.has(type);
 const newCount = types => types.filter(isNewTech).length;
-let menuHover = null;
-// something was just built from `type`: it goes on the bar
+// something was just built from `type`: unless it has its own slot, it goes on one of the two recent slots
 function noteBuilt(type) {
   if (!CFG.buildings[type] || PID !== ME) return;   // (a friend's build in a shared world: their bar, not this screen's)
-  game.lastBuilt = type;                          // a phone's bar: its last button is always this
-  if (TOUCH) { if (isNewTech(type)) { game.seenTech.add(type); renderNewBadges(); } return renderBuildBar(); }
-  let k = game.hotbar.indexOf(type);
-  if (k < 0) {
-    k = game.hotbar.indexOf(null);
-    if (k < 0) { k = 0; for (let j = 1; j < game.hotbar.length; j++) if (game.barUsed[j] < game.barUsed[k]) k = j; }
-    game.hotbar[k] = type;
-  }
-  game.barUsed[k] = ++game.useTick;
   if (isNewTech(type)) { game.seenTech.add(type); renderNewBadges(); }
+  if (!FIXED_SLOTS.includes(type)) {
+    let k = game.hotbar.indexOf(type);
+    if (k < 3) k = !game.hotbar[3] ? 3 : !game.hotbar[4] ? 4 : game.barUsed[3] <= game.barUsed[4] ? 3 : 4;
+    game.hotbar[k] = type;
+    game.barUsed[k] = ++game.useTick;
+  }
   renderBuildBar();
 }
 function renderBuildBar() {
   const wrap = $('build');
   wrap.innerHTML = '';
-  let order = game.hotbar.map((t, k) => k).filter(k => { const t = game.hotbar[k]; return t && CFG.buildings[t] && isUnlocked(t); });
-  // A phone shows only the buttons that fit (no scrolling): the first slots, always the same, and last of all
-  // whatever you built most recently (if it isn't one of those already).
-  let latest = -1;
-  if (TOUCH) {
-    const fit = Math.max(2, Math.floor((wrap.parentElement.clientWidth + 6) / 72));
-    const last = game.lastBuilt && CFG.buildings[game.lastBuilt] && isUnlocked(game.lastBuilt) ? game.lastBuilt : null;
-    const fixed = order.filter(k => game.hotbar[k] !== last).slice(0, last ? fit - 1 : fit);
-    order = fixed.map(k => ({ k, type: game.hotbar[k] }));
-    if (last) { order.push({ k: -1, type: last }); latest = order.length - 1; }
-  } else order = order.map(k => ({ k, type: game.hotbar[k] }));
-  order.forEach(({ k, type }, n) => {
-    const b = CFG.buildings[type];
+  game.hotbar.forEach((type, k) => {
     const el = document.createElement('div');
-    el.className = 'bbtn' + (game.tool === type ? ' sel' : '') + (n === latest ? ' latest' : ''); el.dataset.type = type;
+    if (!type || !CFG.buildings[type]) {           // nothing built here yet: a slot that opens the build menu
+      el.className = 'bbtn empty';
+      el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">+</div><div class="name">Build</div>`;
+      el.title = 'Your latest builds go here';
+      el.addEventListener('click', () => toggleBuildMenu(true));
+      return wrap.appendChild(el);
+    }
+    const b = CFG.buildings[type];
+    el.className = 'bbtn' + (game.tool === type ? ' sel' : '') + (k >= 3 ? ' recent' : ''); el.dataset.type = type;
     const cost = Object.entries(b.cost).map(([r, n]) =>
       `<span data-r="${r}" data-n="${n}">${SVG[RES_ICON[r]]}${n}</span>`).join('');
-    el.innerHTML = `<div class="key">${SLOT_KEYS[k] || ''}</div><div class="tile">${SVG[type]}</div>
+    el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">${SVG[type]}</div>
       <div class="name">${b.name}</div><div class="cost">${cost}</div>`;
-    el.title = 'Right-click to take it off the bar';
     el.addEventListener('click', () => setTool(game.tool === type ? null : type));
-    el.addEventListener('contextmenu', e => { e.preventDefault(); if (k >= 0) game.hotbar[k] = null; renderBuildBar(); });
     wrap.appendChild(el);
   });
-}
-if (TOUCH) addEventListener('resize', () => renderBuildBar());   // turned sideways: more buttons fit
-function pinToBar(type, k) {
-  if (!isUnlocked(type)) return toast(`${CFG.buildings[type].name} isn't unlocked yet`);
-  const old = game.hotbar.indexOf(type);
-  if (old >= 0) { game.hotbar[old] = game.hotbar[k]; [game.barUsed[old], game.barUsed[k]] = [game.barUsed[k], game.barUsed[old]]; }   // swap places
-  game.hotbar[k] = type;
-  game.barUsed[k] = ++game.useTick;
-  renderBuildBar();
-  if (menuOpen) renderBuildMenu();
-}
-function addToBar(type) {                           // a new unlock takes the first empty slot
-  if (game.hotbar.includes(type)) return;
-  const k = game.hotbar.indexOf(null);
-  if (k >= 0) { game.hotbar[k] = type; game.barUsed[k] = 0; }   // (used least: the first slot what you build takes)
 }
 function buildMenu() {
   renderBuildBar();
@@ -8390,7 +8369,6 @@ function renderBuildMenu() {
   }
   const grid = $('bm-grid');
   grid.innerHTML = '';
-  menuHover = null;
   const sub = document.createElement('div');
   sub.className = 'bm-catgrid';
   grid.appendChild(sub);
@@ -8407,20 +8385,8 @@ function renderBuildMenu() {
       <div class="bm-foot"><div class="cost">${cost}</div>
       <div class="bm-status">${open ? (type === 'settlement' ? `houses ${CFG.settlement.levels[0].housing} · ${b.people} settlers` : b.gen ? `+${b.gen} MW` : b.workers ? `${b.workers} workers` : 'Unlocked') : bmToGo(b)}</div></div></div>`;
     if (open) el.addEventListener('click', () => { setTool(type); toggleBuildMenu(false); });
-    el.addEventListener('mouseenter', () => { menuHover = type; });
-    el.addEventListener('mouseleave', () => { if (menuHover === type) menuHover = null; });
-    el.addEventListener('contextmenu', e => {         // right-click: on / off the bar
-      e.preventDefault();
-      if (slot >= 0) game.hotbar[slot] = null;
-      else if (!open) return toast(`${b.name} isn't unlocked yet`);
-      else if (game.hotbar.includes(null)) addToBar(type);
-      else return toast('Your bar is full: hover a building and press 1–0 to replace a slot');
-      renderBuildBar(); renderBuildMenu();
-    });
     sub.appendChild(el);
   }
-  const h = grid.querySelector('.bm-card:hover');   // still pointing at a card after a rebuild: it stays the hovered one
-  if (h) menuHover = h.dataset.type;
 }
 
 // ---------- the tech tree (T): every building, by the population that unlocks it ----------

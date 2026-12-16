@@ -17,7 +17,7 @@
   <meta property="og:image:alt" content="Map Conquest: a pixel-art village at sunset under the game's title">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
-  <link rel="stylesheet" href="style.css?v=34">
+  <link rel="stylesheet" href="style.css?v=35">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -83,7 +83,7 @@
       <div class="help-row"><b>Click</b> near your border: expand (into a nation: conquer) · <b>Click</b> a country: view it (zoomed out: fly to it) · <b>Click</b> anything of yours (building, city, vehicle, train, bridge): its stats</div>
       <div class="help-row"><b>E → Vehicles</b>, then click a station (truck) or port (boat): send an expedition · <b>Arrows / WASD</b> drive it · <b>Space</b> settle · <b>Esc</b> let go · <b>X</b> take the wheel</div>
       <div class="help-row"><b>Drag</b> a box over solar panels or burners: select · <b>C</b> paste a copy at the cursor</div>
-      <div class="help-row"><b>E</b> build menu · <b>1–0</b> build bar (fills with what you build) · <b>T</b> tech tree · <b>F</b> aim and fire weapons · <b>K</b> nuclear bomb · <b>Tab</b> next country · <b>Esc</b> cancel · <b>M</b> map / orbit · <b>⌫</b> latest alert · <b>N</b> new map</div>
+      <div class="help-row"><b>E</b> build menu · <b>1–5</b> build bar (Settlement, cabin, camp, then your 2 latest builds) · <b>T</b> tech tree · <b>F</b> aim and fire weapons · <b>K</b> nuclear bomb · <b>Tab</b> next country · <b>Esc</b> cancel · <b>M</b> map / orbit · <b>⌫</b> latest alert · <b>N</b> new map</div>
       <div class="help-row"><b>Scroll</b> zoom · <b>Right-drag</b> or <b>WASD</b> pan · <b>Click</b> any planet, moon or the Sun to lock on</div>
       <div class="help-row">Rocket: <b>Space</b> engine on / off · <b>E / Q</b> throttle up / down · <b>A / D</b> turn · <b>Esc</b> let go · <b>Click</b> a rocket to fly it · in orbit, <b>Enter</b>: make it a space station</div>
       <div class="help-row">Lock-on keys: <b>L</b> Moon · <b>V</b> Vulcan · <b>R</b> Aries · <b>Z</b> Zeus · <b>P</b> Poseidon · <b>G</b> seed world · <b>U</b> Sun</div>
@@ -95,7 +95,7 @@
   <div id="buildmenu" class="panel">
     <div class="bm-head">
       <div><div class="bm-title">Build</div><div class="bm-sub" id="bm-sub"></div></div>
-      <div class="bm-close">E or Esc to close · T tech tree<br>Your bar fills with what you build · hover + 1–0: pin to a key</div>
+      <div class="bm-close">E or Esc to close · T tech tree<br>Your latest builds go on keys 4 and 5</div>
       <button id="bm-tips"></button><button id="bm-new">New map</button>
     </div>
     <div id="bm-tabs"></div>
@@ -130,6 +130,6 @@
   <div id="loglist" class="panel"></div>
 
   <script src="mp.js?v=11"></script>
-  <script src="game.js?v=80"></script>
+  <script src="game.js?v=81"></script>
 </body>
 </html>
