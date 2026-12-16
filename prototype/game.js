@@ -234,7 +234,11 @@ const CFG = {
     plainsShare: 0.42,                     // share of the moon covered by dark basalt plains (the rest is highlands)
     craters: 340,                          // how many craters to scatter (most land on the highlands)
     ironPer: 1200, stonePer: 1500,         // one iron deposit per so many Moon tiles, one stone deposit per so many
-    ice: 10,                               // ice deposits, near the two poles
+    uraniumPer: 1000, uraniumSize: [7, 14], // uranium: far richer than on your world (about 50 deposits, bigger ones)
+    // Ice near the poles: none nearer the equator than `from` (share of the radius); from there to the pole, the
+    // chance a patch starts rises as (how far along)^`power`, so it gets denser toward each pole. `count` patches
+    // in all (half at each pole), each `size` tiles.
+    ice: { from: 0.55, power: 1.5, count: 24, size: [6, 16] },
   },
   // the sun: the disk circles it once a "year". The game stays centred on the disk, so normally
   // the sun appears to circle you; lock onto the sun to see your world going around it instead.
@@ -1016,7 +1020,7 @@ const MOON_LM = 1 << 20;                                           // the Moon's
 const moonGridX = (MOON_S >> 1) + MOON_X0, moonGridY = (MOON_S >> 1) + MOON_Y0;   // its middle, in grid coordinates
 function generateMoon() {
   computeMoon();
-  const S = MOON_S, R = MOON.r, r = mulberry32(SEED + 6161);
+  const S = MOON_S, R = MOON.r, r = mulberry32(SEED + 6161), M = CFG.moon;
   const moonTiles = [];
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     if (moonBiome[y * S + x] === 255) continue;
@@ -1025,11 +1029,12 @@ function generateMoon() {
   }
   const local = i => [i % W - MOON_X0, ((i / W) | 0) - MOON_Y0];
   const plains = i => { const [x, y] = local(i); return moonBiome[y * S + x] === 0; };
-  const polar = i => Math.abs(((i / W) | 0) + 0.5 - moonGridY) > R * 0.62;
+  const lat = i => Math.abs(((i / W) | 0) + 0.5 - moonGridY) / R;   // 0 at the equator, 1 at a pole
+  const IC = M.ice, polar = i => lat(i) > IC.from, iceT = i => (lat(i) - IC.from) / (1 - IC.from);
   const free = i => onMoon(i) && biome[i] === MOUNTAIN && depositOf[i] < 0;
   const scatter = (type, count, size, start, grow) => {   // start: where a deposit may begin; grow: where it may spread
     let made = 0, tries = 0;
-    while (made < count && tries++ < count * 60) {
+    while (made < count && tries++ < count * 400) {
       const i = moonTiles[(r() * moonTiles.length) | 0];
       if (!free(i) || !start(i)) continue;
       const before = deposits.length;
@@ -1037,13 +1042,13 @@ function generateMoon() {
       if (deposits.length > before) made++;
     }
   };
-  const n = moonTiles.length, M = CFG.moon;
-  const low = i => { const [x, y] = local(i); return moonHgt[y * S + x] < 0; };
+  const n = moonTiles.length;
   const north = i => ((i / W) | 0) < moonGridY;
-  for (const pole of [north, i => !north(i)])     // half near each pole, in crater floors
-    scatter('ice', Math.round(M.ice / 2), [10, 22], i => polar(i) && pole(i) && low(i), i => polar(i) && pole(i));
+  for (const pole of [north, i => !north(i)])     // half near each pole, thicker the nearer the pole
+    scatter('ice', Math.round(IC.count / 2), IC.size, i => polar(i) && pole(i) && r() < iceT(i) ** IC.power, i => polar(i) && pole(i));
   scatter('iron', Math.round(n / M.ironPer), [8, 16], i => !polar(i) && (plains(i) || r() < 0.25), i => !polar(i));
   scatter('stone', Math.round(n / M.stonePer), [8, 16], i => !polar(i) && (!plains(i) || r() < 0.25), i => !polar(i));
+  scatter('uranium', Math.round(n / M.uraniumPer), M.uraniumSize, i => !polar(i), i => !polar(i));   // plenty, all over (it doesn't glow here)
   game.landTiles += n;
 }
 
@@ -4602,7 +4607,8 @@ function paintTerrain() {
       const t = deposits[dep].type;
       if (t === 'forest') c = hash2(x, y, SEED + 1) > 0.5 ? FOREST_A : FOREST_B;
       else if (t === 'stone') c = mix(STONE, [120, 124, 128], hash2(x, y, SEED + 2) * 0.5);
-      else if (t === 'ice') c = mix([160, 206, 240], [205, 232, 250], hash2(x, y, SEED + 6));   // frost in a crater floor
+      else if (t === 'ice') c = hash2(x, y, SEED + 7) < 0.08 ? [176, 200, 222] : mix([214, 228, 240], [244, 248, 252], hash2(x, y, SEED + 6));   // white polar ice, a crack here and there
+      else if (t === 'uranium' && onMoon(i)) c = mix([58, 74, 56], [88, 106, 72], hash2(x, y, SEED + 5));   // dull green-black ore: no glow on the Moon
       else if (t === 'uranium') c = hash2(x, y, SEED + 4) < 0.45 ? mix([150, 255, 90], [200, 255, 120], hash2(x, y, SEED + 5))   // glowing green ore
         : mix([46, 52, 50], [64, 70, 66], hash2(x, y, SEED + 5));   // in near-black rock: nothing else on the map looks like it
       else c = mix(IRON, [110, 66, 50], hash2(x, y, SEED + 3) * 0.5);
@@ -4853,35 +4859,21 @@ function computeMoon() {
         } else if (dd < 1.38) hgt[i] += depth * 0.4 * Math.max(0, 1 - Math.abs(dd - 1.1) / 0.28); // raised rim
       }
   }
-  // a few young craters throw bright rays across the surface
-  const young = craters.filter(c => c.r > 7).sort(() => rnd() - 0.5).slice(0, 3);
-
-  // 4) light it and colour it
-  const PLAINS = [104, 103, 104], HIGH = [198, 196, 191];
+  // 4) colour it: flat tones like your world's, dark and dramatic. Dark slate plains, grey-brown highlands; crater
+  //    floors a step darker, walls facing the light (upper left) a step lighter, the far walls a step darker.
+  const PLAINS = [78, 82, 96], HIGH = [128, 124, 122];
+  const hAt = (x, y) => { const k = clamp(y, 0, S - 1) * S + clamp(x, 0, S - 1); return inside(k) ? hgt[k] : null; };
   for (let i = 0; i < N2; i++) {
     const o = i * 4;
     if (!inside(i)) { d[o + 3] = 0; continue; }
-    const x = i % S, y = (i / S) | 0;
-    // slope measured over 2 px for smoother, softer light from the upper left
-    const a = (x > 1 && y > 1 && inside(i - 2 * S - 2)) ? hgt[i - 2 * S - 2] : hgt[i];
-    const b = (x < S - 2 && y < S - 2 && inside(i + 2 * S + 2)) ? hgt[i + 2 * S + 2] : hgt[i];
-    const shade = clamp(1 + (a - b) * 2.3, 0.64, 1.3);
-    let col = mix(PLAINS, HIGH, high[i]);
-    const fine = fbm(x / 4, y / 4, s + 1, 2);
-    col = mix(col, [col[0] * 0.9, col[1] * 0.9, col[2] * 0.9], fine * 0.45);
-    col = [col[0] * shade, col[1] * shade, col[2] * shade];
-    for (let k = 0; k < young.length; k++) {
-      const c = young[k], dx = x - c.x, dy = y - c.y, dist = Math.hypot(dx, dy);
-      if (dist < c.r * 1.15 || dist > c.r * 8) continue;
-      const ang = Math.atan2(dy, dx);
-      const n = vnoise(Math.cos(ang) * 5 + k * 13, Math.sin(ang) * 5, s + 40 + k);   // seamless around the circle
-      const streak = Math.pow(clamp((n - 0.55) * 2.6, 0, 1), 2) * (1 - dist / (c.r * 8));
-      col = mix(col, [228, 227, 224], streak * 0.6);
-    }
-    const dist = Math.hypot(x + 0.5 - c0, y + 0.5 - c0);
-    col = mix(col, [0, 0, 0], 0.25 * Math.pow(dist / R, 4));   // darker toward the edge
-    const j = (hash2(x, y, s + 3) - 0.5) * 7;
-    d[o] = clamp(col[0] + j, 0, 255); d[o + 1] = clamp(col[1] + j, 0, 255); d[o + 2] = clamp(col[2] + j, 0, 255); d[o + 3] = 255;
+    const x = i % S, y = (i / S) | 0, h = hgt[i];
+    let k = 1;
+    if (h < -0.004) k *= 0.8;                                    // crater floor
+    const a = hAt(x - 1, y - 1) ?? h, b = hAt(x + 1, y + 1) ?? h, slope = a - b;
+    if (slope > 0.012) k *= 1.22; else if (slope < -0.012) k *= 0.78;
+    k *= clamp(1 + slope * 8, 0.85, 1.15);                       // and a little soft relief
+    const col = high[i] > 0.5 ? HIGH : PLAINS, j = (hash2(x, y, s + 3) - 0.5) * 6;
+    d[o] = clamp(col[0] * k + j, 0, 255); d[o + 1] = clamp(col[1] * k + j, 0, 255); d[o + 2] = clamp(col[2] * k + j, 0, 255); d[o + 3] = 255;
   }
 }
 
@@ -6347,7 +6339,7 @@ function drawDetail(V, z) {
 // Forests and deposits up close. Each tile gets a patch of ground (forest floor, gravel, rust-stained earth)
 // and one to three pieces picked by the tile's own hash: mixed trees with stands of conifers, boulders and
 // rubble, ore chunks with bright flecks. Thick in the middle of a deposit, thinner and smaller at its edge.
-const GROUND = { ice: 'rgba(150,205,245,0.55)', forest: 'rgba(32,62,30,0.36)', stone: 'rgba(118,122,126,0.38)', iron: 'rgba(120,66,44,0.42)', uranium: 'rgba(44,58,38,0.5)' };
+const GROUND = { ice: 'rgba(236,244,250,0.6)', forest: 'rgba(32,62,30,0.36)', stone: 'rgba(118,122,126,0.38)', iron: 'rgba(120,66,44,0.42)', uranium: 'rgba(44,58,38,0.5)' };
 const ROCKS = { stone: ['rockA', 'rockB', 'rockC'], iron: ['oreA', 'oreB', 'oreC'], uranium: ['uranium', 'uranium', 'rockC'] };   // uranium: its own green-crystal rock, with a few plain ones
 // Paint the deposits of tiles x0..x1, y0..y1 into context g: `s` = g pixels per tile, `devK` = device pixels per
 // g pixel, map(wx, wy) = where a world point lands in g. Used straight onto the screen, and for the chunk cache.
@@ -6383,21 +6375,26 @@ function paintDeposits(g, x0, y0, x1, y1, s, devK, map) {
       if (t === 'forest') {
         const name = pine ? (h3 < 0.78 ? 'treeC' : 'treeB') : h3 < 0.42 ? 'treeA' : h3 < 0.76 ? 'treeB' : h3 < 0.92 ? 'treeD' : 'treeC';
         sprite(name, wx, wy, s * (1.75 + h1 * 0.9) * (inner ? 1 : 0.78));
-      } else if (t === 'ice') {                     // shards of ice catching the light
-        const [fx, fy] = map(wx, wy), r = s * (inner && k === 0 ? 0.32 : 0.22) * (0.8 + h1 * 0.5);
-        g.fillStyle = '#eaf6ff'; g.strokeStyle = 'rgba(110,160,200,0.8)'; g.lineWidth = Math.max(0.6, s * 0.03);
-        g.beginPath(); g.moveTo(fx, fy - r * 1.3); g.lineTo(fx + r * 0.7, fy); g.lineTo(fx, fy + r * 0.6); g.lineTo(fx - r * 0.7, fy); g.closePath(); g.fill(); g.stroke();
-        g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(fx - r * 0.15, fy - r * 0.8, r * 0.3, r * 0.5);
+      } else if (t === 'ice') {                     // a chunky ice boulder: lit top, blue shaded side, dark outline
+        const [fx, fy] = map(wx, wy), r = s * (inner && k === 0 ? 0.56 : 0.38) * (0.8 + h1 * 0.5), q = h3 * 0.6 - 0.3;
+        const P = [[-1, 0.1], [-0.7 + q * 0.3, -0.6], [0.1, -0.85], [0.85, -0.45 + q * 0.2], [1, 0.25], [0.5, 0.7], [-0.6, 0.6]];
+        const path = pts => { g.beginPath(); pts.forEach(([a, b], n) => n ? g.lineTo(fx + a * r, fy + b * r) : g.moveTo(fx + a * r, fy + b * r)); g.closePath(); };
+        g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.ellipse(fx + r * 0.15, fy + r * 0.75, r * 0.95, r * 0.28, 0, 0, Math.PI * 2); g.fill();
+        path(P); g.fillStyle = '#9ec3e2'; g.fill();                                     // the shaded body
+        path([[-1, 0.1], [-0.7 + q * 0.3, -0.6], [0.1, -0.85], [0.85, -0.45 + q * 0.2], [0.35, 0.05], [-0.3, 0.2]]); g.fillStyle = '#eef7ff'; g.fill();   // the lit top
+        path(P); g.strokeStyle = '#4d6f8f'; g.lineWidth = Math.max(0.8, s * 0.045); g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.95)'; g.fillRect(fx - r * 0.35, fy - r * 0.55, r * 0.22, r * 0.14);   // a glint
       } else {
         const big = inner && k === 0, name = ROCKS[t][big ? (h3 < 0.6 ? 0 : 1) : h3 < 0.3 ? 0 : h3 < 0.65 ? 1 : 2];
         sprite(name, wx, wy, s * (big ? 2.1 + h1 * 0.6 : 1.35 + h1 * 0.7));
         if (t === 'uranium') {                     // bright green crystals glinting in the rock
           const [fx, fy] = map(wx + (h2 - 0.5) * 0.4, wy - 0.1), r = Math.max(1.2, s * 0.11);
-          g.fillStyle = 'rgba(157,255,122,0.35)'; g.beginPath(); g.arc(fx, fy, r * 2.6, 0, Math.PI * 2); g.fill();
-          g.fillStyle = '#b8ff8a'; g.fillRect(fx - r, fy - r, r * 2, r * 2);
-          g.fillStyle = '#f2ffe8'; g.fillRect(fx - r * 0.4, fy - r * 0.4, r * 0.8, r * 0.8);
+          const moon = onMoon(idx(x, y));              // the Moon's uranium doesn't glow: dull green crystals, no halo
+          if (!moon) { g.fillStyle = 'rgba(157,255,122,0.35)'; g.beginPath(); g.arc(fx, fy, r * 2.6, 0, Math.PI * 2); g.fill(); }
+          g.fillStyle = moon ? '#7f9e62' : '#b8ff8a'; g.fillRect(fx - r, fy - r, r * 2, r * 2);
+          g.fillStyle = moon ? '#b4c49c' : '#f2ffe8'; g.fillRect(fx - r * 0.4, fy - r * 0.4, r * 0.8, r * 0.8);
           const [ax, ay] = map(wx - 0.25, wy + 0.12);
-          g.fillStyle = '#9dff7a'; g.fillRect(ax - r * 0.75, ay - r * 0.75, r * 1.5, r * 1.5);
+          g.fillStyle = moon ? '#6e8c56' : '#9dff7a'; g.fillRect(ax - r * 0.75, ay - r * 0.75, r * 1.5, r * 1.5);
         }
       }
     }
@@ -6453,7 +6450,7 @@ function depChunk(cx, cy, s, ver) {
 function drawUraniumGlow(z) {
   ctx.globalCompositeOperation = 'lighter';
   for (const d of deposits) {
-    if (d.type !== 'uranium' || !d.tiles.length) continue;   // (a nuked deposit has no tiles left)
+    if (d.type !== 'uranium' || !d.tiles.length || onMoon(d.tiles[0])) continue;   // (a nuked deposit has no tiles left; the Moon's doesn't glow)
     const [sx, sy] = toScreen(d.cx + 0.5, d.cy + 0.5), close = z >= CFG.detailZoom, r = Math.max(2, Math.sqrt(d.tiles.length) * (close ? 1.2 : 2.4) * z);   // (no bigger minimum: zooming out, it shrinks with the map)
     if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
     const pulse = (0.5 + 0.5 * Math.sin(game.time * 2.4 + d.cx * 0.37)) * (close ? 0.6 : 1);
