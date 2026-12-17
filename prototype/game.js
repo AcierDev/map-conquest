@@ -68,6 +68,7 @@ const CFG = {
   // with more than they want to the ones down the line that are short (see loadAt).
   supply: { base: { wood: 100, stone: 100, iron: 30, uranium: 0, helium: 0 }, keep: 0.3, ice: { wood: 0, stone: 200, iron: 250, uranium: 0, helium: 0 },
            nuke: 40,   // uranium a country with a nuclear plant keeps in stock (on top of the rest), so ships bring it in
+           fusion: 10, // helium-3 a country with a fusion plant keeps in stock, so the shuttles bring it down from the Moon
   // People too: every country wants a crew of `crew` free people (on top of its workers) to claim land and build
   // with, an ice colony `iceCrew` (ice is costly to claim and holds almost nobody). Trains and ships bring people
   // from countries with more than their crew to the ones short of theirs, hop by hop like goods. A crew never
@@ -133,6 +134,10 @@ const CFG = {
     // needs (10,000 - 300) / 12.5 = 776 MW to fill, so one plant powers 3 of them with a little to spare (fusion is the step up).
     nuclear: { cat: 'Energy', name: 'Nuclear plant', cap: 0, unlock: 1500, cost: { stone: 400, iron: 250 }, gen: 2400, coast: true,
                desc: 'Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on the Moon it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant.' },
+    // fusion: the step up from nuclear. A ring of three lasers holds a little sun burning helium-3, brought down from the
+    // Moon. 24,000 MW (ten nuclear plants, about 30 Megalopolises) from 0.04 helium-3 a second, and it goes anywhere.
+    fusion:  { cat: 'Energy', name: 'Fusion plant', cap: 0, unlock: 2000, cost: { stone: 800, iron: 600 }, gen: 24000,
+               desc: 'Makes 24,000 MW from helium-3, ten nuclear plants\' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Helium-3 comes from the Moon: shuttles bring it down.' },
     // collectors: a deposit only produces once something works it. Early on that's people.
     cabin:   { cat: 'Resources', name: "Logger's cabin", cap: 0, unlock: 0, cost: { wood: 5, stone: 10 }, workers: 5, on: ['forest'],
                desc: 'Build it in a forest: it cuts the trees within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. It can\'t go within 4 tiles of another cabin.' },
@@ -180,7 +185,7 @@ const CFG = {
       // world, `moonG` over the Moon (also the Moon's pull at its surface). `lift`: the share of the engine's push that holds it up.
       // `sink`, `airBrake`: how hard the air slows a fall, and a glide across the ground, at home. Touching down faster than `land` is a crash.
       homeG: 1.5, moonG: 0.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 3, land: { v: 8, vh: 8 } } },
-  power: { burnerWood: 0.25, rigMult: 3, nukeUranium: 0.05 },   // uranium a nuclear plant burns a second at full output
+  power: { burnerWood: 0.25, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 },   // uranium a nuclear plant burns a second at full output
   // AI nations. Their land costs the same to claim as anyone's; their cities defend the land in their zones (CFG.settlement).
   // Their cities count as fully powered. A nation that is nearly full upgrades one of its cities, up to `maxLevel`
   // (paying the upgrade's iron, the only goods it keeps); its first city starts as a Town.
@@ -549,6 +554,10 @@ const SHAPES = {
     <path d="M-3 10 L-2.2 13 L2.2 13 L3 10 Z" fill="#59616b" stroke="#2b3038" stroke-width="0.6"/>`,
   helium: `<circle r="8" fill="#c9d0e0" stroke="#3a4250" stroke-width="1"/><circle cx="-2.5" cy="-2.5" r="3" fill="#eef2fa"/>
     <path d="M5 -9 V-3 M2 -6 H8 M-7 5 V9 M-9 7 H-5" stroke="#ffffff" stroke-width="1.4"/>`,
+  fusion: `<rect x="-13" y="8" width="26" height="5" rx="1" fill="#7c838a" stroke="#2b3038" stroke-width="0.8"/>
+    <circle cy="-3" r="10" fill="none" stroke="#2b3038" stroke-width="5"/><circle cy="-3" r="10" fill="none" stroke="#c9cfd5" stroke-width="3"/>
+    <path d="M0 -12 V-3 M-7.8 1.5 L0 -3 M7.8 1.5 L0 -3" stroke="#ff4a3a" stroke-width="1.6"/>
+    <circle cy="-3" r="4" fill="#ffd27a"/><circle cy="-3" r="2" fill="#ffffff"/>`,
   extractor: `<rect x="-11" y="-6" width="24" height="19" fill="#000" opacity="0.2"/>
     <rect x="2" y="-13" width="3" height="20" fill="#c9d0d6" stroke="#2b3038" stroke-width="0.8"/><circle cx="9" cy="-3" r="4" fill="#dfe5f0" stroke="#3a4250" stroke-width="0.9"/>
     <path d="M-10 10 V-2 L-6 -6 V-2 L-2 -6 V-2 L2 -6 V10 Z" fill="#7d8b9a" stroke="#2b3038" stroke-width="1"/><path d="M-8 3 H0" stroke="#f2d98a" stroke-width="1.6"/>`,
@@ -744,9 +753,9 @@ const DEP_SPRITE = { forest: 'tree', stone: 'rock', iron: 'ore' };
 const DEP_RES = { forest: 'wood', stone: 'stone', iron: 'iron', uranium: 'uranium', helium: 'helium' };
 const DEP_TYPES = ['forest', 'stone', 'iron', 'uranium', 'helium'];
 const DEP_COLOR = { forest: '#3f7a35', stone: '#a7adb3', iron: '#a8654a', uranium: '#7dff5a', helium: '#d6dcea' };
-const BLD_CODE = { settlement: 1, station: 3, port: 4, burner: 6, rig: 7, solar: 8, cabin: 9, camp: 10, silo: 11, mortar: 12, airdef: 13, turret: 14, drill: 15, pad: 16, nuclear: 17, nuke: 18, extractor: 19 };
+const BLD_CODE = { settlement: 1, station: 3, port: 4, burner: 6, rig: 7, solar: 8, cabin: 9, camp: 10, silo: 11, mortar: 12, airdef: 13, turret: 14, drill: 15, pad: 16, nuclear: 17, nuke: 18, extractor: 19, fusion: 20 };
 const BLD_COLOR = { settlement: '#de6d4c', station: '#8f979f', port: '#a67c52',
-  burner: '#8a5a44', rig: '#e0a93a', solar: '#1d3e78', cabin: '#a0683e', camp: '#c9a66b', silo: '#6c7480', mortar: '#8f7a52', airdef: '#4f7f8c', turret: '#6f7a4a', drill: '#7fb8d8', pad: '#c9ced3', nuclear: '#cfd6dc', nuke: '#4a5a3a', extractor: '#d6dcea' };
+  burner: '#8a5a44', rig: '#e0a93a', solar: '#1d3e78', cabin: '#a0683e', camp: '#c9a66b', silo: '#6c7480', mortar: '#8f7a52', airdef: '#4f7f8c', turret: '#6f7a4a', drill: '#7fb8d8', pad: '#c9ced3', nuclear: '#cfd6dc', nuke: '#4a5a3a', extractor: '#d6dcea', fusion: '#ffb347' };
 const buildingAt = i => (building[i] ? game.buildings.find(b => b.i === i) : null);
 // the steps from `have` (or clear land) up to `type`, or null if `have` isn't below `type` on its ladder
 const MOON_RIG_ON = ['stone', 'iron', 'uranium'];   // what a rig built straight on Moon rock can stand on
@@ -1708,7 +1717,7 @@ function aiFire() {
 // the people defending a nation's tile: those of the city whose zone covers it (0 if none: then it's just land)
 const defenseAt = i => { const g = aiOf[i] ? guardAt(i, 1, allCities()) : null; return g ? g.pop : 0; };
 
-const newPower = () => ({ ammo: {}, burners: 0, solar: 0, nukes: 0, need: 0, capPow: 0, workers: 0, drills: 0, pads: 0, padList: [], cities: 0, cityStore: 0, depot: {},
+const newPower = () => ({ ammo: {}, burners: 0, solar: 0, nukes: 0, fusions: 0, need: 0, capPow: 0, workers: 0, drills: 0, pads: 0, padList: [], cities: 0, cityStore: 0, depot: {},
   rigDep: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }, colDep: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 } });
 // people not working a collector: only they can be sent on pushes and expeditions
 const freePeople = c => Math.max(0, c.people - c.pw.workers);
@@ -3109,6 +3118,7 @@ function recomputeBuildings() {
     if (b.type === 'burner') c.pw.burners++;
     if (b.type === 'solar') c.pw.solar++;
     if (b.type === 'nuclear') c.pw.nukes++;
+    if (b.type === 'fusion') c.pw.fusions++;
     if (AIMED_BY[b.type]) for (const [r, n] of Object.entries(CFG.weapons[AIMED_BY[b.type]].cost))   // a silo: keep a shot's worth in stock
       c.pw.ammo[r] = Math.max(c.pw.ammo[r] || 0, n);
     if (b.type === 'drill') c.pw.drills++;
@@ -3158,7 +3168,7 @@ function supplyWish(C) {
   const S = CFG.supply, w = { people: crewOf(C) };
   for (const r of CARGO_RES) {
     const store = storeOf(C, r);
-    w[r] = Math.min(store, Math.max(S.base[r], store * S.keep) + (isRocketCountry(C) ? S.ice[r] : 0) + (r === 'uranium' && C.pw.nukes ? S.nuke : 0) + (C.pw.ammo[r] || 0) + demandOf(C, r));
+    w[r] = Math.min(store, Math.max(S.base[r], store * S.keep) + (isRocketCountry(C) ? S.ice[r] : 0) + (r === 'uranium' && C.pw.nukes ? S.nuke : 0) + (r === 'helium' && C.pw.fusions ? S.fusion : 0) + (C.pw.ammo[r] || 0) + demandOf(C, r));
   }
   return w;
 }
@@ -3987,20 +3997,27 @@ function tick(dt) {
     // nuclear plants come next (a little uranium goes a long way); with none in stock, only what the mines bring in
     const nukeMax = (P.nukes || 0) * B.nuclear.gen, U = CFG.power.nukeUranium;
     const nukeCan = (c.res.uranium || 0) > 0.05 ? nukeMax : Math.min(nukeMax, (c.prod?.uranium || 0) / U * B.nuclear.gen);
-    const spare = Math.max(0, solar + nukeCan + burnCan - P.need);
+    // fusion plants before them: a trickle of helium-3 makes the most of all
+    const fusMax = (P.fusions || 0) * B.fusion.gen, HE = CFG.power.fusionHelium;
+    const fusCan = (c.res.helium || 0) > 0.01 ? fusMax : Math.min(fusMax, (c.prod?.helium || 0) / HE * B.fusion.gen);
+    const spare = Math.max(0, solar + fusCan + nukeCan + burnCan - P.need);
     c.powCap = Math.min(P.capPow, spare * S.perMW);
     const cityMW = clamp(c.people - c.capBase, 0, c.powCap) / S.perMW;   // power the cities use right now
-    let fromNuke = Math.min(Math.max(0, P.need + cityMW - solar), nukeCan);
+    let fromFus = Math.min(Math.max(0, P.need + cityMW - solar), fusCan);
+    let burnHe = fusMax ? fromFus / B.fusion.gen * HE : 0;   // helium-3 per second
+    if (burnHe * dt > (c.res.helium || 0)) { const k = burnHe ? (c.res.helium || 0) / (burnHe * dt) : 0; burnHe *= k; fromFus *= k; }
+    c.res.helium = Math.max(0, (c.res.helium || 0) - burnHe * dt);
+    let fromNuke = Math.min(Math.max(0, P.need + cityMW - solar - fromFus), nukeCan);
     let burnU = nukeMax ? fromNuke / B.nuclear.gen * U : 0;   // uranium per second
     if (burnU * dt > (c.res.uranium || 0)) { const k = burnU ? (c.res.uranium || 0) / (burnU * dt) : 0; burnU *= k; fromNuke *= k; }
     c.res.uranium = Math.max(0, (c.res.uranium || 0) - burnU * dt);
-    let fromBurn = Math.min(Math.max(0, P.need + cityMW - solar - fromNuke), burnMax);
+    let fromBurn = Math.min(Math.max(0, P.need + cityMW - solar - fromFus - fromNuke), burnMax);
     let burn = burnMax ? fromBurn / B.burner.gen * CFG.power.burnerWood : 0;   // wood per second
     if (burn * dt > c.res.wood) { const k = burn ? c.res.wood / (burn * dt) : 0; burn *= k; fromBurn *= k; }
     c.res.wood -= burn * dt;
-    const made = solar + fromNuke + fromBurn;
+    const made = solar + fromFus + fromNuke + fromBurn;
     c.sat = P.need > 0 ? Math.min(1, made / P.need) : 1;
-    c.mw = { gen: Math.min(P.need + cityMW, made), max: solar + burnMax + nukeMax, need: P.need + cityMW, burn, burnU, nuke: fromNuke,
+    c.mw = { gen: Math.min(P.need + cityMW, made), max: solar + burnMax + nukeMax + fusMax, need: P.need + cityMW, burn, burnU, burnHe, nuke: fromNuke, fusion: fromFus,
              machines: P.need, city: Math.max(0, Math.min(cityMW, made - P.need)) };
     c.cap = c.capBase + c.powCap;
     if (c.tier + 1 < TITLE_TIERS.length && c.cap >= TITLE_TIERS[c.tier + 1].cap) retitle(c);
@@ -4012,7 +4029,7 @@ function tick(dt) {
       const r = DEP_RES[t];
       const prod = (P.colDep[t] * c.staff + P.rigDep[t] * CFG.power.rigMult * c.sat) * CFG.prodPerTile[t];
       c.res[r] = (c.res[r] || 0) + Math.max(0, Math.min(prod * dt, c.store[r] - (c.res[r] || 0)));   // it only piles up as far as the country can store it
-      c.rates[r] = prod - (r === 'wood' ? burn : r === 'uranium' ? burnU : 0);
+      c.rates[r] = prod - (r === 'wood' ? burn : r === 'uranium' ? burnU : r === 'helium' ? burnHe : 0);
       (c.prod || (c.prod = {}))[r] = prod;
     }
     // fuel: ice drills make it as fast as their power allows and pipe it to the launch pads' tanks. No pad, nowhere to put it.
@@ -6772,7 +6789,7 @@ function drawDetail(V, z) {
   }
   for (const b of game.buildings) {
     const x = b.i % W, y = (b.i / W) | 0;
-    if (b.type === 'settlement' || b.type === 'nuclear' || x < x0 || x > x1 || y < y0 || y > y1) continue;
+    if (b.type === 'settlement' || b.type === 'nuclear' || b.type === 'fusion' || x < x0 || x > x1 || y < y0 || y > y1) continue;
     const k = popScale(b);
     if (DEFENCE_TOPS[b.type]) { drawDefence(b, z * k); continue; }
     if (b.type === 'port' && RAS.portHouse) { drawPort(b, z, k); continue; }
@@ -6793,10 +6810,10 @@ function drawDetail(V, z) {
     else if (b.type === 'extractor') drawKiln(b, z * popScale(b));
   }
   for (const b of game.buildings) {               // nuclear plants last: big, and their steam goes over everything
-    if (b.type !== 'nuclear') continue;
+    if (b.type !== 'nuclear' && b.type !== 'fusion') continue;
     const x = b.i % W, y = (b.i / W) | 0;
     if (x < x0 - 6 || x > x1 + 6 || y < y0 - 6 || y > y1 + 8) continue;
-    drawNuclear(b, z, popScale(b));
+    if (b.type === 'fusion') drawFusion(b, z, popScale(b)); else drawNuclear(b, z, popScale(b));
   }
   drawRockets(z, x0, y0, x1, y1);
 }
@@ -7260,6 +7277,135 @@ function drawMoonNuclear(b, z, k) {
   } else R(10.5, -48, 2, 2, '#5a1a14');
   ctx.restore();
 }
+// ---------- the fusion plant ----------
+// A steel ring standing upright on a cradle of two legs over a control hall, on a wide pad. Three laser units
+// clamped on the ring fire red beams into the middle, where a little sun burns. At work the sun breathes (swelling
+// and brightening once a second or so, harder the more it makes), flares lick off its rim, the lasers pulse each on
+// its own beat, lights chase round the ring, and its light spills onto the pad. Idle, the sun shrinks to a dull
+// ember and the lasers go dark. Same body canvas and pixel size as the nuclear plant. Drawing only.
+const FUS = { cy: -40, rOut: 33, rIn: 25, emit: [-90, 30, 150] };   // the ring's centre (body pixels), radii, laser spots (degrees)
+let fusionBody = null;
+function paintFusionBody() {
+  const c = document.createElement('canvas'); c.width = NUKE.W; c.height = NUKE.H;
+  const g = c.getContext('2d');
+  const R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x) + NUKE.ox, Math.round(y) + NUKE.oy, Math.round(w), Math.round(h)); };
+  // the pad, with painted lines along its front
+  for (let y = -12; y < 8; y++) { const hw = 52 + (y + 12) * 0.25; R(-hw, y, hw * 2, 1, y >= 5 ? '#454b52' : y === -12 ? '#a3aab1' : '#7c838a'); }
+  for (let x = -48; x < 50; x += 9) R(x, 3, 4, 1, '#c9a43a');
+  g.fillStyle = 'rgba(16,20,26,0.32)'; g.beginPath(); g.ellipse(NUKE.ox + 3, NUKE.oy + 5, 40, 3, 0, 0, Math.PI * 2); g.fill();
+  // the cradle: two splayed legs up to the ring's lower sides
+  for (const side of [-1, 1]) for (let i = 0; i < 30; i++) {
+    const f = i / 30, x = side * (34 - f * 14), y = 2 - f * 22;
+    R(x - 3, y, 7, 2, '#3a4450'); R(x - 2, y, 5, 2, side < 0 ? '#7d8b9a' : '#64717f');
+  }
+  // the control hall between them
+  R(-16, -10, 32, 14, '#2b3038'); R(-15, -9, 30, 13, '#8f9ca8'); R(-15, -9, 30, 2, '#a9b6c2'); R(11, -9, 4, 13, '#6b7784');
+  for (let x = -12; x < 10; x += 4) R(x, -5, 2, 2, '#ffd977');
+  R(-3, -2, 6, 6, '#353c44');
+  // the ring: a steel annulus lit from the top left, banded into 24 panels
+  const { cy, rOut, rIn } = FUS;
+  for (let y = -rOut; y <= rOut; y++) for (let x = -rOut; x <= rOut; x++) {
+    const d = Math.hypot(x, y);
+    if (d < rIn || d > rOut) continue;
+    const a = Math.atan2(y, x), light = -(x + y) / (d * 1.414), rim = d > rOut - 1 || d < rIn + 1;
+    const seg = Math.floor((a + Math.PI) / (Math.PI * 2) * 24) % 2 && d > rIn + 2 && d < rOut - 2;
+    const k = light > 0.55 ? 0 : light > -0.1 ? 1 : light > -0.6 ? 2 : 3;
+    R(x, cy + y, 1, 1, rim ? '#2b3038' : (seg ? ['#d9dde2', '#b3bac2', '#7f8892', '#5a626c'] : ['#eef1f4', '#c9cfd5', '#929ba4', '#6b747d'])[k]);
+  }
+  // the three laser units clamped on it
+  for (const deg of FUS.emit) {
+    const a = deg * Math.PI / 180, ex = Math.cos(a) * (rOut + 1), ey = cy + Math.sin(a) * (rOut + 1);
+    R(ex - 4, ey - 4, 9, 9, '#2b3038'); R(ex - 3, ey - 3, 7, 7, '#4c5560'); R(ex - 3, ey - 3, 7, 1, '#6b7480');
+    const lx = Math.cos(a) * (rIn - 1), ly = cy + Math.sin(a) * (rIn - 1);
+    R(lx - 2, ly - 2, 4, 4, '#2b3038');
+  }
+  return c;
+}
+function fusionGeom(b, z) {
+  const [tx, ty] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5), p = z * NUKE.px;
+  return { tx, ty, p, bx: tx, by: ty + 6 * p };
+}
+function onFusion(b, z, x, y) {
+  const G = fusionGeom(b, z), p = G.p;
+  return Math.hypot(x - G.bx, y - (G.by + FUS.cy * p)) < (FUS.rOut + 5) * p || Math.abs(x - G.bx) < 52 * p && y > G.by - 12 * p && y < G.by + 8 * p;
+}
+function fusionLoad(b) {
+  if (!owner[b.i]) return 1;
+  const c = game.countries[countryOf[b.i]];
+  return c && c.mw && c.pw && c.pw.fusions ? clamp((c.mw.fusion || 0) / (c.pw.fusions * CFG.buildings.fusion.gen), 0, 1) : 0;
+}
+function drawFusion(b, z, k) {
+  if (!fusionBody) fusionBody = paintFusionBody();
+  const G = fusionGeom(b, z), p = G.p * k, { bx, by } = G;
+  const load = fusionLoad(b), t = game.time, v = hash2(b.i % 9973, 4, 94), on = load > 0.01;
+  const R = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+  const disc = (cx, cy, r, col) => {               // a filled circle in whole body pixels: stays crisp and round
+    ctx.fillStyle = col;
+    for (let dy = -Math.round(r); dy <= Math.round(r); dy++) { const hw = Math.round(Math.sqrt(Math.max(0, r * r - dy * dy))); ctx.fillRect(cx - hw, cy + dy, hw * 2 + 1, 1); }
+  };
+  const glow = (cx, cy, r, col, a) => {
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  };
+  const smooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = p < 1;
+  ctx.save(); ctx.translate(bx, by); ctx.scale(p, p);
+  ctx.drawImage(fusionBody, -NUKE.ox, -NUKE.oy);
+  ctx.imageSmoothingEnabled = smooth;
+  const cy = FUS.cy, pulse = on ? 0.5 + 0.5 * Math.sin(t * Math.PI * 2 / (1.6 - 0.6 * load) + v * 6) : 0;
+  // lights chasing round the ring's middle
+  const rm = (FUS.rOut + FUS.rIn) / 2;
+  for (let j = 0; j < 24; j++) {
+    const a = j / 24 * Math.PI * 2, lit = on && (j - Math.floor(t * 12)) % 6 === 0;
+    R(Math.round(Math.cos(a) * rm), Math.round(cy + Math.sin(a) * rm), 1, 1, lit ? '#ffd977' : '#7a6a3a');
+  }
+  ctx.globalCompositeOperation = 'lighter';
+  if (on) {
+    // the sun's light on the pad under the ring
+    ctx.save(); ctx.translate(0, -2); ctx.scale(1, 0.25); glow(0, 0, 40, '255,170,90', (0.12 + 0.12 * pulse) * load); ctx.restore();
+    glow(0, cy, FUS.rIn - 1, '255,180,90', (0.3 + 0.3 * pulse) * (0.4 + 0.6 * load));
+  }
+  // the lasers: a red beam with a white-hot middle, each pulsing on its own beat
+  FUS.emit.forEach((deg, j) => {
+    const a = deg * Math.PI / 180, lx = Math.cos(a) * (FUS.rIn - 1), ly = cy + Math.sin(a) * (FUS.rIn - 1);
+    const fire = on && Math.sin(t * 9 + j * 2.1 + v * 4) > -0.3, pw = fire ? 0.95 : on ? 0.25 : 0;
+    ctx.globalCompositeOperation = 'source-over';
+    R(lx - 1, ly - 1, 2, 2, fire ? '#ff786e' : on ? '#962828' : '#4a1a1a');
+    if (!pw) return;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = `rgba(255,40,40,${0.35 * pw})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(0, cy); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,60,50,${0.8 * pw})`; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = `rgba(255,230,220,${pw})`; ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.lineCap = 'butt';
+  });
+  // the sun: round, every layer on the centre, breathing with the pulse
+  if (on) glow(0, cy, 13 + 3 * pulse + 2 * load, '255,140,50', 0.9);
+  ctx.globalCompositeOperation = 'source-over';
+  if (on) {
+    for (let j = 0; j < 16; j++) {                 // flares, straight out from the centre
+      const a = j / 16 * Math.PI * 2 + t * 0.4, L = 2 + hash2(j, Math.floor(t * 8), 95) * 4 + pulse * 3;
+      for (let i = 0; i < L; i++) {
+        const q = 9 + pulse + i;
+        ctx.fillStyle = `rgba(255,${200 - i * 12},80,${Math.max(0, 0.9 - i * 0.13)})`;
+        ctx.fillRect(Math.round(Math.cos(a) * q), Math.round(cy + Math.sin(a) * q), 1, 1);
+      }
+    }
+    const r0 = 7 + 2 * load + 1.5 * pulse;
+    disc(0, cy, r0 + 1, '#ffb347'); disc(0, cy, r0, '#ffd27a'); disc(0, cy, r0 - 2, '#fff1c2'); disc(0, cy, Math.max(2, r0 - 5), '#ffffff');
+    for (let j = 0; j < 4; j++) {                  // boiling spots on its face
+      const a = hash2(j, Math.floor(t * 6), 96) * 6.28, r = hash2(j, Math.floor(t * 6), 97) * (r0 - 3);
+      R(Math.round(Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1, '#ffe08a');
+    }
+  } else {                                         // idle: a dull ember held in the ring
+    disc(0, cy, 3, '#7a3a1a'); disc(0, cy, 1.5, '#b85a2a');
+  }
+  for (const [lx, ph] of [[-46, 0], [47, 0.5]]) {  // warning lamps on the pad's corners
+    R(lx - 1, -3, 2, 2, (t * 0.9 + v + ph) % 1 < 0.5 ? '#ff4a3a' : '#5a1a14');
+  }
+  ctx.restore();
+}
 const nukeSea = new WeakMap();   // per plant: which way the open sea is, and the nearest water tile
 function nukeSeaOf(b) {
   let s = nukeSea.get(b);
@@ -7542,7 +7688,7 @@ function paintFar(g, z, m, tier, moon = false) {
       if (b.type === 'settlement' || onMoon(b.i) !== moon) continue;
       const [sx, sy] = toScreen(b.i % W, (b.i / W) | 0);
       if (off(sx, sy, z)) continue;
-      if (b.type === 'nuclear') { (sq.nuclear || (sq.nuclear = new Path2D())).rect(sx - z * 0.6, sy - z * 0.6, z * 2.2, z * 2.2); continue; }   // a landmark: bigger
+      if (b.type === 'nuclear' || b.type === 'fusion') { (sq[b.type] || (sq[b.type] = new Path2D())).rect(sx - z * 0.6, sy - z * 0.6, z * 2.2, z * 2.2); continue; }   // a landmark: bigger
       (sq[b.type] || (sq[b.type] = new Path2D())).rect(sx + z * 0.12, sy + z * 0.12, z * 0.76, z * 0.76);
     }
     for (const t in sq) { g.fillStyle = BLD_COLOR[t]; g.fill(sq[t]); }
@@ -7768,7 +7914,7 @@ function pickAt(x, y) {
     }
   }
   // a nuclear plant: anywhere on it as drawn (its towers and dome stand inland of the tile it's on)
-  if (z >= CFG.detailZoom) for (const b of game.buildings) if (b.type === 'nuclear' && onNuke(b, z, x, y)) return b;
+  if (z >= CFG.detailZoom) for (const b of game.buildings) if (b.type === 'nuclear' && onNuke(b, z, x, y) || b.type === 'fusion' && onFusion(b, z, x, y)) return b;
   // a bridge: anywhere on its deck as drawn (a straight span from shore to shore), not only the stair of water
   // tiles it was traced through, which a diagonal deck only half covers
   if (z >= 0.5) for (const br of game.bridges) {
@@ -7824,6 +7970,7 @@ function ringGeom(o, z) {
   }
   const [cx, cy] = tileCenter(o.i);
   if (o.type === 'nuclear' && z >= CFG.detailZoom) { const G = nukeGeom(o, z); return [...toWorld(G.bx, G.by - 24 * G.p), 52 * G.p]; }
+  if (o.type === 'fusion' && z >= CFG.detailZoom) { const G = fusionGeom(o, z); return [...toWorld(G.bx, G.by - 40 * G.p), 46 * G.p]; }
   if (o.type !== 'settlement') return [cx, cy, Math.max(0.8 * z, 12)];
   const lvl = settlementLevel(o);
   return [cx, cy - 0.15, z >= CFG.cityZoom ? Math.max((1.3 + lvl * 0.22) * z, 16) : 15 + lvl * 3];
@@ -7986,14 +8133,14 @@ function cardBuilding(b, ui) {
       else if (c.staff < 0.999) warn(`${c.short} is short of workers: working at ${Math.round(c.staff * 100)}%`);
       break;
     }
-    case 'burner': case 'nuclear': {
-      const nuke = b.type === 'nuclear', fuel = nuke ? 'uranium' : 'wood';
-      const per = nuke ? (c.pw.nukes ? (M.burnU || 0) / c.pw.nukes : 0) : (c.pw.burners ? M.burn / c.pw.burners : 0);
-      const load = per / (nuke ? CFG.power.nukeUranium : CFG.power.burnerWood);
+    case 'burner': case 'nuclear': case 'fusion': {
+      const nuke = b.type !== 'burner', fus = b.type === 'fusion', fuel = fus ? 'helium' : nuke ? 'uranium' : 'wood';
+      const per = fus ? (c.pw.fusions ? (M.burnHe || 0) / c.pw.fusions : 0) : nuke ? (c.pw.nukes ? (M.burnU || 0) / c.pw.nukes : 0) : (c.pw.burners ? M.burn / c.pw.burners : 0);
+      const load = per / (fus ? CFG.power.fusionHelium : nuke ? CFG.power.nukeUranium : CFG.power.burnerWood);
       hero('Makes', `${fmtNum(load * def.gen)} / ${fmtNum(def.gen)} MW`, 'p');
       bar(load, 'power');
       if (per <= (nuke ? 0.0001 : 0.001)) {
-        if ((c.res[fuel] || 0) < (nuke ? 0.05 : 1)) warn(`Out of ${fuel}: ${nuke ? 'mine some, or ship it in' : 'the fire is out'}`);
+        if ((c.res[fuel] || 0) < (fus ? 0.01 : nuke ? 0.05 : 1)) warn(fus ? 'Out of helium-3: shuttles bring it from the Moon' : `Out of ${fuel}: ${nuke ? 'mine some, or ship it in' : 'the fire is out'}`);
         else note('Idle: nothing needs its power right now');
       }
       break;
@@ -9187,6 +9334,7 @@ const BUILD_TIPS = {
   rig: () => `${say('Click', 'Tap')} a cabin or camp to upgrade it: 3x output, runs on power.`,
   solar: () => `Free power, forever.`,
   nuclear: () => `Huge power from uranium. Goes on the coast, or anywhere on the Moon.`,
+  fusion: () => `Vast power from the Moon's helium-3. Goes anywhere.`,
   mortar: () => `Shells enemies at war with you, by itself.`,
   turret: () => `Shoots enemy soldiers pushing into your land.`,
   airdef: () => `Shoots down shells and missiles near it.`,
@@ -9359,7 +9507,7 @@ function updateHud() {
     }
   }
   {                                                 // helium-3 shows up once this country has some or mines it
-    const u = C.res.helium || 0, rate = (C.rates || {}).helium || 0, show = u >= 0.01 || (C.prod && C.prod.helium > 0) || C.pw.rigDep.helium > 0;
+    const u = C.res.helium || 0, rate = (C.rates || {}).helium || 0, show = u >= 0.01 || (C.prod && C.prod.helium > 0) || C.pw.rigDep.helium > 0 || C.pw.fusions > 0;
     $('res-helium').style.display = show ? '' : 'none';
     if (show) {
       const cap = storeOf(C, 'helium'), f = cap ? clamp(u / cap, 0, 1) : 0;
@@ -9368,8 +9516,9 @@ function updateHud() {
         <div title="Helium-3: from the Moon's glittering deposits" style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
         <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : '#dfe6f5'};border-radius:2px"></div></div>`;
       const el = $('rate-helium');
-      el.textContent = `+${rate.toFixed(3)}/s`;
+      el.textContent = `${rate < 0 ? '' : '+'}${rate.toFixed(3)}/s`;
       el.classList.toggle('zero', Math.abs(rate) < 0.0005);
+      el.classList.toggle('neg', rate < -0.0005);
     }
   }
   {                                                 // uranium shows up once this country has some, mines it, or runs a plant
@@ -9588,6 +9737,7 @@ function updateHover() {
   } else if (bdef.gen) {
     html += `<div class="g">+${bdef.gen} MW power${TC ? ' for ' + TC.short : ''}</div>`;
     if (type === 'burner') html += `<div class="d">Burns up to ${CFG.power.burnerWood} wood/s, only as much as is needed</div>`;
+    if (type === 'fusion') html += `<div class="d">Burns up to ${CFG.power.fusionHelium} helium-3/s, only as much as is needed${TC ? ` · ${TC.short} has ${fmtNum(TC.res.helium || 0)} helium-3` : ''}</div>`;
     if (type === 'nuclear') html += `<div class="d">Burns up to ${CFG.power.nukeUranium} uranium/s, only as much as is needed${TC ? ` · ${TC.short} has ${fmtNum(TC.res.uranium || 0)} uranium` : ''}.${onMoon(t.i) ? '' : ' Must be on the coast.'}</div>`;
   } else if (type === 'rig' || bdef.on) {
     const R = CFG.collectorReach, rate = w => DEP_TYPES.filter(k => w[k]).map(k => `${(w[k] * CFG.prodPerTile[k] * (POWERED(type) ? CFG.power.rigMult : 1)).toFixed(type === 'extractor' ? 2 : 1)} ${DEP_RES[k]}/s`).join(' · ');
