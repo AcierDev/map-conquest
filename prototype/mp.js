@@ -263,6 +263,7 @@ const NET = (() => {
     for (const p of game.pushes) { num(p.budget); num(p.work); }
     for (const f of game.flights) { num(f.x); num(f.y); num(f.fuel); }
     for (const L of game.links) num(L.t);
+    for (const b of game.buildings) if (b.harm) { num(b.i); num(b.harm); }   // damaged cities' hit points
     return h >>> 0;
   }
 

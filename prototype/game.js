@@ -48,6 +48,7 @@ const CFG = {
   // A new city must be at least `spacing` tiles from every other city. Each city protects the land in its `zone`:
   // while it has people, enemies can't claim that land, and pushing into it fights the city's people one for one
   // until none are left. Shelling alone never takes a city below `shellFloor` of its housing: only troops finish it.
+  // (Shells and missiles knock down a city's hit points, which shrinks its housing down to that same floor: see CFG.cityHp.)
   // Each city also stores goods: `store` x the per-city amounts in CFG.storage.
   // People above a country's housing die off slowly (`shrink` = share of the excess per second).
   settlement: { reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, unpowered: 300, shellFloor: 0.1,
@@ -203,20 +204,25 @@ const CFG = {
   // weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground),
   // the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()).
   // A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land.
-  // Settlements are never damaged or destroyed: a hit kills `kill` (a share) of the people living there, so each hit
-  // takes fewer and a settlement never empties. It keeps its capacity, but stops regrowing for `underFire` seconds
-  // after the last hit, so steady shelling bleeds it and it recovers once the shelling stops.
+  // Settlements are never destroyed (only a nuclear bomb wipes them out). A hit kills `kill` (a share) of the people
+  // living there, and knocks `hpHit` off the city's hit points (100% when healthy). A city at 60% houses 60% of its
+  // housing (and stores 60%, and draws power for 60%); everyone above that dies at once. At 0% it still stands, at
+  // `settlement.shellFloor` of its housing, and is still its owner's: only troops take it. A city hit in the last
+  // `underFire` seconds doesn't regrow its people or its hit points.
   // hp: hits any other building can take before it is destroyed. Damage repairs itself, one hit every `repairSec`.
   hp: { other: 2, repairSec: 15 },
   underFire: 25,
+  // city hit points: `regrow` = share of full health a city gets back per minute once it's no longer under fire
+  // (0 = never: a damaged city stays damaged; 0.02 = 50 minutes from 0% to 100%; 0.1 = 10 minutes)
+  cityHp: { regrow: 0.02 },
   // air defense: shoots down an incoming shell or missile whose target is within `range` of it, if loaded and paid for
   airDefense: { range: 14, reload: 3, cost: { iron: 8 } },
   // gun turret: kills soldiers of a push whose front is within `range`, `kills` a second, paying `iron` per soldier
   turret: { range: 9, kills: 6, iron: 0.15 },
   mortarReserve: 20,           // your mortars fire by themselves, but not below this much iron
   weapons: {
-    shell:   { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.04, speed: 9, minDur: 1.4, arc: 0.6, cost: { iron: 5 } },
-    missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 5, kill: 0.2, speed: 14, minDur: 3.5, arc: 0.35, cost: { wood: 10, iron: 60 } },
+    shell:   { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 0.05, speed: 9, minDur: 1.4, arc: 0.6, cost: { iron: 5 } },
+    missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 5, kill: 0.05, hpHit: 0.2, speed: 14, minDur: 3.5, arc: 0.35, cost: { wood: 10, iron: 60 } },
     // a nuclear bomb: `wipe` destroys every building in the blast, cities included, and kills everyone living there;
     // `noIntercept`: air defense can't touch it
     nuke:    { name: 'Nuclear bomb', range: 220, reload: 90, radius: 16, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { iron: 200, uranium: 50 } },
@@ -1441,7 +1447,7 @@ function recomputeNations() {
   for (const n of game.nations) { n.cap = 0; n.ironCap = CFG.storage.iron.base; }
   for (const b of game.buildings) if (b.type === 'settlement' && aiOf[b.i]) {
     const n = game.nations[aiOf[b.i] - 1];
-    n.cap += settlementCap(b); n.ironCap += CFG.storage.iron.city * levelDef(cityLevel(b)).store;
+    n.cap += settlementCap(b); n.ironCap += CFG.storage.iron.city * levelDef(cityLevel(b)).store * hpShare(b);
   }
   for (const n of game.nations) {
     if (n.tiles) { n.lx = n.sx / n.tiles + 0.5; n.ly = n.sy / n.tiles + 0.5; }
@@ -1702,7 +1708,7 @@ function aiFire() {
       for (const q of yours) { const d = tileDist(q.i, bx, by); if (d < bd && (!shell || isMilitary(q))) { bd = d; tgt = tileCenter(q.i); } }
       if (!tgt && shell && n.hostile) {           // at war with no weapon of yours in range: it shells your cities' people
         let bc = Wp.range;
-        for (const q of yours) { const d = tileDist(q.i, bx, by); if (q.type === 'settlement' && d < bc && (q.pop || 0) > shellFloor(q) + 1) { bc = d; tgt = tileCenter(q.i); } }
+        for (const q of yours) { const d = tileDist(q.i, bx, by); if (q.type === 'settlement' && d < bc && shellable(q)) { bc = d; tgt = tileCenter(q.i); } }
       }
     }
     if (!tgt) continue;
@@ -2909,14 +2915,46 @@ function upgradeStep(lvl) {
 const poweredShare = c => c && c.pw && c.pw.capPow > 0 ? clamp((c.powCap || 0) / c.pw.capPow, 0, 1) : 0;
 // how many people a city houses right now: its unpowered housing, plus the part of the rest its country can power.
 // An AI nation's cities count as fully powered.
-function settlementCap(b) {
-  const lvl = cityLevel(b);
+// A damaged city houses only its hit points' share of that (but never less than the shell floor); `whole`: as if healthy.
+function settlementCap(b, whole) {
+  const lvl = cityLevel(b), k = whole ? 1 : hpShare(b);
   const extra = b.garrison || 0;                   // a garrison (the ?garrison= cheat): that many more people it holds
-  if (!owner[b.i]) return levelDef(lvl).housing + extra;
-  return unpoweredHousing(lvl) + poweredHousing(lvl) * poweredShare(countryAt(b.i)) + extra;
+  if (!owner[b.i]) return levelDef(lvl).housing * k + extra;
+  return (unpoweredHousing(lvl) + poweredHousing(lvl) * poweredShare(countryAt(b.i))) * k + extra;
 }
-// the people a city may not be shelled below (only troops finish it)
-const shellFloor = b => CFG.settlement.shellFloor * settlementCap(b);
+// a city's hit points, 0..1 (b.harm = the share lost; 0 or missing = healthy, so old saves load as healthy)
+const cityHp = b => 1 - clamp(b.harm || 0, 0, 1);
+const hpPct = b => `${Math.round(cityHp(b) * 100)}%`;
+// the share of its housing (and storage, and power) a city has right now: its hit points, down to the shell floor
+const hpShare = b => Math.max(cityHp(b), CFG.settlement.shellFloor);
+// the people a city may not be shelled below (only troops finish it): the floor of its housing when healthy
+const shellFloor = b => CFG.settlement.shellFloor * settlementCap(b, true);
+// worth shelling: it still has hit points to lose, or people above its floor
+const shellable = b => (b.harm || 0) < 1 || (b.pop || 0) > shellFloor(b) + 1;
+// a shell or missile lands on a city: `frac` of its people die, it loses `hit` of its hit points, and whoever no longer
+// has a home there dies too. Returns how many died.
+function damageCity(b, frac, hit) {
+  let died = shellCity(b, frac);
+  const was = hpShare(b), cap = settlementCap(b) - (b.garrison || 0);
+  b.harm = Math.min(1, (b.harm || 0) + hit);
+  const now = cap * hpShare(b) / was + (b.garrison || 0);   // (the country's power share holds until the next recompute)
+  if ((b.pop || 0) > now) died += hurtCity(b, b.pop - now);
+  b.hitAt = game.time;                             // and it stops regrowing for a while
+  b.hitFx = game.time;
+  game.bldDirty = true;                            // it houses, stores and draws less now
+  return died;
+}
+// once a second of game time: cities no longer under fire get back CFG.cityHp.regrow of their hit points a minute
+function regrowCities(dt) {
+  const R = CFG.cityHp.regrow;
+  if (!(R > 0) || Math.floor(game.time) === Math.floor(game.time - dt)) return;
+  for (const b of game.buildings) {
+    if (b.type !== 'settlement' || !b.harm || underFire(b)) continue;
+    b.harm = Math.max(0, b.harm - R / 60);
+    if (b.harm < 1e-9) b.harm = 0;
+    game.bldDirty = true;
+  }
+}
 // the nearest city (anyone's) closer to tile i than CFG.settlement.spacing, or null: no new city may go there
 function crowdingCity(i) {
   const x = i % W, y = (i / W) | 0, R = CFG.settlement.spacing;
@@ -3027,7 +3065,7 @@ function fightCity(b, k, mine) {
   }
   return fell;
 }
-// hits a building can take (settlements take none: a hit costs them people instead)
+// hits a building can take (settlements have hit points as a share instead: see damageCity)
 const hpOf = () => CFG.hp.other;
 // a settlement hit in the last `underFire` seconds: it isn't regrowing
 const underFire = b => b.type === 'settlement' && (b.hitAt ?? -Infinity) > game.time - CFG.underFire;
@@ -3110,9 +3148,9 @@ function recomputeBuildings() {
     if (!owner[b.i]) continue;                    // an AI nation's building
     const def = CFG.buildings[b.type], c = game.countries[countryOf[b.i]];
     if (b.type === 'settlement') {               // housing that needs no power, and what its levels add on power
-      const lvl = cityLevel(b);
-      c.capBase += unpoweredHousing(lvl) + (b.garrison || 0); c.pw.capPow += poweredHousing(lvl);   // (a garrison: the ?garrison cheat)
-      c.pw.cities++; c.pw.cityStore += levelDef(lvl).store;
+      const lvl = cityLevel(b), k = hpShare(b);    // a damaged city houses, powers and stores only its hit points' share
+      c.capBase += unpoweredHousing(lvl) * k + (b.garrison || 0); c.pw.capPow += poweredHousing(lvl) * k;   // (a garrison: the ?garrison cheat)
+      c.pw.cities++; c.pw.cityStore += levelDef(lvl).store * k;
     }
     if (def.store) for (const r in def.store) c.pw.depot[r] = (c.pw.depot[r] || 0) + def.store[r];
     if (def.use) c.pw.need += def.use;
@@ -3991,6 +4029,7 @@ function tick(dt) {
   landTimer += dt;
   if (game.netDirty && netTimer > 0.25) { recomputeNetwork(); netTimer = 0; landTimer = 0; }   // only when countries merge
   else if (game.bldDirty || (game.landDirty && landTimer > 0.3)) { recomputeBuildings(); landTimer = 0; }   // the border moved: settlements hold more (or less)
+  regrowCities(dt);                                // damaged cities mend (if CFG.cityHp.regrow says so)
 
   // settlements under fire don't regrow: each side only grows on the share of its capacity that isn't being shelled
   for (const c of game.countries) c.fireCap = 0;
@@ -4252,7 +4291,7 @@ function sendLinkCheat() {
   setTimeout(go, NET.on ? 3000 : 800);
 }
 // what a building remembers across a reload besides where it is: its tallies, and a launch pad's rocket and pause
-const KEPT = ['shots', 'stops', 'killed', 'rocket', 'paused', 'supply', 'up', 'pop', 'garrison'];
+const KEPT = ['shots', 'stops', 'killed', 'rocket', 'paused', 'supply', 'up', 'pop', 'garrison', 'harm'];
 function keptState(b) {
   let out = null;
   for (const k of KEPT) if (b[k]) (out || (out = {}))[k] = k === 'rocket' ? { iron: b.rocket.iron, fuel: b.rocket.fuel } : b[k];
@@ -4471,7 +4510,7 @@ function yourMortars() {
     let tgt = null, best = Wp.range, city = null, bestC = Wp.range;
     for (const q of theirs) {
       const d = tileDist(q.i, bx, by);
-      if (q.type === 'settlement') { if (d <= bestC && (q.pop || 0) > shellFloor(q) + 1) { bestC = d; city = q; } }
+      if (q.type === 'settlement') { if (d <= bestC && shellable(q)) { bestC = d; city = q; } }
       else if (d <= best) { best = d; tgt = q; }
     }
     tgt = tgt || city;
@@ -4591,11 +4630,8 @@ function explode(x, y, m) {
       removeBuilding(i);
     } else if (building[i]) {
       const b = buildingAt(i);
-      if (b.type === 'settlement') {               // never damaged: the hit kills a share of the people living there
-        shellCity(b, Wp.kill);
-        b.hitAt = game.time;                       // and it stops regrowing for a while
-        b.hitFx = game.time;
-      } else {
+      if (b.type === 'settlement') damageCity(b, Wp.kill, Wp.hpHit || 0);   // never destroyed: it loses hit points and people
+      else {
         b.dmg = (b.dmg || 0) + Wp.damage;
         b.hitFx = game.time;                       // it shudders where it stands
         if (b.dmg >= hpOf(b)) { removeBuilding(i); wrecked++; } else damaged++;
@@ -7906,6 +7942,7 @@ function drawTownCentres(z) {
   const zc = z * cam.cos, zs = z * cam.sin, hw = cw / 2, hh = ch / 2, ox = cam.x - 0.5, oy = cam.y - 0.5;
   const dots = z < TOWN_DOT_BELOW, hit = new Path2D(), byCol = {};
   const px = housePx(z), edge = px >= 4 ? 1 : 0.5, cs = px * 1.5, cEdges = new Path2D(), cCalm = new Path2D();
+  const dent = new Path2D();                       // damaged cities: the hit points they've lost, dark red from the top
   for (const b of game.buildings) {
     if (b.type !== 'settlement') continue;
     const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy;
@@ -7920,19 +7957,23 @@ function drawTownCentres(z) {
         if (b._dk !== k) { b._dk = k; b._dc = townDotCol(b.i); }
         (byCol[b._dc] || (byCol[b._dc] = new Path2D())).rect(x, y, d, d);
       }
+      if (b.harm > 0.02) dent.rect(x - 0.5, y - 0.5, d + 1, (d + 1) * Math.max(0.35, b.harm));
       continue;
     }
     const sx = cx - cs / 2, sy = cy - cs / 2;
     cEdges.rect(sx - edge, sy - edge, cs + edge * 2, cs + edge * 2); (underFire(b) ? hit : cCalm).rect(sx, sy, cs, cs);
+    if (b.harm > 0.02) dent.rect(sx, sy, cs, cs * b.harm);
   }
   if (dots) {
     for (const c in byCol) { ctx.fillStyle = c; ctx.fill(byCol[c]); }
     ctx.fillStyle = `rgba(255,122,107,${0.6 + 0.4 * Math.sin(performance.now() / 160)})`; ctx.fill(hit);
+    ctx.fillStyle = 'rgba(110,22,18,0.85)'; ctx.fill(dent);
     return;
   }
   ctx.fillStyle = 'rgba(20,26,37,0.85)'; ctx.fill(cEdges);
   ctx.fillStyle = '#f2d98a'; ctx.fill(cCalm);
   ctx.fillStyle = '#ff7a6b'; ctx.fill(hit);
+  ctx.fillStyle = 'rgba(110,22,18,0.9)'; ctx.fill(dent);
 }
 function reachRing(i, color, z, dash = [7, 6], R = CFG.settlement.reach) {
   const [sx, sy] = toScreen(...tileCenter(i));
@@ -8008,7 +8049,7 @@ function drawSettlementHover(z) {
   const r = ringGeom(b, z)[2] + 2;                 // just below the ring the pointer puts round it
   const pw = !foe && owner[b.i] && poweredHousing(cityLevel(b)) > 0 ? ` (${Math.round(poweredShare(who) * 100)}% powered)` : '';
   if (z >= CFG.cityZoom * 0.5 && b !== inspected) reachRing(b.i, foe ? foe.hex : 'rgba(242,193,78,0.7)', z, [5, 6], zoneOf(b));   // the land it protects
-  pill(best.sx, best.sy + r + 16, `${cityName(b)}${pw} · ${fmtNum(pop)} / ${Math.round(cap)} people${underFire(b) ? ` · under attack, not growing (${fireLeft(b)}s)` : ''}`, { dot: foe ? foe.hex : OWN_HEX, size: 11 });
+  pill(best.sx, best.sy + r + 16, `${cityName(b)}${pw} · ${fmtNum(pop)} / ${Math.round(cap)} people${b.harm > 0.005 ? ` · ${hpPct(b)} hit points` : ''}${underFire(b) ? ` · under attack, not growing (${fireLeft(b)}s)` : ''}`, { dot: foe ? foe.hex : OWN_HEX, size: 11 });
 }
 // ---------- pointing and picking: a ring glides to whatever you point at; clicking one of yours opens its card ----------
 // Anything can be picked: a building, a truck or boat you drove out, a train or cargo ship on its route, a bridge.
@@ -8261,18 +8302,25 @@ function cardBuilding(b, ui) {
   const powerWarn = () => { if (c.sat < 0.999) warn(`Short of power: running at ${Math.round(c.sat * 100)}%`); };
   if (b.type === 'settlement') {
     const lvl = cityLevel(b), D = levelDef(lvl), cap = settlementCap(b), pop = b.pop || 0, ST = CFG.storage;
-    const unp = unpoweredHousing(lvl), maxPow = poweredHousing(lvl), powered = Math.max(0, cap - unp);
+    const unp = unpoweredHousing(lvl) * hpShare(b), maxPow = poweredHousing(lvl) * hpShare(b), powered = Math.max(0, cap - unp - (b.garrison || 0));   // (a damaged city: its hit points' share)
     const full = pop >= cap - 0.5, growing = !full && c.growth > 0.005;
     hero('People', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}`, '',
       underFire(b) ? `<span class="r">Under attack · ${fireLeft(b)}s</span>` : full ? 'Full' : growing ? '<span class="g">Growing</span>' : 'Waiting for people');
     bar(cap > 0 ? pop / cap : 0);
+    if (b.harm > 0.005) {                            // shelled: it houses, stores and draws power for its hit points' share
+      const hp = cityHp(b), lost = Math.round(settlementCap(b, true) - cap), R = CFG.cityHp.regrow;
+      row('Hit points', hpPct(b), hp > 0.5 ? '' : 'r');
+      bar(hp, hp > 0.5 ? 'gold' : 'bad');
+      note(`${fmtNum(lost)} homes wrecked by shelling.${hp <= CFG.settlement.shellFloor ? ' It can\'t fall lower: only troops can take it.' : ''} ` +
+        (R > 0 ? `Mends ${+(R * 100).toFixed(1)}% a minute${underFire(b) ? ' once the shelling stops' : ''}.` : 'It doesn\'t mend.'));
+    }
     if (maxPow > 0) {                                // from City up, the housing past `unpowered` runs on power
       const need = maxPow / S.perMW, have = powered / S.perMW;
       row('Power', `${fmtNum(have)} / ${fmtNum(need)} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');
       bar(powered / maxPow, 'power');
       if (maxPow - powered > 0.5) warn(`Short of power: ${fmtNum(Math.round(maxPow - powered))} homes stay empty. Build burners or solar in ${c.short}.`);
     }
-    raw(`<div class="ichips"><span>Protects ${D.zone} tiles</span><span>Stores ${fmtNum(ST.wood.city * D.store)} wood and stone</span></div>`);
+    raw(`<div class="ichips"><span>Protects ${D.zone} tiles</span><span>Stores ${fmtNum(ST.wood.city * D.store * hpShare(b))} wood and stone</span></div>`);
     raw(upgradePanel(b, c));
     return [D.name, settleSprite(b, lvl - 1), c.full];
   }
@@ -8408,6 +8456,7 @@ const CARD_ICO = {
   clock: 'M8 14.2A6.2 6.2 0 1 0 8 1.8a6.2 6.2 0 0 0 0 12.4zM8 4.8v3.6l2.4 1.6',
   range: 'M8 14.2A6.2 6.2 0 1 0 8 1.8a6.2 6.2 0 0 0 0 12.4zM8 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z',
   warn: 'M8 1.8 1.2 13.8h13.6zM8 6.4v3.4M8 11.6v.4',
+  heart: 'M8 13.6S2 9.9 2 5.8a3 3 0 0 1 6-.9 3 3 0 0 1 6 .9c0 4.1-6 7.8-6 7.8z',
   check: 'M2.8 8.6 6.4 12 13.2 4.4',
   rocket: 'M8 1.5c2.6 2 3.6 5 3.1 9H4.9C4.4 6.5 5.4 3.5 8 1.5zM4.9 10.5 3 13.5M11.1 10.5l1.9 3',
   route: 'M2 12.5h3.5a2.5 2.5 0 0 0 0-5h-1a2.5 2.5 0 0 1 0-5H14'
@@ -8442,9 +8491,10 @@ function compactCard(o) {
   const lowPower = () => { if (c.sat < 0.999) stat('bolt', `${pct(c.sat)} power`, 'r'); };
   if (b.type === 'settlement') {
     const lvl = cityLevel(b), cap = settlementCap(b), pop = b.pop || 0, S2 = CFG.settlement;
-    const unp = unpoweredHousing(lvl), maxPow = poweredHousing(lvl), powered = Math.max(0, cap - unp);
+    const unp = unpoweredHousing(lvl) * hpShare(b), maxPow = poweredHousing(lvl) * hpShare(b), powered = Math.max(0, cap - unp - (b.garrison || 0));   // (a damaged city: its hit points' share)
     const full = pop >= cap - 0.5, growing = !full && c.growth > 0.005;
     if (underFire(b)) stat('warn', `Under attack ${fireLeft(b)}s`, 'r');
+    if (b.harm > 0.005) stat('heart', `${hpPct(b)} HP`, cityHp(b) > 0.5 ? '' : 'r');
     stat('person', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}${full ? ' · full' : growing ? ' ↑' : ''}`, growing ? 'g' : '');
     if (maxPow > 0) {
       stat('bolt', `${fmtNum(powered / S2.perMW)} / ${fmtNum(maxPow / S2.perMW)} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');
@@ -10285,12 +10335,17 @@ function drawMissiles(z) {
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.85, 0, 0, Math.PI * 2); ctx.fill();
   }
   // reload bars under every weapon that's reloading (yours and theirs)
-  if (z >= CFG.cityZoom * 0.5) for (const b of game.buildings) {   // a city under attack: its people are its health
-    if (b.type !== 'settlement' || !underFire(b)) continue;
-    const [sx, sy] = toScreen(...tileCenter(b.i)), w = Math.max(30, z * 2.4), f = clamp((b.pop || 0) / Math.max(1, settlementCap(b)), 0, 1), up = Math.max(16, z * 2);
+  if (z >= CFG.cityZoom * 0.5) for (const b of game.buildings) {   // a damaged city (or one under attack): its hit points
+    if (b.type !== 'settlement' || !(b.harm > 0.005 || underFire(b))) continue;
+    const [sx, sy] = toScreen(...tileCenter(b.i)), w = Math.max(36, z * 2.4), f = cityHp(b), up = Math.max(18, z * 2.6) + 15;   // (just over its name tag)
     ctx.fillStyle = 'rgba(20,26,37,0.9)'; ctx.fillRect(sx - w / 2 - 1, sy - up - 1, w + 2, 7);
     ctx.fillStyle = '#5a2320'; ctx.fillRect(sx - w / 2, sy - up, w, 5);
     ctx.fillStyle = f > 0.5 ? '#7bd389' : f > 0.2 ? '#f2c14e' : '#ff7a6b'; ctx.fillRect(sx - w / 2, sy - up, w * f, 5);
+    {                                              // and the number beside it
+      ctx.font = '600 10px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,26,37,0.9)'; ctx.strokeText(hpPct(b), sx + w / 2 + 4, sy - up + 2.5);
+      ctx.fillStyle = '#e8edf5'; ctx.fillText(hpPct(b), sx + w / 2 + 4, sy - up + 2.5);
+    }
   }
   if (z >= CFG.cityZoom) for (const b of game.buildings) {      // how much more a damaged building can take
     if (!b.dmg || b.type === 'settlement') continue;
