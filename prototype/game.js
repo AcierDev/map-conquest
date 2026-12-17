@@ -7584,7 +7584,7 @@ function drawDetail(V, z) {
     if (b.type === 'port' && RAS.portHouse) { drawPort(b, z, k); continue; }
     if (b.type === 'station' && RAS.stationHouse) { drawRailStation(b, z, k); continue; }
     if (b.type === 'pad' && RAS.padDeck) continue;   // (drawn with its rocket: see drawRockets)
-    drawSprite(skinOf(b.type, b.i), x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * (b.type === 'solar' ? 1.15 : b.type === 'pad' ? 1.7 : b.type === 'extractor' ? EXTRACTOR_SIZE : 1.25));
+    drawSprite(skinOf(b.type, b.i), x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * spriteTiles(b.type));
   }
   for (const b of game.buildings) {               // workers out on the tiles, then smoke on top of everything
     const x = b.i % W, y = (b.i / W) | 0;
@@ -7862,6 +7862,8 @@ function drawSettlementDetail(b, z) {
 // The helium-3 extractor's kiln at work: its coils and hot end pulse with light, heat shimmers up off it, and the
 // radiators behind glow with the waste heat. Dark when it has no power. Drawing only.
 const EXTRACTOR_SIZE = 2.4;                       // tiles across: a big plant (its sprite is 64x64)
+// how many tiles across a building's sprite is drawn on the map (the placing preview uses the same, so you see its real size)
+const spriteTiles = type => type === 'solar' ? 1.15 : type === 'pad' ? 1.7 : type === 'extractor' ? EXTRACTOR_SIZE : 1.25;
 function drawKiln(b, z) {
   const e = effortOf(b);
   if (e <= 0.01) return;
@@ -8571,16 +8573,35 @@ const housePx = z => Math.max(z * 0.82, 1.7);
 // the far layer's contents, into g in screen coordinates: everything up to m pixels past the screen's edges.
 // Returns true if an icon wasn't loaded yet (so it's redrawn shortly).
 const farTier = z => (z >= CFG.cityZoom ? 2 : z >= FAR_MARK ? 1 : 0);
+// a building in the middle view, into g: its real look at its real size, just smaller (the big plants their bodies,
+// without the animation). True when drawn; false when its picture hasn't loaded yet; null when it has none.
+function farSprite(g, b, z) {
+  if (b.type === 'nuclear' || b.type === 'fusion') {
+    if (onMoon(b.i)) return null;
+    const nuke = b.type === 'nuclear', body = nuke ? nukeBody || (nukeBody = paintNukeBody()) : fusionBody || (fusionBody = paintFusionBody());
+    const G = nuke ? nukeGeom(b, z) : fusionGeom(b, z), f = nuke ? G.flip : 1;
+    g.save(); g.imageSmoothingEnabled = true; g.translate(G.bx, G.by); g.scale(G.p * f, G.p); g.drawImage(body, -NUKE.ox, -NUKE.oy); g.restore();
+    return true;
+  }
+  const name = b.type === 'pad' && RAS.padDeck ? 'pad' : skinOf(b.type, b.i), ras = RAS[name];
+  if (!ras) return SHAPES[name] ? false : null;
+  const S = b.type === 'pad' ? z * 4 : Math.max(z * spriteTiles(b.type), 12), [sx, sy] = toScreen(...tileCenter(b.i));   // (never so small it can't be made out)
+  g.save(); g.imageSmoothingEnabled = true; g.drawImage(ras[S * dpr > 44 ? 0 : 1], sx - S / 2, sy - S / 2, S, S); g.restore();
+  return true;
+}
 function paintFar(g, z, m, tier, moon = false) {
   const zc = z * cam.cos, zs = z * cam.sin, hw = cw / 2, hh = ch / 2, ox = cam.x - 0.5, oy = cam.y - 0.5;   // toScreen, inlined
   const off = (sx, sy, r) => sx < -m - r || sy < -m - r || sx > cw + m + r || sy > ch + m + r;
   let miss = false;
-  if (tier === 2) {                                // middle view: buildings as solid squares, one shape per colour
+  if (tier === 2) {                                // middle view: each building as its own sprite, shrunk (a square until it loads)
     const sq = {};
     for (const b of game.buildings) {
       if (b.type === 'settlement' || onMoon(b.i) !== moon) continue;
       const [sx, sy] = toScreen(b.i % W, (b.i / W) | 0);
-      if (off(sx, sy, z)) continue;
+      if (off(sx, sy, z * 4)) continue;
+      const drawn = farSprite(g, b, z);
+      if (drawn) continue;
+      if (drawn === false) miss = true;
       if (b.type === 'nuclear' || b.type === 'fusion') { (sq[b.type] || (sq[b.type] = new Path2D())).rect(sx - z * 0.6, sy - z * 0.6, z * 2.2, z * 2.2); continue; }   // a landmark: bigger
       (sq[b.type] || (sq[b.type] = new Path2D())).rect(sx + z * 0.12, sy + z * 0.12, z * 0.76, z * 0.76);
     }
@@ -11260,7 +11281,7 @@ function updateHoverTip() {
     html += `<div class="g">+${bdef.fuel} fuel/s on full power · uses ${bdef.use} MW</div>`;
     html += `<div class="d">${TC && TC.pw.pads ? 'Lays a pipe to your nearest launch pad by itself' : 'No launch pad in this country yet: the fuel needs one to go to'}</div>`;
   } else if (type === 'pad') {
-    html += `<div class="g">Holds ${bdef.tank} rocket fuel and builds rockets</div>`;
+    html += `<div class="g">Holds ${CFG.rocket.tank} rocket fuel and builds rockets</div>`;
     html += `<div class="d">Ice drills in this country pipe their fuel here by themselves. Each rocket takes ${CFG.rocket.iron} iron, then ${CFG.rocket.tank} fuel.</div>`;
   } else if (type === 'port') html += `<div class="d">Must be on the coast. Launch boats from it.</div>`;
   else html += `<div class="d">Links to your nearest station by rail.</div>`;
@@ -11841,8 +11862,18 @@ function drawBuildPreview(z) {
   ctx.fillRect(sx, sy, z, z);
   ctx.strokeStyle = ok ? '#7bd389' : '#ff7a6b'; ctx.lineWidth = 2;
   ctx.strokeRect(sx, sy, z, z);
-  if (z >= CFG.cityZoom) drawSprite(skinOf(type, t.i), t.x + 0.5, t.y + 0.5, z * 1.3, 0.6);
+  if (z >= CFG.cityZoom) {                         // the building itself, faded, at the size it will really be
+    ctx.save(); ctx.globalAlpha = 0.6;
+    try {
+      if (type === 'nuclear' || type === 'fusion') {   // the big plants: drawn as they will stand, towers, sea pipe and all
+        if (!PREVIEW_B || PREVIEW_B.i !== t.i || PREVIEW_B.type !== type) PREVIEW_B = { i: t.i, type };
+        if (type === 'fusion') drawFusion(PREVIEW_B, z, 1); else drawNuclear(PREVIEW_B, z, 1);
+      } else if (type === 'pad') drawSprite(RAS.padDeck ? 'pad' : skinOf(type, t.i), t.x + 0.5, t.y + 0.5, RAS.padDeck ? rocketSize(z) : z * spriteTiles(type));
+      else drawSprite(skinOf(type, t.i), t.x + 0.5, t.y + 0.5, z * spriteTiles(type));
+    } finally { ctx.restore(); }
+  }
 }
+let PREVIEW_B = null;                              // the would-be plant the placing preview draws (kept, so its sea side is worked out once)
 
 // ======================================================================
 // main loop
