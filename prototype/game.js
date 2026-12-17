@@ -224,7 +224,7 @@ const CFG = {
   turret: { iron: 0.05, slow: 2, aiMaxLevel: 2, levels: [
     { name: 'Gun turret', kills: 50, range: 10 },
     { name: 'Heavy turret', kills: 100, range: 12, unlock: 800, cost: { iron: 300 } },
-    { name: 'Fortress turret', kills: 200, range: 14, unlock: 1500, cost: { iron: 400, uranium: 10 } }] },
+    { name: 'Fortress turret', kills: 1000, range: 14, unlock: 1500, cost: { iron: 400, uranium: 10 } }] },
   mortarReserve: 20,           // your mortars fire by themselves, but not below this much iron
   weapons: {
     shell:   { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 0.05, speed: 9, minDur: 1.4, arc: 0.6, cost: { iron: 5 } },
@@ -5025,7 +5025,7 @@ function gunStep(dt) {
     if (P != null) { const C = countryAt(b.i); if (!C || C.res.iron < cost) continue; C.res.iron -= cost; b.killed = (b.killed || 0) + kill; }
     else { const n = game.nations[k]; if (!n.alive || (n.iron || 0) < cost) continue; n.iron -= cost; }
     tgt.budget -= kill;
-    // one number a second: the soldiers this turret shot in that second (-50 a gun turret, -100 heavy, -200 fortress)
+    // one number a second: the soldiers this turret shot in that second (-50 a gun turret, -100 heavy, -1000 fortress)
     if (b.fire == null || game.time - b.fire > 0.5) { b.acc = 0; b.accT = game.time; }   // (a new burst starts its own count)
     b.fire = game.time; b.aim = [tgt.lx ?? bx, tgt.ly ?? by];
     b.acc = (b.acc || 0) + kill;
