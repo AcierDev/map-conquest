@@ -10083,6 +10083,7 @@ function updatePcButtons() {
   const f = document.querySelector('#tbar [data-act="fire"]'), n = document.querySelector('#tbar [data-act="nuke"]');
   if (f.classList.contains('on') !== firing) f.classList.toggle('on', firing);
   if (n.classList.contains('on') !== nuking) n.classList.toggle('on', nuking);
+  const all = $('mt-all'); if (all.classList.contains('on') !== menuOpen) all.classList.toggle('on', menuOpen);   // the All tile beside the build bar
 }
 // which buttons make sense right now
 let barH = { bottom: -1, top: -1 };

@@ -777,5 +777,22 @@ body.picking #bottom,body.picking #tbar,body.picking #inspect,body.picking #mtab
   #inspect .ibtn[data-act="aim"] { --f1: #ff7a6a; --f2: #e0453a; --sh: #8f2018; --txt: #fff; color: #fff; font-size: 15px;
     background: linear-gradient(var(--f1), var(--f2)); box-shadow: 0 4px 0 var(--sh), 0 6px 12px rgba(0, 0, 0, 0.3); }
   #inspect .ibtn[data-act="aim"][data-n="nuke"] { --f1: #6fdc5a; --f2: #2fa33a; --sh: #17601f; }
+  /* Build lives beside the build bar as an "All" tile (like phones), not at the top right */
+  #buildbtn { display: none; }
+  #build { order: 0; } #mt-all { order: 1; } #people { order: 2; }
+  #mt-all {
+    display: flex; flex-direction: column; align-items: center; position: relative; width: 72px; height: 104px; padding: 10px 0 0;
+    border-radius: 12px; cursor: pointer; background: rgba(20, 26, 37, 0.94); border: 1px solid rgba(0, 0, 0, 0.3);
+    color: var(--text); font: 700 12.5px inherit; font-family: inherit; gap: 6px;
+  }
+  #mt-all::before {                                /* four little squares: everything you can build */
+    content: ''; width: 46px; height: 46px; border-radius: 8px; flex: none;
+    background: linear-gradient(var(--accent), var(--accent)) 11px 11px / 10px 10px no-repeat, linear-gradient(var(--accent), var(--accent)) 25px 11px / 10px 10px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 11px 25px / 10px 10px no-repeat, linear-gradient(var(--accent), var(--accent)) 25px 25px / 10px 10px no-repeat, #2a3348;
+  }
+  #mt-all::after { content: 'E'; position: absolute; top: 7px; right: 7px; width: 14px; height: 14px; border-radius: 3px; background: #2a3348; font-size: 9.5px; font-weight: 700; color: var(--dim); display: grid; place-items: center; }
+  #mt-all:hover { background: #222a3c; }
+  #mt-all.on { background: var(--panel-hi); border: 2px solid var(--accent); color: var(--accent); }
+  #mt-all .newn:not(:empty) { position: absolute; top: -8px; left: -6px; margin: 0; padding: 0 6px; font-size: 10.5px; line-height: 17px; }
   #inspect .ibtn kbd { font: 700 11px inherit; font-family: inherit; margin-left: 6px; padding: 0 6px; border-radius: 5px; background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.35); }
 }
