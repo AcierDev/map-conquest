@@ -419,8 +419,11 @@ canvas#game.building { cursor: copy; }
 /* ---------- phones ---------- */
 @media (max-width: 760px) {
   /* the top bar: wood, stone and iron; the arrow at its end opens the rest (country, power, territory, fuel, uranium, time) */
-  #topbar { height: auto; flex-wrap: nowrap; gap: 2px; padding: calc(5px + env(safe-area-inset-top)) 84px 5px 6px; cursor: pointer; }
-  #topbar:not(.open) { min-height: calc(34px + env(safe-area-inset-top)); }
+  /* two lines: your country's name (beside the arrow and menu buttons), then wood, stone and iron as amount / storage */
+  #topbar { height: auto; flex-wrap: wrap; gap: 0 2px; padding: env(safe-area-inset-top) 0 5px 6px; cursor: pointer; }
+  #topbar .res.country { flex: 1 1 100% !important; min-width: 0; height: 34px; margin-right: 84px; padding: 0 4px !important; gap: 7px; border-right: none; }
+  #topbar .res.country .lbl { display: none !important; }
+  #topbar .res.country .val { font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; }
   /* the bar's last two buttons: the arrow, and the menu (three lines) that opens more options */
   #mt-topbtns { display: flex; position: fixed; z-index: 12; top: env(safe-area-inset-top); right: 0; height: 34px; }
   #mt-topbtns button { width: 40px; height: 100%; padding: 0; border: 0; border-left: 1px solid var(--line); background: none; color: var(--text); font-size: 15px; cursor: pointer; }
@@ -433,13 +436,14 @@ canvas#game.building { cursor: copy; }
   #mt-morepanel.show { display: flex; flex-direction: column; gap: 6px; position: fixed; z-index: 12; top: calc(var(--top-h, 40px) + 6px); right: 6px; width: 190px; padding: 8px; }
   #mt-morepanel button { padding: 11px 12px; border-radius: 9px; background: #1b2231; border: 1px solid #3a4560; color: var(--text); font-weight: 700; font-size: 13px; text-align: left; }
   #topbar:not(.open) .res { flex: 1 1 0; min-width: 0; padding: 0 3px; gap: 5px; border-right: none; }
-  #topbar:not(.open) .res:not(.main), #topbar:not(.open) .spacer, #topbar:not(.open) .lbl { display: none !important; }
-  #topbar:not(.open) .val span[style], #topbar:not(.open) .val div[style] { display: none; }
+  #topbar:not(.open) .res:not(.main):not(.country), #topbar:not(.open) .spacer, #topbar:not(.open) .lbl { display: none !important; }
+  #topbar:not(.open) .val div[style] { display: none; }
+  #topbar:not(.open) .res.main .val { font-size: 13px; }
+  #topbar:not(.open) .res.main .val > span[style]:not(.incoming) { font-size: 11px !important; opacity: 0.6 !important; }
   #topbar:not(.open) .val .incoming { display: inline; font-size: 10px; margin-left: 2px; }
   #topbar:not(.open) .ic { width: 18px; height: 18px; }
-  #topbar.open { flex-wrap: wrap; gap: 3px; padding-top: calc(4px + env(safe-area-inset-top)); }
+  #topbar.open { gap: 3px; padding-right: 6px; }
   #topbar.open .res { flex: 1 1 30%; min-width: 0; padding: 2px 4px; gap: 5px; border-right: none; overflow: hidden; }
-  #topbar.open .res.country { flex: 1 1 100%; min-width: 0; }
   #topbar .spacer, #topbar .res:nth-last-child(2) { display: none; }   /* the view name */
   #topbar .res .lbl { gap: 4px; }
   #topbar .ic { width: 18px; height: 18px; }

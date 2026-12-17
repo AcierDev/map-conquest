@@ -9088,8 +9088,8 @@ function bindTouchButtons() {
   $('bottom').dataset.tab = 'build';
   $('mt-all').addEventListener('click', () => toggleBuildMenu());
   // phones: the top bar is one row of numbers; a tap opens the full details, another closes them
-  $('topbar').addEventListener('click', () => {
-    if (innerWidth > 760) return;
+  $('topbar').addEventListener('click', e => {
+    if (innerWidth > 760 || e.target.closest('.res.country')) return;   // (phones: the country's name flies there instead)
     const open = $('topbar').classList.toggle('open');
     $('mt-expand').classList.toggle('on', open);
   });
