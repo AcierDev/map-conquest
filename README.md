@@ -6,7 +6,7 @@ A Factorio-style growth game played entirely from a **map view**, in the spirit 
 
 **▶ Play Map Conquest in your browser:** https://yclen.github.io/map-conquest/
 
-The link opens the home page: a little animated settlement, **Play solo**, **Host a multiplayer game**, and the list of **live games**. Every multiplayer game is public: while its host's tab is open it shows up in that list for anyone on the home page, with a Join button (up to 8 players). The home page lives in [`index.html`](index.html) and [`home/`](home/); hosted games announce themselves to it from [`prototype/mp.js`](prototype/mp.js) (`lobbyAnnounce`), over the same peer-to-peer connection the shared worlds use.
+The link opens the home page: a little animated settlement, **Start a game** and **Join a game**. There is no solo mode: every game runs in its player's browser and is public, so while its tab is open it shows up under Join a game for anyone on the home page, with a Join button (up to 8 players). Offline, a game just plays on unlisted. The home page lives in [`index.html`](index.html) and [`home/`](home/); hosted games announce themselves to it from [`prototype/mp.js`](prototype/mp.js) (`lobbyAnnounce`), over the same peer-to-peer connection the shared worlds use.
 
 **Your game autosaves in your browser** every 10 seconds; just open the link again to carry on. Press **N** in game for a fresh map.
 

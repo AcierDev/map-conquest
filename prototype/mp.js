@@ -281,10 +281,11 @@ const NET = (() => {
       game.players = [{ name: localName() || 'Host', col: PLAYER_COL[0] }];
       game.peaks = [game.peakPop];
       game.rs = (crypto.getRandomValues(new Uint32Array(1))[0] | 0) || 1;
-    }
+    } else if (game.players[0] && game.players[0].name === 'Host' && localName()) game.players[0].name = localName();   // (opened before you'd typed a name)
     useSharedRandom();
     try { tokens = JSON.parse(localStorage.getItem('mf-mp-tokens-' + S.room)) || {}; } catch (e) { tokens = {}; }
     history.replaceState(null, '', `${location.pathname}?seed=${SEED}&host=${S.room}`);
+    try { localStorage.setItem('mf-mp-myroom', JSON.stringify({ seed: SEED, room: S.room })); } catch (e) { /* storage blocked */ }
     saveGame();
     connect();
     renderPlayers();
@@ -322,11 +323,20 @@ const NET = (() => {
   }
 
   // ---------------------------------------------------------------- the connection
+  let offlineSaid = false;
   async function connect() {
     status(S.role === 'host' ? 'Opening your world to friends…' : 'Connecting…');
     let lib;
     try { lib = await import(LIB); }
-    catch (e) { return refuse('Could not load the multiplayer library. Check your connection and reload.'); }
+    catch (e) {
+      // offline (or the library's CDN is down): a host just plays on, unlisted, and tries again in a while
+      if (S.role === 'host') {
+        status('');
+        if (!offlineSaid) { offlineSaid = true; toast("You're offline, so this game isn't listed for others to join. It will be once you're back online."); }
+        return setTimeout(connect, 30000);
+      }
+      return refuse('Could not load the multiplayer library. Check your connection and reload.');
+    }
     room = lib.joinRoom({ appId: 'factory-conquest-shared-worlds' }, 'fc-' + S.room);
     for (const a of ['hello', 'nope', 'ticks', 'cmd', 'snap', 'resync', 'who']) tx[a] = room.makeAction(a);
     if (S.role === 'host') {
@@ -344,7 +354,7 @@ const NET = (() => {
         renderPlayers();
       };
       status('');
-      showInvite();
+      if (offlineSaid) toast('Back online: your game is listed under Join a game now.', { good: true });
       lobbyAnnounce(lib);
     } else {
       tx.nope.onMessage = m => refuse(m && m.why === 'full' ? 'This world is full.' : 'The host is on another version of the game. Reload both pages and try again.');
@@ -383,7 +393,7 @@ const NET = (() => {
     };
     const card = () => ({
       v: 1, proto: PROTO, room: S.room, seed: SEED, name: gname(), host: (game.players && game.players[0] && game.players[0].name) || 'Host',
-      col: (game.players && game.players[0] && game.players[0].col) || PLAYER_COL[0], players: 1 + members.size, max: MAX_PLAYERS, since: S.debug.since || (S.debug.since = since),
+      col: (game.players && game.players[0] && game.players[0].col) || PLAYER_COL[0], players: 1 + members.size, max: MAX_PLAYERS, since: S.debug.since || (S.debug.since = since), opened: Math.round(performance.timeOrigin),
     });
     const send = target => { try { ad.send(card(), target ? { target } : undefined); } catch (e) { /* not connected yet */ } };
     lobby.onPeerJoin = peer => send(peer);         // someone opened the home page: show up right away
@@ -406,8 +416,16 @@ const NET = (() => {
   // ---------------------------------------------------------------- boot (called by game.js once the world is made)
   function boot() {
     addLeaveButton();
-    if (HOST) return startHosting(HOST);
-    if (JOIN) { noSave = true; showJoin(); backgroundTicker(); }
+    if (JOIN) { noSave = true; showJoin(); backgroundTicker(); return; }
+    // Every game is hosted, so every game is listed under Join a game on the home page. A link with no room (an old
+    // ?seed= link, or N for a new map) gets one: the same room as last time when it's the same world, so friends who
+    // played in it before come back as themselves.
+    startHosting(HOST || myRoom());
+  }
+  function myRoom() {
+    let r = null;
+    try { r = JSON.parse(localStorage.getItem('mf-mp-myroom')); } catch (e) { /* storage blocked */ }
+    return r && r.seed === SEED && typeof r.room === 'string' ? r.room : newRoom();
   }
 
   // ---------------------------------------------------------------- the panels: join, invite, players

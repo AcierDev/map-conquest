@@ -20,7 +20,7 @@
     // Old links (?seed=42, ?join=ROOM, ?host=ROOM, cheat links) still go straight into the game.
     if (/[?&](seed|join|host|cheat|garrison|fresh|name|nation|perf)=?/.test(location.search)) location.replace('prototype/' + location.search);
   </script>
-  <link rel="stylesheet" href="home/home.css?v=3">
+  <link rel="stylesheet" href="home/home.css?v=4">
 </head>
 <body>
   <canvas id="scene"></canvas>
@@ -34,23 +34,24 @@
         <input id="name" maxlength="24" placeholder="Type your name" autocomplete="nickname">
       </label>
 
-      <button class="big solo" id="solo"><span class="em">▶</span> Play solo</button>
-      <button class="big host" id="host"><span class="em">⚔</span> Host a multiplayer game</button>
-
-      <div id="hostform" hidden>
+      <button class="big start" id="start"><span class="em">▶</span> Start a game</button>
+      <div id="startform" class="drawer" hidden>
         <label>Game name <input id="gname" maxlength="32" placeholder="My world"></label>
         <div class="choice">
-          <button class="mid" id="host-saved">Open my saved world</button>
-          <button class="mid" id="host-new">New map</button>
+          <button class="mid" id="start-saved">Continue my world</button>
+          <button class="mid" id="start-new">New map</button>
         </div>
-        <p class="note">Every multiplayer game is public: it shows up in the list below for anyone on this page, and it stays open while your game tab is open.</p>
+        <p class="note">Every game is public: anyone can find it under Join a game and play in it with you, up to 8 players, while your game is open.</p>
       </div>
 
-      <h2>Live games <span id="live-n"></span></h2>
-      <div id="games"><div class="empty" id="empty">Looking for games…</div></div>
+      <button class="big join" id="join"><span class="em">⚔</span> Join a game <span id="live-n"></span></button>
+      <div id="joinform" class="drawer" hidden>
+        <h2>Live games</h2>
+        <div id="games"><div class="empty" id="empty">Looking for games…</div></div>
+      </div>
     </div>
   </main>
 
-  <script src="home/home.js?v=5"></script>
+  <script src="home/home.js?v=7"></script>
 </body>
 </html>

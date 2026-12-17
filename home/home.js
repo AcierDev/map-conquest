@@ -1,7 +1,8 @@
 'use strict';
 /*
  * Map Conquest home page: a little living settlement in the background (loggers chop the forest, miners break stone,
- * both carry it home, and the town grows), the menu (play solo, host a public game) and the list of live games.
+ * both carry it home, and the town grows), the menu (start a game, join a game) and the list of live games.
+ * Every game is hosted from its player's browser, so every game that's open shows up under Join a game.
  *
  * Live games: every hosted game's tab announces itself in a shared lobby room (prototype/mp.js, lobbyAnnounce) every
  * few seconds, through the same Trystero / Nostr relays the shared worlds use. This page sits in that room and lists
@@ -435,34 +436,44 @@ function needName() {
   nameIn.focus();
   return null;
 }
-const hasSave = (() => { try { const v = JSON.parse(localStorage.getItem('map-factory-save-v1')); return !!(v && v.seed); } catch (e) { return false; } })();
-if (hasSave) $('solo').innerHTML = '<span class="em">▶</span> Continue solo';
-else { $('host-saved').hidden = true; $('host-new').textContent = 'Start the game'; }
+const savedSeed = () => { try { const v = JSON.parse(localStorage.getItem('map-factory-save-v1')); return v && v.seed ? v.seed : null; } catch (e) { return null; } };
+const hasSave = savedSeed() != null;
+if (!hasSave) { $('start-saved').hidden = true; $('start-new').textContent = 'Start'; }
 
-$('solo').onclick = () => { location.href = 'prototype/'; };
-$('host').onclick = () => {
-  const f = $('hostform');
-  f.hidden = !f.hidden;
-  if (!f.hidden) { const n = nameIn.value.trim(); if (!$('gname').value) $('gname').placeholder = n ? `${n}'s world` : 'My world'; $('gname').focus(); }
+// the two drawers: Start a game (name it, continue or new map) and Join a game (the live games); one open at a time
+function drawer(id) {
+  for (const d of ['startform', 'joinform']) $(d).hidden = d === id ? !$(d).hidden : true;
+}
+$('start').onclick = () => {
+  drawer('startform');
+  if (!$('startform').hidden) { const n = nameIn.value.trim(); if (!$('gname').value) $('gname').placeholder = n ? `${n}'s world` : 'My world'; $('gname').focus(); }
 };
+$('join').onclick = () => drawer('joinform');
 const newRoom = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
-function host(fresh) {
+// your saved world keeps its room, so friends who played in it before come back as themselves (prototype/mp.js, myRoom)
+function savedRoom() {
+  try { const r = JSON.parse(store.get('mf-mp-myroom')); if (r && r.seed === savedSeed() && typeof r.room === 'string') return r.room; } catch (e) { /* */ }
+  return null;
+}
+function start(fresh) {
   const n = needName();
   if (!n) return;
-  if (fresh && hasSave && !confirm('A new map replaces your saved solo world on this device. Start a new map?')) return;
+  if (fresh && hasSave && !confirm('A new map replaces your saved world on this device. Start a new map?')) return;
   const gname = ($('gname').value.trim() || `${n}'s world`).slice(0, 32);
-  const room = newRoom();
+  const room = (!fresh && savedRoom()) || newRoom();
   store.set('mf-mp-gname-' + room, gname);
   const seed = fresh ? `seed=${(Math.random() * 1e6) | 0}&` : '';
   location.href = `prototype/?${seed}host=${room}`;
 }
-$('host-saved').onclick = () => host(false);
-$('host-new').onclick = () => host(true);
+$('start-saved').onclick = () => start(false);
+$('start-new').onclick = () => start(true);
 
 // ====================================================================== the live games
 const LIB = 'https://cdn.jsdelivr.net/npm/trystero@0.26.0/+esm';
 const LOBBY_APP = 'factory-conquest-shared-worlds', LOBBY_ROOM = 'map-conquest-lobby-v1';
 const games = new Map();                                // room -> { ad, at }
+const firstSeen = new Map();                            // room -> when this page first heard of it
+const pageOpened = Math.round(performance.timeOrigin);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? 'just started' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
 function okAd(a) {
@@ -474,14 +485,17 @@ function renderGames() {
   const list = [...games.values()].sort((a, b) => (b.ad.players || 0) - (a.ad.players || 0) || a.ad.since - b.ad.since);
   $('live-n').textContent = list.length ? `(${list.length})` : '';
   const box = $('games');
-  if (!list.length) { box.innerHTML = `<div class="empty">${lobbyUp ? 'No games running right now. Host one!' : 'Looking for games…'}</div>`; return; }
+  if (!list.length) { box.innerHTML = `<div class="empty">${lobbyUp ? 'No games running right now. Start one!' : 'Looking for games…'}</div>`; return; }
   const have = new Set();
   for (const { ad } of list) {
     have.add(ad.room);
     const full = (ad.players || 0) >= (ad.max || 8);
     const col = Array.isArray(ad.col) ? `rgb(${ad.col.map(n => +n | 0).join(',')})` : '#2f7de1';
+    // a game that opened while this page was open: how long it took to show up here (the two clocks may differ a little)
+    const seen = firstSeen.get(ad.room), lag = ad.opened > pageOpened && seen ? (seen - ad.opened) / 1000 : null;
     const html = `<i class="flag" style="background:${col}"></i><div class="info"><div class="gn">${esc(ad.name || 'A world')}</div>` +
-      `<div class="meta">${esc(ad.host || 'Someone')} · ${ad.players || 1}/${ad.max || 8} players · ${ago(Date.now() - (ad.since || Date.now()))}</div></div>` +
+      `<div class="meta">${esc(ad.host || 'Someone')} · ${ad.players || 1}/${ad.max || 8} players · ${ago(Date.now() - (ad.since || Date.now()))}` +
+      `${lag != null ? ` · <span class="seen">showed up ${Math.max(0, lag).toFixed(1)} s after it opened</span>` : ''}</div></div>` +
       `<button ${full ? 'disabled' : ''}>${full ? 'Full' : 'Join'}</button>`;
     let row = box.querySelector(`[data-room="${ad.room}"]`);
     if (!row) { row = document.createElement('div'); row.className = 'game'; row.dataset.room = ad.room; }
@@ -503,6 +517,7 @@ let lobbyUp = false;
   adAction.onMessage = (ad) => {
     if (!okAd(ad)) return;
     if (ad.closed) { games.delete(ad.room); return renderGames(); }
+    if (!firstSeen.has(ad.room)) firstSeen.set(ad.room, Date.now());
     games.set(ad.room, { ad, at: Date.now() });
     renderGames();
   };

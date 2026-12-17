@@ -28,10 +28,10 @@ input.need { border-color: #ff6b6b; animation: shake 0.3s; }
 .big:hover { filter: brightness(1.08); transform: translateY(-1px); }
 .big:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--sh); }
 .big .em { font-size: 17px; }
-.solo { background: linear-gradient(#ffd86a, #f2b53a); --sh: #a8701c; }
-.host { background: linear-gradient(#ff8a6a, #e2503a); --sh: #93291b; color: #fff; }
+.start { background: linear-gradient(#ffd86a, #f2b53a); --sh: #a8701c; }
+.join { background: linear-gradient(#ff8a6a, #e2503a); --sh: #93291b; color: #fff; }
 
-#hostform { margin-top: 12px; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); border: 2px dashed #5b4d82; }
+.drawer { margin-top: 12px; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); border: 2px dashed #5b4d82; }
 .choice { display: flex; gap: 8px; }
 .mid { flex: 1; padding: 10px 6px; border: 0; border-radius: 10px; font-weight: 800; font-size: 14px; cursor: pointer; background: #e2503a; color: #fff; box-shadow: 0 4px 0 #93291b; }
 .mid:active { transform: translateY(3px); box-shadow: 0 1px 0 #93291b; }
@@ -41,7 +41,9 @@ input.need { border-color: #ff6b6b; animation: shake 0.3s; }
 h2 { margin: 16px 0 8px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.8px; color: #c9bfe6; display: flex; align-items: center; gap: 8px; }
 h2::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #4be07a; box-shadow: 0 0 8px #4be07a; animation: pulse 1.4s infinite; }
 @keyframes pulse { 50% { opacity: 0.35; } }
-#live-n { color: var(--accent); }
+#live-n { font-size: 15px; opacity: 0.85; }
+.drawer h2 { margin-top: 0; }
+.game .seen { color: #4be07a; }
 .empty { font-size: 13px; color: #a89cc8; padding: 10px; text-align: center; border-radius: 10px; background: rgba(255, 255, 255, 0.04); }
 .game { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 11px; background: rgba(255, 255, 255, 0.06); margin-bottom: 6px; animation: pop 0.25s ease-out; }
 @keyframes pop { from { transform: scale(0.9); opacity: 0; } }
