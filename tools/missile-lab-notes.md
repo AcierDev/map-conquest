@@ -36,3 +36,10 @@ with two tabs, firing salvos and nukes, and compare world fingerprints.
 
 Merge clashes with other sessions editing game.js; phone cost of lingering smoke; flash/shake comfort; an effect that
 accidentally uses the shared random numbers.
+
+## Owner's pick (2026-12-17)
+
+The owner likes "Smoke that lingers" and especially the zoomed-out look: a glowing head with a tongue of fire,
+leaving lingering smoke, with the rocket skin shown only when zoomed in close. Added as the "Glowing comet" panel
+(top of the lab): comet drawn at a fixed screen size at every zoom, crossfading to the skin between 8 and 12 px a
+tile; trails, launch billows and impacts as in "Smoke that lingers"; the nuke keeps its target warning and mushroom.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Missile lab</title>
-<meta name="claude:search" content="A side-by-side lab comparing four ways to draw ballistic missiles and nuclear bombs flying across a top-down strategy map: today's look, a drifting ground shadow, a boost-coast-dive flight, and long lingering smoke trails. Fire a missile, a nuclear bomb or a salvo, change the zoom from one town to the whole world, and replay. Below the demo, a plain-language write-up recommends a direction and lists the work and risks.">
+<meta name="claude:search" content="A side-by-side lab comparing ways to draw ballistic missiles and nuclear bombs flying across a top-down strategy map: a glowing comet with lingering smoke that turns into a rocket only up close, plus today's look, a drifting ground shadow, a boost-coast-dive flight and long lingering smoke trails. Fire a missile, a nuclear bomb or a salvo, change the zoom from one town to the whole world, and replay. Below the demo, a plain-language write-up recommends a direction and lists the work and risks.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -37,6 +37,9 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
 .grid.solo figure:not(.big){display:none}
 figure{margin:0;background:#0c110d;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 figure canvas{display:block;width:100%;aspect-ratio:16/10;touch-action:none}
+#p0{grid-column:1/-1;border-color:#5a7a60}
+#p0 canvas{aspect-ratio:2/1}
+@media(max-width:760px){#p0 canvas{aspect-ratio:16/10}}
 figcaption{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}
 figcaption b{font:700 20px 'Barlow Condensed',sans-serif}
 figcaption small{color:var(--dim);font-size:13px;display:block}
@@ -70,7 +73,7 @@ code{font-size:14px;background:#0c110d;padding:1px 5px;border-radius:4px;overflo
 <body>
 <header class="band"><div class="wrap">
 <h1>Missile lab</h1>
-<p>Four ways to draw Map Conquest's silo missiles and nuclear bombs, flying the same shots over the same stand-in map. Every panel uses the game's real flight timing and ground path, so all four could ship without changing the simulation.</p>
+<p>Ways to draw Map Conquest's silo missiles and nuclear bombs, flying the same shots over the same stand-in map: on top, the glowing comet you picked, then the four directions it grew from. Every panel uses the game's real flight timing and ground path, so all four could ship without changing the simulation.</p>
 
 <div class="bar">
  <div class="grp"><button class="fire" id="bMis">Fire missile</button><button class="nk" id="bNuke">Fire nuke</button><button id="bSalvo">Salvo of 24</button><button id="bReplay">Replay</button></div>
@@ -90,7 +93,12 @@ code{font-size:14px;background:#0c110d;padding:1px 5px;border-radius:4px;overflo
 </div></header>
 
 <section class="band rec"><div class="wrap">
-<h2>Recommendation: boost, coast and dive for the missile; a dread package for the nuke</h2>
+<h2>Your pick: a glowing comet that leaves lingering smoke</h2>
+<div class="pick" style="margin-bottom:22px">
+ <h3>Glowing comet <span>· for both the missile and the nuke</span></h3>
+ <p>Seen from afar, and at most zooms, a shot is a bright head with a flickering tongue of fire behind it, lighting the ground under it as it comes down, and it leaves a thick smoke trail that drifts and curls for about 8 seconds (15 for a nuke). Zoom in close, past about 8 pixels a tile, and the glow fades into the actual rocket skin. The nuke keeps its own warning on the target, its red blink and its mushroom cloud. The glow is drawn at a fixed screen size, so it reads the same from a settlement to the whole world, and it is cheaper than the rocket skin.</p>
+</div>
+<p class="note" style="margin-bottom:14px">My first recommendation, before you picked, is kept below for reference.</p>
 <div class="two">
  <div class="pick">
   <h3>Silo missile <span>· Boost, coast, dive, plus the drifting shadow</span></h3>
@@ -215,6 +223,7 @@ function replay() { shots.length = 0; for (const P of panels) P.reset(); if (las
 
 // ---------- panels ----------
 const STYLES = [
+  { key: 'pick', like: 'linger', name: 'Glowing comet', sub: 'Your pick: lingering smoke and a fiery glow; the rocket itself shows only up close' },
   { key: 'today', name: 'Today', sub: 'The game as it is now' },
   { key: 'shadow', name: 'Shadow that drifts', sub: 'Seen from straight above' },
   { key: 'phase', name: 'Boost, coast, dive', sub: 'A flight in three acts' },
@@ -266,14 +275,14 @@ function at(P, m, t, top) {
 const EVERY = { today: 0.03, shadow: 0.04, phase: 0.03, linger: 0.05 };
 const phaseOf = t => t < 0.05 ? 'pop' : t < 0.33 ? 'boost' : t < 0.74 ? 'coast' : 'dive';
 function launch(P, m) {
-  const k = P.st.key, nuke = m.w === 'nuke';
+  const k = P.st.like || P.st.key, nuke = m.w === 'nuke';
   if (k === 'today') billow(P, m, nuke ? 24 : 12, {});
   else if (k === 'phase') { billow(P, m, nuke ? 22 : 12, { v: 1.4, life: 2.6, size: 1.6, rise: 2 }); }   // cold launch: a ring of white gas
   else if (k === 'linger') billow(P, m, nuke ? 30 : 14, { life: nuke ? 9 : 6, size: 2.2, rise: 2, v: 0.6 });
   else billow(P, m, nuke ? 16 : 8, { life: 2.4 });
 }
 function emit(P, m, t) {
-  const k = P.st.key, nuke = m.w === 'nuke', f = flight(m, t), born = m.t0 + t * m.dur;
+  const k = P.st.like || P.st.key, nuke = m.w === 'nuke', f = flight(m, t), born = m.t0 + t * m.dur;
   if (k === 'today') return addSmoke(P, f.x, f.y, f.s, f.H, true, { hot: 1, born });
   if (k === 'shadow') return ribbon(P, m).pts.push({ x: f.x, y: f.y, s: f.s, H: f.H, born, life: nuke ? 6 : 3 });
   if (k === 'linger') return ribbon(P, m).pts.push({ x: f.x, y: f.y, s: f.s, H: f.H, born, life: nuke ? 15 : 8, c: Math.random() * 6.28 });
@@ -292,7 +301,7 @@ function burnout(P, m) {                            // engine cut: a puff ring a
 
 // ---------- impacts ----------
 function impact(P, m) {
-  const k = P.st.key, nuke = m.w === 'nuke', R = WP[m.w].radius, x = m.x1, y = m.y1, seed = (x * 31 + y * 17) | 0;
+  const k = P.st.like || P.st.key, nuke = m.w === 'nuke', R = WP[m.w].radius, x = m.x1, y = m.y1, seed = (x * 31 + y * 17) | 0;
   const shake = $('cShake').checked, flash = $('cFlash').checked;
   if (k === 'today') {
     if (nuke) {
@@ -338,7 +347,7 @@ function step(P, dt) {
     const mt = Math.min(1, (T - m.t0) / m.dur);
     let pr = P.prog.get(m.id);
     if (pr == null) { pr = 0; launch(P, m); }
-    const e = EVERY[P.st.key] / m.dur;
+    const e = EVERY[P.st.like || P.st.key] / m.dur;
     while (pr + e <= mt) {
       const was = pr; pr += e;
       if (P.st.key === 'phase' && was < 0.33 && pr >= 0.33) burnout(P, m);
@@ -532,6 +541,21 @@ function warnNuke(P, m, mt) {                       // the new nuke warning: haz
   c.fillStyle = pu > 0.5 ? '#ffd36b' : '#ff7a6b'; c.textAlign = 'center'; c.fillText(txt, tx, ty - rr - 20); c.textAlign = 'start';
 }
 
+// a glowing head with a flickering tongue of fire behind it (the comet look): drawn in screen pixels, so it reads at any zoom
+function comet(c, x, y, ang, nuke, blink, sc) {
+  const L = (nuke ? 34 : 22) * sc * (0.85 + Math.random() * 0.3), w = (nuke ? 5 : 3.2) * sc, hr = (nuke ? 16 : 10) * sc;
+  c.save(); c.translate(x, y); c.rotate(ang); c.globalCompositeOperation = 'lighter';
+  const h = c.createRadialGradient(0, 0, 0, 0, 0, hr);
+  h.addColorStop(0, nuke && blink ? 'rgba(255,90,60,0.8)' : 'rgba(255,200,120,0.75)'); h.addColorStop(0.4, nuke ? 'rgba(255,90,40,0.3)' : 'rgba(255,130,50,0.3)'); h.addColorStop(1, 'rgba(255,80,20,0)');
+  c.fillStyle = h; c.beginPath(); c.arc(0, 0, hr, 0, 6.283); c.fill();
+  const f = c.createLinearGradient(0, 0, -L, 0);
+  f.addColorStop(0, 'rgba(255,245,210,1)'); f.addColorStop(0.25, 'rgba(255,190,90,0.9)'); f.addColorStop(0.6, 'rgba(255,100,40,0.5)'); f.addColorStop(1, 'rgba(200,40,20,0)');
+  c.fillStyle = f; c.beginPath(); c.moveTo(w * 0.6, 0); c.quadraticCurveTo(0, -w, -L * 0.35, -w * 0.7); c.quadraticCurveTo(-L * 0.75, -w * 0.3, -L, 0);
+  c.quadraticCurveTo(-L * 0.75, w * 0.3, -L * 0.35, w * 0.7); c.quadraticCurveTo(0, w, w * 0.6, 0); c.fill();
+  c.beginPath(); c.arc(0, 0, w * 0.55, 0, 6.283); c.fillStyle = '#fffdf0'; c.fill();
+  c.restore();
+}
+
 // ---------- shots in flight ----------
 function drawShot(P, m, mt) {
   const c = P.ctx, k0 = P.st.key, nuke = m.w === 'nuke', top = k0 === 'shadow', z = cam.z;
@@ -546,6 +570,22 @@ function drawShot(P, m, mt) {
     return;
   }
   if (nuke) warnNuke(P, m, mt); else warnToday(P, m, mt);
+  if (k0 === 'pick') {                             // a glowing comet; the rocket's skin fades in only when you're close
+    const skinA = clamp((z - 8) / 4, 0, 1), blink = nuke && Math.floor(T * 2.5) % 2 === 0;
+    if (skinA < 1) {                               // its glow on the ground beneath, brighter as it comes down
+      const gr = (nuke ? 30 : 18) * clamp(0.7 + z * 0.06, 0.7, 1.5), ga = 0.35 * (1 - A.s) * (1 - skinA);
+      const g = c.createRadialGradient(A.gx, A.gy, 0, A.gx, A.gy, gr); g.addColorStop(0, `rgba(255,150,60,${ga})`); g.addColorStop(1, 'rgba(255,120,40,0)');
+      c.globalCompositeOperation = 'lighter'; c.fillStyle = g; c.beginPath(); c.arc(A.gx, A.gy, gr, 0, 6.283); c.fill(); c.globalCompositeOperation = 'source-over';
+      c.globalAlpha = 1 - skinA; comet(c, A.hx, A.hy, ang, nuke, blink, clamp(0.75 + z * 0.08, 0.75, 1.7)); c.globalAlpha = 1;
+    }
+    if (skinA > 0) {
+      const k = clamp(z / 9, 0.8, 2.6) * (nuke ? 1.35 : 1) * (1 + 0.4 * A.s);
+      c.save(); c.globalAlpha = skinA; c.translate(A.hx, A.hy); c.rotate(ang); c.scale(k, k);
+      if (nuke) skinNuke(c, mt < 0.25 ? 1.3 : 0.9, 0, blink); else skinMissile(c, m.color, mt < 0.25 ? 1.3 : 0.9, 0);
+      c.restore();
+    }
+    return;
+  }
   const far = z < 2.2;
   // the ground shadow: in the shadow style it drifts off with height and slides back under the missile as it lands
   const k = clamp(z / 9, 0.8, 2.6) * (nuke ? 1.35 : 1) * (top ? 1 + 0.9 * A.s : 1 + 0.4 * A.s);
@@ -674,7 +714,7 @@ function draw(P) {
   // the ground under the shots, then their trails, then the shots, then fire and smoke over them
   const live = [];
   for (const m of shots) { if (T < m.t0) continue; const mt = Math.min(1, (T - m.t0) / m.dur); if (mt < 1) live.push([m, mt]); }
-  for (const r of P.ribbons.values()) drawRibbon(P, r, k0);
+  for (const r of P.ribbons.values()) drawRibbon(P, r, P.st.like || k0);
   drawSmoke(P);
   for (const [m, mt] of live) drawShot(P, m, mt);
   drawBlasts(P);
@@ -689,7 +729,7 @@ function draw(P) {
 }
 
 // ---------- camera and controls ----------
-const fitZ = () => (panels[0].w || 400) / (MAP * 1.05);
+const fitZ = () => Math.min(...panels.filter(P => P.w).map(P => P.w), 1e9) / (MAP * 1.05) || 0.9;
 const Z0 = Math.log(0.5), Z1 = Math.log(24);
 function setZoom(z) { cam.z = clamp(z, 0.5, 24); $('zoom').value = Math.round((Math.log(cam.z) - Z0) / (Z1 - Z0) * 1000); aimCam(); }
 function mainShot() { return shots.findLast(m => T >= m.t0 - 0.01 && T < m.t0 + m.dur) || shots[shots.length - 1]; }
