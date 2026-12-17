@@ -244,6 +244,8 @@ const CFG = {
   },
   outpostRadius: 5,            // land claimed on arrival
   routeReach: 40,              // a colony's first station or port joins its vehicle's route if it is within this many tiles of it
+  railReach: 150,              // a colony with no line home and no truck road left: its new station lays track to your nearest station this close
+  railPerTile: { stone: 1 },   // what that new track costs, per tile
 
   // the moon: a smaller world orbiting the disk, with tiles of its own (see generateMoon)
   // orbit 6: a tenth of the real Earth–Moon distance (the real Moon is ~60 Earth radii away), so the pair fit one view
@@ -3406,13 +3408,46 @@ function routePlan(i, type) {
     const home = countryAt(r.home);
     return { path, to: r.home, tiles: path.length, extra: null, route: r, homeName: home ? home.short : 'home' };
   }
+  // no road left to follow (a colony from an old save, or a bot's): if this country has no line at all yet,
+  // a new station lays fresh track to the nearest station of yours in another country, paid per tile
+  if (type !== 'station' || !C || game.links.some(L => L.kind === 'rail' && (countryAt(L.a) === C || countryAt(L.b) === C))) return null;
+  return railHome(i, C);
+}
+let railSeen = null, railStamp = 0, railFrom = null;
+function railHome(i, C) {
+  if (!railSeen) { railSeen = new Int32Array(W * H); railFrom = new Int32Array(W * H); }
+  const stamp = ++railStamp, dist = new Map([[i, 0]]), q = [i];
+  railSeen[i] = stamp; railFrom[i] = -1;
+  for (let h = 0; h < q.length; h++) {
+    const cur = q[h];
+    if (cur !== i && building[cur] === BLD_CODE.station) {
+      const D = countryAt(cur);
+      if (D && D !== C && D.player === C.player) {
+        const path = [];
+        for (let p = cur; p !== -1; p = railFrom[p]) path.push(p);
+        path.reverse();
+        const extra = {};
+        for (const [r, n] of Object.entries(CFG.railPerTile)) extra[r] = Math.ceil(n * (path.length - 1));
+        return { path, to: cur, tiles: path.length, extra, route: null, homeName: D.short };
+      }
+    }
+    const d = dist.get(cur);
+    if (d >= CFG.railReach) continue;
+    const x = cur % W, y = (cur / W) | 0;
+    for (const [dx, dy] of DIRS8) {
+      if (!inb(x + dx, y + dy)) continue;
+      const n = idx(x + dx, y + dy);
+      if (railSeen[n] === stamp || !railable(n)) continue;
+      railSeen[n] = stamp; railFrom[n] = cur; dist.set(n, d + 1); q.push(n);
+    }
+  }
   return null;
 }
 
 // what placing a station/port at tile i would link to: only the way home of a colony whose own one is gone (cached while hovering)
 let planCache = { key: null, val: null };
 function linkPlan(i, type) {
-  const key = `${type}:${i}:${game.stations.length}:${game.ports.length}:${game.routes.length}:${game.bridges.length}`;
+  const key = `${type}:${i}:${game.stations.length}:${game.ports.length}:${game.routes.length}:${game.bridges.length}:${game.links.length}`;
   if (planCache.key === key) return planCache.val;
   planCache = { key, val: routePlan(i, type) };
   return planCache.val;
@@ -4605,6 +4640,13 @@ function removeBuilding(i) {
   building[i] = 0;
   game.buildings.splice(game.buildings.indexOf(b), 1);
   for (const arr of [game.stations, game.ports, game.selection]) { const k = arr.indexOf(i); if (k >= 0) arr.splice(k, 1); }
+  // a rail line or sea lane that loses one end goes back to being a road: a new station (port) built near
+  // the lost one, in the same country, lays it again along the same way to the end that still stands
+  const C = countryAt(i);
+  for (const L of game.links) if ((L.a === i || L.b === i) && (L.kind === 'rail' || L.kind === 'sea') && C) {
+    const keep = L.a === i ? L.b : L.a;
+    if (keep !== i && building[keep]) game.routes.push({ kind: L.kind === 'rail' ? 'truck' : 'boat', home: keep, colony: C.id, path: L.a === i ? [...L.path].reverse() : [...L.path] });
+  }
   game.links = game.links.filter(L => L.a !== i && L.b !== i);
 }
 const everyone = () => game.countries.reduce((a, c) => a + (c.alive ? c.people : 0), 0) + game.nations.reduce((a, n) => a + n.people, 0);
