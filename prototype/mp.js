@@ -268,6 +268,7 @@ const NET = (() => {
     num(game.time); num(game.rs); num(game.buildings.length);
     for (const c of game.countries) { num(c.alive ? 1 : 0); num(c.people); num(c.tiles); for (const r in c.res) num(c.res[r]); }
     for (const n of game.nations) { num(n.people); num(n.tiles); num(n.iron); num(n.hostile ? 1 : 0); }
+    num((game.truces || []).length); num((game.offers || []).length);   // truces and open offers
     for (const e of game.expeditions) { num(e.x); num(e.y); num(e.n); }
     for (const p of game.pushes) { num(p.budget); num(p.work); }
     for (const f of game.flights) { num(f.x); num(f.y); num(f.fuel); }

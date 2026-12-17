@@ -612,3 +612,14 @@ canvas#game.building { cursor: copy; }
   #launchpad { right: 50%; transform: translateX(50%); justify-items: center; bottom: var(--pad-b, calc(var(--bottom-h, 150px) + 16px)); }
   #launchbtn { width: 84px; height: 84px; }
 }
+
+/* a truce offer from another player: Yes / No, with the time left to answer */
+#truce-ask { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); z-index: 30; width: min(340px, calc(100vw - 24px)); padding: 12px 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); border-color: rgba(247, 243, 232, 0.6); }
+#truce-ask .ta-t { font-weight: 700; font-size: 14px; }
+#truce-ask .ta-bar { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin: 8px 0 10px; }
+#truce-ask .ta-bar i { display: block; height: 100%; background: #f2c14e; }
+#truce-ask .ta-b { display: flex; gap: 8px; }
+#truce-ask .ibtn { flex: 1; min-height: 40px; margin: 0; border: 1px solid rgba(242, 193, 78, 0.6); border-radius: 8px; background: rgba(242, 193, 78, 0.12);
+  color: var(--text); font: 700 14px 'Segoe UI', Arial, sans-serif; cursor: pointer; }
+#truce-ask .ta-yes { background: #f7f3e8; color: #222; }
