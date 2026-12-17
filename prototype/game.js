@@ -109,9 +109,9 @@ const CFG = {
     // the one housing building: every person lives in one. See CFG.settlement for levels, power, zones and storage.
     settlement: { cat: 'Housing', name: 'Settlement', unlock: 0, cost: { wood: 100, stone: 100 }, people: 20,
                desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them.' },
-    station: { cat: 'Transport', name: 'Station', cap: 0,  unlock: 0, cost: { wood: 15, stone: 10 },
+    station: { cat: 'Transport', name: 'Station', cap: 0,  unlock: 0, cost: { wood: 50, stone: 50 },
                desc: 'Launch trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.' },
-    port:    { cat: 'Transport', name: 'Port',    cap: 0,  unlock: 0, cost: { wood: 20, stone: 10 },
+    port:    { cat: 'Transport', name: 'Port',    cap: 0,  unlock: 0, cost: { wood: 60, stone: 60 },
                desc: 'On the coast. Launch boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.' },
     // not a building on one tile: a span over the water, built in two clicks (see bridgePlan). The cost shown is
     // its first tile of water; every tile after that costs a little more (CFG.bridge).
@@ -140,9 +140,9 @@ const CFG = {
     fusion:  { cat: 'Energy', name: 'Fusion plant', cap: 0, unlock: 2000, cost: { stone: 800, iron: 600 }, gen: 24000,
                desc: 'Makes 24,000 MW from helium-3, ten nuclear plants\' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Helium-3 comes from the Moon: shuttles bring it down.' },
     // collectors: a deposit only produces once something works it. Early on that's people.
-    cabin:   { cat: 'Resources', name: "Logger's cabin", cap: 0, unlock: 0, cost: { wood: 5, stone: 10 }, workers: 5, on: ['forest'],
+    cabin:   { cat: 'Resources', name: "Logger's cabin", cap: 0, unlock: 0, cost: { wood: 50, stone: 10 }, workers: 5, on: ['forest'],
                desc: 'Build it in a forest: it cuts the trees within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. It can\'t go within 4 tiles of another cabin.' },
-    camp:    { cat: 'Resources', name: "Miner's camp",   cap: 0, unlock: 0, cost: { wood: 15, stone: 5 }, workers: 5, on: ['stone', 'iron', 'uranium'],
+    camp:    { cat: 'Resources', name: "Miner's camp",   cap: 0, unlock: 0, cost: { wood: 10, stone: 50 }, workers: 5, on: ['stone', 'iron', 'uranium'],
                desc: 'Build it on stone, iron or uranium: it mines the rock within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. It can\'t go within 4 tiles of another camp.' },
     // weapons
     mortar:  { cat: 'Military', name: 'Mortar', cap: 0, unlock: 300, cost: { iron: 100 }, weapon: 'shell',
