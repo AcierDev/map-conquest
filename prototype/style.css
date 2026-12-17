@@ -644,53 +644,75 @@ canvas#game.building { cursor: copy; }
 @keyframes died-in{from{opacity:0}to{opacity:1}}
 body.dead #topbar,body.dead #bottom,body.dead #tbar,body.dead #inspect,body.dead #mtabs,body.dead #launchpad,body.dead #dpad,body.dead #haltbtn{display:none!important}
 
-/* ---------- card buttons: the gold slab look (one flat golden face, a darker lip inside a thin dark outline,
-   a little shine in the top-left corner, a warm glow, heavy white letters with a dark outline and a solid shadow).
-   Colours come from --face / --top / --lip / --glow: gold for the main action, grey for second choices,
-   red for Fire and Break truce, magenta for a nuke. ---------- */
+/* ---------- card buttons, two skins ----------
+   1. Home style (every card button but Upgrade): the home page's Start button look, a smooth gradient face on a solid
+      darker edge, bold dark text, sinking when pressed. Gold = main action, green = say yes, red = fire / break a truce,
+      magenta = nuke, grey = second choice or waiting.
+   2. Gold slab (Upgrade only): a flat golden face with a darker lip inside a thin dark outline, a little shine in the
+      top-left corner, a warm glow, heavy white letters (Rubik Black) with a dark outline and a solid shadow. */
 #inspect .iact button, #inspect .upg-go, #inspect .ibtn, #truce-ask .ibtn, .tt-go, #launchbtn {
-  --ol: #2a1c08; --face: #6b7896; --top: #8d9ab8; --lip: #4f5b78; --glow: transparent;
-  position: relative; overflow: visible; border: 2px solid var(--ol); border-radius: 8px; color: #fff;
-  font-family: 'Rubik', 'Arial Black', 'Segoe UI', sans-serif; font-weight: 900; letter-spacing: 0.2px;
-  --slab: linear-gradient(180deg, var(--top) 0 3px, var(--face) 3px calc(100% - 6px), var(--lip) calc(100% - 6px) 100%);
-  --lift: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 0 0 var(--ol), 0 0 14px 1px var(--glow), 0 7px 9px rgba(0, 0, 0, 0.35);
-  background: var(--slab); box-shadow: var(--lift);
-  -webkit-text-stroke: 4px var(--ol); paint-order: stroke fill; text-shadow: 0 2px 0 var(--ol), 0 3px 0 var(--ol);
-  margin-bottom: 3px; animation: none; transition: transform 0.07s, box-shadow 0.07s, filter 0.12s;
+  --f1: #4a5775; --f2: #36425c; --sh: #1f2638; --txt: #eef2f8;
+  position: relative; overflow: hidden; border: 0; border-radius: 10px; color: var(--txt);
+  font-family: 'Segoe UI', Inter, Helvetica, Arial, sans-serif; font-weight: 800; text-shadow: none; -webkit-text-stroke: 0;
+  background: linear-gradient(var(--f1), var(--f2)); box-shadow: 0 4px 0 var(--sh), 0 6px 12px rgba(0, 0, 0, 0.3);
+  margin-bottom: 4px; animation: none; transition: transform 0.08s, box-shadow 0.08s, filter 0.15s;
 }
-#inspect .iact button::before, #inspect .upg-go::before, #inspect .ibtn::before, #truce-ask .ibtn::before, .tt-go::before, #launchbtn::before {
+/* gold: the main action */
+#inspect .iact .gold, #inspect .iact .ask, #inspect .ibtn, .tt-go {
+  --f1: #ffd86a; --f2: #f2b53a; --sh: #a8701c; --txt: #1d1405;
+  background: linear-gradient(var(--f1), var(--f2)); box-shadow: 0 4px 0 var(--sh), 0 6px 12px rgba(0, 0, 0, 0.3); color: var(--txt); border: 0; }
+#inspect .upg.ready .upg-go:not([data-act="upgrade"]) { --f1: #ffd86a; --f2: #f2b53a; --sh: #a8701c; --txt: #1d1405;
+  background: linear-gradient(var(--f1), var(--f2)); box-shadow: 0 4px 0 var(--sh), 0 6px 12px rgba(0, 0, 0, 0.3); color: var(--txt); border: 0; animation: none; }
+/* green: say yes */
+#truce-ask .ta-yes { --f1: #6cf095; --f2: #3fcf6c; --sh: #1f8a43; --txt: #0c2414;
+  background: linear-gradient(var(--f1), var(--f2)); box-shadow: 0 4px 0 var(--sh), 0 6px 12px rgba(0, 0, 0, 0.3); color: var(--txt); border: 0; }
+/* red: fire, break a truce */
+#inspect .iact .fire, #inspect .ibtn[data-act="untruce"], #launchbtn { --f1: #ff7a6a; --f2: #e0453a; --sh: #8f2018; --txt: #fff;
+  background: linear-gradient(var(--f1), var(--f2)); box-shadow: 0 4px 0 var(--sh), 0 6px 12px rgba(0, 0, 0, 0.3); color: var(--txt); border: 0; }
+#inspect .iact .nuke { --f1: #e070bd; --f2: #c63b9b; --sh: #7a1f5e; --txt: #fff;
+  background: linear-gradient(var(--f1), var(--f2)); box-shadow: 0 4px 0 var(--sh), 0 6px 12px rgba(0, 0, 0, 0.3); color: var(--txt); border: 0; }
+/* grey: second choice, waiting */
+#inspect .iact .wait, #inspect .upg-go, #truce-ask .ta-no, #launchbtn.off { --f1: #4a5775; --f2: #36425c; --sh: #1f2638; --txt: #eef2f8;
+  background: linear-gradient(var(--f1), var(--f2)); box-shadow: 0 4px 0 var(--sh), 0 6px 12px rgba(0, 0, 0, 0.3); color: var(--txt); border: 0; }
+#inspect .iact .fill { background: rgba(255, 216, 106, 0.35); }
+#inspect .iact .cost span { color: inherit; }
+#inspect .iact .cost .ok { color: inherit; } #inspect .iact .cost .no { color: #c2160a; }
+#inspect .iact :is(.fire, .nuke, .wait) .cost .no { color: #ffb0a3; }
+#inspect .iact button { height: 42px; font-size: 14.5px; }
+#inspect .upg-go { font-size: 13.5px; padding: 9px 8px; }
+#inspect .ibtn { font-size: 13px; padding: 8px; }
+#truce-ask .ibtn { font-size: 14.5px; }
+.tt-go { font-size: 12.5px; padding: 7px 16px; }
+#launchbtn { border-radius: 14px; font-size: 21px; box-shadow: 0 6px 0 var(--sh), 0 9px 16px rgba(0, 0, 0, 0.4); }
+#launchbtn.off { font-size: 14px; }
+:is(#inspect .iact button, #inspect .upg-go, #inspect .ibtn, #truce-ask .ibtn, .tt-go, #launchbtn):hover { filter: brightness(1.07); }
+:is(#inspect .iact button, #inspect .upg-go, #inspect .ibtn, #truce-ask .ibtn, .tt-go, #launchbtn):is(:active, .hit) {
+  transform: translateY(3px); box-shadow: 0 1px 0 var(--sh), 0 2px 4px rgba(0, 0, 0, 0.3); }
+:is(#inspect .iact button, #inspect .ibtn):disabled { opacity: 0.45; filter: grayscale(0.6); transform: none; cursor: default; }
+
+/* the Upgrade button: gold slab */
+#inspect .iact button[data-act="upgrade"], #inspect .upg-go[data-act="upgrade"] {
+  --ol: #2a1c08; --face: #fdb813; --top: #ffd04a; --lip: #e39a00; --glow: rgba(255, 184, 19, 0.32);
+  overflow: visible; border: 2px solid var(--ol); border-radius: 8px; color: #fff;
+  font-family: 'Rubik', 'Arial Black', 'Segoe UI', sans-serif; font-weight: 900; letter-spacing: 0.2px;
+  background: linear-gradient(180deg, var(--top) 0 3px, var(--face) 3px calc(100% - 6px), var(--lip) calc(100% - 6px) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 0 0 var(--ol), 0 0 14px 1px var(--glow), 0 7px 9px rgba(0, 0, 0, 0.35);
+  -webkit-text-stroke: 4px var(--ol); paint-order: stroke fill; text-shadow: 0 2px 0 var(--ol), 0 3px 0 var(--ol); margin-bottom: 3px;
+}
+#inspect .upg:not(.ready) .upg-go[data-act="upgrade"] { --face: #6b7896; --top: #8d9ab8; --lip: #4f5b78; --glow: transparent; }
+:is(#inspect .iact button, #inspect .upg-go)[data-act="upgrade"]::before {
   content: ''; position: absolute; left: 4px; top: 3px; width: 6px; height: 6px; border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle at 40% 40%, #fff 0 45%, rgba(255, 255, 255, 0) 70%); box-shadow: 7px 0 0 -1.5px rgba(255, 255, 255, 0.85);
 }
-/* gold: the main action on a card */
-#inspect .iact .gold, #inspect .iact .ask, #inspect .upg.ready .upg-go, #inspect .ibtn, #truce-ask .ta-yes, .tt-go {
-  --face: #fdb813; --top: #ffd04a; --lip: #e39a00; --glow: rgba(255, 184, 19, 0.32); color: #fff; background: var(--slab); border-color: var(--ol); box-shadow: var(--lift); animation: none;
-}
-/* red: fire, break a truce */
-#inspect .iact .fire, #inspect .ibtn[data-act="untruce"], #launchbtn { --face: #f04a35; --top: #ff7a66; --lip: #c42a18; --glow: rgba(240, 74, 53, 0.3); background: var(--slab); border-color: var(--ol); box-shadow: var(--lift); animation: none; }
-#inspect .iact .nuke { --face: #d0439f; --top: #e872bd; --lip: #a02a7a; --glow: rgba(208, 67, 159, 0.3); background: var(--slab); border-color: var(--ol); box-shadow: var(--lift); animation: none; }
-/* grey: second choices, waiting, not ready yet */
-#inspect .iact .wait, #inspect .upg-go, #truce-ask .ta-no, #launchbtn.off { --face: #6b7896; --top: #8d9ab8; --lip: #4f5b78; --glow: transparent; color: #fff; background: var(--slab); border-color: var(--ol); box-shadow: var(--lift); animation: none; }
-#inspect .iact .fill { background: rgba(255, 196, 40, 0.45); border-radius: 6px 0 0 6px; }
-#inspect .iact .gold .cost span, #inspect .iact .cost span { color: #fff; }
-#inspect .iact .cost { -webkit-text-stroke: 3px var(--ol); font-family: 'Segoe UI', Inter, Arial, sans-serif; font-weight: 800; }
-#inspect .iact .cost .ok { color: #c9ffb8; } #inspect .iact .cost .no { color: #ffb0a3; }
-#inspect .iact .cost svg { filter: drop-shadow(0 1.5px 0 var(--ol)); }
-#inspect .iact button b { overflow: visible; padding: 2px 0 3px; }
-#inspect .iact button { height: 44px; font-size: 18px; font-weight: 900; }
-#inspect .upg-go, #inspect .upg.ready .upg-go { font-size: 14px; padding: 9px 8px; border-color: var(--ol); color: #fff; }
-#inspect .ibtn { font-size: 13.5px; padding: 8px; -webkit-text-stroke: 3.5px var(--ol); }
-#truce-ask .ibtn { font-family: 'Rubik', 'Arial Black', sans-serif; font-size: 15px; border-color: var(--ol); }
-.tt-go { font-size: 13px; padding: 7px 16px; -webkit-text-stroke: 3.5px var(--ol); }
-#launchbtn { border-radius: 12px; font-size: 22px; -webkit-text-stroke: 5px var(--ol); text-shadow: 0 3px 0 var(--ol), 0 4px 0 var(--ol); }
-#launchbtn::before { left: 6px; top: 5px; width: 9px; height: 9px; box-shadow: 10px 0 0 -2px rgba(255, 255, 255, 0.85); }
-#launchbtn.off { font-size: 15px; }
-/* pressed: the face sinks onto its lip */
-#inspect .iact button:active, #inspect .upg-go:active, #inspect .ibtn:active, #truce-ask .ibtn:active, .tt-go:active, #launchbtn:active, #launchbtn.hit, #inspect .upg.ready .upg-go:active, #inspect .iact :is(.gold, .ask, .fire, .nuke, .wait):active, #truce-ask :is(.ta-yes, .ta-no):active {
+#inspect .iact button[data-act="upgrade"] { height: 44px; font-size: 18px; }
+#inspect .iact button[data-act="upgrade"] b { overflow: visible; padding: 2px 0 3px; }
+#inspect .iact button[data-act="upgrade"] .cost { -webkit-text-stroke: 3px var(--ol); font-family: 'Segoe UI', Inter, Arial, sans-serif; font-weight: 800; }
+#inspect .iact button[data-act="upgrade"] .cost span, #inspect .iact button[data-act="upgrade"] .cost .ok { color: #fff; }
+#inspect .iact button[data-act="upgrade"] .cost .no { color: #ffb0a3; }
+#inspect .iact button[data-act="upgrade"] .cost svg { filter: drop-shadow(0 1.5px 0 var(--ol)); }
+#inspect .upg-go[data-act="upgrade"] { font-size: 14px; }
+:is(#inspect .iact button, #inspect .upg-go)[data-act="upgrade"]:is(:active, .hit) {
   transform: translateY(2px); filter: brightness(0.96);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 0 0 var(--ol), 0 0 10px 1px var(--glow), 0 3px 5px rgba(0, 0, 0, 0.35);
 }
-#inspect .iact button:hover, #inspect .upg-go:hover, #inspect .ibtn:hover, #truce-ask .ibtn:hover, .tt-go:hover, #launchbtn:hover, #launchbtn.off:hover, #inspect .upg.ready .upg-go:hover { filter: brightness(1.06); background: var(--slab); }
-#inspect .iact button:disabled, #inspect .ibtn:disabled { filter: grayscale(1) brightness(0.75); opacity: 1; transform: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 3px 0 0 var(--ol); background: var(--slab); color: #fff; }
 @media (prefers-reduced-motion: reduce) { #inspect .iact button, #inspect .upg-go, #inspect .ibtn, .tt-go, #launchbtn { transition: none; } }
