@@ -380,7 +380,7 @@ canvas#game.building { cursor: copy; }
 #topbar .val { white-space: nowrap; }
 
 /* ---------- touch screens: buttons for the keys, and a steering pad ---------- */
-#tbar, #dpad, #bm-new, .bm-pin, #mt-all, .mt-pane, #mtabs { display: none; }
+#tbar, #dpad, #bm-new, .bm-pin, #mt-all, .mt-pane, #mtabs, #mt-more, #mt-morepanel { display: none; }
 #tbar button, #dpad button, #bm-new, .bm-pin {
   background: rgba(20, 26, 37, 0.94); border: 1px solid #3a4560; border-radius: 9px; color: var(--text);
   font-size: 13px; font-weight: 700; padding: 8px 12px; cursor: pointer;
@@ -415,8 +415,18 @@ canvas#game.building { cursor: copy; }
 /* ---------- phones ---------- */
 @media (max-width: 760px) {
   /* the top bar: one row of icons and numbers; tap it for the full details (country, rates, stores, time) */
-  #topbar { height: auto; flex-wrap: nowrap; gap: 2px; padding: calc(5px + env(safe-area-inset-top)) 26px 5px 6px; cursor: pointer; }
-  #topbar::after { content: '\25BE'; position: absolute; right: 9px; bottom: 6px; font-size: 12px; color: var(--dim); }
+  #topbar { height: auto; flex-wrap: nowrap; gap: 2px; padding: calc(5px + env(safe-area-inset-top)) 56px 5px 6px; cursor: pointer; }
+  #topbar::after { content: '\25BE'; position: absolute; right: 44px; top: calc(9px + env(safe-area-inset-top)); font-size: 11px; color: var(--dim); }
+  /* the menu button (three lines) at the top right, and the options it opens */
+  #mt-more {
+    display: flex; flex-direction: column; justify-content: center; gap: 3.5px; position: fixed; z-index: 12; top: calc(3px + env(safe-area-inset-top)); right: 5px;
+    width: 34px; height: 28px; padding: 0 8px; border-radius: 8px; background: #2a3348; border: 1px solid #3a4560; cursor: pointer;
+  }
+  #mt-more span { height: 2px; border-radius: 1px; background: var(--text); }
+  #mt-more.on { border-color: var(--accent); }
+  #mt-more.on span { background: var(--accent); }
+  #mt-morepanel.show { display: flex; flex-direction: column; gap: 6px; position: fixed; z-index: 12; top: calc(var(--top-h, 40px) + 6px); right: 6px; width: 190px; padding: 8px; }
+  #mt-morepanel button { padding: 11px 12px; border-radius: 9px; background: #1b2231; border: 1px solid #3a4560; color: var(--text); font-weight: 700; font-size: 13px; text-align: left; }
   #topbar:not(.open) .res { flex: 0 1 auto; min-width: 0; padding: 0 3px; gap: 4px; border-right: none; }
   #topbar:not(.open) .res.country, #topbar:not(.open) .res:last-child, #topbar:not(.open) .lbl { display: none; }
   #topbar:not(.open) .val span[style], #topbar:not(.open) .val div[style] { display: none; }
@@ -451,9 +461,10 @@ canvas#game.building { cursor: copy; }
     left: 0; right: 0; bottom: 0; padding: 0 6px env(safe-area-inset-bottom); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 5px; align-items: stretch;
     background: rgba(20, 26, 37, 0.95); border-top: 1px solid #2a3348; border-radius: 14px 14px 0 0; pointer-events: auto;
   }
-  #people { grid-column: 1 / -1; order: 1; flex: none; min-width: 0; height: auto; padding: 7px 4px 6px; gap: 6px; background: none; border: 0; border-radius: 0; }
+  #people { grid-column: 1 / -1; order: 1; flex: none; min-width: 0; height: auto; padding: 6px 4px 5px; gap: 6px; background: none; border: 0; border-radius: 0; }
+  #people .lbl { display: none; }   /* (the person icon says it) */
   #build { order: 2; padding: 0 0 6px !important; }
-  #mt-all { order: 2; display: block; margin-bottom: 6px; padding: 0 9px; border-radius: 10px; background: rgba(42, 51, 72, 0.9); border: 1px solid #3a4560; color: var(--text); font-weight: 700; font-size: 12px; }
+  #mt-all { order: 2; display: block; margin-bottom: 6px; padding: 0 8px; border-radius: 10px; background: rgba(42, 51, 72, 0.9); border: 1px solid #3a4560; color: var(--text); font-weight: 700; font-size: 12px; }
   #mt-all.on { border-color: var(--accent); color: var(--accent); }
   #mt-all .newn { display: block; color: var(--accent); font-size: 10.5px; }
   #mt-all .newn:empty { display: none; }
@@ -466,11 +477,11 @@ canvas#game.building { cursor: copy; }
   #mt-players .mt-p i { width: 11px; height: 11px; border-radius: 50%; flex: none; }
   #mt-players .mt-p span { opacity: 0.5; font-weight: 400; }
   #mtabs { grid-column: 1 / -1; order: 3; display: flex; margin: 0 -6px; border-top: 1px solid #2a3348; }
-  #mtabs button { flex: 1; padding: 10px 0 9px; background: none; border: 0; border-top: 2px solid transparent; margin-top: -1px; color: var(--dim); font-weight: 700; font-size: 13px; }
+  #mtabs button { flex: 1; padding: 8px 0 7px; background: none; border: 0; border-top: 2px solid transparent; margin-top: -1px; color: var(--dim); font-weight: 700; font-size: 13px; }
   #mtabs button.on { color: var(--accent); border-top-color: var(--accent); }
   #mtabs .mt-n { font-weight: 600; opacity: 0.8; }
   .people-top { gap: 6px; }
-  .ic.big { width: 26px; height: 26px; }
+  .ic.big { width: 22px; height: 22px; }
   .val.big { font-size: 15px; }
   .bar-wrap { margin-left: 4px; }
   .bar-note { display: none; }
@@ -481,12 +492,12 @@ canvas#game.building { cursor: copy; }
   #tip .tip-d { font-size: 12px; }
   #build { overflow-x: auto; scrollbar-width: none; }
   #build::-webkit-scrollbar { display: none; }
-  .bbtn { flex: 1 1 0; min-width: 0; width: auto; height: 80px; padding-top: 6px; background: #1b2231; border-color: #2c3650; }   /* 5 buttons share the row */
-  .bbtn .tile { width: 38px; height: 36px; }
-  .bbtn .tile svg { width: 32px; height: 32px; }
-  .bbtn { height: auto; min-height: 74px; padding-bottom: 5px; }   /* a long name takes two lines, not cut off */
-  .bbtn .name { font-size: 10.5px; margin-top: 4px; white-space: normal; text-align: center; line-height: 1.1; max-width: 100%; }
-  .bbtn .cost { font-size: 10px; }
+  /* the build bar: just the icons (names and costs are in the All menu); a building you can't afford yet is dimmed */
+  .bbtn { flex: 1 1 0; min-width: 0; width: auto; height: 50px; padding: 0; justify-content: center; background: #1b2231; border-color: #2c3650; border-radius: 10px; }
+  .bbtn .tile { width: 40px; height: 38px; }
+  .bbtn .tile svg { width: 34px; height: 34px; }
+  .bbtn .name, .bbtn .cost { display: none; }
+  .bbtn:has(.cost .no) .tile { opacity: 0.45; }
   .bbtn .key { display: none; }
 
   #buildmenu, #techtree { width: calc(100vw - 16px); padding: 14px; top: calc(var(--top-h, 40px) + 8px); max-height: calc(100% - var(--top-h, 40px) - var(--bottom-h, 200px) - 16px); }

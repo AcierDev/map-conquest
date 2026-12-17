@@ -8952,6 +8952,10 @@ function bindTouchButtons() {
   };
   $('tbar').addEventListener('click', onAct);
   $('mt-menu').addEventListener('click', onAct);
+  // phones: the menu button at the top right opens more options; picking one closes them again
+  const more = on => { $('mt-morepanel').classList.toggle('show', on); $('mt-more').classList.toggle('on', on); };
+  $('mt-more').addEventListener('click', () => more(!$('mt-morepanel').classList.contains('show')));
+  $('mt-morepanel').addEventListener('click', e => { if (e.target.closest('button[data-act]')) { onAct(e); more(false); } });
   // phones: the bottom sheet's tabs; tapping the open one folds the sheet down to the people meter and the tabs
   $('mtabs').addEventListener('click', e => {
     const b = e.target.closest('button[data-tab]');
@@ -9551,7 +9555,7 @@ function closeTip(all) {
   else if (key[0] === 'b') { tipSeen.add(key.slice(1)); saveTips(); }
   tips.shown = null; updateTips(); renderTipsButton();
 }
-function renderTipsButton() { for (const b of [$('bm-tips'), document.querySelector('#mt-menu [data-act="tips"]')]) b.textContent = tipStore.off ? 'Show tips' : 'Tips off'; }
+function renderTipsButton() { for (const b of [$('bm-tips'), document.querySelector('#mt-morepanel [data-act="tips"]')]) b.textContent = tipStore.off ? 'Show tips' : 'Tips off'; }
 function toggleTips() {
   tipStore.off = !tipStore.off;
   if (!tipStore.off) { tipSeen.clear(); tipStep(0); tips.pushed = false; }   // from the top again

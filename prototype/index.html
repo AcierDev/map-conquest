@@ -17,7 +17,7 @@
   <meta property="og:image:alt" content="Map Conquest: a pixel-art village at sunset under the game's title">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
-  <link rel="stylesheet" href="style.css?v=43">
+  <link rel="stylesheet" href="style.css?v=45">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -84,7 +84,7 @@
     <!-- phones: the bottom sheet's tabs (Build shows the build bar; Players and Menu their own panes) -->
     <button id="mt-all">All <span class="newn"></span></button>
     <div id="mt-players" class="mt-pane"></div>
-    <div id="mt-menu" class="mt-pane"><button data-act="home">Home</button><button data-act="next" hidden>Next country</button><button data-act="tech">Tech tree</button><button data-act="tips">Tips off</button></div>
+    <div id="mt-menu" class="mt-pane"><button data-act="home">Home</button><button data-act="next" hidden>Next country</button></div>
     <div id="mtabs"><button data-tab="build" class="on">Build</button><button data-tab="players">Players <span class="mt-n"></span></button><button data-tab="menu">Menu</button></div>
 
     <div id="help" class="panel">
@@ -135,8 +135,11 @@
     <button id="buildbtn" class="hudbtn" title="Build menu (E)">Build <span class="newn"></span></button>
   </div>
   <div id="loglist" class="panel"></div>
+  <!-- phones: the menu button at the top right, and the options it opens -->
+  <button id="mt-more" aria-label="More options"><span></span><span></span><span></span></button>
+  <div id="mt-morepanel" class="panel"><button data-act="tech">Tech tree</button><button data-act="tips">Tips off</button></div>
 
   <script src="mp.js?v=19"></script>
-  <script src="game.js?v=129"></script>
+  <script src="game.js?v=130"></script>
 </body>
 </html>
