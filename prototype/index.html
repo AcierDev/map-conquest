@@ -17,7 +17,7 @@
   <meta property="og:image:alt" content="Map Conquest: a pixel-art village at sunset under the game's title">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
-  <link rel="stylesheet" href="style.css?v=40">
+  <link rel="stylesheet" href="style.css?v=41">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -49,7 +49,7 @@
 
   <!-- touch screens: buttons for the keys (shown or hidden as they make sense) -->
   <div id="tbar">
-    <button data-act="build">Build <span class="newn"></span></button><button data-act="halt" class="halt" hidden>Stop advance</button><button data-act="fire">Fire</button><button data-act="nuke" hidden>Nuke</button><button data-act="drive" hidden>Drive</button>
+    <button data-act="build">Build <span class="newn"></span></button><button data-act="fire">Fire</button><button data-act="nuke" hidden>Nuke</button><button data-act="drive" hidden>Drive</button>
     <button data-act="next" hidden>Next country</button><button data-act="home">Home</button>
     <button data-act="cancel" hidden>Cancel</button>
   </div>
@@ -77,6 +77,7 @@
           <div class="bar-note" id="bar-note">regrows fastest at half full</div>
         </div>
         <div class="rate" id="people-rate"></div>
+        <button id="haltbtn" title="Stop your advance: the people not used up yet go back home" hidden>Stop advance</button>
       </div>
     </div>
 
@@ -126,11 +127,10 @@
   <!-- the event log: wars, raids, conquests, lost countries; click one to fly there -->
   <div id="hudbtns">
     <button id="buildbtn" class="hudbtn" title="Build menu (E)">Build <span class="newn"></span></button>
-    <button id="haltbtn" class="hudbtn halt" title="Stop your advance: the people not used up yet go back home" hidden>Stop advance</button>
   </div>
   <div id="loglist" class="panel"></div>
 
   <script src="mp.js?v=15"></script>
-  <script src="game.js?v=127"></script>
+  <script src="game.js?v=128"></script>
 </body>
 </html>

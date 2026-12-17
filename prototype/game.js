@@ -8946,7 +8946,6 @@ function bindTouchButtons() {
     else if (what === 'home') goHome();
     else if (what === 'drive') nextVehicle();
     else if (what === 'cancel') cancelAll();
-    else if (what === 'halt') act({ t: 'halt' });
     else if (what === 'log') toggleLog();
     else if (what === 'tech') toggleTechTree();
   });
@@ -8970,10 +8969,10 @@ function bindTouchButtons() {
   renderTipsButton();
   $('bm-new').addEventListener('click', () => { if (confirm('Start a new map? This deletes your saved game.')) newGame(); });
 }
-// the Stop advance button shows only while one of your advances is under way
+// the Stop advance button (on the people panel) shows only while one of your advances is under way
 function updateHaltButtons() {
   const on = myPushes();
-  for (const el of [$('haltbtn'), document.querySelector('#tbar [data-act="halt"]')]) if (el && el.hidden !== !on) el.hidden = !on;
+  const el = $('haltbtn'); if (el.hidden !== !on) el.hidden = !on;
 }
 // which buttons make sense right now
 let barH = { bottom: -1, top: -1 };
