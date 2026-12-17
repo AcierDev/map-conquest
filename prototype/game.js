@@ -128,7 +128,7 @@ const CFG = {
                desc: 'Burns wood for 8 MW of power, up to 0.25 wood/s. It only burns what your country needs.' },
     rig:     { cat: 'Resources', name: 'Mining rig',  cap: 0, unlock: 500, cost: { iron: 100 }, use: 4,
                from: ['cabin', 'camp'],
-               desc: 'Click a logger\'s cabin or miner\'s camp to upgrade it: 3x the output and frees its workers, but runs on 4 MW. No power, no output. On the Moon, build it straight on the rock.' },
+               desc: 'Build it straight on trees or rock, or click a logger\'s cabin or miner\'s camp to upgrade it. It works trees and rock alike at 3x a camp\'s output with no workers, but runs on 4 MW. No power, no output.' },
     solar:   { cat: 'Energy', name: 'Solar panel', cap: 0, unlock: 700, cost: { stone: 10, iron: 5 }, gen: 1.5,
                desc: '1.5 MW, free, forever. Each panel takes a tile you can\'t use for anything else. Cover land with them.' },
     // a nuclear plant: huge power from a little uranium, but it needs the sea to cool it. 2,400 MW: a Megalopolis
@@ -773,6 +773,8 @@ const BLD_COLOR = { settlement: '#de6d4c', station: '#8f979f', port: '#a67c52',
 const buildingAt = i => (building[i] ? game.buildings.find(b => b.i === i) : null);
 // the steps from `have` (or clear land) up to `type`, or null if `have` isn't below `type` on its ladder
 const MOON_RIG_ON = ['stone', 'iron', 'uranium'];   // what a rig built straight on Moon rock can stand on
+// what a new rig can stand on: on Earth trees or rock (it works both), on the Moon rock (there are no trees)
+const rigOn = i => (onMoon(i) ? MOON_RIG_ON : ['forest', 'stone', 'iron', 'uranium']);
 function ladderSteps(type, have) {
   const steps = [];
   for (let t = type; t;) {
@@ -3841,15 +3843,16 @@ function canBuild(i, type) {
   const def = CFG.buildings[type];
   // The Moon has no camps or cabins: mining there starts with rigs, built straight on the rock
   if (onMoon(i) && (type === 'cabin' || type === 'camp')) return 'No camps on the Moon: build a mining rig on the rock';
-  if (type === 'rig' && !onMoon(i)) {
-    const have = building[i] ? buildingAt(i).type : null;
+  if (type === 'rig' && !onMoon(i) && building[i]) {   // on a cabin or camp: upgrade it
+    const have = buildingAt(i).type;
     if (have === 'rig') return 'Already a mining rig';
-    if (have !== 'cabin' && have !== 'camp') return "Upgrade a logger's cabin or miner's camp: click one";
+    if (have !== 'cabin' && have !== 'camp') return 'Something is already built here';
   } else if (def.on || type === 'rig') {
     // collectors go on the deposit itself: a cabin in the forest, a camp (or a Moon rig) on the rock. They still work all within reach.
     if (building[i]) return 'Something is already built here';
-    if (depositOf[i] < 0 || !(def.on || MOON_RIG_ON).includes(deposits[depositOf[i]].type))
-      return type === 'cabin' ? "Logger's cabins go in a forest: put it on the trees" : type === 'extractor' ? 'Helium-3 extractors go on the glittering helium-3 dust (on the Moon)' : `${def.name}s go on stone, iron or uranium: put it on the rock`;
+    if (depositOf[i] < 0 || !(def.on || rigOn(i)).includes(deposits[depositOf[i]].type))
+      return type === 'cabin' ? "Logger's cabins go in a forest: put it on the trees" : type === 'extractor' ? 'Helium-3 extractors go on the glittering helium-3 dust (on the Moon)'
+        : type === 'rig' && !onMoon(i) ? "Mining rigs go on trees or rock, or on a logger's cabin or miner's camp to upgrade it" : `${def.name}s go on stone, iron or uranium: put it on the rock`;
     // and not inside the reach of another one of yours (or a rig, which works everything): each works its own patch
     const R = CFG.collectorReach, x = i % W, y = (i / W) | 0;
     const near = game.buildings.find(b => (b.type === type || b.type === 'rig') && owner[b.i] === owner[i]
@@ -10632,7 +10635,7 @@ const BUILD_TIPS = {
   port: () => `Goes on the coast. Launch a boat from it. Where it lands, ships run back here.`,
   bridge: () => `${say('Click', 'Tap')} your coast, then the land across the water.`,
   burner: () => `Burns wood for power. Bigger cities need power to fill up.`,
-  rig: () => `${say('Click', 'Tap')} a cabin or camp to upgrade it: 3x output, runs on power.`,
+  rig: () => `Put it on trees or rock, or ${say('click', 'tap')} a cabin or camp to upgrade it: 3x output, runs on power.`,
   solar: () => `Free power, forever.`,
   nuclear: () => `Huge power from uranium. Goes on the coast, or anywhere on the Moon.`,
   fusion: () => `Vast power from the Moon's helium-3. Goes anywhere.`,
@@ -11058,13 +11061,13 @@ function updateHoverTip() {
     if (type === 'nuclear') html += `<div class="d">Burns up to ${CFG.power.nukeUranium} uranium/s, only as much as is needed${TC ? ` · ${TC.short} has ${fmtNum(TC.res.uranium || 0)} uranium` : ''}.${onMoon(t.i) ? '' : ' Must be on the coast.'}</div>`;
   } else if (type === 'rig' || bdef.on) {
     const R = CFG.collectorReach, rate = w => DEP_TYPES.filter(k => w[k]).map(k => `${(w[k] * CFG.prodPerTile[k] * (POWERED(type) ? CFG.power.rigMult : 1)).toFixed(type === 'extractor' ? 2 : 1)} ${DEP_RES[k]}/s`).join(' · ');
-    if (type === 'rig' && !onMoon(t.i)) {
-      const old = building[t.i] ? buildingAt(t.i) : null;
+    if (type === 'rig' && !onMoon(t.i) && building[t.i]) {
+      const old = buildingAt(t.i);
       if (old && old.work) html += `<div class="g">${rate(old.work) || 'nothing in reach'} from the ${tilesWorked(old.work)} tiles it works</div>`;
       html += `<div class="d">Uses ${bdef.use} MW and frees the workers; no power, no output</div>`;
     } else {
       const g = owner[t.i] ? harvestGain(t.i, type) : { fresh: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }, shared: 0 }, n = tilesWorked(g.fresh);
-      const on = bdef.on || MOON_RIG_ON;
+      const on = bdef.on || rigOn(t.i);
       html += `<div class="${n ? 'g' : 'r'}">${n ? `+${rate(g.fresh)} from ${n} tiles in reach` : `No ${on.join(' or ')} to work within ${R} tiles`}</div>`;
       if (g.shared) html += `<div class="d">${g.shared} more tiles here are already worked by another collector</div>`;
       html += `<div class="d">Works ${on.join(' and ')} within ${R} tiles · ${bdef.workers ? `employs ${bdef.workers} people` : `uses ${bdef.use} MW; no power, no output`}</div>`;
