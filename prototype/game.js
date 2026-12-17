@@ -879,6 +879,8 @@ function asPlayer(pid, fn) {                       // run fn as player pid (then
   PID = pid;
   try { return fn(); } finally { PID = was; }
 }
+// a message meant for one player: it shows on that player's screen only (screen-only: the sim never reads it)
+function tell(pid, msg, opt) { if (pid === ME) asPlayer(SYS, () => toast(msg, opt)); }
 const myCountries = (pid = ME) => game.countries.filter(c => c.alive && c.player === pid);
 // random numbers the sim draws. Single-player: as always. In a shared world every screen has to draw the very same
 // numbers, so mp.js swaps both for one seeded generator whose state is kept in the shared state (game.rs).
@@ -1438,7 +1440,7 @@ function retitle(c, quiet) {
   const old = c.full;
   c.full = titleFor(c);
   if (grew && !quiet && old !== c.full) {
-    toast(`${old} is now ${c.full}!`, { good: true, at: [c.lx, c.ly] });
+    tell(c.player, `${old} is now ${c.full}!`, { good: true, at: [c.lx, c.ly] });
     floatText(c.lx, c.ly - 3, `Now ${c.full}`, '#f2c14e');
   }
 }
@@ -1516,7 +1518,7 @@ function recomputeNations() {
   for (const n of game.nations) {
     if (n.tiles) { n.lx = n.sx / n.tiles + 0.5; n.ly = n.sy / n.tiles + 0.5; }
     n.people = Math.min(n.people, n.cap);          // lost land or settlements: the people who lived there are gone
-    if (n.alive && !n.tiles) { n.alive = false; n.people = 0; toast(`You conquered ${n.full}!`, { good: true, at: [n.lx, n.ly] }); }
+    if (n.alive && !n.tiles) { n.alive = false; n.people = 0; asPlayer(SYS, () => toast(`${Cap(n.full)} has been wiped out: its land is free for the taking`, { good: true, at: [n.lx, n.ly] })); }
   }
 }
 const nationAt = i => (aiOf[i] ? game.nations[aiOf[i] - 1] : null);
@@ -1684,7 +1686,7 @@ function provoke(n, pid = PID) {
   if (pid >= 0 && pid < SYS) (n.hitBy || (n.hitBy = {}))[pid] = game.time;   // who attacked it, and when (it won't take a truce just after)
   if (n.hostile) return;
   n.hostile = true;
-  if (game.started) toast(`${n.full} is now at war with you: its missile silos will fire on your buildings.`, { alert: true, at: [n.lx, n.ly] });
+  if (game.started) tell(pid, `${n.full} is now at war with you: its missile silos will fire on your buildings.`, { alert: true, at: [n.lx, n.ly] });
 }
 // ---------- truces ----------
 // Two sides at truce can't attack each other: no troops into the other's land, no mortars, missiles or nukes,
@@ -1831,12 +1833,12 @@ function aiThink(n) {
   // 4) war: boxed in with you next door, it declares war; at war, it pushes into your land
   if (!n.hostile && n.warFront.size && (n.stuck || 0) >= A.boxedThinks) {
     n.hostile = true;
-    toast(`${n.full} has run out of room and declared war on you!`, { alert: true, at: [n.lx, n.ly] });
+    for (const p of touchers(n)) tell(p, `${n.full} has run out of room and declared war on you!`, { alert: true, at: [n.lx, n.ly] });
   }
   // a neighbour may simply turn on you once your borders touch
   if (!n.hostile && simRand() < A.aggression && touchesYou(n)) {
     n.hostile = true;
-    toast(`${n.full} has turned on you: its soldiers are massing at your border.`, { alert: true, at: [n.lx, n.ly] });
+    for (const p of touchers(n)) tell(p, `${n.full} has turned on you: its soldiers are massing at your border.`, { alert: true, at: [n.lx, n.ly] });
   }
   // at war: send a wave of soldiers into your land, aimed at your nearest settlement
   if (n.hostile && n.people >= n.cap * A.attackAt && game.time - (n.lastRaid ?? -99) >= A.raidEvery &&
@@ -1850,8 +1852,14 @@ function aiThink(n) {
     const budget = n.people * A.raidShare;
     n.people -= budget; n.lastRaid = game.time;
     game.raids.push({ n: n.id, budget, work: 0, tx: tgt % W + 0.5, ty: ((tgt / W) | 0) + 0.5, lx: null, ly: null });
-    toast(`${n.full} sends ${Math.round(budget)} soldiers into your land! Push back to retake it.`, { alert: true, at: [tgt % W + 0.5, ((tgt / W) | 0) + 0.5] });
+    tell(owner[tgt] - 1, `${n.full} sends ${Math.round(budget)} soldiers into your land! Push back to retake it.`, { alert: true, at: [tgt % W + 0.5, ((tgt / W) | 0) + 0.5] });
   }
+}
+// the players whose land a nation's border touches (and who have no truce with it): who its war news is for
+function touchers(n) {
+  const ps = new Set();
+  for (const f of n.warFront) if (owner[f] && !truceNP(n.id, owner[f] - 1)) ps.add(owner[f] - 1);
+  return ps;
 }
 // does this nation's border touch your land right now? (drops stale entries as it looks)
 function touchesYou(n) {
@@ -1918,15 +1926,15 @@ function aiFire() {
     if (!n.alive || (def.weapon === 'missile' && !n.hostile)) continue;
     if ((n.iron || 0) < (Wp.cost.iron || 0)) continue;              // can't afford the shot: same price as yours
     const bx = b.i % W + 0.5, by = ((b.i / W) | 0) + 0.5;
-    let tgt = null, bd = Wp.range;
-    for (const e of game.expeditions) { const d = Math.hypot(e.x - bx, e.y - by); if (!e.done && d < bd && !truceNP(n.id, e.player ?? 0)) { bd = d; tgt = [e.x, e.y]; } }
+    let tgt = null, bd = Wp.range, tp = -1;      // (tp: the player it's shooting at)
+    for (const e of game.expeditions) { const d = Math.hypot(e.x - bx, e.y - by); if (!e.done && d < bd && !truceNP(n.id, e.player ?? 0)) { bd = d; tgt = [e.x, e.y]; tp = e.player ?? 0; } }
     if (!tgt) {
       yours = yours || game.buildings.filter(q => owner[q.i]);
       const shell = def.weapon === 'shell';
-      for (const q of yours) { const d = tileDist(q.i, bx, by); if (d < bd && (!shell || isMilitary(q)) && !truceNP(n.id, owner[q.i] - 1)) { bd = d; tgt = tileCenter(q.i); } }
+      for (const q of yours) { const d = tileDist(q.i, bx, by); if (d < bd && (!shell || isMilitary(q)) && !truceNP(n.id, owner[q.i] - 1)) { bd = d; tgt = tileCenter(q.i); tp = owner[q.i] - 1; } }
       if (!tgt && shell && n.hostile) {           // at war with no weapon of yours in range: it shells your cities' people
         let bc = Wp.range;
-        for (const q of yours) { const d = tileDist(q.i, bx, by); if (q.type === 'settlement' && d < bc && shellable(q) && !truceNP(n.id, owner[q.i] - 1)) { bc = d; tgt = tileCenter(q.i); } }
+        for (const q of yours) { const d = tileDist(q.i, bx, by); if (q.type === 'settlement' && d < bc && shellable(q) && !truceNP(n.id, owner[q.i] - 1)) { bc = d; tgt = tileCenter(q.i); tp = owner[q.i] - 1; } }
       }
     }
     if (!tgt) continue;
@@ -1935,7 +1943,7 @@ function aiFire() {
     b.rd = Wp.reload * A.reloadMult[def.weapon]; b.ready = game.time + b.rd;
     if (!n.hostile) {                              // opening fire on you is war: from now on your mortars fire back
       n.hostile = true;
-      toast(`${n.full} opened fire on you: you are at war, and your mortars fire back. Keep out of its range, or knock its mortars out.`, { alert: true, at: [bx, by] });
+      tell(tp, `${n.full} opened fire on you: you are at war, and your mortars fire back. Keep out of its range, or knock its mortars out.`, { alert: true, at: [bx, by] });
     }
   }
 }
@@ -2312,7 +2320,7 @@ function touchDown(f) {
   const at = moon ? [f.gx, f.gy] : [f.x, f.y];                         // (a spot on the Moon is one of its tiles)
   if (kind !== 'ok') {
     floatSpace(f.x, f.y, 'Rocket lost', '#ff7a6b');
-    toast(kind === 'water' ? `Rocket ${f.n} came down in the ocean and sank.` : `Rocket ${f.n} hit the ground too fast${moon ? ' on the Moon' : ''} and was lost.`);
+    tell(f.player ?? 0, kind === 'water' ? `Rocket ${f.n} came down in the ocean and sank.` : `Rocket ${f.n} hit the ground too fast${moon ? ' on the Moon' : ''} and was lost.`);
     game.blasts.push({ x: at[0], y: at[1], t: 0, R: 2.5, life: 1.1, big: false, seed: (at[0] * 31 + at[1] * 17) | 0 });
     return endFlight(f);
   }
@@ -2362,7 +2370,7 @@ function stepFlight(f, dt) {
     if (ev === 'touch') { touchDown(f); continue; }
     if (was && !f.over) f.left = true;
     if (f.over === FLY_MOON && was !== FLY_MOON) { f.trail = []; floatSpace(f.x, f.y - 6, 'OVER THE MOON', '#cfd6e0'); }
-    if (!f.over && Math.hypot(f.x - DISK.cx, f.y - DISK.cy) > DISK.R * F.lost) { endFlight(f); toast('The rocket drifted off into deep space.'); return; }
+    if (!f.over && Math.hypot(f.x - DISK.cx, f.y - DISK.cy) > DISK.R * F.lost) { endFlight(f); tell(f.player ?? 0, 'The rocket drifted off into deep space.'); return; }
   }
   if (f.landed || f.done) return;
   if (f.over !== FLY_MOON) {                                   // (over the Moon, its trail would smear as the Moon moves)
@@ -2376,7 +2384,7 @@ function stepFlight(f, dt) {
   const inOrbit = !o.escape && r > safe && o.pe > safe;
   if (inOrbit && !f.orbit) {
     f.orbit = true;
-    if (!f.everOrbit) { f.everOrbit = true; floatSpace(f.x, f.y - 6, 'IN ORBIT!', '#f2c14e'); toast(`Rocket ${f.n} is in orbit: ${Math.round(o.pe - DISK.R)} to ${Math.round(o.ap - DISK.R)} tiles above the rim, once round every ${Math.round(o.period)} s.`); }
+    if (!f.everOrbit) { f.everOrbit = true; floatSpace(f.x, f.y - 6, 'IN ORBIT!', '#f2c14e'); tell(f.player ?? 0, `Rocket ${f.n} is in orbit: ${Math.round(o.pe - DISK.R)} to ${Math.round(o.ap - DISK.R)} tiles above the rim, once round every ${Math.round(o.period)} s.`); }
   } else if (!inOrbit) f.orbit = false;
 }
 function endFlight(f) {
@@ -3408,7 +3416,7 @@ function unloadAt(L, C) {
     const from = liveCountry(L.cargo.from ?? -1);
     if (isRocketCountry(C) && from && from !== C && !C.fed && L.cargo.wood + L.cargo.stone + L.cargo.iron > 0) {
       C.fed = true;                                // say so the first time an ice colony gets supplies
-      toast(`Supplies are reaching ${C.full} from ${from.short}: your empire keeps its ice colonies stocked for drills, pads and rockets.`);
+      tell(C.player, `Supplies are reaching ${C.full} from ${from.short}: your empire keeps its ice colonies stocked for drills, pads and rockets.`);
     }
   }
   L.cargo = null; L.to = -1;
@@ -4977,7 +4985,7 @@ function explode(x, y, m) {
     if (e.done || Math.hypot(e.x - x, e.y - y) > R + 0.8) continue;
     e.done = true; lost += Math.floor(e.n);
     if (game.driving === e) game.driving = null;
-    toast(foe ? `Your expedition was destroyed by ${foe.full}!` : 'Your expedition was caught in the blast.', { alert: true, at: [e.x, e.y] });
+    tell(e.player ?? 0, foe ? `Your expedition was destroyed by ${foe.full}!` : 'Your expedition was caught in the blast.', { alert: true, at: [e.x, e.y] });
   }
   if (Wp.wipe) {                                   // soldiers caught in it: an attack whose front is in the blast is wiped out
     for (const w of [...game.raids, ...game.pushes]) {
@@ -10242,6 +10250,7 @@ let toastTimer = 0;
 //   toast('You conquered X!', { good: true, at: [x, y] })       good news
 const eventLog = [];                               // newest last: { msg, kind, at, time }
 let logUnseen = 0, logOpen = false;
+const lastAlert = { msg: '', t: 0 };
 function toast(msg, opt) {
   if (PID !== ME && PID !== SYS) return;           // another player's action: its feedback belongs on their screen
   const box = $('toast');
@@ -10255,6 +10264,9 @@ function toast(msg, opt) {
     return;
   }
   const kind = opt.alert ? 'alert' : 'good', at = opt.at || null;
+  const now = performance.now();                   // the same alert again within 8 s: once is enough
+  if (lastAlert.msg === msg && now - lastAlert.t < 8000) return;
+  lastAlert.msg = msg; lastAlert.t = now;
   eventLog.push({ msg, kind, at, time: game.time });
   if (eventLog.length > 60) eventLog.shift();
   if (!logOpen) logUnseen++;
