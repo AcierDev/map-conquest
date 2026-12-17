@@ -345,6 +345,7 @@ canvas#game.building { cursor: copy; }
   background: rgba(20, 26, 37, 0.94); border: 1px solid #3a4560; color: var(--dim); font: 700 12px inherit; font-family: inherit;
 }
 .hudbtn:hover, .hudbtn.on { color: var(--text); border-color: var(--accent); }
+.halt { color: #ffd166 !important; border-color: #ffd166 !important; }
 #logbtn.hot, #tbar button.hot { color: var(--bad); border-color: var(--bad); }
 .logn:not(:empty) { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; line-height: 17px; text-align: center; }
 #loglist {

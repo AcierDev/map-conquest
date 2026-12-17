@@ -3608,6 +3608,20 @@ function startPush(tx, ty, pct = pctNow()) {
   game.pushes.push({ id: pushId++, country: src.id, tx, ty, budget: n, start: n, work: 0, mx: null, my: null, lx: null, ly: null });
 }
 
+// stop every advance of yours: the people not used up yet walk back home and count as free again
+function haltPushes() {
+  let back = 0;
+  for (const p of game.pushes) {
+    const c = liveCountry(p.country);
+    if (!c || c.player !== PID || p.done) continue;
+    if (p.budget > 0) { c.people += p.budget; back += p.budget; }
+    p.budget = 0; p.done = true;
+  }
+  game.pushes = game.pushes.filter(p => !p.done);
+  if (back > 0) toast(`Advance stopped: ${fmtNum(back)} people head back home`);
+}
+const myPushes = () => game.pushes.some(p => !p.done && liveCountry(p.country)?.player === ME);
+
 function stepPush(p, dt) {
   const owner0 = liveCountry(p.country);           // follow merges
   if (!owner0) { p.done = true; return; }
@@ -8622,7 +8636,7 @@ window.addEventListener('mouseup', e => {
 // commands: everything a player does to the world goes through applyCommand as a plain object, so the same
 // action can come from this screen or (with multiplayer) from another player's screen over the network.
 // Checks that a player's own screen can't be trusted with (is that city, pad or station theirs?) live here.
-//   build {i, type} · bridge {s, i} · push {x, y, pct} · fire {x, y} · paste {x, y, items} · upgrade {i}
+//   build {i, type} · bridge {s, i} · push {x, y, pct} · halt {} (stop your advances) · fire {x, y} · paste {x, y, items} · upgrade {i}
 //   pad {i} · supply {i, n} (n = null: stop) · expand {n} (station number) · settle {id} (expedition) · demolish {i}
 // ======================================================================
 function applyCommand(pid, cmd) {
@@ -8638,6 +8652,7 @@ function applyAs(pid, cmd) {
       case 'build': return CFG.buildings[cmd.type] ? tryBuild(cmd.i, cmd.type) : undefined;
       case 'bridge': return buildBridge(cmd.s, cmd.i);
       case 'push': return startPush(cmd.x, cmd.y, clamp(+cmd.pct || 25, 1, 100));
+      case 'halt': return haltPushes();
       case 'cheat': return cheatAs(PID, cmd);
       case 'fire': return fireMissile(cmd.x, cmd.y, cmd.w === 'nuke' ? 'nuke' : 'missile');
       case 'paste': return pasteAt(cmd.x, cmd.y, cmd.items);
@@ -8931,11 +8946,13 @@ function bindTouchButtons() {
     else if (what === 'home') goHome();
     else if (what === 'drive') nextVehicle();
     else if (what === 'cancel') cancelAll();
+    else if (what === 'halt') act({ t: 'halt' });
     else if (what === 'log') toggleLog();
     else if (what === 'tech') toggleTechTree();
   });
   $('logbtn')?.addEventListener('click', () => toggleLog());
   $('buildbtn').addEventListener('click', () => toggleBuildMenu());
+  $('haltbtn').addEventListener('click', () => act({ t: 'halt' }));
   $('techbtn')?.addEventListener('click', () => toggleTechTree());
   document.querySelector('#techtree .tt-x').addEventListener('click', () => toggleTechTree(false));
   for (const b of document.querySelectorAll('#dpad [data-key]')) {
@@ -8952,6 +8969,11 @@ function bindTouchButtons() {
   $('bm-tips').addEventListener('click', () => toggleTips());
   renderTipsButton();
   $('bm-new').addEventListener('click', () => { if (confirm('Start a new map? This deletes your saved game.')) newGame(); });
+}
+// the Stop advance button shows only while one of your advances is under way
+function updateHaltButtons() {
+  const on = myPushes();
+  for (const el of [$('haltbtn'), document.querySelector('#tbar [data-act="halt"]')]) if (el && el.hidden !== !on) el.hidden = !on;
 }
 // which buttons make sense right now
 let barH = { bottom: -1, top: -1 };
@@ -10285,7 +10307,7 @@ function start() {
     } finally { game.time = simTime; lead = 0; }
     hudT += dt;
     // touch buttons first: they read the layout, which is only clean before the HUD writes into the page
-    if (hudT > 0.1) { if (TOUCH) updateTouchButtons(); updateHud(); updateInspect(); hudT = 0; }
+    if (hudT > 0.1) { if (TOUCH) updateTouchButtons(); updateHaltButtons(); updateHud(); updateInspect(); hudT = 0; }
   }
   requestAnimationFrame(frame);
 }
