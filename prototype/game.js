@@ -1200,13 +1200,31 @@ function matchMoon(v) {
 const okCol = c => Array.isArray(c) && c.length === 3 && c.every(v => Number.isInteger(v) && v >= 0 && v <= 255) ? c : null;
 // a new home for player pid on free land, as far as can be from everyone else: a small country with a village,
 // a cabin and a camp. Returns the country (or null: no room anywhere). Joining players start here; so does ?fresh.
+// Steps from every tile of the disk to the nearest tile a player owns (null if no player has land)
+function playerDistance() {
+  const d = new Uint16Array(W * DISK_H).fill(65535), q = new Int32Array(W * DISK_H);
+  let qh = 0, qt = 0;
+  for (let i = 0; i < W * DISK_H; i++) if (owner[i]) { d[i] = 0; q[qt++] = i; }
+  if (!qt) return null;
+  while (qh < qt) {
+    const i = q[qh++], x = i % W, y = (i / W) | 0, nd = d[i] + 1;
+    if (x > 0 && d[i - 1] > nd) { d[i - 1] = nd; q[qt++] = i - 1; }
+    if (x < W - 1 && d[i + 1] > nd) { d[i + 1] = nd; q[qt++] = i + 1; }
+    if (y > 0 && d[i - W] > nd) { d[i - W] = nd; q[qt++] = i - W; }
+    if (y < DISK_H - 1 && d[i + W] > nd) { d[i + W] = nd; q[qt++] = i + W; }
+  }
+  return d;
+}
 function foundHome(pid) {
   const R = CFG.startRadius, Rb = R + 3;
-  const others = [...game.countries.filter(c => c.alive && c.tiles), ...game.nations.filter(n => n.alive && n.tiles)].map(c => [c.lx, c.ly]);
+  // New players start close to the others: as near the middle as there's room, with a gap of about GAP tiles
+  // between their land and the nearest player's. Late in a game the free land near everyone is taken, so a
+  // newcomer ends up further out by itself. pd = each tile's distance (in steps) to the nearest player's land.
+  const GAP = 22, MIN_GAP = 10, pd = playerDistance();
   const freeDep = (x, y, type) => deposits.find(d => d.type === type && d.tiles.length && (d.cx - x) ** 2 + (d.cy - y) ** 2 < (R - 1) ** 2 && !owner[d.tiles[0]] && !aiOf[d.tiles[0]]);
   let best = null, bs = -Infinity;
   for (let t = 0; t < 2500; t++) {
-    const a = simRand() * Math.PI * 2, r = Math.sqrt(simRand()) * DISK.R * 0.8;
+    const a = simRand() * Math.PI * 2, r = Math.sqrt(simRand()) * DISK.R * 0.9;
     const x = Math.round(DISK.cx + Math.cos(a) * r), y = Math.round(DISK.cy + Math.sin(a) * r);
     if (x < Rb || y < Rb || x >= W - Rb || y >= H - Rb || biome[idx(x, y)] !== GRASS) continue;
     let ok = true, land = 0;
@@ -1217,8 +1235,10 @@ function foundHome(pid) {
       if (isLand(i)) land++;
     }
     if (!ok) continue;
-    const far = Math.min(220, ...others.map(([ox, oy]) => Math.hypot(ox - x, oy - y)));
-    const score = far + land * 0.2 + (freeDep(x, y, 'forest') ? 80 : 0) + (freeDep(x, y, 'stone') ? 50 : 0);
+    const gap = pd ? pd[idx(x, y)] - R : -1;       // -1: no players on the map yet
+    if (gap >= 0 && gap < MIN_GAP) continue;
+    const score = (gap >= 0 ? -Math.abs(gap - GAP) * 3 : 0) - (r / DISK.R) * 60 + land * 0.2
+      + (freeDep(x, y, 'forest') ? 30 : 0) + (freeDep(x, y, 'stone') ? 20 : 0);
     if (score > bs) { bs = score; best = { x, y }; }
   }
   if (!best) { asPlayer(pid, () => toast('There is no free land left to start on')); return null; }
