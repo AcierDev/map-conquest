@@ -716,3 +716,25 @@ body.dead #topbar,body.dead #bottom,body.dead #tbar,body.dead #inspect,body.dead
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 0 0 var(--ol), 0 0 10px 1px var(--glow), 0 3px 5px rgba(0, 0, 0, 0.35);
 }
 @media (prefers-reduced-motion: reduce) { #inspect .iact button, #inspect .upg-go, #inspect .ibtn, .tt-go, #launchbtn { transition: none; } }
+
+/* ---------- other action buttons get the home style too (Stop advance, the drive pad's Settle and Park, missile Done,
+   the "you died" Leave and Rejoin, the shared-world Reload and Close). Navigation (tabs, top bar, close crosses, menus)
+   stays as it was. */
+#haltbtn, #dpad .dp-mid button, #launchdone, #died .died-row button, body .mp-go {
+  --f1: #4a5775; --f2: #36425c; --sh: #1f2638; --txt: #eef2f8;
+  border: 0; border-radius: 10px; color: var(--txt); font-family: 'Segoe UI', Inter, Helvetica, Arial, sans-serif; font-weight: 800;
+  background: linear-gradient(var(--f1), var(--f2)); box-shadow: 0 4px 0 var(--sh), 0 6px 12px rgba(0, 0, 0, 0.3);
+  transition: transform 0.08s, box-shadow 0.08s, filter 0.15s; cursor: pointer;
+}
+#haltbtn, #dpad .dp-mid #dp-settle, #died .died-row button.go, body .mp-go { --f1: #ffd86a; --f2: #f2b53a; --sh: #a8701c; --txt: #1d1405;
+  background: linear-gradient(var(--f1), var(--f2)); color: var(--txt); border: 0; }
+body .mp-go[style] { background: linear-gradient(#4a5775, #36425c) !important; color: #eef2f8 !important; box-shadow: 0 4px 0 #1f2638, 0 6px 12px rgba(0, 0, 0, 0.3); }
+#haltbtn { font-size: 12.5px; margin-bottom: 4px; }
+#dpad .dp-mid button { padding: 10px 14px; font-size: 15px; margin-bottom: 4px; }
+#died .died-row button { margin-bottom: 4px; }
+:is(#haltbtn, #dpad .dp-mid button, #launchdone, #died .died-row button, body .mp-go):hover { filter: brightness(1.07); background: linear-gradient(var(--f1), var(--f2)); }
+:is(#haltbtn, #dpad .dp-mid button, #launchdone, #died .died-row button, body .mp-go):active { transform: translateY(3px); box-shadow: 0 1px 0 var(--sh), 0 2px 4px rgba(0, 0, 0, 0.3); }
+:is(#dpad .dp-mid button, #died .died-row button, body .mp-go):disabled { opacity: 0.45; filter: grayscale(0.6); transform: none; cursor: default; }
+@media (max-width: 767px) {
+  #haltbtn { padding: 8px 14px; font-size: 13.5px; box-shadow: 0 4px 0 var(--sh), 0 6px 14px rgba(0, 0, 0, 0.45); }
+}
