@@ -5025,9 +5025,14 @@ function gunStep(dt) {
     if (P != null) { const C = countryAt(b.i); if (!C || C.res.iron < cost) continue; C.res.iron -= cost; b.killed = (b.killed || 0) + kill; }
     else { const n = game.nations[k]; if (!n.alive || (n.iron || 0) < cost) continue; n.iron -= cost; }
     tgt.budget -= kill;
+    // one number a second: the soldiers this turret shot in that second (-50 a gun turret, -100 heavy, -200 fortress)
+    if (b.fire == null || game.time - b.fire > 0.5) { b.acc = 0; b.accT = game.time; }   // (a new burst starts its own count)
     b.fire = game.time; b.aim = [tgt.lx ?? bx, tgt.ly ?? by];
     b.acc = (b.acc || 0) + kill;
-    if (b.acc >= 10) { if (tgt.lx != null) floatText(tgt.lx, tgt.ly - 1.2, `-${Math.round(b.acc)}`, P != null ? '#7bd389' : '#ff7a6b'); b.acc = 0; }
+    if (game.time - (b.accT ?? game.time) >= 1 - 1e-6 || tgt.budget <= 0) {
+      if (tgt.lx != null && b.acc >= 1) floatText(tgt.lx, tgt.ly - 1.2, `-${Math.round(b.acc)}`, P != null ? '#7bd389' : '#ff7a6b');
+      b.acc = 0; b.accT = game.time;
+    }
   }
 }
 // ground within reach of a turret of the side that holds tile i: attackers take `slow` x as long to take it
