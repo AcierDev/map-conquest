@@ -103,6 +103,39 @@ def a_hab(s, cx, base, rx, ry, seed, door=True):
         s.rect(cx - 1, base - 2, 3, 3, '#7d858f'); s.rect(cx, base - 1, 1, 2, 'd')
 
 
+# Glass domes, from Metropolis up: blue-tinted glass on a dust berm, small lit domes and a little green inside, two
+# ribs and a long glint.
+GLASS = ('#7fb0cb', '#5f8fab', '#44708c')
+
+
+def a_glass(s, cx, base, rx, ry, seed, inside=1):
+    s.rect(cx - rx - 1, base, 2 * rx + 2, 1, '#77736c')
+    dome(s, cx, base, rx, ry, *GLASS)
+    rnd = random.Random(seed)
+    n = inside if rx >= 8 else 1
+    for k in range(n):                                          # little white domes inside, lit windows
+        ix = cx if n == 1 else cx - rx // 2 + k * (rx // max(1, n - 1))
+        r = max(2, rx // 3 + (1 if k == n // 2 else 0))
+        dome(s, ix, base - 1, r, max(2, r - 1), '#eef0ee', '#cfd3d0', '#a3a8a6')
+        s.px(ix, base - 1, 'y')
+        if r >= 3:
+            s.px(ix - 1, base - 2, 'y')
+    s.rect(cx - rx + 1, base, 2 * rx - 2, 1, '#3f7a35')            # green along the floor
+    for x in range(cx - rx + 2, cx + rx - 2, 3):
+        if rnd.random() < 0.6:
+            s.px(x, base - 1, '#56963f')
+    for dx in (-(rx // 2), rx // 2):                            # ribs
+        for dy in range(1, ry):
+            hw = rx * max(0.0, 1 - (dy / (ry + 0.5)) ** 2) ** 0.5
+            if abs(dx) < hw - 0.5 and s.g[base - dy][cx + dx] in GLASS:
+                s.px(cx + dx, base - dy, '#a9d4ea')
+    for dy in range(ry // 3, ry - 1):                           # the glint
+        hw = rx * max(0.0, 1 - (dy / (ry + 0.5)) ** 2) ** 0.5
+        x = round(cx - hw * 0.75)
+        if s.g[base - dy][x] in GLASS:
+            s.px(x, base - dy, '#d8f1fb')
+
+
 def a_house():
     s = S(); a_hab(s, 16, 26, 9, 7, 1); return finish(s)
 
@@ -116,12 +149,7 @@ def a_house2():
 
 
 def a_house3():
-    s = S()
-    drum(s, 12, 9, 26, 9, '#dcd8cf', '#b3ada2', '#86817a', seams=(15, 21), win='y')
-    dome(s, 16, 9, 5, 4, *RG)
-    a_hab(s, 7, 26, 5, 4, 4, door=False)
-    a_hab(s, 25, 26, 5, 5, 5, door=False)
-    return finish(s)
+    s = S(); a_glass(s, 16, 26, 10, 9, 31); return finish(s)
 
 
 def a_settle1():
@@ -143,26 +171,23 @@ def a_settle2():
 
 def a_settle3():
     s = S()
-    tube(s, 4, 28, 24)
-    drum(s, 12, 8, 26, 9, '#dcd8cf', '#b3ada2', '#86817a', seams=(13, 19), win='y')
-    dome(s, 16, 8, 5, 4, *RG)
-    mast(s, 16, 1, 4)
+    tube(s, 4, 28, 23)
     a_hab(s, 5, 26, 6, 6, 10, door=False)
     a_hab(s, 27, 26, 6, 6, 11, door=False)
-    a_hab(s, 16, 27, 4, 3, 12)
+    mast(s, 20, 5, 15)
+    a_hab(s, 16, 26, 11, 13, 13)
+    a_hab(s, 9, 27, 4, 3, 12, door=False)
+    a_hab(s, 24, 27, 4, 3, 14, door=False)
     return finish(s)
 
 
 def a_settle4():
     s = S()
-    # the capital under a great glass dome: towers inside, the glass tinted blue with a long glint
-    dome(s, 16, 27, 15, 22, '#6c99b4', '#557f99', '#3f647d')
-    for x, top, w in ((7, 15, 5), (12, 8, 5), (17, 11, 5), (22, 16, 4)):
-        drum(s, x, top, 27, w, '#b8c3cc', '#8f9ca8', '#6b7784', win='y')
-    for dy in range(6, 18):                                  # the glint
-        hw = 15 * max(0.0, 1 - (dy / 22.5) ** 2) ** 0.5
-        s.px(round(16 - hw * 0.8), 27 - dy, '#cfeefa')
-    s.px(16, 4, 'x')
+    # from Metropolis up: the town under one great glass dome, small lit domes inside, glass domes either side
+    a_glass(s, 4, 27, 5, 5, 40)
+    a_glass(s, 28, 27, 5, 5, 41)
+    a_glass(s, 16, 27, 12, 18, 42, inside=3)
+    s.px(16, 8, 'x')
     return finish(s, shadow=(16, 29, 15))
 
 
@@ -185,20 +210,17 @@ def a_houseC():
 
 def a_house2B():
     s = S()
-    drum(s, 17, 14, 26, 8, '#dcd8cf', '#b3ada2', '#86817a', seams=(20,), win='y')
-    dome(s, 21, 14, 4, 3, *RG)
-    a_hab(s, 10, 26, 8, 7, 24)
+    mast(s, 8, 9, 18)
+    a_hab(s, 21, 26, 6, 5, 26, door=False)
+    a_hab(s, 12, 26, 9, 9, 24)
     return finish(s)
 
 
 def a_house3B():
     s = S()
-    drum(s, 7, 11, 26, 8, '#dcd8cf', '#b3ada2', '#86817a', seams=(17,), win='y')
-    dome(s, 11, 11, 4, 3, *RG)
-    drum(s, 17, 6, 26, 8, '#dcd8cf', '#b3ada2', '#86817a', seams=(12, 19), win='y')
-    dome(s, 21, 6, 4, 3, *RG)
-    mast(s, 21, 1, 3)
-    tube(s, 14, 18, 22)
+    tube(s, 10, 22, 23)
+    a_glass(s, 9, 26, 7, 7, 32)
+    a_glass(s, 23, 26, 6, 6, 33)
     return finish(s)
 
 

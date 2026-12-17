@@ -6979,7 +6979,7 @@ const OWN_HEX = '#2f7de1';
 // 32x32) for its smoke. A house keeps its look: it's picked from its spot.
 const HOUSE_LOOKS = { house: ['house', 'houseB', 'houseC', 'houseD'], house2: ['house2', 'house2B', 'house2C'], house3: ['house3', 'house3B', 'house3C'] };
 const CHIMNEY = { house: [20, 10], houseC: [11, 11], house2: [20, 7] };
-// On the Moon the houses are dust-covered domes and drum towers, with no chimneys (CHIMNEY has none of them)
+// On the Moon the houses are dust-covered domes, glass domes from Metropolis up, with no chimneys (CHIMNEY has none of them)
 const MOON_LOOKS = { house: ['moonHouse', 'moonHouseB', 'moonHouseC'], house2: ['moonHouse2', 'moonHouse2B'], house3: ['moonHouse3', 'moonHouse3B'] };
 const lookOf = h => { const L = (h.y >= MOON_Y0 ? MOON_LOOKS : HOUSE_LOOKS)[h.type]; return L[Math.min(L.length - 1, Math.floor((h.v || 0) * L.length))]; };
 function drawSettlementDetail(b, z) {
@@ -7340,7 +7340,7 @@ const PIXEL = {
   house2: ['#6f97c4', '#f0e2c0'], house2B: ['#a8744e', '#f0d9a8'], house2C: ['#d9694a', '#cfe3ff'],
   house3: ['#a3b4c6', '#5f6b7d'], house3B: ['#c2d0de', '#3f4857'], house3C: ['#679a5e', '#a0543c'],
   moonHouse: ['#d8d4cb', '#86817a'], moonHouseB: ['#d8d4cb', '#86817a'], moonHouseC: ['#d8d4cb', '#86817a'],
-  moonHouse2: ['#d8d4cb', '#9a958b'], moonHouse2B: ['#dcd8cf', '#86817a'], moonHouse3: ['#dcd8cf', '#b3ada2'], moonHouse3B: ['#dcd8cf', '#b3ada2'],
+  moonHouse2: ['#d8d4cb', '#9a958b'], moonHouse2B: ['#d8d4cb', '#86817a'], moonHouse3: ['#7fb0cb', '#44708c'], moonHouse3B: ['#7fb0cb', '#44708c'],
 };
 // ---------- the far layer ----------
 // Zoomed out, the towns are thousands of little houses, and building that picture every frame was most of a
