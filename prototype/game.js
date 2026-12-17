@@ -4493,15 +4493,13 @@ function setAiming(on, kind = 'missile') {
     toast(kind === 'nuke' ? say('Aiming a NUCLEAR BOMB: click a target in range · K or Esc to stop', 'Aiming a NUCLEAR BOMB: tap a target, then tap it again to fire')
       : say('Aiming: drag the map to put the target under the crosshair, then press Fire (or Space) · Esc to stop', 'Aiming: drag the map to put the target under the crosshair, then press Fire'));
   }
-  if (myTargets) myTargets.length = 0;
   updateLaunchPad();
 }
 // Missiles aim from the middle of the screen: the crosshair stays put, you drag the map under it and press the
 // red Fire button (or Space / Enter). Each launch goes through the same shared 'fire' command as a click did.
-// The markers on the spots you fired at are drawn on your screen only (myTargets is not part of the world).
+// The marks on the spots your missiles are flying to are drawn on your screen only (see drawMyTargets).
 function centreAim() { return game.aiming && (game.aimKind || 'missile') === 'missile'; }
 function aimCentre() { const [wx, wy] = toWorld(cw / 2, ch / 2); return { x: Math.floor(wx), y: Math.floor(wy) }; }
-var myTargets = [];                                // (var: setAiming can run before this line does)
 function launchState() {
   const c = aimCentre();
   if (!inb(c.x, c.y)) return { c, ok: false, inR: false, msg: 'Off the map', btn: 'Fire' };
@@ -4519,7 +4517,6 @@ function launchAim() {
   b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit');
   if (!s.inR) return toast(s.msg);
   act({ t: 'fire', x: s.c.x, y: s.c.y, w: 'missile' });     // the silo's own checks say why if it can't fire
-  if (s.ok) myTargets.push({ x: s.c.x, y: s.c.y, at: performance.now(), seen: false });
 }
 function updateLaunchPad() {
   const pad = $('launchpad'), on = centreAim();
@@ -4534,21 +4531,30 @@ function updateLaunchPad() {
 }
 $('launchbtn').addEventListener('click', launchAim);
 $('launchdone').addEventListener('click', () => setAiming(false));
-// the spots you fired at: a ringed marker with a countdown, until that missile lands
+// Where your missiles are about to land: a plain target on each spot, low-key so a barrage stays readable, and a
+// number when more than one is on its way there (missiles aimed within a blast's reach of each other count together).
+// Worked out from the missiles in the air, so it's the same however fast you fire, and drawn on your screen only.
 function drawMyTargets(z) {
-  const now = performance.now();
-  for (let k = myTargets.length - 1; k >= 0; k--) {
-    const tg = myTargets[k], m = game.missiles.find(q => !q.done && q.ai < 0 && q.w === 'missile' && Math.floor(q.x1) === tg.x && Math.floor(q.y1) === tg.y);
-    if (m) tg.seen = true;
-    if (!m) { if (tg.seen || now - tg.at > 5000) myTargets.splice(k, 1); continue; }
-    const [sx, sy] = toScreen(tg.x + 0.5, tg.y + 0.5), r = Math.max(12, (CFG.weapons.missile.radius + 0.5) * z), pu = 0.5 + 0.5 * Math.sin(now / 130);
-    ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fillStyle = `rgba(255,60,40,${0.06 + 0.1 * pu})`; ctx.fill();
-    const seg = 16, rot = now / 2000, lw = Math.max(2.5, Math.min(5, r * 0.08));
-    for (let j = 0; j < seg; j++) { ctx.beginPath(); ctx.arc(sx, sy, r, rot + j / seg * Math.PI * 2, rot + (j + 1) / seg * Math.PI * 2); ctx.strokeStyle = j % 2 ? '#16140f' : '#ff4b3a'; ctx.lineWidth = lw; ctx.stroke(); }
-    const txt = `${Math.max(0, (1 - m.t) * m.dur).toFixed(1)} s`;
-    ctx.font = '700 12px system-ui, sans-serif'; const tw = ctx.measureText(txt).width;
-    ctx.fillStyle = 'rgba(20,10,8,0.85)'; ctx.beginPath(); ctx.roundRect(sx - tw / 2 - 6, sy - r - 26, tw + 12, 19, 5); ctx.fill();
-    ctx.fillStyle = '#ffd36b'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText(txt, sx, sy - r - 12); ctx.textAlign = 'start';
+  const R = CFG.weapons.missile.radius, spots = [];
+  for (const m of game.missiles) {
+    if (m.done || m.ai >= 0 || m.w !== 'missile' || owner[idx(Math.floor(m.x0), Math.floor(m.y0))] !== ME + 1) continue;
+    const sp = spots.find(q => Math.hypot(q.x - m.x1, q.y - m.y1) <= R);
+    if (sp) sp.n++; else spots.push({ x: m.x1, y: m.y1, n: 1 });
+  }
+  const r = Math.max(9, (R + 0.5) * z * 0.8);
+  for (const sp of spots) {
+    const [sx, sy] = toScreen(sp.x, sp.y);
+    if (sx < -r * 2 || sx > cw + r * 2 || sy < -r * 2 || sy > ch + r * 2) continue;
+    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,90,70,0.85)';
+    ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx - r - 5, sy); ctx.lineTo(sx - r * 0.35, sy); ctx.moveTo(sx + r * 0.35, sy); ctx.lineTo(sx + r + 5, sy);
+    ctx.moveTo(sx, sy - r - 5); ctx.lineTo(sx, sy - r * 0.35); ctx.moveTo(sx, sy + r * 0.35); ctx.lineTo(sx, sy + r + 5); ctx.stroke();
+    if (sp.n < 2) continue;
+    const txt = String(sp.n), bx = sx + r * 0.75, by = sy - r * 0.75;
+    ctx.font = '700 12px system-ui, sans-serif'; const w = Math.max(18, ctx.measureText(txt).width + 10);
+    ctx.fillStyle = '#e02424'; ctx.beginPath(); ctx.roundRect(bx - w / 2, by - 9, w, 18, 9); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, bx, by + 0.5);
+    ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
   }
 }
 // F / K: start aiming that weapon, switch to it, or stop if you're already aiming it
