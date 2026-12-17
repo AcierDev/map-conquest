@@ -487,6 +487,7 @@ function renderGames() {
   const box = $('games');
   if (!list.length) { box.innerHTML = `<div class="empty">${lobbyUp ? 'No games running right now. Start one!' : 'Looking for games…'}</div>`; return; }
   const have = new Set();
+  let prev = null;                                  // (the row before this one, to keep the sorted order)
   for (const { ad } of list) {
     have.add(ad.room);
     const full = (ad.players || 0) >= (ad.max || 8);
@@ -503,7 +504,10 @@ function renderGames() {
       row.dataset.html = html; row.innerHTML = html;
       row.querySelector('button').onclick = () => { if (needName()) location.href = `prototype/?seed=${+ad.seed | 0}&join=${ad.room}&go=1`; };
     }
-    box.appendChild(row);                           // (keeps the sorted order)
+    // put it in its place only if it isn't there already: moving a row restarts its pop-in animation (it blinked)
+    const want = prev ? prev.nextSibling : box.firstChild;
+    if (want !== row) box.insertBefore(row, want);
+    prev = row;
   }
   for (const el of [...box.children]) if (!el.dataset.room || !have.has(el.dataset.room)) el.remove();
 }
