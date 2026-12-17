@@ -1215,18 +1215,36 @@ function playerDistance() {
   }
   return d;
 }
-function foundHome(pid) {
+// New players start close to the others: as near the middle as there's room, with a gap of about SPAWN_GAP tiles
+// between their land and the nearest player's (never under SPAWN_MIN_GAP). Late in a game the free land near
+// everyone is taken, so a newcomer ends up further out by itself. A player who tapped a spot (at) gets the free
+// spot nearest to it instead (within 40 tiles; past that, the usual pick).
+const SPAWN_GAP = 22, SPAWN_MIN_GAP = 10;
+function spawnFree(x, y, pd) {                     // could a home be founded right here? (the same test foundHome makes)
   const R = CFG.startRadius, Rb = R + 3;
-  // New players start close to the others: as near the middle as there's room, with a gap of about GAP tiles
-  // between their land and the nearest player's. Late in a game the free land near everyone is taken, so a
-  // newcomer ends up further out by itself. pd = each tile's distance (in steps) to the nearest player's land.
-  const GAP = 22, MIN_GAP = 10, pd = playerDistance();
+  if (x < Rb || y < Rb || x >= W - Rb || y >= DISK_H - Rb || biome[idx(x, y)] !== GRASS) return 'land';
+  if ((x - DISK.cx) ** 2 + (y - DISK.cy) ** 2 > (DISK.R * 0.95) ** 2) return 'land';
+  for (let dy = -Rb; dy <= Rb; dy++) for (let dx = -Rb; dx <= Rb; dx++) {
+    if (dx * dx + dy * dy > Rb * Rb) continue;
+    const i = idx(x + dx, y + dy);
+    if (owner[i] || aiOf[i]) return 'taken';
+  }
+  if (pd && pd[idx(x, y)] - R < SPAWN_MIN_GAP) return 'close';
+  return '';
+}
+function foundHome(pid, at) {
+  const R = CFG.startRadius, Rb = R + 3;
+  const GAP = SPAWN_GAP, MIN_GAP = SPAWN_MIN_GAP, pd = playerDistance();
+  const near = at && Number.isFinite(at.x) && Number.isFinite(at.y) && at.y >= 0 && at.y < DISK_H ? at : null;
   const freeDep = (x, y, type) => deposits.find(d => d.type === type && d.tiles.length && (d.cx - x) ** 2 + (d.cy - y) ** 2 < (R - 1) ** 2 && !owner[d.tiles[0]] && !aiOf[d.tiles[0]]);
   let best = null, bs = -Infinity;
   for (let t = 0; t < 2500; t++) {
-    const a = simRand() * Math.PI * 2, r = Math.sqrt(simRand()) * DISK.R * 0.9;
-    const x = Math.round(DISK.cx + Math.cos(a) * r), y = Math.round(DISK.cy + Math.sin(a) * r);
+    const a = simRand() * Math.PI * 2, rr = Math.sqrt(simRand());
+    const x = near ? Math.round(near.x + (t ? Math.cos(a) * rr * 40 : 0)) : Math.round(DISK.cx + Math.cos(a) * rr * DISK.R * 0.9);
+    const y = near ? Math.round(near.y + (t ? Math.sin(a) * rr * 40 : 0)) : Math.round(DISK.cy + Math.sin(a) * rr * DISK.R * 0.9);
+    const r = Math.hypot(x - DISK.cx, y - DISK.cy);
     if (x < Rb || y < Rb || x >= W - Rb || y >= H - Rb || biome[idx(x, y)] !== GRASS) continue;
+    if (near && r > DISK.R * 0.95) continue;
     let ok = true, land = 0;
     for (let dy = -Rb; dy <= Rb && ok; dy++) for (let dx = -Rb; dx <= Rb; dx++) {
       if (dx * dx + dy * dy > Rb * Rb) continue;
@@ -1237,10 +1255,13 @@ function foundHome(pid) {
     if (!ok) continue;
     const gap = pd ? pd[idx(x, y)] - R : -1;       // -1: no players on the map yet
     if (gap >= 0 && gap < MIN_GAP) continue;
-    const score = (gap >= 0 ? -Math.abs(gap - GAP) * 3 : 0) - (r / DISK.R) * 60 + land * 0.2
-      + (freeDep(x, y, 'forest') ? 30 : 0) + (freeDep(x, y, 'stone') ? 20 : 0);
+    const score = near ? -Math.hypot(x - near.x, y - near.y)
+      : (gap >= 0 ? -Math.abs(gap - GAP) * 3 : 0) - (r / DISK.R) * 60 + land * 0.2
+        + (freeDep(x, y, 'forest') ? 30 : 0) + (freeDep(x, y, 'stone') ? 20 : 0);
     if (score > bs) { bs = score; best = { x, y }; }
+    if (near && !t && best) break;                 // the very spot tapped is free
   }
+  if (!best && near) return foundHome(pid);        // nothing free near the tap: the usual pick
   if (!best) { asPlayer(pid, () => toast('There is no free land left to start on')); return null; }
   const home = newCountry({ res: { ...CFG.startResources }, player: pid });
   let cap = -1, capD = Infinity;
@@ -1267,6 +1288,7 @@ function foundHome(pid) {
 // start in the same world, as a command like any other, so every screen founds the same new home). The world goes on,
 // for everyone else, and on the host's screen too when it's the host who is out.
 function youDied() {
+  if (game.players && game.players[ME] && game.players[ME].pick) return showPick('join');   // still choosing where to start
   game.over = true; game.driving = null; game.flying = null; game.aiming = false; game.tool = null;
   if (typeof setAiming === 'function') try { setAiming(false); } catch (e) { /* not aiming */ }
   document.body.classList.add('dead');           // (the HUD and build bar still show the country you lost: hidden)
@@ -1278,34 +1300,109 @@ function youDied() {
     <button id="died-watch" class="died-watch">Keep watching</button></div>`;
   document.body.appendChild(d);
   $('died-leave').onclick = () => { location.href = '../'; };
-  $('died-rejoin').onclick = () => {
-    const b = $('died-rejoin');
-    b.disabled = true; b.textContent = 'Finding a free spot…';
-    act({ t: 'rejoin' });
-    setTimeout(() => { if (game.over && b.isConnected) { b.disabled = false; b.textContent = 'Rejoin'; } }, 8000);   // (lost on the way: try again)
-  };
+  $('died-rejoin').onclick = () => { hideDied(); showPick('rejoin'); };   // tap where to start again
   $('died-watch').onclick = () => d.classList.add('min');
   d.querySelector('.died-card').onclick = e => { if (d.classList.contains('min') && e.target.tagName !== 'BUTTON') d.classList.remove('min'); };
 }
 function hideDied() { const d = document.getElementById('died'); if (d) d.remove(); document.body.classList.remove('dead'); }
-function rejoin(pid) {                             // back in, as a fresh player in the same world (same name and colour)
+function rejoin(pid, at) {                         // back in, as a fresh player in the same world (same name and colour)
   if (!game.players || !game.players[pid] || myCountries(pid).length) return;
-  const c = joinPlayer(pid, game.players[pid]);
+  const c = joinPlayer(pid, game.players[pid], at);
   if (pid !== ME) return;
-  if (!c) { const b = $('died-rejoin'); if (b) { b.disabled = false; b.textContent = 'Rejoin'; } return; }
-  game.over = false; hideDied();
+  if (!c) { pickFailed(); return; }
+  game.over = false; hideDied(); hidePick();
   if (typeof flyToCountry === 'function') flyToCountry(c);
 }
-function joinPlayer(pid, { name, col } = {}) {
+// pick: a guest who just joined is listed without land, and taps where to start (a 'spawn' command: spawnPlayer)
+function joinPlayer(pid, { name, col, pick } = {}, at) {
   if (!Number.isInteger(pid) || pid < 0 || pid >= SYS || myCountries(pid).length) return;   // (already has an empire)
   (game.players || (game.players = []))[pid] = { name: String(name || `Player ${pid + 1}`).slice(0, 24), col: okCol(col) || PLAYER_COL[pid % PLAYER_COL.length] };
   for (let p = 0; p < pid; p++) if (!game.players[p]) game.players[p] = null;   // (no holes: the array is copied as JSON)
-  const c = foundHome(pid);
+  if (pick) { game.players[pid].pick = 1; return; }
+  const c = foundHome(pid, at);
   if (!c) return;
   if (game.peaks) game.peaks[pid] = c ? c.people : 0;
   if (pid === ME && c) game.active = c.id;
   asPlayer(SYS, () => toast(`${game.players[pid].name} joined the world`, { good: true, at: [c.lx, c.ly] }));
   return c;
+}
+
+function spawnPlayer(pid, at) {                    // a player who joined taps where to start: their home is founded there
+  const p = game.players && game.players[pid];
+  if (!p || !p.pick || myCountries(pid).length) return;
+  const c = foundHome(pid, at);
+  if (!c) { if (pid === ME) pickFailed(); return; }
+  delete p.pick;
+  if (game.peaks) game.peaks[pid] = c.people;
+  tell(pid, `Welcome to the shared world! This is your empire: ${c.full}. Grow it your own way.`, { good: true });
+  asPlayer(SYS, () => toast(`${p.name} joined the world`, { good: true, at: [c.lx, c.ly] }));
+  if (pid === ME) { game.active = c.id; hidePick(); flyCam(c.lx, c.ly, CFG.startZoom); }
+  return c;
+}
+const spotOf = cmd => Number.isFinite(cmd.x) && Number.isFinite(cmd.y) ? { x: Math.round(cmd.x), y: Math.round(cmd.y) } : null;
+
+// ---------- choosing where to start (screen-only: only the 'spawn' / 'rejoin' command it sends touches the world) ----------
+let picking = null, pickPd = null;
+function showPick(mode) {
+  if (picking) return;
+  picking = { mode, x: null, y: null };
+  game.tool = null; game.driving = null;
+  if (game.aiming && typeof setAiming === 'function') try { setAiming(false); } catch (e) { /* not aiming */ }
+  document.body.classList.add('picking');
+  const d = document.createElement('div');
+  d.id = 'pick';
+  d.innerHTML = `<div class="pick-card"><b>${mode === 'rejoin' ? 'Tap a spot to start again' : 'Tap a spot to start there'}</b>
+    <span id="pick-say">Drag to look around. Pick for me puts you close to the other players.</span>
+    <div class="pick-row"><button id="pick-auto">Pick for me</button><button id="pick-go" class="go" disabled>Start here</button></div></div>`;
+  const m = document.createElement('div');
+  m.id = 'pick-mark';
+  document.body.append(d, m);
+  $('pick-go').onclick = () => sendPick(true);
+  $('pick-auto').onclick = () => sendPick(false);
+  pickPd = playerDistance();
+  const live = game.countries.filter(c => c.alive && c.tiles);
+  const cx = live.length ? live.reduce((s, c) => s + c.lx, 0) / live.length : DISK.cx, cy = live.length ? live.reduce((s, c) => s + c.ly, 0) / live.length : DISK.cy;
+  flyCam(cx, cy, clamp(Math.min(cw, ch) / 360, 1, 4));
+  (function follow() { if (!picking) return; placePickMark(); requestAnimationFrame(follow); })();
+}
+function placePickMark() {
+  const m = $('pick-mark');
+  if (!m) return;
+  if (picking.x == null) { m.style.display = 'none'; return; }
+  const [sx, sy] = toScreen(picking.x + 0.5, picking.y + 0.5), size = Math.max(18, (CFG.startRadius * 2 + 1) * cam.zoom);
+  Object.assign(m.style, { display: 'block', left: sx + 'px', top: sy + 'px', width: size + 'px', height: size + 'px' });
+}
+function setPickSpot(x, y) {
+  if (!picking || picking.sent) return;
+  picking.x = x; picking.y = y;
+  pickPd = playerDistance();
+  const why = y >= 0 && y < DISK_H ? spawnFree(x, y, pickPd) : 'land';
+  $('pick-mark').className = why ? 'near' : 'ok';
+  $('pick-say').textContent = !why ? 'Free land: start here?'
+    : why === 'close' ? "Too close to another player: you'll start at the nearest free spot."
+    : why === 'taken' ? "Someone owns land here: you'll start at the nearest free spot."
+    : "You can only start on grassland: you'll start at the nearest free spot.";
+  $('pick-go').disabled = false;
+}
+function sendPick(useSpot) {
+  if (!picking || picking.sent) return;
+  picking.sent = true;
+  const at = useSpot && picking.x != null ? { x: picking.x, y: picking.y } : {};
+  for (const id of ['pick-go', 'pick-auto']) $(id).disabled = true;
+  $('pick-say').textContent = 'Founding your first settlement…';
+  act({ t: picking.mode === 'rejoin' ? 'rejoin' : 'spawn', ...at });
+  setTimeout(() => { if (picking && picking.sent) pickFailed('That took too long. Try again.'); }, 8000);   // (lost on the way)
+}
+function pickFailed(msg) {
+  if (!picking) return;
+  picking.sent = false;
+  for (const id of ['pick-go', 'pick-auto']) { const b = $(id); if (b) b.disabled = id === 'pick-go' && picking.x == null; }
+  const s = $('pick-say'); if (s) s.textContent = msg || 'There is no free land there. Tap another spot.';
+}
+function hidePick() {
+  picking = null;
+  for (const id of ['pick', 'pick-mark']) { const e = $(id); if (e) e.remove(); }
+  document.body.classList.remove('picking');
 }
 
 // ======================================================================
@@ -3218,7 +3315,7 @@ function upgradeCity(b) {
   if (!c || b.type !== 'settlement') return;
   const lvl = cityLevel(b), step = upgradeStep(lvl), S = CFG.settlement;
   if (!step) return toast(`A ${levelDef(lvl).name} is as big as a city gets`);
-  if (missingFor(step.cost, c)) return askFor(c, step.cost);   // the rest of the empire ships it in
+  if (missingFor(step.cost, c)) return askFor(c, step.cost, `${levelDef(lvl + 1).name} upgrade`, tileCenter(b.i));   // the rest of the empire ships it in
   for (const [r, n] of Object.entries(step.cost)) c.res[r] -= n;
   noteSpend(c, step.cost);
   b.up = lvl + 1;
@@ -3452,11 +3549,14 @@ function supplyWish(C) {
   const S = CFG.supply, w = { people: crewOf(C) };
   for (const r of CARGO_RES) {
     const store = storeOf(C, r);
-    w[r] = Math.min(store, Math.max(S.base[r], store * S.keep) + (isRocketCountry(C) ? S.ice[r] : 0) + (r === 'uranium' && C.pw.nukes ? S.nuke : 0) + (r === 'helium' && C.pw.fusions ? S.fusion : 0) + (C.pw.ammo[r] || 0) + demandOf(C, r));
+    w[r] = Math.min(roomFor(C, r), Math.max(S.base[r], store * S.keep) + (isRocketCountry(C) ? S.ice[r] : 0) + (r === 'uranium' && C.pw.nukes ? S.nuke : 0) + (r === 'helium' && C.pw.fusions ? S.fusion : 0) + (C.pw.ammo[r] || 0) + demandOf(C, r));
   }
   return w;
 }
 const storeOf = (C, r) => C.store ? C.store[r] : CFG.storage[r].base;
+// how much of a good a country can be supplied with: its storage, or more when it asked for more to build
+// something, or a weapon of its needs more per shot (goods shipped in don't need storage room)
+const roomFor = (C, r) => Math.max(storeOf(C, r), askOf(C, r), (C.pw && C.pw.ammo && C.pw.ammo[r]) || 0);
 const askOf = (C, r) => (C.ask ? C.ask[r] || 0 : 0);
 const usedOf = (C, r) => (C.used ? C.used[r] || 0 : 0);
 function padIronNeed(C) {
@@ -3468,7 +3568,7 @@ const demandOf = (C, r) => askOf(C, r) + usedOf(C, r) + (r === 'iron' ? padIronN
 // is a country pressing for this resource: it asked for it, or it's busy building with it?
 const pressing = (C, r) => askOf(C, r) >= 1 || usedOf(C, r) >= CFG.supply.busyMin;
 // the least a country keeps when another one is pressing for something: its base stock plus its own demand
-const floorOf = (C, r) => Math.min(storeOf(C, r), CFG.supply.base[r] + demandOf(C, r));
+const floorOf = (C, r) => Math.min(roomFor(C, r), CFG.supply.base[r] + demandOf(C, r));
 // what a country can give away: above its wish list, or (to someone pressing for it) above its floor
 const spareOf = (C, r, press) => Math.max(0, C.res[r] - (press ? floorOf(C, r) : supplyWish(C)[r]));
 // spending on buildings: it wants that much back in stock, and it no longer needs what it had asked for
@@ -3550,13 +3650,15 @@ function shortOf(T) {
   return s;
 }
 // A build failed for lack of goods: the country asks for them, and its supply lines bring what's asked first.
-function askFor(C, cost) {
+const aAn = s => (/^[aeiou]/i.test(s) ? 'an ' : 'a ') + s.toLowerCase();
+const awaiting = new Map();                      // (this screen only) country id -> the build it asked goods for
+function askFor(C, cost, what, at) {
   const short = Object.entries(cost).filter(([r, n]) => C.res[r] < n);
   const goods = short.filter(([r]) => CARGO_RES.includes(r));
   if (!goods.length) return toast(`${C.short} doesn't have enough ${short.length ? short[0][0] : 'resources'}`);
   if (!C.ask) C.ask = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
-  for (const [r, n] of goods) C.ask[r] = Math.min(storeOf(C, r), C.ask[r] + n);
-  const what = goods.map(([r, n]) => `${Math.ceil(n - C.res[r])} ${r}`).join(' and ');
+  for (const [r, n] of goods) C.ask[r] = Math.min(Math.max(storeOf(C, r), n), C.ask[r] + n);
+  const lack = goods.map(([r, n]) => `${Math.ceil(n - C.res[r])} ${r}`).join(' and ');
   let soon = Infinity;
   for (const L of game.links) {
     if (!L.cargo || liveCountry(L.to) !== C || !goods.some(([r]) => L.cargo[r] >= 1)) continue;
@@ -3564,7 +3666,20 @@ function askFor(C, cost) {
     soon = Math.min(soon, Math.abs(end - L.t) / linkSpeed(L));
   }
   const linked = game.links.some(L => countryAt(L.a) === C || countryAt(L.b) === C);
-  toast(`${C.short} is short ${what}. ${soon < Infinity ? `On its way: ${secs(soon)}` : linked ? 'Asked for it down its supply line.' : 'It has no supply line.'}`);
+  const forWhat = what ? ` for ${aAn(what)}` : '';
+  if (!linked) return toast(`${C.short} is short ${lack}${forWhat}, and it has no supply line: build a station or harbor there`);
+  if (PID === ME) awaiting.set(C.id, { cost: Object.fromEntries(goods), what, at, t: game.time });
+  toast(`Requested ${lack}${forWhat} in ${C.short}. ${soon < Infinity ? `On its way: ${secs(soon)}` : 'Trains and ships will bring it.'}`, { good: true, at });
+}
+// a requested build's goods are all in: say so (gives up after 5 minutes, or if the country is lost)
+function checkAwaiting() {
+  for (const [id, w] of awaiting) {
+    const C = liveCountry(id);
+    if (!C || C.player !== ME || game.time - w.t > 300) { awaiting.delete(id); continue; }
+    if (Object.entries(w.cost).some(([r, n]) => (C.res[r] || 0) < n)) continue;
+    awaiting.delete(id);
+    asPlayer(SYS, () => toast(`${C.short} has the goods${w.what ? ` for ${aAn(w.what)}` : ''} now: build it`, { good: true, at: w.at }));
+  }
 }
 
 // which of your countries is closest to a spot (measured to its border)
@@ -3783,7 +3898,7 @@ function tryBuild(i, type) {
   const C = countryAt(i);                       // every building is paid for by the country it's built in
   const plan = planFor(i, type);
   const cost = totalCost(type, plan, i);
-  if (missingFor(cost, C)) return askFor(C, cost);   // the rest of the empire ships it in
+  if (missingFor(cost, C)) return askFor(C, cost, CFG.buildings[type].name, tileCenter(i));   // the rest of the empire ships it in
   if (CFG.buildings[type].vehicle) return launchVehicle(i, type, C, cost);
   const settlers = CFG.buildings[type].people || 0;   // a settlement is founded by people, who move in from your other cities
   if (freePeople(C) < settlers) return toast(`${C.short} needs ${settlers} free people to found a settlement`);
@@ -4935,7 +5050,7 @@ function upgradeTurret(b) {
   if (!c || b.type !== 'turret') return;
   if (!nx) return toast(`A ${turLv(b).name.toLowerCase()} is as strong as a turret gets`);
   if (peakOf(PID) < nx.unlock) return toast(`${nx.name}s unlock at ${fmtNum(nx.unlock)} people`);
-  if (missingFor(nx.cost, c)) return askFor(c, nx.cost);
+  if (missingFor(nx.cost, c)) return askFor(c, nx.cost, `${nx.name} upgrade`, tileCenter(b.i));
   for (const [r, n] of Object.entries(nx.cost)) c.res[r] -= n;
   noteSpend(c, nx.cost);
   b.lvl = lv + 1; b.bump = game.time;
@@ -4982,9 +5097,7 @@ function fireMissile(tx, ty, kind = 'missile') {
   if (!inR.length) return toast(`Out of range: ${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles`);
   if (!ready) return toast(`Reloading: ${Math.ceil(Math.min(...inR.map(o => o.b.ready)) - game.time)}s`);
   const s = ready.b, Wp = ready.Wp, C = countryAt(s.i), miss = missingFor(Wp.cost, C);
-  const small = Object.entries(Wp.cost).find(([r, n]) => storeOf(C, r) < n);
-  if (small) return toast(`${C.short} can only store ${Math.floor(storeOf(C, small[0]))} ${small[0]}, and a ${Wp.name.toLowerCase()} needs ${small[1]}: grow or upgrade its cities`);
-  if (miss) return toast(`${C.short} has ${Math.floor(C.res[miss] || 0)} of the ${Wp.cost[miss]} ${miss} a ${Wp.name.toLowerCase()} needs: trains and ships are bringing more, or mine it there`);
+  if (miss) return askFor(C, Wp.cost, Wp.name.toLowerCase(), tileCenter(s.i));   // trains and ships bring it in, storage room or not
   for (const [r, n] of Object.entries(Wp.cost)) C.res[r] -= n;
   // a powered weapon reloads slower when its country is short of power
   s.rd = Wp.reload / (CFG.buildings[s.type].use ? Math.max(0.25, C.sat) : 1);
@@ -9470,7 +9583,8 @@ function applyAs(pid, cmd) {
       case 'truceAns': return Number.isInteger(cmd.from) ? answerTruce(cmd.from, !!cmd.yes) : undefined;
       case 'untruce': return breakTruce(cmd.to);
       case 'join': return joinPlayer(PID, cmd);   // (only the host makes these: mp.js drops one sent by a guest)
-      case 'rejoin': return rejoin(PID);          // out of the game: a fresh start in the same world
+      case 'rejoin': return rejoin(PID, spotOf(cmd));   // out of the game: a fresh start in the same world (where they tapped)
+      case 'spawn': return spawnPlayer(PID, spotOf(cmd));   // a player who just joined: their start, where they tapped
       case 'name': {                               // a player's name in a shared world
         const nm = typeof cmd.name === 'string' ? cmd.name.trim().slice(0, 24) : '';
         if (nm && game.players && game.players[PID]) game.players[PID].name = nm;
@@ -9488,6 +9602,7 @@ function act(cmd) {
 // a click (or a tap: btn 0; a long press: btn 2) at a screen point
 function clickAt(btn, x, y) {
   mouse.x = x; mouse.y = y;
+  if (picking) { if (btn === 0) { const [wx, wy] = toWorld(x, y); setPickSpot(Math.floor(wx), Math.floor(wy)); } return; }   // choosing where to start
   // a plain click on any body (or your world from far out) locks onto it
   if (btn === 0 && centreAim()) return;           // aiming a missile: drag the map, press Fire
   if (btn === 0 && game.aiming) { const t = hoverTile(); if (t) act({ t: 'fire', x: t.x, y: t.y, w: game.aimKind || 'missile' }); return; }
@@ -11478,7 +11593,7 @@ function start() {
     } finally { game.time = simTime; lead = 0; }
     hudT += dt;
     // touch buttons first: they read the layout, which is only clean before the HUD writes into the page
-    if (hudT > 0.1) { updateLaunchPad(); if (TOUCH) updateTouchButtons(); updateHaltButtons(); updateHud(); updateInspect(); truceAskUI(); hudT = 0; }
+    if (hudT > 0.1) { updateLaunchPad(); if (TOUCH) updateTouchButtons(); updateHaltButtons(); updateHud(); checkAwaiting(); updateInspect(); truceAskUI(); hudT = 0; }
   }
   requestAnimationFrame(frame);
 }

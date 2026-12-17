@@ -631,9 +631,9 @@ canvas#game.building { cursor: copy; }
 #died h2{margin:0 0 6px;font-size:30px;letter-spacing:1px;color:#ff6b6b}
 #died p{margin:0 0 16px;font-size:13.5px;opacity:0.82;line-height:1.45}
 #died .died-row{display:flex;gap:10px}
-#died .died-row button{flex:1;padding:12px 0;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.07);color:#fff;font-size:16px;font-weight:600;cursor:pointer}
-#died .died-row button.go{background:#2f7de1;border-color:#2f7de1}
-#died .died-row button:disabled{opacity:0.6;cursor:default}
+#died .died-row button, #pick button{flex:1;padding:12px 0;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.07);color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+#died .died-row button.go, #pick button.go{background:#2f7de1;border-color:#2f7de1}
+#died .died-row button:disabled, #pick button:disabled{opacity:0.6;cursor:default}
 #died .died-watch{margin-top:10px;background:none;border:0;color:#9fb0c8;font-size:13px;cursor:pointer;text-decoration:underline}
 /* Keep watching: the card shrinks to a bar at the top, the world shows through; tap it to bring it back */
 #died.min{inset:auto 0 auto 0;top:10px;background:none;pointer-events:none}
@@ -720,21 +720,33 @@ body.dead #topbar,body.dead #bottom,body.dead #tbar,body.dead #inspect,body.dead
 /* ---------- other action buttons get the home style too (Stop advance, the drive pad's Settle and Park, missile Done,
    the "you died" Leave and Rejoin, the shared-world Reload and Close). Navigation (tabs, top bar, close crosses, menus)
    stays as it was. */
-#haltbtn, #dpad .dp-mid button, #launchdone, #died .died-row button, body .mp-go {
+#haltbtn, #dpad .dp-mid button, #launchdone, #died .died-row button, #pick button, body .mp-go {
   --f1: #4a5775; --f2: #36425c; --sh: #1f2638; --txt: #eef2f8;
   border: 0; border-radius: 10px; color: var(--txt); font-family: 'Segoe UI', Inter, Helvetica, Arial, sans-serif; font-weight: 800;
   background: linear-gradient(var(--f1), var(--f2)); box-shadow: 0 4px 0 var(--sh), 0 6px 12px rgba(0, 0, 0, 0.3);
   transition: transform 0.08s, box-shadow 0.08s, filter 0.15s; cursor: pointer;
 }
-#haltbtn, #dpad .dp-mid #dp-settle, #died .died-row button.go, body .mp-go { --f1: #ffd86a; --f2: #f2b53a; --sh: #a8701c; --txt: #1d1405;
+#haltbtn, #dpad .dp-mid #dp-settle, #died .died-row button.go, #pick button.go, body .mp-go { --f1: #ffd86a; --f2: #f2b53a; --sh: #a8701c; --txt: #1d1405;
   background: linear-gradient(var(--f1), var(--f2)); color: var(--txt); border: 0; }
 body .mp-go[style] { background: linear-gradient(#4a5775, #36425c) !important; color: #eef2f8 !important; box-shadow: 0 4px 0 #1f2638, 0 6px 12px rgba(0, 0, 0, 0.3); }
 #haltbtn { font-size: 12.5px; margin-bottom: 4px; }
 #dpad .dp-mid button { padding: 10px 14px; font-size: 15px; margin-bottom: 4px; }
-#died .died-row button { margin-bottom: 4px; }
-:is(#haltbtn, #dpad .dp-mid button, #launchdone, #died .died-row button, body .mp-go):hover { filter: brightness(1.07); background: linear-gradient(var(--f1), var(--f2)); }
-:is(#haltbtn, #dpad .dp-mid button, #launchdone, #died .died-row button, body .mp-go):active { transform: translateY(3px); box-shadow: 0 1px 0 var(--sh), 0 2px 4px rgba(0, 0, 0, 0.3); }
-:is(#dpad .dp-mid button, #died .died-row button, body .mp-go):disabled { opacity: 0.45; filter: grayscale(0.6); transform: none; cursor: default; }
+#died .died-row button, #pick button { margin-bottom: 4px; }
+:is(#haltbtn, #dpad .dp-mid button, #launchdone, #died .died-row button, #pick button, body .mp-go):hover { filter: brightness(1.07); background: linear-gradient(var(--f1), var(--f2)); }
+:is(#haltbtn, #dpad .dp-mid button, #launchdone, #died .died-row button, #pick button, body .mp-go):active { transform: translateY(3px); box-shadow: 0 1px 0 var(--sh), 0 2px 4px rgba(0, 0, 0, 0.3); }
+:is(#dpad .dp-mid button, #died .died-row button, #pick button, body .mp-go):disabled { opacity: 0.45; filter: grayscale(0.6); transform: none; cursor: default; }
 @media (max-width: 767px) {
   #haltbtn { padding: 8px 14px; font-size: 13.5px; box-shadow: 0 4px 0 var(--sh), 0 6px 14px rgba(0, 0, 0, 0.45); }
 }
+
+/* choosing where to start: a card at the top, and a ring on the map where your land would go */
+#pick{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:55;font-family:'Segoe UI',Arial,sans-serif;width:min(360px,calc(100vw - 24px))}
+#pick .pick-card{background:rgba(16,18,26,0.95);border:1px solid rgba(255,216,106,0.35);border-radius:14px;padding:12px 14px 10px;color:#e8edf5;text-align:center;box-shadow:0 10px 36px rgba(0,0,0,0.5)}
+#pick b{display:block;font-size:18px;color:#ffd86a;margin-bottom:4px}
+#pick span{display:block;font-size:13px;opacity:0.85;line-height:1.4;margin-bottom:10px}
+#pick .pick-row{display:flex;gap:10px}
+#pick .pick-row button{flex:1;padding:10px 0;font-size:15px;margin-bottom:4px}
+#pick button:disabled{opacity:0.45;filter:grayscale(0.6);transform:none;cursor:default}
+#pick-mark{position:fixed;z-index:54;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;border:3px dashed #ffd86a;background:rgba(255,216,106,0.14);box-shadow:0 0 0 2px rgba(0,0,0,0.35)}
+#pick-mark.ok{border-color:#5be38a;background:rgba(91,227,138,0.16)}
+body.picking #bottom,body.picking #tbar,body.picking #inspect,body.picking #mtabs,body.picking #launchpad,body.picking #dpad,body.picking #haltbtn,body.picking #topbar .res{display:none!important}
