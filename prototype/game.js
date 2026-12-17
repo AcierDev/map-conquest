@@ -5197,8 +5197,9 @@ function explode(x, y, m) {
   const foe = m.ai >= 0 ? game.nations[m.ai] : null;
   const hit = new Map();                           // nation or country -> tiles hit
   let wrecked = 0, damaged = 0, citiesGone = 0;
-  for (let dy = -Math.ceil(R); dy <= Math.ceil(R); dy++) for (let dx = -Math.ceil(R); dx <= Math.ceil(R); dx++) {
-    if (dx * dx + dy * dy > R * R + 0.5 || !inb(cx + dx, cy + dy)) continue;
+  const reach = Wp.wipe ? blastReach(R) : Math.ceil(R);
+  for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
+    if (!(Wp.wipe ? inBlast(cx, cy, R, dx, dy) : dx * dx + dy * dy <= R * R + 0.5) || !inb(cx + dx, cy + dy)) continue;
     const i = idx(cx + dx, cy + dy);
     if (building[i] && Wp.wipe) {                  // a nuclear bomb: everything here is gone, cities and their people too
       const b = buildingAt(i);
@@ -5219,14 +5220,14 @@ function explode(x, y, m) {
   if (!foe) for (const who of hit.keys()) if (who.col) provoke(who, owner[idx(Math.floor(m.x0), Math.floor(m.y0))] - 1);   // you shelled a nation: that's war
   let lost = 0;                                    // expeditions caught in the blast are gone
   for (const e of game.expeditions) {
-    if (e.done || Math.hypot(e.x - x, e.y - y) > R + 0.8) continue;
+    if (e.done || (Wp.wipe ? !inBlast(cx, cy, R, Math.floor(e.x) - cx, Math.floor(e.y) - cy) : Math.hypot(e.x - x, e.y - y) > R + 0.8)) continue;
     e.done = true; lost += Math.floor(e.n);
     if (game.driving === e) game.driving = null;
     tell(e.player ?? 0, foe ? `Your expedition was destroyed by ${foe.full}!` : 'Your expedition was caught in the blast.', { alert: true, at: [e.x, e.y] });
   }
   if (Wp.wipe) {                                   // soldiers caught in it: an attack whose front is in the blast is wiped out
     for (const w of [...game.raids, ...game.pushes]) {
-      if (w.done || w.lx == null || Math.hypot(w.lx - x, w.ly - y) > R) continue;
+      if (w.done || w.lx == null || !inBlast(cx, cy, R, Math.floor(w.lx) - cx, Math.floor(w.ly) - cy)) continue;
       lost += Math.floor(w.budget || 0); w.budget = 0; w.done = true;
     }
   }
@@ -5272,23 +5273,30 @@ function nukeBlast(x, y, R) {
   game.fallout = game.fallout || [];
   game.fallout.push({ x, y, R, t: 0 });
   game.flash = Math.max(game.flash || 0, 1);
-  for (let j = 0; j < 60; j++) {                   // the ring of dust thrown out along the ground
-    const a = Math.random() * Math.PI * 2, d = R * (0.4 + Math.random() * 0.7);
-    addSmoke(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, 0, 0, true,
-      { life: 5 + Math.random() * 3, size: 3.5, rise: 4, dark: 1, vx: Math.cos(a) * 2.2, vy: Math.sin(a) * 1.6 });
-  }
-  // (the mushroom cloud is drawn from game.fallout: see drawMushroom)
+  // (the mushroom cloud, its dust skirt and shockwave are drawn from game.fallout: see drawMushroom)
 }
 
 // ---------- nuked wasteland: what a nuclear bomb leaves behind, for good ----------
-// Mark the land within R of (cx, cy) as nuked and take its deposits off the map. Safe to run again on the same spot
+// The ground a nuclear bomb blasts: a ragged blotch about R tiles across (from 0.7 to 1.25 of R, lumpy, with a frayed
+// edge), not a neat circle. dx, dy are tiles from where it hit (cx, cy). The same on every screen and after loading:
+// it comes only from cx, cy and R, through hash2 and vnoise (whole numbers and plain arithmetic, no sin or sqrt).
+const blastReach = R => Math.ceil(R * 1.25 + 1.5);   // no tile further than this is ever in it
+function inBlast(cx, cy, R, dx, dy) {
+  const s = Math.imul(cx | 0, 7919) ^ Math.imul(cy | 0, 104729), x = cx + dx, y = cy + dy;
+  const n = vnoise(x / 3.2, y / 3.2, s) * 0.6 + vnoise(x / 1.6, y / 1.6, s + 1) * 0.4;   // big lobes, smaller bites
+  const lump = Math.min(1, Math.max(0, (n - 0.5) * 2.2 + 0.5));
+  const r = R * (0.7 + 0.55 * lump) + (hash2(x, y, s + 2) - 0.5) * 2.2;   // and a frayed, tile-by-tile edge
+  return dx * dx + dy * dy <= r * r + 0.5;
+}
+// Mark the land in the blast (inBlast) around (cx, cy) as nuked and take its deposits off the map. Safe to run again on the same spot
 // (loading a save, joining a shared world). Returns the land tiles inside, how many were newly nuked, and how many
 // deposit tiles went.
 function scarLand(cx, cy, R) {
   const tiles = [];
   let fresh = 0, deps = 0;
-  for (let dy = -Math.ceil(R); dy <= Math.ceil(R); dy++) for (let dx = -Math.ceil(R); dx <= Math.ceil(R); dx++) {
-    if (dx * dx + dy * dy > R * R + 0.5 || !inb(cx + dx, cy + dy)) continue;
+  const reach = blastReach(R);
+  for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
+    if (!inBlast(cx, cy, R, dx, dy) || !inb(cx + dx, cy + dy)) continue;
     const i = idx(cx + dx, cy + dy);
     if (!isLand(i)) continue;
     tiles.push(i);
@@ -5351,7 +5359,7 @@ const wasteCol = (x, y) => (hash2(x, y, SEED + 21) < 0.06 ? [118, 142, 64]
   : mix([50, 46, 42], [86, 76, 64], hash2(x, y, SEED + 22)));
 // repaint the nuked tiles around (cx, cy) on the terrain image (paintTerrain does the same for the whole map)
 function paintCrater(cx, cy, R) {
-  const r = Math.ceil(R), x0 = Math.max(0, cx - r), y0 = Math.max(0, cy - r), x1 = Math.min(W - 1, cx + r), y1 = Math.min(H - 1, cy + r);
+  const r = blastReach(R), x0 = Math.max(0, cx - r), y0 = Math.max(0, cy - r), x1 = Math.min(W - 1, cx + r), y1 = Math.min(H - 1, cy + r);
   if (!terrainCanvas.width || x1 < x0 || y1 < y0) return;   // (not painted yet: paintTerrain will draw them)
   const g = terrainCanvas.getContext('2d'), w = x1 - x0 + 1, img = g.getImageData(x0, y0, w, y1 - y0 + 1), d = img.data;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -11402,7 +11410,7 @@ function drawMissiles(z) {
     }
     if (b.t < 0.07) { ctx.beginPath(); ctx.arc(sx, sy, r0 * 1.3, 0, Math.PI * 2); ctx.fillStyle = `rgba(255,255,255,${0.85 * (1 - b.t / 0.07)})`; ctx.fill(); }
   }
-  for (const f of game.fallout || []) drawMushroom(f, z, liftPx);   // the mushroom cloud over a fresh nuclear crater
+  for (const f of game.fallout || []) drawMushroom(f, z);   // the mushroom cloud over a fresh nuclear crater
   // while a nuclear bomb is in the air, the edges of the screen pulse red
   const up = game.missiles.find(m => m.w === 'nuke' && !m.done);
   if (up) {
@@ -11565,38 +11573,126 @@ function drawNukeWarning(m, mt, tx, ty, z) {
   ctx.fillStyle = 'rgba(20,10,8,0.85)'; ctx.beginPath(); ctx.roundRect(tx - tw / 2 - 8, ty - rr - 36, tw + 16, 22, 5); ctx.fill();
   ctx.fillStyle = pu > 0.5 ? '#ffd36b' : '#ff7a6b'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText(txt, tx, ty - rr - 20); ctx.textAlign = 'start';
 }
-// The mushroom cloud over a nuclear crater, for its first 14 seconds: a stem and a rolling cap that climb, lit
-// warm from below at first, then grey, then thinning away. Its age comes from the crater's (game.fallout).
-function drawMushroom(f, z, liftPx) {
+// The mushroom cloud over a nuclear crater, for its first ~20 seconds: a stem of smoke rising into a cap that rolls
+// like a smoke ring, glowing orange-red inside at first and cooling to sooty grey-brown, a dust skirt rolling out
+// along the ground, the wind slowly pushing it over, then the billows dropping out one by one, leaving a thin haze.
+// Each billow is three flat circles (shadow, mid tone, lit top), drawn in passes into a small chunky-pixel layer so
+// they melt into one mass of smoke; the fire is tinted onto that layer, which is laid over the map with one fade.
+// Drawing only. Its age comes from the crater's (game.fallout); its shape from where it hit (hash2, not simRand).
+const CLOUD_PAL = {
+  soot: [[56, 48, 44], [98, 87, 79], [150, 138, 124]],
+  dust: [[110, 96, 76], [150, 133, 107], [190, 175, 146]],
+  hot:  [[160, 44, 22], [238, 112, 42], [255, 212, 128]],
+};
+const cloudLayer = document.createElement('canvas'), cloudQ = [];
+const cloudRgb = (a, b, t, k) => `rgb(${(lerp(a[0], b[0], t) * k) | 0},${(lerp(a[1], b[1], t) * k) | 0},${(lerp(a[2], b[2], t) * k) | 0})`;
+function billow(x, y, r, heat, k, pal) { cloudQ.push([x, y, r, Math.min(1, Math.max(0, heat)), k, pal]); }
+function flushBillows(L) {
+  const PASS = [[0, 0, 1, 0], [0.12, 0.16, 0.8, 0], [0.26, 0.34, 0.46, 0.07]];   // offset x, offset y, size, brighten
+  for (let s = 0; s < 3; s++) {
+    const [ox, oy, sz, br] = PASS[s];
+    for (const [x, y, r, heat, k, pal] of cloudQ) {
+      if (s === 2 && k < 0.85) continue;           // undersides get no lit top
+      L.fillStyle = cloudRgb(CLOUD_PAL[pal][s], CLOUD_PAL.hot[s], heat, Math.min(1, k + br));
+      L.beginPath(); L.arc(x - r * ox, y - r * oy, r * sz, 0, Math.PI * 2); L.fill();
+    }
+  }
+  cloudQ.length = 0;
+}
+function drawMushroom(f, z) {
   const secs = f.t * 120 + lead;
-  if (secs > 14) return;
+  if (secs > 21) return;
   const [sx, sy] = toScreen(f.x, f.y), R = Math.max(14, f.R * z * 0.9);
-  if (sx < -R * 4 || sx > cw + R * 4 || sy < -R || sy > ch + R * 4) return;
-  const fade = secs < 9 ? 1 : Math.max(0, 1 - (secs - 9) / 5), rise = 1 - Math.exp(-secs / 2.6);
-  const h = R * (0.2 + 2.1 * rise) + secs * R * 0.03, cr = R * (0.3 + 0.55 * (1 - Math.exp(-secs / 2))), hot = Math.max(0, 1 - secs / 4.5);
-  const cy = sy - h, sw = R * 0.16 * (0.6 + rise), seed = (f.x * 31 + f.y * 17) | 0;
-  const sg = ctx.createLinearGradient(sx - sw, 0, sx + sw, 0);
-  sg.addColorStop(0, `rgba(${lerp(120, 200, hot) | 0},${lerp(112, 110, hot) | 0},${lerp(104, 60, hot) | 0},${0.85 * fade})`);
-  sg.addColorStop(0.4, `rgba(${lerp(200, 255, hot) | 0},${lerp(192, 190, hot) | 0},${lerp(182, 110, hot) | 0},${0.9 * fade})`);
-  sg.addColorStop(1, `rgba(${lerp(110, 170, hot) | 0},${lerp(104, 80, hot) | 0},${lerp(98, 40, hot) | 0},${0.85 * fade})`);
-  ctx.fillStyle = sg; ctx.beginPath(); ctx.moveTo(sx - sw * 2.2, sy); ctx.quadraticCurveTo(sx - sw, sy - h * 0.4, sx - sw * 0.8, cy + cr * 0.2);
-  ctx.lineTo(sx + sw * 0.8, cy + cr * 0.2); ctx.quadraticCurveTo(sx + sw, sy - h * 0.4, sx + sw * 2.2, sy); ctx.closePath(); ctx.fill();
-  if (hot > 0) {
-    ctx.globalCompositeOperation = 'lighter'; const u = ctx.createRadialGradient(sx, cy + cr * 0.3, 0, sx, cy + cr * 0.3, cr * 1.3);
-    u.addColorStop(0, `rgba(255,150,60,${0.7 * hot})`); u.addColorStop(1, 'rgba(255,80,20,0)'); ctx.fillStyle = u; ctx.beginPath(); ctx.arc(sx, cy + cr * 0.3, cr * 1.3, 0, Math.PI * 2); ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
+  if (sx < -R * 5 || sx > cw + R * 5 || sy < -R || sy > ch + R * 5) return;
+  const seed = (f.x * 31 + f.y * 17) | 0, fade = secs < 9 ? 1 : Math.max(0, 1 - (secs - 9) / 9), dis = 1 - fade;
+  const gone = (i, j) => hash2(seed, i, j) < dis * 0.75;   // as it fades, billows drop out one by one
+  const rise = 1 - Math.exp(-secs / 2.6), ht = R * (0.2 + 2.1 * rise) + secs * R * 0.03;
+  const cr = R * (0.3 + 0.6 * (1 - Math.exp(-secs / 2))) + secs * R * 0.012;
+  const hot = Math.max(0, 1 - secs / 8), wind = R * 0.05 * secs, dx = u => wind * u * u;   // the wind leans the top over
+  const cx = sx + dx(1), cy = sy - ht, sw = R * 0.15 * (0.6 + rise);
+  if (secs > 4) {                                  // the haze it leaves, behind it
+    const a = Math.min(1, (secs - 4) / 6) * Math.max(0, 1 - Math.max(0, secs - 13) / 8) * 0.32, hr = cr * (1.4 + secs * 0.05);
+    const g = ctx.createRadialGradient(cx, cy + cr * 0.4, 0, cx, cy + cr * 0.4, hr);
+    g.addColorStop(0, `rgba(120,110,100,${a})`); g.addColorStop(1, 'rgba(120,110,100,0)');
+    ctx.save(); ctx.fillStyle = g; ctx.translate(cx, cy + cr * 0.4); ctx.scale(1.5, 1); ctx.translate(-cx, -cy - cr * 0.4);
+    ctx.beginPath(); ctx.arc(cx, cy + cr * 0.4, hr, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    const g2 = ctx.createLinearGradient(sx - sw * 4, 0, sx + sw * 4, 0);
+    g2.addColorStop(0, 'rgba(110,100,92,0)'); g2.addColorStop(0.5, `rgba(110,100,92,${a * 0.7})`); g2.addColorStop(1, 'rgba(110,100,92,0)');
+    ctx.fillStyle = g2; ctx.fillRect(sx - sw * 4 + dx(0.5), cy + cr * 0.3, sw * 8, ht - cr * 0.3);
   }
-  const puffs = [];                                // the cap: a ring of billows rolling over, then a crown on top
-  for (let j = 0; j < 13; j++) { const a = j / 13 * Math.PI * 2 + secs * 0.18, roll = Math.sin(secs * 1.1 + j * 1.7) * 0.08;
-    puffs.push([sx + Math.cos(a) * cr * 0.78, cy + Math.sin(a) * cr * 0.26 - cr * (0.05 + roll), cr * (0.36 + 0.12 * hash2(seed, j, 4)), Math.sin(a)]); }
-  for (let j = 0; j < 6; j++) { const a = j / 6 * Math.PI * 2 - secs * 0.1; puffs.push([sx + Math.cos(a) * cr * 0.35, cy - cr * 0.32 + Math.sin(a) * cr * 0.1, cr * (0.38 + 0.1 * hash2(seed, j, 7)), -0.2]); }
+  // the layer: chunky pixels, a few screen pixels each
+  const px = Math.max(2, Math.round(z * 0.3)), s = 1 / px, lw = Math.ceil(cw * s), lh = Math.ceil(ch * s);
+  if (cloudLayer.width !== lw || cloudLayer.height !== lh) { cloudLayer.width = lw; cloudLayer.height = lh; }
+  const L = cloudLayer.getContext('2d');
+  L.setTransform(s, 0, 0, s, 0, 0); L.clearRect(0, 0, cw, ch);
+  const skirt = [];                                // the dust skirt rolling out along the ground
+  if (secs < 13) {
+    const sr = R * (0.25 + 1.05 * (1 - Math.exp(-secs / 1.6))), n = 36, sa = Math.max(0, 1 - Math.max(0, secs - 6) / 7);
+    for (let j = 0; j < n; j++) {
+      const a = j / n * Math.PI * 2 + hash2(seed, j, 31) * 0.3, d = sr * (0.85 + 0.25 * hash2(seed, j, 32));
+      skirt.push([sx + Math.cos(a) * d + dx(0.05), sy + Math.sin(a) * d * 0.42 - R * 0.04, R * (0.19 + 0.08 * hash2(seed, j, 33)) * (0.7 + secs * 0.07) * (0.4 + 0.6 * sa), Math.sin(a)]);
+    }
+    skirt.sort((p, q) => p[3] - q[3]);
+    for (const k of skirt) if (k[3] < 0) billow(k[0], k[1], k[2], hot * 0.3, 0.9, 'dust');
+    flushBillows(L);
+  }
+  const N = 18, top = ht - cr * 0.2;               // the stem: ragged puffs rising from the ground into the cap
+  for (let i = 0; i < N; i++) {
+    if (gone(i, 70)) continue;
+    const u = ((i + secs * 1.2) % N) / N, grow = Math.min(1, u / 0.06 + 0.35);
+    const wob = Math.sin(secs * 1.6 + i * 2.1 + u * 6) * sw * 0.7 + (hash2(seed, i, 41) - 0.5) * sw * 0.8;
+    const x = sx + wob * (0.3 + u) + dx(u), y = sy - u * top;
+    const r = sw * (1.25 - 0.45 * u + 0.6 * Math.pow(1 - u, 4)) * (0.85 + 0.45 * hash2(seed, i, 42)) * grow;
+    const heat = hot * (1.3 - u * 0.8);
+    billow(x, y, r, heat, (0.86 + 0.08 * u) * (0.9 + 0.16 * hash2(seed, i, 45)), 'soot');
+    if (hash2(seed, i, 43) < 0.5) billow(x + (hash2(seed, i, 44) - 0.5) * sw * 2.2, y + sw * 0.3, r * 0.55, heat, 0.82, 'soot');
+  }
+  flushBillows(L);
+  for (const k of skirt) if (k[3] >= 0) billow(k[0], k[1], k[2], hot * 0.3, 0.95, 'dust');
+  flushBillows(L);
+  // the cap: a fat smoke ring rolling up its outside and in over the top, boiling, with a crown of billows
+  const puffs = [], A = 12, B = 4, tube = cr * 0.36, ringR = cr * 0.6;
+  for (let a = 0; a < A; a++) for (let b = 0; b < B; b++) {
+    if (gone(a * 7 + b, 71)) continue;
+    const ang = a / A * Math.PI * 2 + secs * 0.12 + (b & 1) * 0.26, roll = b / B * Math.PI * 2 + secs * 0.85;
+    const rad = (ringR + tube * Math.cos(roll)) * (1 + dis * 0.35), up = tube * Math.sin(roll) * 0.85;
+    const boil = Math.sin(secs * 1.3 + a * 2.7 + b) * cr * 0.06;
+    const r = (1 - dis * 0.35) * cr * (0.27 + 0.16 * hash2(seed, a * 7 + b, 51)), inner = 1 - Math.min(1, rad / (ringR + tube));
+    puffs.push([cx + Math.cos(ang) * (rad + boil), cy - up + Math.sin(ang) * rad * 0.3, r, Math.sin(ang) * rad + up * 0.2,
+      hot * (0.55 + inner * 1.2 - Math.sin(roll) * 0.25), (Math.sin(roll) < -0.2 ? 0.8 : 0.95) * (0.9 + 0.14 * hash2(seed, a * 7 + b, 54))]);
+  }
+  for (let j = 0; j < 7; j++) {
+    if (gone(j, 72)) continue;
+    const ang = j / 7 * Math.PI * 2 - secs * 0.08, d = cr * (0.25 + 0.1 * hash2(seed, j, 52));
+    puffs.push([cx + Math.cos(ang) * d, cy - cr * 0.38 + Math.sin(ang) * d * 0.3 - Math.sin(secs + j) * cr * 0.04, cr * (0.3 + 0.08 * hash2(seed, j, 53)),
+      Math.sin(ang) * d + cr * 0.05, hot * 0.5, 1]);
+  }
   puffs.sort((p, q) => p[3] - q[3]);
-  for (const [px, py, pr, d] of puffs) {
-    const g = ctx.createRadialGradient(px - pr * 0.35, py - pr * 0.4, pr * 0.1, px, py, pr), k = 0.8 + 0.2 * d;
-    g.addColorStop(0, `rgba(${lerp(236, 255, hot) | 0},${lerp(230, 236, hot) | 0},${lerp(222, 200, hot) | 0},${fade})`);
-    g.addColorStop(1, `rgba(${lerp(150, 235, hot) * k | 0},${lerp(142, 160, hot) * k | 0},${lerp(134, 90, hot) * k | 0},${0.95 * fade})`);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+  for (const p of puffs) billow(p[0], p[1], p[2], p[4], p[5], 'soot');
+  flushBillows(L);
+  // light from the fire below, and the glowing heart, painted only onto the smoke
+  L.globalCompositeOperation = 'source-atop';
+  if (hot > 0) {
+    const g = L.createLinearGradient(0, cy + cr * 0.5, 0, cy - cr * 0.4);
+    g.addColorStop(0, `rgba(255,120,40,${0.55 * hot})`); g.addColorStop(1, 'rgba(255,120,40,0)');
+    L.fillStyle = g; L.fillRect(cx - cr * 2, cy - cr, cr * 4, cr * 1.6);
   }
+  const k = Math.max(0, 1 - secs / 11);
+  if (k > 0) {
+    const g = L.createRadialGradient(cx, cy + cr * 0.05, 0, cx, cy + cr * 0.05, cr * 0.75);
+    g.addColorStop(0, `rgba(255,${130 + 80 * k | 0},50,${0.85 * k})`); g.addColorStop(0.55, `rgba(200,60,25,${0.45 * k})`); g.addColorStop(1, 'rgba(120,30,20,0)');
+    L.fillStyle = g; L.fillRect(cx - cr, cy - cr, cr * 2, cr * 2);
+  }
+  L.globalCompositeOperation = 'source-over';
+  if (secs < 2.4) {                                // the shockwave: a fast pale ring along the ground
+    const e = secs / 2.4, rr = f.R * z * (0.3 + 2.2 * (1 - (1 - e) * (1 - e)));
+    ctx.beginPath(); ctx.ellipse(sx, sy, rr, rr * 0.55, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(235,240,245,${0.7 * (1 - e)})`; ctx.lineWidth = Math.max(2, R * 0.05) * (1 - e) + 1; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(sx, sy, rr * 0.93, rr * 0.93 * 0.55, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(160,140,110,${0.35 * (1 - e)})`; ctx.lineWidth = Math.max(4, R * 0.12) * (1 - e); ctx.stroke();
+  }
+  ctx.save(); ctx.globalAlpha = Math.pow(fade, 0.6); ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(cloudLayer, 0, 0, lw, lh, 0, 0, lw * px, lh * px); ctx.restore();
 }
 
 // placing a cabin, camp or rig: every resource tile of yours on screen, grey where a collector already works it and
