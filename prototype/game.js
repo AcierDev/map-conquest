@@ -8566,7 +8566,6 @@ function cardRival(o, { row, note, button, warn, hero }) {
   } else {
     const ask = game.offers.find(q => q.from === ME && 'p' + q.to === s), wait = (game.truceCool[me + '>' + s] || 0) - game.time;
     if (ask) warn(`Waiting for ${name} to answer: ${Math.ceil(ask.until - game.time)} s`);
-    if (TOUCH && o.at) button(`Attack here (${game.sendPct}% of your people)`, 'attack');
     button(ask ? 'Truce offered' : wait > 0 ? `Offer truce (wait ${Math.ceil(wait)} s)` : 'Offer truce', 'truce', !ask && wait <= 0);
     note(nat ? 'A nation accepts if you are clearly stronger, or if it is not at war with you yet and you are evenly matched. It refuses for 3 minutes after you attack it.' : `${name} gets ${CFG.truce.answerSec} seconds to say yes or no.`);
   }
@@ -9126,7 +9125,20 @@ function truceMark(x, y, size, kind) {
   }
   ctx.restore();
 }
+// where each rival's name was drawn this frame: a click or tap on it opens that rival's card (truce, or break it)
+let LABEL_HITS = [];
+function addLabelHit(side, sx, sy, text, size, above) {
+  const w = text.length * size * 0.8, pad = TOUCH ? 10 : 4;
+  let y0 = sy - size * (above ? 1.7 : 0.8) - pad, y1 = sy + size * 1.6 + pad;
+  if (y1 - y0 < 44 && TOUCH) { const m = (y0 + y1) / 2; y0 = m - 22; y1 = m + 22; }
+  LABEL_HITS.push({ side, x0: sx - w / 2 - size * 1.9 - pad, x1: sx + w / 2 + pad, y0, y1 });
+}
+function labelHit(x, y) {
+  for (let k = LABEL_HITS.length - 1; k >= 0; k--) { const h = LABEL_HITS[k]; if (x >= h.x0 && x <= h.x1 && y >= h.y0 && y <= h.y1) return h.side; }
+  return null;
+}
 function drawCountryLabels(z) {
+  LABEL_HITS = [];
   if (z !== labelZ) { labelZ = z; labelZAt = performance.now(); }
   if (z < 0.15) return;
   const under = (who, people, sx, sy, size, color) => {   // the population, in smaller type under the name
@@ -9147,7 +9159,7 @@ function drawCountryLabels(z) {
     const [text, size] = fitName(c.full, c.short, span > 140, clamp(span * 0.16, 11, 26));
     const sy = sy0 + (z < CFG.detailZoom ? 14 + size * 0.6 : z * 3.2);   // sit below the settlement at the centre
     const pc = c.player !== ME ? playerCol(c.player) : null;   // another player's country: their name over it, in their colour
-    if (pc) truceMark(sx - text.length * size * 0.4 - size * 0.9, sy - size * 0.1, size, truceMarkOf('p' + c.player));
+    if (pc) { truceMark(sx - text.length * size * 0.4 - size * 0.9, sy - size * 0.1, size, truceMarkOf('p' + c.player)); addLabelHit('p' + c.player, sx, sy, text, size, true); }
     if (pc) stampLabel(playerName(c.player).toUpperCase(), 800, size * 0.7, 0.12, 4, `rgb(${pc.map(v => Math.round(v * 0.5 + 128)).join(',')})`, sx, sy - size * 1.05);
     stampLabel(text, 800, size, 0.12, 4, pc ? `rgb(${pc.map(v => Math.round(v * 0.4 + 150)).join(',')})` : c.id === game.active ? '#ffffff' : 'rgba(214,228,255,0.88)', sx, sy);
     under(c, c.people, sx, sy, size, '#f2c14e');
@@ -9155,13 +9167,18 @@ function drawCountryLabels(z) {
   for (const n of game.nations) {
     if (!n.alive) continue;
     const span = Math.sqrt(n.tiles) * z;
-    if (span < 18) { if (n.tiles) { const [fx, fy] = toScreen(n.lx, n.ly); truceMark(fx, fy - 16, 12, truceMarkOf('n' + n.id)); } continue; }
+    if (span < 18) {                               // too small for its name: just the shield (if any), which opens its card too
+      const mk = n.tiles && truceMarkOf('n' + n.id);
+      if (mk) { const [fx, fy] = toScreen(n.lx, n.ly); truceMark(fx, fy - 16, 12, mk); LABEL_HITS.push({ side: 'n' + n.id, x0: fx - 20, x1: fx + 20, y0: fy - 38, y1: fy + 4 }); }
+      continue;
+    }
     const [sx, sy0] = toScreen(n.lx, n.ly);
     const [text, size] = fitName(n.full, n.short, span > 160, clamp(span * 0.14, 10, 22));
     const sy = sy0 + (z < CFG.cityZoom ? 14 + size * 0.6 : 0);
     const [r, g, b] = n.col;
     stampLabel(text, 800, size, 0.12, 4, `rgb(${Math.min(255, r + 60)},${Math.min(255, g + 60)},${Math.min(255, b + 60)})`, sx, sy);
     truceMark(sx - text.length * size * 0.4 - size * 0.9, sy - size * 0.1, size, truceMarkOf('n' + n.id));
+    addLabelHit('n' + n.id, sx, sy, text, size, false);
     under(n, n.people, sx, sy, size, 'rgba(255,255,255,0.85)');
   }
 }
@@ -9350,6 +9367,8 @@ function clickAt(btn, x, y) {
     if (body && cam.follow !== body.id) { followBody(body.id); return; }
     if (!body && worldLockable() && overWorld(wx, wy)) { lockWorld(); return; }
   }
+  // a rival's name on the map (or its shield): its card, to offer a truce or break one
+  if ((btn === 0 || btn === 2) && !game.tool && !blueprint && !game.over) { const s = labelHit(x, y); if (s && sideAlive(s)) { inspect(rivalObj(s)); return; } }
   const t = hoverTile();
   let pb = null;
   if (!t) return;
@@ -9367,9 +9386,7 @@ function clickAt(btn, x, y) {
         else if (c) game.active = c.id;
       }
     }
-    else if (truceAt(t.i, ME) || (TOUCH && rivalAt(t.i))) {   // land you have a truce with (or, on a phone, any rival's): its card
-      const o = rivalObj(rivalAt(t.i)); o.at = { x: t.x, y: t.y }; inspect(o);
-    }
+    else if (truceAt(t.i, ME)) toast(`You have a truce with ${sideName(rivalAt(t.i))}: ${say('click', 'tap')} its name to break it first`);   // never an attack
     else if (owner[t.i] && !isMine(t.i)) { tips.pushed = true; act({ t: 'push', x: t.x, y: t.y, pct: game.sendPct }); }   // another player's land: attack it
     else if (owner[t.i]) {                         // clicking inside one of your countries selects it
       inspect(null);
@@ -9381,7 +9398,7 @@ function clickAt(btn, x, y) {
     if (game.tool === 'bridge' && game.bridgeStart != null) game.bridgeStart = null;   // pick another start
     else if (game.tool) setTool(null);
     else if (blueprint) clearSelection();
-    else if (rivalAt(t.i)) { const o = rivalObj(rivalAt(t.i)); o.at = { x: t.x, y: t.y }; inspect(o); }   // a rival's land (right-click, or hold on a phone): its card, to offer a truce
+    else if (rivalAt(t.i) && !TOUCH) inspect(rivalObj(rivalAt(t.i)));   // a rival's land (right-click): its card, to offer a truce
     else if (!owner[t.i]) toast(`Expeditions leave from a station or port: ${say('click', 'tap')} one and launch.`);
   }
 }
@@ -10021,7 +10038,6 @@ function buildMenu() {
     if (what === 'expand') act({ t: 'expand', n: o.n });
     else if (what === 'truce' && o.rival) act({ t: 'truce', to: o.rival });
     else if (what === 'untruce' && o.rival) act({ t: 'untruce', to: o.rival });
-    else if (what === 'attack' && o.rival && o.at) { tips.pushed = true; act({ t: 'push', x: o.at.x, y: o.at.y, pct: game.sendPct }); inspect(null); }
     else if (what === 'upgrade' && o.type === 'settlement') act({ t: 'upgrade', i: o.i });
     else if (what === 'supply') act({ t: 'supply', i: o.i, n: Number(btn.dataset.n) });
     else if (what === 'unsupply') act({ t: 'supply', i: o.i, n: null });
@@ -10578,7 +10594,7 @@ function updateHoverTip() {
   if (onBridge(t.i)) info += ' · bridge';
   if (isLand(t.i)) {
     const foe = nationAt(t.i);
-    info += foe ? ` · ${foe.full} (AI)${truceNP(foe.id, ME) ? ' · truce' : ' · right-click: truce'} · ${fmtNum(foe.people)} people · ${Math.floor(foe.iron || 0)} / ${Math.round(foe.ironCap || 0)} iron · ${tileCost(t.i).toFixed(1)} people/tile to take${defenseAt(t.i) >= 0.5 ? ` · defended by ${fmtNum(defenseAt(t.i))} people of its city` : ''}`
+    info += foe ? ` · ${foe.full} (AI)${truceNP(foe.id, ME) ? ' · truce' : ' · click its name: truce'} · ${fmtNum(foe.people)} people · ${Math.floor(foe.iron || 0)} / ${Math.round(foe.ironCap || 0)} iron · ${tileCost(t.i).toFixed(1)} people/tile to take${defenseAt(t.i) >= 0.5 ? ` · defended by ${fmtNum(defenseAt(t.i))} people of its city` : ''}`
       : ` · ${tileCost(t.i)} people/tile`;
     if (depositOf[t.i] >= 0) info += ` · ${deposits[depositOf[t.i]].type}`;
     if (building[t.i] === BLD_CODE.settlement) {
