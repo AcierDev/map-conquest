@@ -9555,11 +9555,11 @@ const SLOT_KEYS = ['1', '2', '3', '4', '5'];
 const FIXED_SLOTS = ['settlement', 'cabin', 'camp'];
 // the E menu's tabs, each a few of the buildings' categories
 const BUILD_TABS = [
-  { id: 'settle', name: 'Settlement', cats: ['Housing'] },
+  { id: 'settle', name: 'Settle', cats: ['Housing'] },
+  { id: 'transport', name: 'Transport', cats: ['Transport'] },
   { id: 'mining', name: 'Mining', cats: ['Resources'] },
   { id: 'power', name: 'Power', cats: ['Energy'] },
   { id: 'weapons', name: 'Weapons', cats: ['Military'] },
-  { id: 'transport', name: 'Transportation', cats: ['Transport'] },
 ];
 const tabOf = type => BUILD_TABS.find(t => t.cats.includes(CFG.buildings[type].cat)) || BUILD_TABS[0];
 const tabTypes = tab => Object.keys(CFG.buildings).filter(t => tab.cats.includes(CFG.buildings[t].cat))
