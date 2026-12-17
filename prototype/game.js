@@ -127,8 +127,8 @@ const CFG = {
     burner:  { cat: 'Energy', name: 'Wood burner', cap: 0, unlock: 200, cost: { wood: 50, stone: 50 }, gen: 8,
                desc: 'Burns wood for 8 MW of power, up to 0.25 wood/s. It only burns what your country needs.' },
     rig:     { cat: 'Resources', name: 'Mining rig',  cap: 0, unlock: 500, cost: { iron: 100 }, use: 4,
-               from: ['cabin', 'camp'],
-               desc: 'Build it straight on trees or rock, or click a logger\'s cabin or miner\'s camp to upgrade it. It works trees and rock alike at 3x a camp\'s output with no workers, but runs on 4 MW. No power, no output.' },
+               from: ['camp'],
+               desc: 'Build it straight on stone, iron or uranium, or click a miner\'s camp to upgrade it: 3x a camp\'s output with no workers, but runs on 4 MW. No power, no output. It mines rock, not trees.' },
     solar:   { cat: 'Energy', name: 'Solar panel', cap: 0, unlock: 700, cost: { stone: 10, iron: 5 }, gen: 1.5,
                desc: '1.5 MW, free, forever. Each panel takes a tile you can\'t use for anything else. Cover land with them.' },
     // a nuclear plant: huge power from a little uranium, but it needs the sea to cool it. 2,400 MW: a Megalopolis
@@ -773,8 +773,8 @@ const BLD_COLOR = { settlement: '#de6d4c', station: '#8f979f', port: '#a67c52',
 const buildingAt = i => (building[i] ? game.buildings.find(b => b.i === i) : null);
 // the steps from `have` (or clear land) up to `type`, or null if `have` isn't below `type` on its ladder
 const MOON_RIG_ON = ['stone', 'iron', 'uranium'];   // what a rig built straight on Moon rock can stand on
-// what a new rig can stand on: on Earth trees or rock (it works both), on the Moon rock (there are no trees)
-const rigOn = i => (onMoon(i) ? MOON_RIG_ON : ['forest', 'stone', 'iron', 'uranium']);
+// what a new rig can stand on, here and on the Moon: rock (stone, iron, uranium). Rigs don't fell trees.
+const rigOn = () => MOON_RIG_ON;
 function ladderSteps(type, have) {
   const steps = [];
   for (let t = type; t;) {
@@ -3429,7 +3429,7 @@ function settlementGain(i) {
 }
 
 // ---------- collectors: each works the deposit tiles within its reach ----------
-const HARVESTS = { cabin: ['forest'], camp: ['stone', 'iron', 'uranium'], rig: ['forest', 'stone', 'iron', 'uranium'], extractor: ['helium'] };
+const HARVESTS = { cabin: ['forest'], camp: ['stone', 'iron', 'uranium'], rig: ['stone', 'iron', 'uranium'], extractor: ['helium'] };
 const POWERED = t => t === 'rig' || t === 'extractor';   // collectors run on power, not workers
 const harvStamp = new Int32Array(N), harvD = new Uint16Array(N), harvBy = new Int32Array(N);
 let harvN = 0;
@@ -3843,16 +3843,17 @@ function canBuild(i, type) {
   const def = CFG.buildings[type];
   // The Moon has no camps or cabins: mining there starts with rigs, built straight on the rock
   if (onMoon(i) && (type === 'cabin' || type === 'camp')) return 'No camps on the Moon: build a mining rig on the rock';
-  if (type === 'rig' && !onMoon(i) && building[i]) {   // on a cabin or camp: upgrade it
+  if (type === 'rig' && !onMoon(i) && building[i]) {   // on a camp: upgrade it
     const have = buildingAt(i).type;
     if (have === 'rig') return 'Already a mining rig';
-    if (have !== 'cabin' && have !== 'camp') return 'Something is already built here';
+    if (have === 'cabin') return "Mining rigs mine rock, not trees: a logger's cabin can't become one";
+    if (have !== 'camp') return 'Something is already built here';
   } else if (def.on || type === 'rig') {
     // collectors go on the deposit itself: a cabin in the forest, a camp (or a Moon rig) on the rock. They still work all within reach.
     if (building[i]) return 'Something is already built here';
     if (depositOf[i] < 0 || !(def.on || rigOn(i)).includes(deposits[depositOf[i]].type))
       return type === 'cabin' ? "Logger's cabins go in a forest: put it on the trees" : type === 'extractor' ? 'Helium-3 extractors go on the glittering helium-3 dust (on the Moon)'
-        : type === 'rig' && !onMoon(i) ? "Mining rigs go on trees or rock, or on a logger's cabin or miner's camp to upgrade it" : `${def.name}s go on stone, iron or uranium: put it on the rock`;
+        : type === 'rig' && !onMoon(i) ? "Mining rigs go on stone, iron or uranium, or on a miner's camp to upgrade it" : `${def.name}s go on stone, iron or uranium: put it on the rock`;
     // and not inside the reach of another one of yours (or a rig, which works everything): each works its own patch
     const R = CFG.collectorReach, x = i % W, y = (i / W) | 0;
     const near = game.buildings.find(b => (b.type === type || b.type === 'rig') && owner[b.i] === owner[i]
@@ -10639,7 +10640,7 @@ const BUILD_TIPS = {
   port: () => `Goes on the coast. Launch a boat from it. Where it lands, ships run back here.`,
   bridge: () => `${say('Click', 'Tap')} your coast, then the land across the water.`,
   burner: () => `Burns wood for power. Bigger cities need power to fill up.`,
-  rig: () => `Put it on trees or rock, or ${say('click', 'tap')} a cabin or camp to upgrade it: 3x output, runs on power.`,
+  rig: () => `Put it on stone, iron or uranium, or ${say('click', 'tap')} a camp to upgrade it: 3x output, runs on power.`,
   solar: () => `Free power, forever.`,
   nuclear: () => `Huge power from uranium. Goes on the coast, or anywhere on the Moon.`,
   fusion: () => `Vast power from the Moon's helium-3. Goes anywhere.`,
