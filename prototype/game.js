@@ -1210,6 +1210,39 @@ function foundHome(pid) {
   if (c) c.people = Math.min(CFG.startPeople, c.cap);
   return c;
 }
+// This screen's player has nothing left: the You died screen, with Leave (back to the home page) and Rejoin (a fresh
+// start in the same world, as a command like any other, so every screen founds the same new home). The world goes on,
+// for everyone else, and on the host's screen too when it's the host who is out.
+function youDied() {
+  game.over = true; game.driving = null; game.flying = null; game.aiming = false; game.tool = null;
+  if (typeof setAiming === 'function') try { setAiming(false); } catch (e) { /* not aiming */ }
+  document.body.classList.add('dead');           // (the HUD and build bar still show the country you lost: hidden)
+  if (document.getElementById('died')) return;
+  const d = document.createElement('div');
+  d.id = 'died';
+  d.innerHTML = `<div class="died-card"><h2>You died</h2><p>Your last settlement has fallen, and your land is free for the taking. The world goes on without you.</p>
+    <div class="died-row"><button id="died-leave">Leave</button><button id="died-rejoin" class="go">Rejoin</button></div>
+    <button id="died-watch" class="died-watch">Keep watching</button></div>`;
+  document.body.appendChild(d);
+  $('died-leave').onclick = () => { location.href = '../'; };
+  $('died-rejoin').onclick = () => {
+    const b = $('died-rejoin');
+    b.disabled = true; b.textContent = 'Finding a free spot…';
+    act({ t: 'rejoin' });
+    setTimeout(() => { if (game.over && b.isConnected) { b.disabled = false; b.textContent = 'Rejoin'; } }, 8000);   // (lost on the way: try again)
+  };
+  $('died-watch').onclick = () => d.classList.add('min');
+  d.querySelector('.died-card').onclick = e => { if (d.classList.contains('min') && e.target.tagName !== 'BUTTON') d.classList.remove('min'); };
+}
+function hideDied() { const d = document.getElementById('died'); if (d) d.remove(); document.body.classList.remove('dead'); }
+function rejoin(pid) {                             // back in, as a fresh player in the same world (same name and colour)
+  if (!game.players || !game.players[pid] || myCountries(pid).length) return;
+  const c = joinPlayer(pid, game.players[pid]);
+  if (pid !== ME) return;
+  if (!c) { const b = $('died-rejoin'); if (b) { b.disabled = false; b.textContent = 'Rejoin'; } return; }
+  game.over = false; hideDied();
+  if (typeof flyToCountry === 'function') flyToCountry(c);
+}
 function joinPlayer(pid, { name, col } = {}) {
   if (!Number.isInteger(pid) || pid < 0 || pid >= SYS || myCountries(pid).length) return;   // (already has an empire)
   (game.players || (game.players = []))[pid] = { name: String(name || `Player ${pid + 1}`).slice(0, 24), col: okCol(col) || PLAYER_COL[pid % PLAYER_COL.length] };
@@ -1462,6 +1495,66 @@ function recomputeNations() {
   }
 }
 const nationAt = i => (aiOf[i] ? game.nations[aiOf[i] - 1] : null);
+
+// ---------- elimination: an empire with no settlement left anywhere is out of the game ----------
+// Checked every step, inside the shared sim, so every screen drops the same empire at the same moment (and a world
+// saved with a dead empire's land still lying about cleans itself up on its first step). Settlements of every size
+// count, on the disk, on other worlds and on the Moon; space stations, vehicles and rockets don't keep an empire alive.
+function checkEliminations() {
+  if (!game.started) return;
+  const natCity = new Uint8Array(game.nations.length), pCity = [];
+  for (const b of game.buildings) {
+    if (b.type !== 'settlement') continue;
+    if (aiOf[b.i]) natCity[aiOf[b.i] - 1] = 1;
+    else if (owner[b.i]) pCity[owner[b.i] - 1] = 1;
+  }
+  for (const n of game.nations) if (n.alive && !natCity[n.id]) eliminate(n, -1);
+  const out = new Set();
+  for (const c of game.countries) if (c.alive && c.tiles && !pCity[c.player]) out.add(c.player);
+  for (const p of [...out].sort((a, b) => a - b)) eliminate(null, p);
+}
+// An eliminated empire's land goes back to being free land, and everything on it is gone: its buildings, its
+// rail lines and sea lanes, its vehicles on the road and at sea, its soldiers on the march, its rockets and its
+// space stations. (Shots already in the air still land.) Its truces end by themselves (see stepTruces).
+function eliminate(n, p) {
+  const mine = n ? i => aiOf[i] === n.id + 1 : i => owner[i] === p + 1;
+  const tiles = [];
+  let sx = 0, sy = 0;
+  for (let i = 0; i < N; i++) if (mine(i)) { tiles.push(i); sx += i % W; sy += (i / W) | 0; }
+  const at = tiles.length ? [sx / tiles.length + 0.5, sy / tiles.length + 0.5] : n ? [n.lx, n.ly] : null;
+  for (const i of tiles) {                         // (the land first: a station that goes after it lays no road home)
+    if (owner[i]) { owner[i] = 0; countryOf[i] = -1; game.ownedCount--; }
+    aiOf[i] = 0;
+  }
+  for (const i of tiles) if (building[i]) removeBuilding(i);
+  if (n) {
+    n.alive = false; n.people = 0; n.cap = 0; n.tiles = 0; n.iron = 0;
+    for (const r of game.raids) if (r.n === n.id) r.done = true;
+  } else {
+    const theirs = id => { const c = game.countries[id]; return !!c && c.player === p; };
+    for (const e of game.expeditions) if ((e.player ?? 0) === p) { e.done = true; if (game.driving === e) game.driving = null; }
+    for (const w of game.pushes) if (theirs(w.country)) { w.budget = 0; w.done = true; }
+    for (const f of game.flights) if ((f.player ?? 0) === p) { f.done = true; if (game.flying === f) game.flying = null; }
+    game.orbitals = game.orbitals.filter(st => { const h = game.countries[st.home ?? -1]; return (h ? h.player : st.player ?? 0) !== p; });
+    game.routes = game.routes.filter(r => !theirs(r.colony));
+    game.selection = p === ME ? [] : game.selection;
+  }
+  rebuildFrontiers();
+  for (const i of tiles) {                         // the freed land and the borders around it
+    const x = i % W, y = (i / W) | 0;
+    paintTerr(i);
+    for (const [dx, dy] of DIRS4) {
+      if (!inb(x + dx, y + dy)) continue;
+      const k = idx(x + dx, y + dy);
+      if (owner[k] || aiOf[k]) paintTerr(k);
+    }
+  }
+  scanNationTiles(); buildFronts(); recomputeNations();
+  const name = n ? n.full : playerName(p);
+  if (n || p !== ME) asPlayer(SYS, () => toast(`${Cap(name)} ${n ? 'has been wiped out' : 'was eliminated'}: ${n ? 'its' : 'their'} land is free for the taking`, { good: true, at }));
+  recomputeNetwork();                              // the player's countries have no land left: they're gone (and if it's you, you're out)
+  game.landDirty = game.bldDirty = true;
+}
 
 // ---------- AI nations, v2: they claim land, found settlements, arm themselves and guard their borders ----------
 const freeLand = i => isLand(i) && !owner[i] && !aiOf[i];
@@ -1914,8 +2007,7 @@ function recomputeNetwork() {
     asPlayer(c.player, () => toast(`${c.full} has fallen!`, { alert: true, at: isFinite(c.box[0]) ? [(c.box[0] + c.box[2]) / 2 + 0.5, (c.box[1] + c.box[3]) / 2 + 0.5] : null }));
   }
   if (game.started && !game.over && !myCountries().length) {        // (this screen's player is out; a shared world goes on)
-    game.over = true; game.driving = null; game.aiming = false;
-    asPlayer(ME, () => toast(`Your last country has fallen. ${say('Press N', 'Tap New map in the Build menu')} to start a new map.`, { alert: true, sticky: true }));
+    youDied();
   }
   recomputeBuildings();
 }
@@ -4164,6 +4256,8 @@ function tick(dt) {
   if (game.netDirty && netTimer > 0.25) { recomputeNetwork(); netTimer = 0; landTimer = 0; }   // only when countries merge
   else if (game.bldDirty || (game.landDirty && landTimer > 0.3)) { recomputeBuildings(); landTimer = 0; }   // the border moved: settlements hold more (or less)
   regrowCities(dt);                                // damaged cities mend (if CFG.cityHp.regrow says so)
+  checkEliminations();                             // an empire with no settlement left is out
+  if (game.started && !game.over && game.players && game.players[ME] && !myCountries().length) youDied();
 
   // settlements under fire don't regrow: each side only grows on the share of its capacity that isn't being shelled
   for (const c of game.countries) c.fireCap = 0;
@@ -9219,6 +9313,7 @@ function applyAs(pid, cmd) {
       case 'truceAns': return Number.isInteger(cmd.from) ? answerTruce(cmd.from, !!cmd.yes) : undefined;
       case 'untruce': return breakTruce(cmd.to);
       case 'join': return joinPlayer(PID, cmd);   // (only the host makes these: mp.js drops one sent by a guest)
+      case 'rejoin': return rejoin(PID);          // out of the game: a fresh start in the same world
       case 'name': {                               // a player's name in a shared world
         const nm = typeof cmd.name === 'string' ? cmd.name.trim().slice(0, 24) : '';
         if (nm && game.players && game.players[PID]) game.players[PID].name = nm;
@@ -9258,7 +9353,7 @@ function clickAt(btn, x, y) {
   const t = hoverTile();
   let pb = null;
   if (!t) return;
-  if (game.over) return toast(`Your last country has fallen. ${say('Press N', 'Tap New map in the Build menu')} to start a new map.`);
+  if (game.over) { const d = $('died'); if (d) d.classList.remove('min'); else youDied(); return; }
   if (btn === 0) {
     if (game.tool === 'bridge') bridgeClick(t.i);
     else if (game.tool) act({ t: 'build', i: t.i, type: game.tool });

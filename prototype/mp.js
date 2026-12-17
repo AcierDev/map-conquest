@@ -651,8 +651,8 @@ const NET = (() => {
     if (!box) { box = document.createElement('div'); box.id = 'mp-list'; document.body.appendChild(box); }
     if (S.role === 'host' && !box.onclick) { box.onclick = toggleInvite; box.style.pointerEvents = 'auto'; box.style.cursor = 'pointer'; box.title = 'Show the invite link'; }
     const online = S.role === 'host' ? new Set([0, ...members.values()]) : new Set(S.online || []);
-    const rows = game.players.map((p, k) => p && { col: rgb(p.col), name: p.name.replace(/</g, '&lt;') + (k === ME ? ' (you)' : ''), away: !online.has(k) && k !== ME }).filter(Boolean);
-    const html = rows.map(r => `<div><i style="background:${r.col}"></i>${r.name}${r.away ? ' <span style="opacity:0.5">away</span>' : ''}</div>`).join('');
+    const rows = game.players.map((p, k) => p && { col: rgb(p.col), name: p.name.replace(/</g, '&lt;') + (k === ME ? ' (you)' : ''), out: game.started && !myCountries(k).length, away: !online.has(k) && k !== ME }).filter(Boolean);
+    const html = rows.map(r => `<div><i style="background:${r.col}"></i>${r.name}${r.out ? ' <span style="opacity:0.55;color:#ff8a8a">out</span>' : r.away ? ' <span style="opacity:0.5">away</span>' : ''}</div>`).join('');
     if (box.innerHTML !== html) box.innerHTML = html;
     // phones: the same list in the Players tab, with the invite link for the host
     const pane = document.getElementById('mt-players'), n = document.querySelector('#mtabs .mt-n');
