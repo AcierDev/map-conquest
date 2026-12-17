@@ -9091,7 +9091,7 @@ function bindTouchButtons() {
   });
   $('logbtn')?.addEventListener('click', () => toggleLog());
   $('buildbtn').addEventListener('click', () => toggleBuildMenu());
-  $('haltbtn').addEventListener('click', () => act({ t: 'halt' }));
+  $('haltbtn').addEventListener('click', () => { act({ t: 'halt' }); $('haltbtn').hidden = true; });
   $('techbtn')?.addEventListener('click', () => toggleTechTree());
   document.querySelector('#techtree .tt-x').addEventListener('click', () => toggleTechTree(false));
   for (const b of document.querySelectorAll('#dpad [data-key]')) {
@@ -9125,6 +9125,7 @@ function updateTouchButtons() {
   if (innerWidth <= 760) {                         // phones: messages sit just above whatever is at the bottom: the bar, the tip, a card
     let y = $('bottom').getBoundingClientRect().top;
     if (!$('tip').hidden) y = Math.min(y, $('tip').getBoundingClientRect().top);
+    if (!$('haltbtn').hidden) y = Math.min(y, $('haltbtn').getBoundingClientRect().top);
     if ($('inspect').classList.contains('open')) y = Math.min(y, $('inspect').getBoundingClientRect().top);
     msgB = Math.round(innerHeight - y + 6);
   }
@@ -9861,7 +9862,7 @@ function updateHud() {
   $('val-people').textContent = `${fmtNum(C.people)} / ${fmtNum(C.cap)}`;
   $('val-people').title = `${C.short}'s ${C.pw.cities} ${C.pw.cities === 1 ? 'city houses' : 'cities house'} ${fmtNum(C.capBase)} without power, plus ${fmtNum(C.powCap || 0)} of up to ${fmtNum(C.pw.capPow)} more on power (${CFG.settlement.perMW} people per spare MW). Keeps a crew of ${fmtNum(crewOf(C))}: trains and ships bring people when it's short.`;
   $('people-fill').style.width = (C.cap ? clamp(C.people / C.cap, 0, 1) * 100 : 0) + '%';
-  $('people-rate').innerHTML = (inc.people >= 1 ? `<span class="incoming">+${fmtNum(inc.people)} arriving</span> ` : '') + (C.growth > 0 ? `+${C.growth.toFixed(1)} / sec` : C.growth < 0 ? `<span style="color:var(--bad)">Overcrowded: ${C.growth.toFixed(1)} / sec</span>` : (C.people > C.cap + 0.5 ? 'Crew on hand' : C.people >= C.cap - 0.5 ? 'Full' : '')) + (C.fireCap > 0 ? ` <span style="color:var(--bad)">Under fire</span>` : '');
+  $('people-rate').innerHTML = (inc.people >= 1 ? `<span class="incoming">+${fmtNum(inc.people)} arriving</span> ` : '') + (C.growth > 0 ? `+${C.growth.toFixed(1)} / sec` : C.growth < 0 ? `<span style="color:var(--bad)"><span class="rlbl">Overcrowded: </span>${C.growth.toFixed(1)} / sec</span>` : (C.people > C.cap + 0.5 ? 'Crew on hand' : C.people >= C.cap - 0.5 ? 'Full' : '')) + (C.fireCap > 0 ? ` <span class="rfire" style="color:var(--bad)">Under fire</span>` : '');
   $('bar-note').textContent = C.pw.workers
     ? `${fmtNum(Math.min(C.people, C.pw.workers))} at work${C.staff < 0.999 ? ` (need ${C.pw.workers})` : ''} · regrows fastest at half full`
     : 'regrows fastest at half full';
