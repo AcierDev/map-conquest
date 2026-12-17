@@ -487,7 +487,7 @@ function renderGames() {
   const t = Date.now();
   for (const [k, v] of games) if (t - v.at > 15000) games.delete(k);
   const list = [...games.values()].sort((a, b) => (b.ad.players || 0) - (a.ad.players || 0) || a.ad.since - b.ad.since);
-  $('live-n').textContent = list.length || lobbyUp ? String(list.length) : '';   // (how many games are open right now)
+  $('live-n').textContent = list.length || lobbyUp ? `(${list.length})` : '';   // (how many games are open right now)
   const box = $('games');
   if (!list.length) { box.innerHTML = `<div class="empty">${lobbyUp ? 'No games running right now. Start one!' : 'Looking for games…'}</div>`; return; }
   const have = new Set();

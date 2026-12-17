@@ -43,8 +43,6 @@ input.need { border-color: #ff6b6b; animation: shake 0.3s; }
 h2 { margin: 16px 0 8px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.8px; color: #c9bfe6; display: flex; align-items: center; gap: 8px; }
 h2::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #4be07a; box-shadow: 0 0 8px #4be07a; animation: pulse 1.4s infinite; }
 @keyframes pulse { 50% { opacity: 0.35; } }
-#live-n { min-width: 22px; padding: 1px 7px; border-radius: 10px; background: #e2503a; color: #fff; font-size: 12px; text-align: center; letter-spacing: 0; }
-#live-n:empty { display: none; }
 /* about 4 games show at once; past that the list scrolls */
 #games { max-height: 222px; overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; scrollbar-width: thin; scrollbar-color: #5b4d82 transparent; }
 .game .seen { color: #4be07a; }
