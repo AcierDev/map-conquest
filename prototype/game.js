@@ -3710,13 +3710,13 @@ const peakOf = pid => (game.peaks ? game.peaks[pid] || 0 : game.peakPop);
 const landedMoon = pid => !!(game.moonIn && game.moonIn[pid]);
 const isUnlocked = (type, pid = PID) => { const b = CFG.buildings[type]; return isCheater(pid) || (b.moon ? landedMoon(pid) : peakOf(pid) >= (b.unlock || 0)); };
 const lockedWhy = b => b.moon ? `${b.name}: land on the Moon to unlock it` : `${b.name} unlocks when your empire reaches ${fmtNum(b.unlock)} people`;
+// No pop-up: what's new shows in the build menu (a NEW tag on the card, a count on its tab and on Build / All)
 function checkUnlocks(quiet = false) {
   let changed = quiet;                             // quiet = the first check at start: always draw the bar
   for (const [type, b] of Object.entries(CFG.buildings)) {
     if (game.unlocked.has(type) || !isUnlocked(type, ME)) continue;
     game.unlocked.add(type);
     changed = true;
-    if (!quiet) toast(`Unlocked: ${b.name}! ${b.moon ? 'You landed on the Moon.' : `Your empire reached ${fmtNum(b.unlock)} people.`} ${say('Press E', 'Tap Build')} → ${tabOf(type).name} to build it.`, { good: true });
   }
   // this runs every time the population sets a new record (most ticks while it grows), so only
   // rebuild the bar when something was actually unlocked
