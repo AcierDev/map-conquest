@@ -600,6 +600,15 @@ for (const [name, inner] of Object.entries(SHAPES)) {
 SHAPES.portHouse = SHAPES.port;                   // the harbour house a port is drawn with on the map (see drawPort)
 SHAPES.stationHouse = SHAPES.station;             // the station hall drawn beside its track on the map (see drawRailStation)
 SHAPES.padDeck = SHAPES.pad;                      // the pad without its rocket (see drawRockets)
+// Moon colonies have their own looks: habitats under heaps of moon dust (tools/moon_town_sprites.py). Until the PNGs
+// load they fall back to the home ones.
+for (const n of [1, 2, 3, 4]) SHAPES['moonSettle' + n] = SHAPES['settle' + n];
+Object.assign(SHAPES, { moonHouse: SHAPES.house, moonHouseB: SHAPES.house, moonHouseC: SHAPES.house, moonHouse2: SHAPES.house2,
+  moonHouse2B: SHAPES.house2, moonHouse3: SHAPES.house3, moonHouse3B: SHAPES.house3, moonCamp: SHAPES.camp });
+const MOON_SKIN = { camp: 'moonCamp' };
+const skinOf = (type, i) => onMoon(i) && RAS[MOON_SKIN[type]] ? MOON_SKIN[type] : type;
+// a settlement's centre at level l (0-based): a village to a capital, home or Moon look
+const settleSprite = (b, l) => (onMoon(b.i) && RAS.moonSettle1 ? 'moonSettle' : 'settle') + (Math.min(l, 3) + 1);
 // Pixel-art skins. Put a PNG named after any SHAPES key in prototype/sprites/ (sprites/boat.png,
 // sprites/settle1.png, ...) and list the name in sprites/sprites.json: it replaces the drawn shape on the map
 // and in the HUD. Anything not listed keeps its drawn shape. See sprites/README.md.
@@ -6749,7 +6758,7 @@ function drawDetail(V, z) {
     if (b.type === 'port' && RAS.portHouse) { drawPort(b, z, k); continue; }
     if (b.type === 'station' && RAS.stationHouse) { drawRailStation(b, z, k); continue; }
     if (b.type === 'pad' && RAS.padDeck) continue;   // (drawn with its rocket: see drawRockets)
-    drawSprite(b.type, x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * (b.type === 'solar' ? 1.15 : b.type === 'pad' ? 1.7 : 1.25));
+    drawSprite(skinOf(b.type, b.i), x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * (b.type === 'solar' ? 1.15 : b.type === 'pad' ? 1.7 : 1.25));
   }
   for (const b of game.buildings) {               // workers out on the tiles, then smoke on top of everything
     const x = b.i % W, y = (b.i / W) | 0;
@@ -6970,13 +6979,15 @@ const OWN_HEX = '#2f7de1';
 // 32x32) for its smoke. A house keeps its look: it's picked from its spot.
 const HOUSE_LOOKS = { house: ['house', 'houseB', 'houseC', 'houseD'], house2: ['house2', 'house2B', 'house2C'], house3: ['house3', 'house3B', 'house3C'] };
 const CHIMNEY = { house: [20, 10], houseC: [11, 11], house2: [20, 7] };
-const lookOf = h => { const L = HOUSE_LOOKS[h.type]; return L[Math.min(L.length - 1, Math.floor((h.v || 0) * L.length))]; };
+// On the Moon the houses are dust-covered domes and drum towers, with no chimneys (CHIMNEY has none of them)
+const MOON_LOOKS = { house: ['moonHouse', 'moonHouseB', 'moonHouseC'], house2: ['moonHouse2', 'moonHouse2B'], house3: ['moonHouse3', 'moonHouse3B'] };
+const lookOf = h => { const L = (h.y >= MOON_Y0 ? MOON_LOOKS : HOUSE_LOOKS)[h.type]; return L[Math.min(L.length - 1, Math.floor((h.v || 0) * L.length))]; };
 function drawSettlementDetail(b, z) {
   const x = b.i % W, y = (b.i / W) | 0, lvl = settlementLevel(b), size = z * 1.3, houses = sprawlOf(b);
   // front-on, so back rows first: the houses behind the centre, the centre, then the houses in front of it
   const house = h => { const look = lookOf(h); drawSprite(RAS[look] ? look : h.type, h.x + 0.5, h.y + 0.5, size); };
   for (const h of houses) if (h.y <= y) house(h);
-  drawSprite('settle' + (Math.min(lvl, 3) + 1), x + 0.5, y + 0.3, z * (2.5 + lvl * 0.35));
+  drawSprite(settleSprite(b, lvl), x + 0.5, y + 0.3, z * (2.5 + lvl * 0.35));
   for (const h of houses) if (h.y > y) house(h);
   // chimney smoke: a few soft puffs rising and drifting off, each house on its own beat
   const px = Math.max(1.5, size / 32 * 1.6);
@@ -7328,6 +7339,8 @@ const PIXEL = {
   house: ['#d9694a', '#e8d3a8'], houseB: ['#6f97c4', '#a0683e'], houseC: ['#a8744e', '#d9c7a0'], houseD: ['#e0a93a', '#e8d3a8'],
   house2: ['#6f97c4', '#f0e2c0'], house2B: ['#a8744e', '#f0d9a8'], house2C: ['#d9694a', '#cfe3ff'],
   house3: ['#a3b4c6', '#5f6b7d'], house3B: ['#c2d0de', '#3f4857'], house3C: ['#679a5e', '#a0543c'],
+  moonHouse: ['#d8d4cb', '#86817a'], moonHouseB: ['#d8d4cb', '#86817a'], moonHouseC: ['#d8d4cb', '#86817a'],
+  moonHouse2: ['#d8d4cb', '#9a958b'], moonHouse2B: ['#dcd8cf', '#86817a'], moonHouse3: ['#dcd8cf', '#b3ada2'], moonHouse3B: ['#dcd8cf', '#b3ada2'],
 };
 // ---------- the far layer ----------
 // Zoomed out, the towns are thousands of little houses, and building that picture every frame was most of a
@@ -7722,7 +7735,7 @@ function reloadRows(b, { row, bar }) {
 // and the button. Short of something, the button still works: it asks your other countries to ship it.
 function upgradePanel(b, c) {
   const lvl = cityLevel(b), step = upgradeStep(lvl), S = CFG.settlement;
-  const ic = l => SVG['settle' + (Math.min(l - 1, 3) + 1)] || '';
+  const ic = l => SVG[settleSprite(b, l - 1)] || '';
   if (!step) return `<div class="upg max"><div class="upg-lv">${ic(lvl)}<span>${levelDef(lvl).name}</span></div><div class="upg-maxt">As big as a city gets</div></div>`;
   const A = levelDef(lvl), B = levelDef(lvl + 1), miss = missingFor(step.cost, c);
   const chips = Object.entries(step.cost).filter(([, n]) => n > 0).map(([r, n]) => {
@@ -7791,7 +7804,7 @@ function cardBuilding(b, ui) {
     }
     raw(`<div class="ichips"><span>Protects ${D.zone} tiles</span><span>Stores ${fmtNum(ST.wood.city * D.store)} wood and stone</span></div>`);
     raw(upgradePanel(b, c));
-    return [D.name, 'settle' + (Math.min(lvl - 1, 3) + 1), c.full];
+    return [D.name, settleSprite(b, lvl - 1), c.full];
   }
   const M = c.mw || { gen: 0, max: 0, need: 0 };
   switch (b.type) {
@@ -9712,7 +9725,7 @@ function drawBuildPreview(z) {
   ctx.fillRect(sx, sy, z, z);
   ctx.strokeStyle = ok ? '#7bd389' : '#ff7a6b'; ctx.lineWidth = 2;
   ctx.strokeRect(sx, sy, z, z);
-  if (z >= CFG.cityZoom) drawSprite(type, t.x + 0.5, t.y + 0.5, z * 1.3, 0.6);
+  if (z >= CFG.cityZoom) drawSprite(skinOf(type, t.i), t.x + 0.5, t.y + 0.5, z * 1.3, 0.6);
 }
 
 // ======================================================================
