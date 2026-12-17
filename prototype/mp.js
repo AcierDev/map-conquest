@@ -17,6 +17,15 @@ const NET = (() => {
   const Q = new URLSearchParams(location.search);
   const JOIN = Q.get('join'), HOST = Q.get('host');
   const PROTO = 2;                                 // bumped whenever the packets or the sim change in a way old screens can't follow
+  // The exact build this screen runs: the ?v= numbers of mp.js and game.js, which go up with every change to them. A host
+  // and a guest on different builds would run different rules and keep falling out of step (say, a city's hit points
+  // dropping on one screen and coming back with every fresh copy from the other), so they refuse each other instead.
+  // (Read when needed: game.js's tag isn't on the page yet while this file runs.)
+  const build = () => ['mp.js', 'game.js'].map(f => {
+    const s = document.querySelector(`script[src*="${f}"]`), m = s && /[?&]v=(\w+)/.exec(s.getAttribute('src'));
+    return m ? m[1] : '?';
+  }).join('/');
+  const OTHER_BUILD = 'This game is running a different version from yours. The host needs to reload their page, then you can join again.';
   const LIB = 'https://cdn.jsdelivr.net/npm/trystero@0.26.0/+esm';
   const HASH_EVERY = 100;                          // sim steps between world fingerprints (5 s)
   const MAX_PLAYERS = 8;
@@ -224,7 +233,7 @@ const NET = (() => {
     const T = S.T, text = snapshotText();
     gzip(text).then(body => {
       for (const [peer, pid] of to) if (peer && pid != null) {
-        tx.snap.send(pack({ T, pid, v: PROTO }, body), { target: peer });
+        tx.snap.send(pack({ T, pid, v: PROTO, build: build() }, body), { target: peer });
         if (chatLog.length) tx.chat.send({ old: 1, list: chatLog.slice(-CHAT_KEEP).map(c => ({ pid: c.pid, text: c.text })) }, { target: peer });   // (what was said before they came)
       }
       S.debug.lastSnap = { T, raw: text.length, gz: body.length };
@@ -232,7 +241,7 @@ const NET = (() => {
   }
   async function takeSnap(bytes) {
     const [head, body] = unpack(bytes);
-    if (head.v !== PROTO) return refuse('The host is on another version of the game. Reload both pages and try again.');
+    if (head.v !== PROTO || head.build !== build()) return refuse(OTHER_BUILD);   // (an older host sends no build at all)
     const roots = decode(JSON.parse(await gunzip(body)));
     const first = !S.debug.joinedAt;
     ME = PID = head.pid;                            // this screen plays as its own player from now on
@@ -310,7 +319,7 @@ const NET = (() => {
     };
   }
   function onHello(msg, peer) {
-    if (!msg || msg.v !== PROTO) return tx.nope.send({ why: 'version' }, { target: peer });
+    if (!msg || msg.v !== PROTO || msg.build !== build()) return tx.nope.send({ why: 'version', build: build() }, { target: peer });
     let pid = typeof msg.token === 'string' ? tokens[msg.token] : undefined, isNew = false;
     if (pid == null || !game.players[pid]) {
       pid = Math.max(game.players.length, nextPid);
@@ -363,7 +372,7 @@ const NET = (() => {
       if (offlineSaid) toast('Back online: your game is listed under Join a game now.', { good: true });
       lobbyAnnounce(lib);
     } else {
-      tx.nope.onMessage = m => refuse(m && m.why === 'full' ? 'This world is full.' : 'The host is on another version of the game. Reload both pages and try again.');
+      tx.nope.onMessage = m => refuse(m && m.why === 'full' ? 'This world is full.' : OTHER_BUILD);
       tx.ticks.onMessage = (batch, { peerId }) => {
         if (!Array.isArray(batch) || !batch.length) return;
         if (welcomed && peerId !== hostPeer) return;
@@ -421,7 +430,7 @@ const NET = (() => {
     S.debug.lobby = lobby;
   }
   function sayHello(peer) {
-    tx.hello.send({ v: PROTO, token: myToken(), name: localName() || 'Friend', col: myCol }, { target: peer });
+    tx.hello.send({ v: PROTO, build: build(), token: myToken(), name: localName() || 'Friend', col: myCol }, { target: peer });
   }
   const myToken = () => {
     const k = 'mf-mp-me-' + S.room;
