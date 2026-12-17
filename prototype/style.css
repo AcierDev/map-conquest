@@ -380,7 +380,7 @@ canvas#game.building { cursor: copy; }
 #topbar .val { white-space: nowrap; }
 
 /* ---------- touch screens: buttons for the keys, and a steering pad ---------- */
-#tbar, #dpad, #bm-new, .bm-pin, #mt-all, .mt-pane, #mtabs, #mt-more, #mt-morepanel { display: none; }
+#tbar, #dpad, #bm-new, .bm-pin, #mt-all, .mt-pane, #mtabs, #mt-topbtns, #mt-morepanel { display: none; }
 #tbar button, #dpad button, #bm-new, .bm-pin {
   background: rgba(20, 26, 37, 0.94); border: 1px solid #3a4560; border-radius: 9px; color: var(--text);
   font-size: 13px; font-weight: 700; padding: 8px 12px; cursor: pointer;
@@ -414,28 +414,26 @@ canvas#game.building { cursor: copy; }
 
 /* ---------- phones ---------- */
 @media (max-width: 760px) {
-  /* the top bar: one row of icons and numbers; tap it for the full details (country, rates, stores, time) */
-  #topbar { height: auto; flex-wrap: nowrap; gap: 2px; padding: calc(5px + env(safe-area-inset-top)) 56px 5px 6px; cursor: pointer; }
-  #topbar::after { content: '\25BE'; position: absolute; right: 44px; top: calc(9px + env(safe-area-inset-top)); font-size: 11px; color: var(--dim); }
-  /* the menu button (three lines) at the top right, and the options it opens */
-  #mt-more {
-    display: flex; flex-direction: column; justify-content: center; gap: 3.5px; position: fixed; z-index: 12; top: calc(3px + env(safe-area-inset-top)); right: 5px;
-    width: 34px; height: 28px; padding: 0 8px; border-radius: 8px; background: #2a3348; border: 1px solid #3a4560; cursor: pointer;
-  }
+  /* the top bar: wood, stone and iron; the arrow at its end opens the rest (country, power, territory, fuel, uranium, time) */
+  #topbar { height: auto; flex-wrap: nowrap; gap: 2px; padding: calc(5px + env(safe-area-inset-top)) 84px 5px 6px; cursor: pointer; }
+  #topbar:not(.open) { min-height: calc(34px + env(safe-area-inset-top)); }
+  /* the bar's last two buttons: the arrow, and the menu (three lines) that opens more options */
+  #mt-topbtns { display: flex; position: fixed; z-index: 12; top: env(safe-area-inset-top); right: 0; height: 34px; }
+  #mt-topbtns button { width: 40px; height: 100%; padding: 0; border: 0; border-left: 1px solid var(--line); background: none; color: var(--text); font-size: 15px; cursor: pointer; }
+  #mt-expand svg { display: block; margin: auto; transition: transform 0.15s; }
+  #mt-expand.on svg { transform: rotate(180deg); }
+  #mt-more { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 12px !important; }
   #mt-more span { height: 2px; border-radius: 1px; background: var(--text); }
-  #mt-more.on { border-color: var(--accent); }
+  #mt-topbtns button.on { color: var(--accent); }
   #mt-more.on span { background: var(--accent); }
   #mt-morepanel.show { display: flex; flex-direction: column; gap: 6px; position: fixed; z-index: 12; top: calc(var(--top-h, 40px) + 6px); right: 6px; width: 190px; padding: 8px; }
   #mt-morepanel button { padding: 11px 12px; border-radius: 9px; background: #1b2231; border: 1px solid #3a4560; color: var(--text); font-weight: 700; font-size: 13px; text-align: left; }
-  #topbar:not(.open) .res { flex: 0 1 auto; min-width: 0; padding: 0 3px; gap: 4px; border-right: none; }
-  #topbar:not(.open) .res.country, #topbar:not(.open) .res:last-child, #topbar:not(.open) .lbl { display: none; }
+  #topbar:not(.open) .res { flex: 1 1 0; min-width: 0; padding: 0 3px; gap: 5px; border-right: none; }
+  #topbar:not(.open) .res:not(.main), #topbar:not(.open) .spacer, #topbar:not(.open) .lbl { display: none !important; }
   #topbar:not(.open) .val span[style], #topbar:not(.open) .val div[style] { display: none; }
   #topbar:not(.open) .val .incoming { display: inline; font-size: 10px; margin-left: 2px; }
-  #topbar:not(.open) { justify-content: space-between; }
-  #topbar:not(.open) .ic { width: 17px; height: 17px; }
-  #topbar:not(.open) .terr-swatch { width: 11px; height: 11px; }
+  #topbar:not(.open) .ic { width: 18px; height: 18px; }
   #topbar.open { flex-wrap: wrap; gap: 3px; padding-top: calc(4px + env(safe-area-inset-top)); }
-  #topbar.open::after { content: '\25B4'; }
   #topbar.open .res { flex: 1 1 30%; min-width: 0; padding: 2px 4px; gap: 5px; border-right: none; overflow: hidden; }
   #topbar.open .res.country { flex: 1 1 100%; min-width: 0; }
   #topbar .spacer, #topbar .res:nth-last-child(2) { display: none; }   /* the view name */

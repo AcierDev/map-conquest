@@ -17,7 +17,7 @@
   <meta property="og:image:alt" content="Map Conquest: a pixel-art village at sunset under the game's title">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
-  <link rel="stylesheet" href="style.css?v=45">
+  <link rel="stylesheet" href="style.css?v=47">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -26,11 +26,11 @@
   <div id="topbar">
     <div class="res country"><span class="flag"></span>
       <div><div class="lbl">COUNTRY <span class="rate zero" id="country-count"></span></div><div class="val small" id="val-country">-</div></div></div>
-    <div class="res"><span class="ic" data-icon="log"></span>
+    <div class="res main"><span class="ic" data-icon="log"></span>
       <div><div class="lbl">WOOD <span class="rate" id="rate-wood"></span></div><div class="val" id="val-wood">0</div></div></div>
-    <div class="res"><span class="ic" data-icon="rock"></span>
+    <div class="res main"><span class="ic" data-icon="rock"></span>
       <div><div class="lbl">STONE <span class="rate" id="rate-stone"></span></div><div class="val" id="val-stone">0</div></div></div>
-    <div class="res"><span class="ic" data-icon="ore"></span>
+    <div class="res main"><span class="ic" data-icon="ore"></span>
       <div><div class="lbl">IRON <span class="rate" id="rate-iron"></span></div><div class="val" id="val-iron">0</div></div></div>
     <div class="res" id="res-fuel" style="display:none"><span class="ic" data-icon="fuel"></span>
       <div><div class="lbl">FUEL <span class="rate" id="rate-fuel"></span></div><div class="val" id="val-fuel">0</div></div></div>
@@ -135,11 +135,11 @@
     <button id="buildbtn" class="hudbtn" title="Build menu (E)">Build <span class="newn"></span></button>
   </div>
   <div id="loglist" class="panel"></div>
-  <!-- phones: the menu button at the top right, and the options it opens -->
-  <button id="mt-more" aria-label="More options"><span></span><span></span><span></span></button>
+  <!-- phones: at the end of the top bar, the arrow (more resources) and the menu button (more options) -->
+  <div id="mt-topbtns"><button id="mt-expand" aria-label="More resources"><svg viewBox="0 0 14 9" width="14" height="9"><path d="M1.5 1.5l5.5 5.5 5.5-5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="mt-more" aria-label="More options"><span></span><span></span><span></span></button></div>
   <div id="mt-morepanel" class="panel"><button data-act="tech">Tech tree</button><button data-act="tips">Tips off</button></div>
 
   <script src="mp.js?v=19"></script>
-  <script src="game.js?v=130"></script>
+  <script src="game.js?v=131"></script>
 </body>
 </html>

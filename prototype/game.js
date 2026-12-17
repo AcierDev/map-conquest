@@ -8955,6 +8955,7 @@ function bindTouchButtons() {
   // phones: the menu button at the top right opens more options; picking one closes them again
   const more = on => { $('mt-morepanel').classList.toggle('show', on); $('mt-more').classList.toggle('on', on); };
   $('mt-more').addEventListener('click', () => more(!$('mt-morepanel').classList.contains('show')));
+  $('mt-expand').addEventListener('click', () => $('topbar').click());
   $('mt-morepanel').addEventListener('click', e => { if (e.target.closest('button[data-act]')) { onAct(e); more(false); } });
   // phones: the bottom sheet's tabs; tapping the open one folds the sheet down to the people meter and the tabs
   $('mtabs').addEventListener('click', e => {
@@ -8967,7 +8968,11 @@ function bindTouchButtons() {
   $('bottom').dataset.tab = 'build';
   $('mt-all').addEventListener('click', () => toggleBuildMenu());
   // phones: the top bar is one row of numbers; a tap opens the full details, another closes them
-  $('topbar').addEventListener('click', () => { if (innerWidth <= 760) $('topbar').classList.toggle('open'); });
+  $('topbar').addEventListener('click', () => {
+    if (innerWidth > 760) return;
+    const open = $('topbar').classList.toggle('open');
+    $('mt-expand').classList.toggle('on', open);
+  });
   $('logbtn')?.addEventListener('click', () => toggleLog());
   $('buildbtn').addEventListener('click', () => toggleBuildMenu());
   $('haltbtn').addEventListener('click', () => act({ t: 'halt' }));
