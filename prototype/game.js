@@ -137,7 +137,7 @@ const CFG = {
                desc: 'Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on the Moon it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant.' },
     // fusion: the step up from nuclear. A ring of three lasers holds a little sun burning helium-3, brought down from the
     // Moon. 24,000 MW (ten nuclear plants, about 30 Megalopolises) from 0.04 helium-3 a second, and it goes anywhere.
-    fusion:  { cat: 'Energy', name: 'Fusion plant', cap: 0, unlock: 2000, cost: { stone: 800, iron: 600 }, gen: 24000,
+    fusion:  { cat: 'Energy', name: 'Fusion plant', cap: 0, unlock: 2000, moon: true, cost: { stone: 800, iron: 600 }, gen: 24000,
                desc: 'Makes 24,000 MW from helium-3, ten nuclear plants\' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Helium-3 comes from the Moon: shuttles bring it down.' },
     // collectors: a deposit only produces once something works it. Early on that's people.
     cabin:   { cat: 'Resources', name: "Logger's cabin", cap: 0, unlock: 0, cost: { wood: 50, stone: 10 }, workers: 5, on: ['forest'],
@@ -160,7 +160,7 @@ const CFG = {
                desc: 'Only on polar ice, or the Moon\'s ice. Drills ice and splits it into rocket fuel: 0.5 fuel/s on full power, and it draws 6 MW. A pipe lays itself to your nearest launch pad in the same country; with no pad, it waits.' },
     // helium-3: a few glittering deposits on the Moon, worked only by this, and only with a lot of power: the dust is
     // baked at furnace heat to drive the gas out, so one extractor takes a whole nuclear plant's output
-    extractor: { cat: 'Resources', name: 'Helium-3 extractor', cap: 0, unlock: 1500, cost: { stone: 200, iron: 150 }, use: 2400, on: ['helium'],
+    extractor: { cat: 'Resources', name: 'Helium-3 extractor', cap: 0, unlock: 1500, moon: true, cost: { stone: 200, iron: 150 }, use: 2400, on: ['helium'],
                desc: 'Build it on a helium-3 deposit (only on the Moon): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant\'s worth. No power, no output.' },
     pad:     { cat: 'Transport', name: 'Launch pad', cap: 0, unlock: 800, cost: { stone: 80, iron: 60 }, store: { stone: 100, iron: 150 },
                desc: 'Has its own depot (100 stone, 150 iron). Builds a rocket at once, for 100 iron, whenever it has none and you have the iron. Then your ice drills in the same country pump fuel straight into the rocket, 0.5/s for each drill, so more drills fuel it faster. Click a pad to pause or resume it.' },
@@ -3703,14 +3703,18 @@ function nearestCountryTo(tx, ty) {
 // ---------- unlocks: your empire's peak population opens up new buildings ----------
 // (in a shared world every player's peak is kept in game.peaks; game.peakPop is this screen's player's)
 const peakOf = pid => (game.peaks ? game.peaks[pid] || 0 : game.peakPop);
-const isUnlocked = (type, pid = PID) => isCheater(pid) || peakOf(pid) >= (CFG.buildings[type].unlock || 0);
+// moon: true = unlocked by landing on the Moon (holding land there, once), not by people. game.moonIn[pid] = 1 once a
+// player has had land on the Moon; set in the step from the countries, so every screen agrees (and old saves catch up)
+const landedMoon = pid => !!(game.moonIn && game.moonIn[pid]);
+const isUnlocked = (type, pid = PID) => { const b = CFG.buildings[type]; return isCheater(pid) || (b.moon ? landedMoon(pid) : peakOf(pid) >= (b.unlock || 0)); };
+const lockedWhy = b => b.moon ? `${b.name}: land on the Moon to unlock it` : `${b.name} unlocks when your empire reaches ${fmtNum(b.unlock)} people`;
 function checkUnlocks(quiet = false) {
   let changed = quiet;                             // quiet = the first check at start: always draw the bar
   for (const [type, b] of Object.entries(CFG.buildings)) {
     if (game.unlocked.has(type) || !isUnlocked(type, ME)) continue;
     game.unlocked.add(type);
     changed = true;
-    if (!quiet) toast(`Unlocked: ${b.name}! Your empire reached ${fmtNum(b.unlock)} people. ${say('Press E', 'Tap Build')} → ${tabOf(type).name} to build it.`, { good: true });
+    if (!quiet) toast(`Unlocked: ${b.name}! ${b.moon ? 'You landed on the Moon.' : `Your empire reached ${fmtNum(b.unlock)} people.`} ${say('Press E', 'Tap Build')} → ${tabOf(type).name} to build it.`, { good: true });
   }
   // this runs every time the population sets a new record (most ticks while it grows), so only
   // rebuild the bar when something was actually unlocked
@@ -3892,7 +3896,7 @@ function layLink(i, type, plan) {
     : type === 'station' ? `Rail link: ${plan.tiles} tiles` : `Sea route: ${plan.tiles} tiles`, '#7bd389');
 }
 function tryBuild(i, type) {
-  if (!isUnlocked(type)) return toast(`${CFG.buildings[type].name} unlocks when your empire reaches ${CFG.buildings[type].unlock} people`);
+  if (!isUnlocked(type)) return toast(lockedWhy(CFG.buildings[type]));
   const why = canBuild(i, type);
   if (why) return toast(why);
   const C = countryAt(i);                       // every building is paid for by the country it's built in
@@ -4500,6 +4504,10 @@ function tick(dt) {
     pop += c.people;
   }
   for (const st of game.orbitals) pop += st.people;   // people living in space count too
+  for (const c of game.countries) if (c.alive && c.box[1] >= MOON_Y0 && !landedMoon(c.player)) {   // first land on the Moon
+    (game.moonIn || (game.moonIn = []))[c.player] = 1;
+    if (c.player === ME) checkUnlocks();
+  }
   if (game.peaks) {                               // a shared world: every player's people and peak, each on their own
     const pp = [];
     for (const c of game.countries) if (c.alive) pp[c.player] = (pp[c.player] || 0) + c.people;
@@ -4734,7 +4742,7 @@ function saveGame() {
       orbitals: game.orbitals.map(st => [st.n, st.x, st.y, st.vx, st.vy, st.home, st.pad, st.people, st.level, st.res.wood, st.res.stone, st.res.iron, st.runs]),
       supplyRuns: game.supplyRuns.map(r => [r.st, r.t, r.T, r.fx, r.fy, r.cargo.people, r.cargo.wood, r.cargo.stone, r.cargo.iron]),
       runs, cam: { x: cam.x, y: cam.y, zoom: cam.zoom },
-      players: game.players || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null,   // a shared world's players
+      players: game.players || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null, moonIn: game.moonIn || null,   // a shared world's players
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     game.savedAt = game.time;
@@ -4823,6 +4831,7 @@ function loadGame(sv) {
   game.seenTech = new Set(sv.seenTech || sv.unlocked);   // from before NEW tags: nothing is new
   if (sv.cheaters) game.cheaters = sv.cheaters;
   game.nuked = Array.isArray(sv.nuked) ? sv.nuked : [];
+  game.moonIn = Array.isArray(sv.moonIn) ? sv.moonIn : [];
   scarCraters();                                   // the nuked wasteland, and the deposits it took
   if (sv.players) { game.players = sv.players; game.peaks = sv.peaks || [sv.peakPop]; game.rs = sv.rs || 1; }
   scanNationTiles();
@@ -10382,7 +10391,7 @@ function buildMenu() {
   });
 }
 function setTool(t) {
-  if (t && !isUnlocked(t)) return toast(`${CFG.buildings[t].name} unlocks when your empire reaches ${CFG.buildings[t].unlock} people`);
+  if (t && !isUnlocked(t)) return toast(lockedWhy(CFG.buildings[t]));
   game.tool = t;
   game.bridgeStart = null;
   if (t) game.aiming = false;
@@ -10420,7 +10429,7 @@ function renderNewBadges() {
   for (const el of document.querySelectorAll('.newn')) el.textContent = !n ? '' : el.closest('#tbar, #mt-all') ? String(n) : `${n} new`;   // the phone's buttons are tight
 }
 const bmSub = C => `Your empire: ${fmtNum(game.population)} people (peak ${fmtNum(game.peakPop)}) · building in ${C ? C.short : '-'}`;
-const bmToGo = b => `🔒 at ${fmtNum(b.unlock)} people · ${fmtNum(Math.max(1, Math.ceil((b.unlock || 0) - game.peakPop)))} to go`;
+const bmToGo = b => b.moon ? '🔒 Land on the Moon to unlock' : `🔒 at ${fmtNum(b.unlock)} people · ${fmtNum(Math.max(1, Math.ceil((b.unlock || 0) - game.peakPop)))} to go`;
 // the open menu's live numbers, changed in place (no rebuild, so hover and clicks aren't disturbed)
 function updateBuildMenu() {
   const C = activeCountry(), sub = $('bm-sub'), t = bmSub(C);
