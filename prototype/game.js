@@ -124,7 +124,7 @@ const CFG = {
     boat:    { cat: 'Vehicles', name: 'Boat', vehicle: 'port', unlock: 0, cost: { wood: 30 },
                desc: 'Launched from a port. Sail it to free land and settle: the colony gets its own port, with a shipping lane back along the way the boat sailed.' },
     // energy: every country has its own power budget (supply from plants, demand from machines)
-    burner:  { cat: 'Energy', name: 'Wood burner', cap: 0, unlock: 200, cost: { wood: 10, stone: 20 }, gen: 8,
+    burner:  { cat: 'Energy', name: 'Wood burner', cap: 0, unlock: 200, cost: { wood: 50, stone: 50 }, gen: 8,
                desc: 'Burns wood for 8 MW of power, up to 0.25 wood/s. It only burns what your country needs.' },
     rig:     { cat: 'Resources', name: 'Mining rig',  cap: 0, unlock: 500, cost: { iron: 100 }, use: 4,
                from: ['cabin', 'camp'],
