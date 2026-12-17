@@ -1848,6 +1848,7 @@ function aiThink(n) {
     const budget = n.people * A.raidShare;
     n.people -= budget; n.lastRaid = game.time;
     game.raids.push({ n: n.id, budget, work: 0, tx: tgt % W + 0.5, ty: ((tgt / W) | 0) + 0.5, lx: null, ly: null });
+    tell(owner[tgt] - 1, `${n.full} is attacking you with ${Math.round(budget)} soldiers! Push back to retake your land.`, { alert: true, at: [tgt % W + 0.5, ((tgt / W) | 0) + 0.5] });
   }
 }
 // does this nation's border touch your land right now? (drops stale entries as it looks)
