@@ -9457,6 +9457,9 @@ function updateTouchButtons() {
     if (!$('tip').hidden) y = Math.min(y, $('tip').getBoundingClientRect().top);
     if (!$('haltbtn').hidden) y = Math.min(y, $('haltbtn').getBoundingClientRect().top);
     if ($('inspect').classList.contains('open')) y = Math.min(y, $('inspect').getBoundingClientRect().top);
+    const padB = Math.round(innerHeight - y + 10);  // aiming a missile: the Fire button sits above all that, and messages above it
+    if (padB !== barH.pad) { barH.pad = padB; document.body.style.setProperty('--pad-b', padB + 'px'); }
+    if (!$('launchpad').hidden) y = Math.min(y, $('launchpad').getBoundingClientRect().top);
     msgB = Math.round(innerHeight - y + 6);
   }
   if (bottomH !== barH.bottom) { barH.bottom = bottomH; document.body.style.setProperty('--bottom-h', bottomH + 'px'); }

@@ -609,6 +609,6 @@ canvas#game.building { cursor: copy; }
 #launchbtn:focus-visible, #launchdone:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #launchdone { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: rgba(12,16,22,0.85); color: #fff; font: 600 14px system-ui, sans-serif; cursor: pointer; }
 @media (max-width: 760px) {
-  #launchpad { right: 50%; transform: translateX(50%); justify-items: center; bottom: calc(var(--bottom-h, 150px) + 16px); }
+  #launchpad { right: 50%; transform: translateX(50%); justify-items: center; bottom: var(--pad-b, calc(var(--bottom-h, 150px) + 16px)); }
   #launchbtn { width: 84px; height: 84px; }
 }
