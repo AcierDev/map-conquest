@@ -179,9 +179,10 @@ const CFG = {
     // toward the middle inside it (as inside a solid ball). A circular orbit just above the air takes about 100 s.
     // The air: full thickness over the disk, thinning out over `atm` tiles past the rim (scale height `scaleH`), none beyond.
     // Drag = drag x air x speed^2 / mass. The rocket: `dry` mass empty plus `wet` mass of fuel when the tank is full;
-    // the engine pushes with `thrust` and throws fuel out at `ve` (so a full tank is worth ve x ln(4) = 166 tiles/s of speed: enough to reach the Moon and land with a little to spare).
+    // the engine pushes with `thrust` and throws fuel out at `ve`: a full tank lasts ve x wet / thrust = 150 s at full
+    // throttle and is worth ve x ln(4) = 1,660 tiles/s of speed (ten times the old 120: the fuel lasts a long time).
     // Space turns the engine on and off; E/Q (or W/S) set the throttle at `throttleRate` per second; A/D turn at `turn` radians a second.
-    flight: { mu: 1.08e6, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 120, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40,
+    flight: { mu: 1.08e6, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 1200, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40,
       // Over a world's map a rocket has a height: it crosses the rim `entryH` up and comes down at `homeG` over your
       // world, `moonG` over the Moon (also the Moon's pull at its surface). `lift`: the share of the engine's push that holds it up.
       // `sink`, `airBrake`: how hard the air slows a fall, and a glide across the ground, at home. Touching down faster than `land` is a crash.
@@ -2565,7 +2566,7 @@ function drawAtmosphere(z) {
 // or in the Moon's tiles (m) so dust stays on its ground as it goes round.
 const RFX = { list: [], last: 0 };
 function puff(x, y, vx, vy, life, r0, r1, col, a, o = {}) {
-  if (RFX.list.length > 1100) return;
+  if (RFX.list.length > 1800) return;
   RFX.list.push({ x, y, vx, vy, t: 0, life, r0, r1, col, a, drag: o.drag ?? 1.2, rise: o.rise || 0, hot: o.hot || 0, m: !!o.m });
 }
 const frnd = (a, b) => a + Math.random() * (b - a);
@@ -2581,19 +2582,27 @@ function rocketEmit(f, z, dt) {
   const [px, py] = shownFlight(f), tail = size * 0.42 / z, bx = px - fx * tail, by = py - fy * tail;
   const air = airAround(f), thr = f.burning ? f.throttle : 0, rate = (r) => { let n = r * dt; let k = Math.floor(n); if (Math.random() < n - k) k++; return k; };
   if (thr > 0) {
-    // exhaust smoke: thick and white low down, thinning out with the air; left behind where it was made
-    for (let k = rate(70 * thr * air); k > 0; k--) {
-      const s = frnd(6, 12) * sc, j = frnd(-1, 1) * 2 * sc;
-      puff(bx + frnd(-0.3, 0.3) * sc, by + frnd(-0.3, 0.3) * sc, -fx * s + nx * j + f.vx * 0.15, -fy * s + ny * j + f.vy * 0.15,
-        frnd(2.5, 4.5), 0.35 * sc, frnd(1.8, 2.8) * sc, frnd(205, 235), 0.55, { hot: 0.18, drag: 1.4 });
+    // the fire: sparks thrown out of each engine bell, in the size the rocket is drawn (bigger the higher it is over a map)
+    const big = size * (1 + (f.over ? clamp(f.h || 0, 0, 90) : 0) / 90), L = rocketFire(px, py, fx, fy, big, z, thr, air, f.vx, f.vy, dt);
+    // exhaust smoke: thick, white and billowing low down, thinning out with the air. Born at the end of the flame and
+    // left where it was made, so the rocket draws a trail of smoke behind it through the sky until the air runs out.
+    for (let k = rate(110 * thr * Math.min(1, air * 2)); k > 0; k--) {
+      const d = L * frnd(0.55, 0.95), s = frnd(4, 9) * sc, j = frnd(-1, 1) * 4.5 * sc, j2 = frnd(-1, 1) * 4.5 * sc;
+      puff(bx - fx * d + nx * frnd(-0.3, 0.3) * sc, by - fy * d + ny * frnd(-0.3, 0.3) * sc, -fx * s + nx * j + fx * j2 * 0.3 + f.vx * 0.06, -fy * s + ny * j + fy * j2 * 0.3 + f.vy * 0.06,
+        frnd(5, 8), 0.5 * sc, frnd(2.2, 3.6) * sc, frnd(205, 242), 0.7 * Math.min(1, air * 2.5), { hot: 0.1, drag: 1.4 });
     }
-    // lifting off its pad: clouds blast out sideways through the flame trench and roll across the ground
+    // lifting off its pad: clouds blast out sideways through the flame trench and roll across the ground, with sparks at ignition
     if (f.over === FLY_HOME && !f.left && (f.h || 0) < 14) {
       const near = 1 - (f.h || 0) / 14, gx = f.pad != null ? f.pad % W + 0.5 : px, gy = f.pad != null ? ((f.pad / W) | 0) + 0.5 + 1.2 * sc : py;
-      for (let k = rate(90 * thr * near); k > 0; k--) {
-        const side = Math.random() < 0.5 ? -1 : 1, s = frnd(10, 26) * sc;
-        puff(gx + side * frnd(0.5, 1.5) * sc, gy + frnd(-0.4, 0.4) * sc, side * s, frnd(-3, 1.5) * sc, frnd(5, 9), 0.8 * sc, frnd(3, 5.5) * sc, frnd(215, 245), 0.7,
+      for (let k = rate(150 * thr * near); k > 0; k--) {
+        const side = Math.random() < 0.5 ? -1 : 1, s = frnd(12, 34) * sc;
+        puff(gx + side * frnd(0.5, 1.5) * sc, gy + frnd(-0.4, 0.4) * sc, side * s, frnd(-4, 2) * sc, frnd(5, 9), 0.9 * sc, frnd(4, 7) * sc, frnd(215, 245), 0.8,
           { hot: 0.12, drag: 1.1, rise: -0.25 * sc });
+      }
+      if ((f.h || 0) < 2) for (let k = rate(120 * thr), side; k > 0; k--) {
+        side = Math.random() < 0.5 ? -1 : 1;
+        const v = frnd(25, 60) * sc;
+        FIRE.list.push({ x: gx + side * 0.8 * sc, y: gy, vx: side * v, vy: frnd(-0.4, 0.2) * v, t: 0, life: frnd(0.25, 0.6), r: 0.12 * sc, vac: 0 });
       }
     }
     // low over the Moon: the engine blasts the dust out in a ring under it (no air: it flies and falls, no smoke)
@@ -2614,12 +2623,87 @@ function rocketEmit(f, z, dt) {
       const s = frnd(5, 9) * sc;
       puff(tx - nx * turn * 0.25 * sc, ty - ny * turn * 0.25 * sc, -nx * turn * s + f.vx, -ny * turn * s + f.vy, frnd(0.35, 0.6), 0.12 * sc, 0.6 * sc, 240, 0.8, { drag: 3 });
     }
+    const bt = size * 0.3 / z, ux = px - fx * bt, uy = py - fy * bt;   // and the jets by the tail, out the other side
+    for (let k = rate(30); k > 0; k--) {
+      const s = frnd(5, 9) * sc;
+      puff(ux + nx * turn * 0.25 * sc, uy + ny * turn * 0.25 * sc, nx * turn * s + f.vx, ny * turn * s + f.vy, frnd(0.35, 0.6), 0.12 * sc, 0.6 * sc, 240, 0.8, { drag: 3 });
+    }
   }
 }
 // a rocket waiting on its pad vents white vapour off its side, now and then (fuelling, more once it's full)
 function padVent(b, z, dt, ready) {
   const size = rocketSize(z), sc = size / (4 * z), x = b.i % W + 0.5 + (37 - 32) / 64 * size / z, y = ((b.i / W) | 0) + 0.5 + (24 - 32) / 64 * size / z;
   if (Math.random() < dt * (ready ? 5 : 2)) puff(x, y, frnd(2, 4) * sc, frnd(-1.5, 0.5) * sc, frnd(0.8, 1.5), 0.08 * sc, 0.45 * sc, 245, 0.45, { drag: 1.5 });
+}
+// The fire: hot sparks thrown out of the engine bells, each in world tiles with the rocket's own speed added (so the
+// flame stays on the rocket), fading white, yellow, orange, red; blue-white out of the air. Drawn into a coarse layer
+// so it stays pixel art. Screen-only, like the smoke.
+const FIRE = { list: [], noz: [] }, FIRE_AIR = ['#fffdf2', '#fff3b8', '#ffd86a', '#ffae3c', '#f77a2c', '#d8462a', '#8a2a1c'],
+  FIRE_VAC = ['#ffffff', '#f0f8ff', '#d4e8ff', '#a9cbff', '#8aa4ff', '#6a70e0', '#3a3a8a'];
+const ENGINES = [-3, 0, 3];   // the Steel Ship's engine bells: pixels across its 64-pixel box, at row 56
+// throw out this frame's sparks for one rocket (centre px,py in tiles, nose along fx,fy, drawn `size` px); the flame's length in tiles
+function rocketFire(px, py, fx, fy, size, z, thr, air, vx, vy, dt) {
+  const s = size / 64, vac = 1 - air, nx = -fy, ny = fx, L = (16 + 30 * thr) * 1.8 * (1 + vac * 0.3) * s / z, life = 0.24, sp = L / life;
+  const tail = 24 * s / z, w = 6 * s / z;
+  for (const e of ENGINES) {
+    const ex = px - fx * tail + nx * e * s / z, ey = py - fy * tail + ny * e * s / z;
+    FIRE.noz.push({ x: ex, y: ey, fx, fy, L, w, thr, air });
+    let n = 420 * thr * dt, k = Math.floor(n); if (Math.random() < n - k) k++;
+    for (; k > 0 && FIRE.list.length < 2000; k--) {
+      const j = frnd(-0.5, 0.5) * w, spread = frnd(-1, 1) * (0.1 + 0.25 * vac), v = sp * frnd(0.75, 1.1);
+      const pvx = (-fx + nx * spread) * v + vx, pvy = (-fy + ny * spread) * v + vy, u = Math.random() * dt;   // (born somewhere in this frame: a steady stream, not clumps)
+      FIRE.list.push({ x: ex + nx * j + (pvx - vx) * u, y: ey + ny * j + (pvy - vy) * u, vx: pvx, vy: pvy,
+        t: u / life, life: life * frnd(0.7, 1.25), r: w * frnd(0.32, 0.55) * (1 + vac * 0.2), vac });
+    }
+  }
+  return L;
+}
+const fireBuf = document.createElement('canvas'), fireG = fireBuf.getContext('2d');
+function drawFire(z, dt) {
+  for (const p of FIRE.list) { p.t += dt / p.life; p.x += p.vx * dt; p.y += p.vy * dt; }
+  FIRE.list = FIRE.list.filter(p => p.t < 1);
+  const noz = FIRE.noz; FIRE.noz = [];
+  if (!FIRE.list.length && !noz.length) return;
+  const toScreen = toScreenRaw;
+  ctx.globalCompositeOperation = 'lighter';         // a soft glow round each engine
+  for (const n of noz) {
+    const [cx, cy] = toScreen(n.x - n.fx * n.L * 0.35, n.y - n.fy * n.L * 0.35), R = n.L * z * (0.7 + 0.1 * Math.random());
+    if (cx < -R || cy < -R || cx > cw + R || cy > ch + R) continue;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+    g.addColorStop(0, n.air > 0.4 ? `rgba(255,170,70,${0.3 * n.thr})` : `rgba(150,185,255,${0.25 * n.thr})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  const k = Math.max(1, Math.round(rocketSize(z) / 48)), bw = Math.ceil(cw / k) + 1, bh = Math.ceil(ch / k) + 1, b = fireG;
+  if (fireBuf.width !== bw || fireBuf.height !== bh) { fireBuf.width = bw; fireBuf.height = bh; } else b.clearRect(0, 0, bw, bh);
+  b.globalCompositeOperation = 'lighter';
+  let any = false;
+  for (const p of FIRE.list) {
+    const [sx, sy] = toScreen(p.x, p.y), r = Math.max(0.7, p.r * z * (1 + p.t * 1.6) / k);
+    if (sx < -40 || sy < -40 || sx > cw + 40 || sy > ch + 40) continue;
+    const pal = p.vac > 0.8 ? FIRE_VAC : FIRE_AIR;   // (blue only once the air is almost gone)
+    b.globalAlpha = p.t < 0.6 ? 0.55 : 0.55 * (1 - p.t) / 0.4;
+    b.fillStyle = pal[Math.min(pal.length - 1, Math.floor(p.t * pal.length))];
+    b.beginPath(); b.arc(sx / k, sy / k, r, 0, Math.PI * 2); b.fill(); any = true;
+  }
+  b.globalAlpha = 1;
+  for (const n of noz) {                            // a white-hot core in each bell, with shock diamonds in thick air
+    const [cx, cy] = toScreen(n.x, n.y), len = n.L * z * 0.32 / k, hw = n.w * z * 0.42 / k, X = cx / k, Y = cy / k;
+    const [tx, ty] = toScreen(n.x - n.fx, n.y - n.fy), dl = Math.hypot(tx - cx, ty - cy) || 1, ex = (tx - cx) / dl, ey = (ty - cy) / dl, ax = -ey, ay = ex;
+    b.fillStyle = n.air > 0.4 ? '#fffbe6' : '#ffffff';
+    b.beginPath(); b.moveTo(X - ax * hw, Y - ay * hw); b.lineTo(X + ex * len, Y + ey * len); b.lineTo(X + ax * hw, Y + ay * hw); b.closePath(); b.fill();
+    if (n.air > 0.3 && n.thr > 0.6) for (let q = 1; q <= 3; q++) {
+      const d = n.L * z * (0.3 + 0.16 * q) / k, r = Math.max(0.6, n.w * z * (0.38 - q * 0.07) / k) * (0.85 + 0.3 * Math.random()), dx = X + ex * d, dy = Y + ey * d;
+      b.globalAlpha = 0.9 - q * 0.18; b.fillStyle = '#fffef0';
+      b.beginPath(); b.moveTo(dx + ex * r * 1.6, dy + ey * r * 1.6); b.lineTo(dx + ax * r, dy + ay * r); b.lineTo(dx - ex * r * 1.6, dy - ey * r * 1.6); b.lineTo(dx - ax * r, dy - ay * r); b.closePath(); b.fill();
+    }
+    b.globalAlpha = 1; any = true;
+  }
+  b.globalCompositeOperation = 'source-over';
+  if (!any) return;
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(fireBuf, 0, 0, bw * k, bh * k);
+  ctx.imageSmoothingEnabled = sm;
 }
 function stepRfx() {
   const now = performance.now(), dt = RFX.last ? Math.min(0.1, (now - RFX.last) / 1000) : 0;
@@ -2636,11 +2720,15 @@ function stepRfx() {
 function drawRfx(z) {
   for (const p of RFX.list) {
     const [sx, sy] = p.m ? toScreenRaw(...moonToWorld(p.x, p.y)) : toScreenRaw(p.x, p.y);
-    const e = 1 - (1 - p.t) ** 2, r = (p.r0 + (p.r1 - p.r0) * e) * z;
+    const e = 1 - (1 - p.t) ** 4, r = (p.r0 + (p.r1 - p.r0) * e) * z;   // (billows out fast, then hangs)
     if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
     const a = p.a * (1 - p.t) ** 1.3 * Math.min(1, p.t * 12);
     const hot = p.t < p.hot ? 1 - p.t / p.hot : 0, c = p.col;   // fresh exhaust smoke glows orange for a moment
     const R = Math.round(c + (255 - c) * hot), G = Math.round(c + (170 - c) * hot), B = Math.round(c + (90 - c) * hot);
+    if (r > 5) {                                   // a shaded underside, so the clouds look round and heavy
+      ctx.fillStyle = `rgba(${c - 70},${c - 66},${c - 60},${(a * 0.5).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(sx + r * 0.16, sy + r * 0.22, r * 0.92, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.fillStyle = `rgba(${R},${G},${B},${a.toFixed(3)})`;
     ctx.beginPath(); ctx.arc(sx, sy, Math.max(0.8, r), 0, Math.PI * 2); ctx.fill();
     if (r > 4) {                                   // a lit top on the bigger puffs, so they read as round clouds
@@ -2686,8 +2774,8 @@ function drawFlame(size, thr, air) {
     ctx.globalCompositeOperation = 'source-over';
   };
   const L = size * (0.55 + 1.1 * thr) * (1 + vac * 0.5);
-  one(-size * 0.117, size * 0.06, L * 0.55 * flick(), false);
-  one(size * 0.117, size * 0.06, L * 0.55 * flick(), false);
+  one(-size * 0.047, size * 0.05, L * 0.75 * flick(), false);
+  one(size * 0.047, size * 0.05, L * 0.75 * flick(), false);
   one(0, size * 0.14, L * flick(), true);
 }
 const drawRocketImg = size => {
@@ -2702,6 +2790,7 @@ function drawFlights(z) {
   const fdt = stepRfx(); RFX.dt = fdt;
   for (const f of game.flights) if (!f.done && (!f.landed || f.burning)) rocketEmit(f, z, fdt);
   drawRfx(z);
+  drawFire(z, fdt);
   for (const f of game.flights) {
     if (f.done) continue;
     const mine = game.flying === f;
@@ -2765,8 +2854,7 @@ function drawFlights(z) {
       ctx.restore();
     }
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(rot);
-    if (f.burning) drawFlame(size, f.throttle, airAround(f));
-    drawRocketImg(size);
+    drawRocketImg(size);                             // (its fire is drawn under it, by drawFire)
     ctx.restore();
     if (mine) { ctx.strokeStyle = 'rgba(242,193,78,0.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(sx, sy, size * 0.75, 0, Math.PI * 2); ctx.stroke(); }
   }

@@ -1,4 +1,4 @@
-"""The rocket and its launch pad, drawn at 64x64 (twice the detail of the 32x32 sprites) and saved to prototype/sprites/.
+"""The rocket (the Steel Ship) and its launch pad, drawn at 64x64 (twice the detail of the 32x32 sprites) and saved to prototype/sprites/.
 
     python tools/rocket_sprites.py              # rocket.png, padDeck.png and the pad.png icon
     python tools/rocket_sprites.py --preview    # also 6x previews in tools/previews/
@@ -18,7 +18,54 @@ OUT = ps.OUT
 PREVIEW = ps.PREVIEW
 
 
-def rocket_body(s, nose=('#d64045', '#9e2a30')):
+def body(s, y0, y1, hw, pal, cx=32):
+    """A round body seen from the side, rows y0..y1: half-width hw (a number, or a function of the row),
+    shaded as a cylinder, lit on the left."""
+    for y in range(y0, y1 + 1):
+        r = hw(y) if callable(hw) else hw
+        if r <= 0.3:
+            continue
+        xl, xr = round(cx - r), round(cx + r) - 1
+        for x in range(xl, xr + 1):
+            t = (x - xl + 0.5) / (xr - xl + 1)
+            s.px(x, y, pal[0] if t < 0.3 else pal[2] if t > 0.7 else pal[1])
+
+
+STEEL = ('#eef1f3', '#c9ced3', '#8d949c')     # stainless steel: lit, mid, shade
+DARK = ('#7d858f', '#4c535b', '#1d2126')
+RING = ('#d4d9dd', '#aeb5bc', '#757c84')
+
+
+def steel_ship(s):
+    """The Steel Ship: a tall stainless-steel two-stage stack (after a well-known steel rocket). The ship on top has a
+    rounded nose, dark heat-shield tiles down its left side and two pairs of flaps; under a dark hot-staging ring
+    the booster has weld rings, four grid fins near its top and a skirt over a ring of engines at y=55."""
+    cx = 32
+    # flaps on the ship, either side (drawn first: the body overlaps their roots)
+    for top, bot, out in ((5, 10, 3), (15, 21, 4)):
+        for y in range(top, bot + 1):
+            k = out if y > top else out - 1
+            s.rect(cx - 5 - k, y, k, 1, DARK[1]); s.rect(cx + 5, y, k, 1, DARK[2])
+    body(s, 0, 7, lambda y: 5 * ((y + 1) / 8) ** 0.55, STEEL)            # the nose
+    body(s, 8, 21, 5, STEEL)                                               # the ship
+    for y in range(4, 22):                                                 # heat-shield tiles down its left side
+        for x in range(cx - 5, cx - 2):
+            if s.g[y][x]:
+                s.px(x, y, '#2f333a' if (x + y) % 2 else '#3c414a')
+    body(s, 22, 23, 5, DARK)                                               # hot-staging ring, glowing vents
+    for k in (-4, -2, 0, 2):
+        s.px(cx + k, 22, '#f2a43c')
+    body(s, 24, 52, 5, STEEL)                                              # the booster
+    for y in (31, 38, 45):
+        body(s, y, y, 5, RING)                                             # weld rings
+    for x0 in (cx - 8, cx + 5):                                            # grid fins
+        s.rect(x0, 25, 3, 3, DARK[1]); s.px(x0 + 1, 26, DARK[2])
+    body(s, 53, 54, 5, DARK)                                               # engine skirt
+    for k in (-4, -2, 0, 2):                                               # a row of engine bells
+        s.rect(cx + k, 55, 2, 1, DARK[2])
+
+
+def old_rocket_body(s, nose=('#d64045', '#9e2a30')):
     """A tall two-stage rocket with two strap-on boosters: white, red nose, black roll stripes, finned boosters."""
     lit, mid, shade = '#f6f8f9', 'e', 'E'
     # the boosters, either side of the core (drawn first, the core overlaps them)
@@ -60,7 +107,7 @@ def rocket_body(s, nose=('#d64045', '#9e2a30')):
 
 def rocket():
     s = S()
-    rocket_body(s)
+    steel_ship(s)
     s.outline()
     s.sh = set()
     return s.image()
@@ -107,8 +154,8 @@ def pad():
     """Build-menu and far-view icon: the deck with its rocket standing on it and the arms reaching it."""
     s = S()
     deck(s)
-    rocket_body(s)
-    s.rect(21, 23, 7, 1, 'm'); s.rect(21, 35, 7, 1, 'm')
+    steel_ship(s)
+    s.rect(21, 23, 6, 1, 'm'); s.rect(21, 35, 6, 1, 'm')
     s.outline()
     return s.image(shadow=(32, 60, 30))
 
