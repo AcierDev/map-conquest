@@ -1484,7 +1484,7 @@ function claim(i, cid, conquer = false) {
     if (n.tiles) { n.lx = n.sx / n.tiles + 0.5; n.ly = n.sy / n.tiles + 0.5; }
     loseSettlement(i);                             // a city taken: its people are gone, and yours move in
     aiOf[i] = 0;                                   // their buildings on this tile are now yours
-    provoke(n, game.countries[cid].player);
+    if (!quietTake) provoke(n, game.countries[cid].player);
     game.bldDirty = true;
   }
   owner[i] = game.countries[cid].player + 1;
@@ -1736,6 +1736,7 @@ function aiClaim(n, i) {
 // a player loses a tile to another player's push: off its country's books (claim() then gives it to the winner,
 // with whatever is built on it). A tile that held two parts of the country together makes it recount.
 let lostAlertAt = -1e9;
+let quietTake = false;                             // settlers landing on enemy land: taken without a fight (no war, no alert)
 function playerLose(i) {
   const x = i % W, y = (i / W) | 0, c = countryAt(i), who = owner[i];
   loseSettlement(i);                               // a city taken: its people are gone, and the winner's move in
@@ -1754,7 +1755,7 @@ function playerLose(i) {
   }
   if (!c || !c.tiles || parts > 1) game.netDirty = true;
   owner[i] = 0; countryOf[i] = -1; game.ownedCount--;
-  if (game.started && who - 1 === ME && performance.now() - lostAlertAt > 20000) {   // (this screen only, and not every tile)
+  if (game.started && !quietTake && who - 1 === ME && performance.now() - lostAlertAt > 20000) {   // (this screen only, and not every tile)
     lostAlertAt = performance.now();
     asPlayer(SYS, () => toast(`Another player is pushing into ${c ? c.short : 'your land'}! Push back, or shell them.`, { alert: true, at: [x + 0.5, y + 0.5] }));
   }
@@ -4260,7 +4261,9 @@ function driveStep(e, dt) {
   if (Math.hypot(e.x - last[0], e.y - last[1]) > 1.5) e.trail.push([e.x, e.y]);   // kept whole: it becomes the colony's route home
 }
 // where this expedition would settle right now: under a truck, or the nearest shore for a boat.
-// { i, how: 'found' | 'join' } or null when there's nowhere (deep water, an AI nation's land)
+// { i, how: 'found' | 'take' | 'join' } or null when there's nowhere (deep water, a truce partner's land)
+// 'take': enemy land (a nation's or another player's): the colony takes the land around it, but not their buildings
+const enemyTile = (i, pid) => !!rivalAt(i, pid) && !truceAt(i, pid) && !building[i];
 function settleSite(e) {
   const cx = Math.floor(e.x), cy = Math.floor(e.y), R = e.kind === 'boat' ? CFG.drive.landReach : 0;
   let best = null, bd = Infinity;
@@ -4268,9 +4271,10 @@ function settleSite(e) {
     const x = cx + dx, y = cy + dy;
     if (!inb(x, y)) continue;
     const i = idx(x, y);
-    if (!isLand(i) || aiOf[i]) continue;
-    const d = dx * dx + dy * dy + (owner[i] ? 100 : 0);        // free land first; your own land only if that's all there is
-    if (d < bd) { bd = d; best = { i, how: owner[i] ? 'join' : 'found' }; }
+    const pid = e.player ?? 0, foe = !!rivalAt(i, pid);
+    if (!isLand(i) || (foe && !enemyTile(i, pid))) continue;
+    const d = dx * dx + dy * dy + (foe ? 50 : owner[i] ? 100 : 0);   // free land first, then enemy land; your own only if that's all there is
+    if (d < bd) { bd = d; best = { i, how: foe ? 'take' : owner[i] ? 'join' : 'found' }; }
   }
   return best;
 }
@@ -4278,7 +4282,7 @@ function settleExpedition(e) {
   const site = settleSite(e);
   if (!site) {
     const here = idx(Math.floor(e.x), Math.floor(e.y));
-    return toast(aiOf[here] ? `This is ${nationAt(here).full}. Drive on to free land.` : 'Bring the boat alongside free land first.');
+    return toast(truceAt(here, e.player ?? 0) ? `You have a truce with ${sideName(rivalAt(here, e.player ?? 0))}: break it first, or drive on` : building[here] && rivalAt(here, e.player ?? 0) ? 'Their building stands here: drive onto open ground' : 'Bring the boat alongside land first.');
   }
   e.tx = site.i % W + 0.5; e.ty = ((site.i / W) | 0) + 0.5;
   e.n = Math.floor(e.n);
@@ -4315,7 +4319,10 @@ function arriveAs(e) {
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     if (dx * dx + dy * dy > r * r + 1) continue;
     const x = cx + dx, y = cy + dy;
-    if (inb(x, y)) claim(idx(x, y), col.id);
+    if (!inb(x, y)) continue;
+    const t = idx(x, y);
+    if (enemyTile(t, PID)) { quietTake = true; claim(t, col.id, true); quietTake = false; }
+    else claim(t, col.id);
   }
   // the settlers build their own station (truck) or port (boat) where they stopped, free, and its rail or shipping
   // lane runs back along the way the vehicle came to the one it left from: the colony's supply line home
@@ -9183,7 +9190,8 @@ function compactVehicle(e) {
   if (e.home != null) stat('route', `${Math.round(Math.hypot(e.x - (e.home % W + 0.5), e.y - ((e.home / W) | 0) - 0.5))} tiles out`, 'd');
   if ((e.player ?? 0) !== ME) return { stats: S.join(''), btn: '' };
   const site = settleSite(e), here = idx(Math.floor(e.x), Math.floor(e.y)), into = site && site.how === 'join' ? countryAt(site.i) : null;
-  if (!site) stat('warn', aiOf[here] ? `${esc(nationAt(here).short)}'s land` : e.kind === 'boat' ? 'No free land beside' : 'Drive to free land', 'r');
+  if (!site) stat('warn', truceAt(here, ME) ? `Truce with ${esc(sideName(rivalAt(here, ME)))}` : rivalAt(here, ME) ? 'Their building' : e.kind === 'boat' ? 'No land beside' : 'Drive to land', 'r');
+  else if (site.how === 'take') stat('warn', `Takes ${esc(aiOf[site.i] ? nationAt(site.i).short : sideName(rivalAt(site.i, ME)))}'s land`, 'r');
   else if (into) stat('check', `Joins ${esc(into.short)}`, 'p');
   else stat('check', 'Free land', 'g');
   const btn = game.driving === e
