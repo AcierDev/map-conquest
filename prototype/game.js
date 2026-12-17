@@ -7113,18 +7113,48 @@ function defenceAngle(b) {
   }
   return b.topA;
 }
+// a Fortress turret's look: the turret's own pictures washed in glowing green (made once from whichever
+// picture is loaded, the PNG or the drawing, and made again if that picture changes)
+const glowCache = {};
+function glowOf(name) {
+  const src = RAS[name];
+  if (!src) return name;
+  const key = name + '@glow', g = glowCache[name];
+  if (!g || g.src !== src) {
+    glowCache[name] = { src };
+    RAS[key] = src.map(c => {
+      const d = document.createElement('canvas'); d.width = c.width; d.height = c.height;
+      const x = d.getContext('2d');
+      x.drawImage(c, 0, 0);
+      x.globalCompositeOperation = 'color'; x.fillStyle = '#2bff6e'; x.fillRect(0, 0, d.width, d.height);       // green, keeping its shading
+      x.globalCompositeOperation = 'lighter'; x.fillStyle = 'rgba(30,110,50,0.55)'; x.fillRect(0, 0, d.width, d.height);   // and lit from within
+      x.globalCompositeOperation = 'destination-in'; x.drawImage(c, 0, 0);                                        // only where the picture is
+      return d;
+    });
+    if (PIXEL_ART.has(name)) PIXEL_ART.add(key);
+  }
+  return key;
+}
 function drawDefence(b, z) {
   const P = DEFENCE_TOPS[b.type], [x, y] = tileCenter(b.i), size = z * 1.25, a = defenceAngle(b) + cam.rot;
-  drawSprite(P.base, x, y, size);
+  const fort = b.type === 'turret' && (b.lvl || 0) >= 2;
+  if (fort) {                                      // a soft green glow under it that breathes, and flares while it fires
+    const [gx, gy] = toScreen(x, y), hot = b.fire != null && game.time - b.fire < 0.6;
+    const pulse = 0.55 + 0.45 * Math.sin(performance.now() / 320), R = size * (hot ? 1.05 : 0.85);
+    const grd = ctx.createRadialGradient(gx, gy, size * 0.1, gx, gy, R);
+    grd.addColorStop(0, `rgba(90,255,150,${(hot ? 0.75 : 0.45) * pulse})`); grd.addColorStop(1, 'rgba(90,255,150,0)');
+    ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(gx, gy, R, 0, Math.PI * 2); ctx.fill();
+  }
+  drawSprite(fort ? glowOf(P.base) : P.base, x, y, size);
   const since = game.time - (b.fire == null ? -9 : b.fire);
   let kick = 0;
   if (P.burst) { if (since < 0.15) kick = (game.time * 16) % 1 < 0.5 ? 1 : 0.35; }
   else if (since < 0.3) kick = (1 - since / 0.3) ** 2;
   const [sx, sy] = toScreen(x, y), back = kick * P.kick * size;
-  drawTurnedSprite(P.top, sx - Math.cos(a) * back, sy - Math.sin(a) * back, size, a);
+  drawTurnedSprite(fort ? glowOf(P.top) : P.top, sx - Math.cos(a) * back, sy - Math.sin(a) * back, size, a);
   if (b.type === 'turret' && b.lvl && z >= 6) {    // an upgraded turret: gold chevrons under it, one per level above 1
     const w = Math.max(3, size * 0.16);
-    ctx.fillStyle = b.lvl >= 2 ? '#ffd774' : '#f2c14e'; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1;
+    ctx.fillStyle = b.lvl >= 2 ? '#7dffa8' : '#f2c14e'; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1;
     for (let k = 0; k < b.lvl; k++) {
       const cx = sx + (k - (b.lvl - 1) / 2) * w * 1.6, cy = sy + size * 0.42;
       ctx.beginPath(); ctx.moveTo(cx - w * 0.7, cy - w * 0.3); ctx.lineTo(cx, cy + w * 0.4); ctx.lineTo(cx + w * 0.7, cy - w * 0.3); ctx.lineTo(cx + w * 0.7, cy - w * 0.9); ctx.lineTo(cx, cy - w * 0.2); ctx.lineTo(cx - w * 0.7, cy - w * 0.9); ctx.closePath(); ctx.fill(); ctx.stroke();
