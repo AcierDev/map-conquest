@@ -156,13 +156,13 @@ const CFG = {
     nuke:    { cat: 'Military', name: 'Nuclear silo', cap: 0, unlock: 2500, cost: { stone: 400, iron: 200 }, use: 15, weapon: 'nuke',
                desc: 'Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 50 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too. Air defense can\'t stop it. Reloads for 90 seconds. Uses 15 MW; short on power, it reloads slower.' },
     // space: ice drills turn polar ice into rocket fuel, launch pads store it (and, next, launch rockets)
-    drill:   { cat: 'Space', name: 'Ice drill', cap: 0, unlock: 800, cost: { stone: 20, iron: 25 }, use: 6, fuel: 0.5,
+    drill:   { cat: 'Resources', name: 'Ice drill', cap: 0, unlock: 800, cost: { stone: 20, iron: 25 }, use: 6, fuel: 0.5,
                desc: 'Only on polar ice, or the Moon\'s ice. Drills ice and splits it into rocket fuel: 0.5 fuel/s on full power, and it draws 6 MW. A pipe lays itself to your nearest launch pad in the same country; with no pad, it waits.' },
     // helium-3: a few glittering deposits on the Moon, worked only by this, and only with a lot of power: the dust is
     // baked at furnace heat to drive the gas out, so one extractor takes a whole nuclear plant's output
-    extractor: { cat: 'Space', name: 'Helium-3 extractor', cap: 0, unlock: 1500, cost: { stone: 200, iron: 150 }, use: 2400, on: ['helium'],
+    extractor: { cat: 'Resources', name: 'Helium-3 extractor', cap: 0, unlock: 1500, cost: { stone: 200, iron: 150 }, use: 2400, on: ['helium'],
                desc: 'Build it on a helium-3 deposit (only on the Moon): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant\'s worth. No power, no output.' },
-    pad:     { cat: 'Space', name: 'Launch pad', cap: 0, unlock: 800, cost: { stone: 80, iron: 60 }, store: { stone: 100, iron: 150 },
+    pad:     { cat: 'Transport', name: 'Launch pad', cap: 0, unlock: 800, cost: { stone: 80, iron: 60 }, store: { stone: 100, iron: 150 },
                desc: 'Has its own depot (100 stone, 150 iron). Builds a rocket at once, for 100 iron, whenever it has none and you have the iron. Then your ice drills in the same country pump fuel straight into the rocket, 0.5/s for each drill, so more drills fuel it faster. Click a pad to pause or resume it.' },
   },
   // Rockets: a launch pad with no rocket builds one at once for `iron`, as soon as the country has that much on top of
@@ -9555,11 +9555,11 @@ const SLOT_KEYS = ['1', '2', '3', '4', '5'];
 const FIXED_SLOTS = ['settlement', 'cabin', 'camp'];
 // the E menu's tabs, each a few of the buildings' categories
 const BUILD_TABS = [
-  { id: 'settle', name: 'Settlement', cats: ['Housing', 'Transport'] },
+  { id: 'settle', name: 'Settlement', cats: ['Housing'] },
   { id: 'mining', name: 'Mining', cats: ['Resources'] },
   { id: 'power', name: 'Power', cats: ['Energy'] },
   { id: 'weapons', name: 'Weapons', cats: ['Military'] },
-  { id: 'space', name: 'Space', cats: ['Space'] },
+  { id: 'transport', name: 'Transportation', cats: ['Transport'] },
 ];
 const tabOf = type => BUILD_TABS.find(t => t.cats.includes(CFG.buildings[type].cat)) || BUILD_TABS[0];
 const tabTypes = tab => Object.keys(CFG.buildings).filter(t => tab.cats.includes(CFG.buildings[t].cat))
