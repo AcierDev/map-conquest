@@ -8934,7 +8934,7 @@ function bindTouchButtons() {
     else if (what === 'log') toggleLog();
     else if (what === 'tech') toggleTechTree();
   });
-  $('logbtn').addEventListener('click', () => toggleLog());
+  $('logbtn')?.addEventListener('click', () => toggleLog());
   $('buildbtn').addEventListener('click', () => toggleBuildMenu());
   $('techbtn').addEventListener('click', () => toggleTechTree());
   document.querySelector('#techtree .tt-x').addEventListener('click', () => toggleTechTree(false));
