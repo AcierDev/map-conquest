@@ -9220,7 +9220,12 @@ function touchTap(x, y) {
 // under the top bar says what's wrong with a spot that won't do. Let go on the map to build there; let go on a bad
 // spot or back on the bar and nothing is built or spent. Holding the ghost near an edge scrolls the map.
 // A bridge: drag from your coast across the water and let go on the far side. A plain tap on a slot says what it is.
-const touchPick = e => TOUCH && e.pointerType !== 'mouse';   // (a mouse on a touch screen still clicks the old way)
+// (a mouse on a touch screen still clicks the old way). A click is judged by the press that started it: iPhones can
+// report a finger tap's click as a mouse click, which sent menu picks down the mouse path, so a building only reached
+// the bar's recent slots once you had built it, and the expensive ones like the nuclear plant or silo never did.
+let pressType = TOUCH ? 'touch' : 'mouse';
+addEventListener('pointerdown', e => { pressType = e.pointerType || pressType; }, true);
+const touchPick = e => TOUCH && (e.type === 'click' ? pressType : e.pointerType) !== 'mouse';
 const DRAG_LIFT = 56;                              // the ghost sits this far above the finger, so the finger doesn't hide it
 let barDrag = null, barHints = 0;
 // a pick from the build menu: onto the first of the bar's two recent slots (unless it's on the bar already)
