@@ -126,7 +126,7 @@ const CFG = {
                desc: 'Burns wood for 8 MW of power, up to 0.25 wood/s. It only burns what your country needs.' },
     rig:     { cat: 'Resources', name: 'Mining rig',  cap: 0, unlock: 500, cost: { wood: 20, stone: 10, iron: 10 }, use: 4,
                from: ['cabin', 'camp'],
-               desc: 'Click a logger\'s cabin or miner\'s camp to upgrade it: 3x the output and frees its workers, but runs on 4 MW. No power, no output.' },
+               desc: 'Click a logger\'s cabin or miner\'s camp to upgrade it: 3x the output and frees its workers, but runs on 4 MW. No power, no output. On the Moon, build it straight on the rock.' },
     solar:   { cat: 'Energy', name: 'Solar panel', cap: 0, unlock: 700, cost: { stone: 10, iron: 5 }, gen: 1.5,
                desc: '1.5 MW, free, forever. Each panel takes a tile you can\'t use for anything else. Cover land with them.' },
     // a nuclear plant: huge power from a little uranium, but it needs the sea to cool it. 8,000 MW: a Megalopolis
@@ -604,8 +604,8 @@ SHAPES.padDeck = SHAPES.pad;                      // the pad without its rocket 
 // load they fall back to the home ones.
 for (const n of [1, 2, 3, 4]) SHAPES['moonSettle' + n] = SHAPES['settle' + n];
 Object.assign(SHAPES, { moonHouse: SHAPES.house, moonHouseB: SHAPES.house, moonHouseC: SHAPES.house, moonHouse2: SHAPES.house2,
-  moonHouse2B: SHAPES.house2, moonHouse3: SHAPES.house3, moonHouse3B: SHAPES.house3, moonCamp: SHAPES.camp });
-const MOON_SKIN = { camp: 'moonCamp' };
+  moonHouse2B: SHAPES.house2, moonHouse3: SHAPES.house3, moonHouse3B: SHAPES.house3, moonRig: SHAPES.rig });
+const MOON_SKIN = { rig: 'moonRig' };
 const skinOf = (type, i) => onMoon(i) && RAS[MOON_SKIN[type]] ? MOON_SKIN[type] : type;
 // a settlement's centre at level l (0-based): a village to a capital, home or Moon look
 const settleSprite = (b, l) => (onMoon(b.i) && RAS.moonSettle1 ? 'moonSettle' : 'settle') + (Math.min(l, 3) + 1);
@@ -739,6 +739,7 @@ const BLD_COLOR = { settlement: '#de6d4c', station: '#8f979f', port: '#a67c52',
   burner: '#8a5a44', rig: '#e0a93a', solar: '#1d3e78', cabin: '#a0683e', camp: '#c9a66b', silo: '#6c7480', mortar: '#8f7a52', airdef: '#4f7f8c', turret: '#6f7a4a', drill: '#7fb8d8', pad: '#c9ced3', nuclear: '#cfd6dc', nuke: '#4a5a3a' };
 const buildingAt = i => (building[i] ? game.buildings.find(b => b.i === i) : null);
 // the steps from `have` (or clear land) up to `type`, or null if `have` isn't below `type` on its ladder
+const MOON_RIG_ON = ['stone', 'iron', 'uranium'];   // what a rig built straight on Moon rock can stand on
 function ladderSteps(type, have) {
   const steps = [];
   for (let t = type; t;) {
@@ -1546,7 +1547,7 @@ function aiThink(n) {
   for (const d of deposits) {
     if (d.type !== 'iron' || !d.tiles.length || aiOf[d.tiles[0]] !== n.id + 1) continue;
     const t = d.tiles.find(q => aiOf[q] === n.id + 1 && !isHarvested(q) && !building[q]);
-    if (t !== undefined) { placeBuilding(t, 'camp'); game.bldDirty = true; break; }
+    if (t !== undefined) { placeBuilding(t, onMoon(t) ? 'rig' : 'camp'); game.bldDirty = true; break; }
   }
   // grow up: a nearly full nation upgrades its smallest city (paying the iron part of the cost)
   if (n.people >= n.cap * A.upgradeAt && towns.length) {
@@ -3377,15 +3378,17 @@ function canBuild(i, type) {
     if (near) return `Too close to ${aiOf[near.i] ? nationAt(near.i).short + "'s" : 'your'} ${cityName(near).toLowerCase()}: cities need ${CFG.settlement.spacing} tiles between them`;
   }
   const def = CFG.buildings[type];
-  if (type === 'rig') {
+  // The Moon has no camps or cabins: mining there starts with rigs, built straight on the rock
+  if (onMoon(i) && (type === 'cabin' || type === 'camp')) return 'No camps on the Moon: build a mining rig on the rock';
+  if (type === 'rig' && !onMoon(i)) {
     const have = building[i] ? buildingAt(i).type : null;
     if (have === 'rig') return 'Already a mining rig';
     if (have !== 'cabin' && have !== 'camp') return "Upgrade a logger's cabin or miner's camp: click one";
-  } else if (def.on) {
-    // collectors go on the deposit itself: a cabin in the forest, a camp on the rock. They still work all within reach.
+  } else if (def.on || type === 'rig') {
+    // collectors go on the deposit itself: a cabin in the forest, a camp (or a Moon rig) on the rock. They still work all within reach.
     if (building[i]) return 'Something is already built here';
-    if (depositOf[i] < 0 || !def.on.includes(deposits[depositOf[i]].type))
-      return type === 'cabin' ? "Logger's cabins go in a forest: put it on the trees" : "Miner's camps go on stone, iron or uranium: put it on the rock";
+    if (depositOf[i] < 0 || !(def.on || MOON_RIG_ON).includes(deposits[depositOf[i]].type))
+      return type === 'cabin' ? "Logger's cabins go in a forest: put it on the trees" : `${def.name}s go on stone, iron or uranium: put it on the rock`;
     // and not inside the reach of another one of yours (or a rig, which works everything): each works its own patch
     const R = CFG.collectorReach, x = i % W, y = (i / W) | 0;
     const near = game.buildings.find(b => (b.type === type || b.type === 'rig') && owner[b.i] === owner[i]
@@ -7553,7 +7556,7 @@ function drawReachPreview(i, z) {
 }
 // placing a collector: deposit tiles it would work in green, tiles another collector already works in grey
 function drawHarvestPreview(i, type, z) {
-  const cid = sideOf(i), kinds = HARVESTS[type], upgrade = type === 'rig';
+  const cid = sideOf(i), kinds = HARVESTS[type], upgrade = type === 'rig' && !!building[i];
   if (owner[i] && z >= 1.5) eachInReach(i, t => {
     if (!harvestable(t, cid, kinds)) return;
     const [sx, sy] = toScreen(t % W, (t / W) | 0);
@@ -9407,15 +9410,16 @@ function updateHover() {
     if (type === 'nuclear') html += `<div class="d">Burns up to ${CFG.power.nukeUranium} uranium/s, only as much as is needed${TC ? ` · ${TC.short} has ${fmtNum(TC.res.uranium || 0)} uranium` : ''}. Must be on the coast.</div>`;
   } else if (type === 'rig' || bdef.on) {
     const R = CFG.collectorReach, rate = w => DEP_TYPES.filter(k => w[k]).map(k => `${(w[k] * CFG.prodPerTile[k] * (type === 'rig' ? CFG.power.rigMult : 1)).toFixed(1)} ${DEP_RES[k]}/s`).join(' · ');
-    if (type === 'rig') {
+    if (type === 'rig' && !onMoon(t.i)) {
       const old = building[t.i] ? buildingAt(t.i) : null;
       if (old && old.work) html += `<div class="g">${rate(old.work) || 'nothing in reach'} from the ${tilesWorked(old.work)} tiles it works</div>`;
       html += `<div class="d">Uses ${bdef.use} MW and frees the workers; no power, no output</div>`;
     } else {
       const g = owner[t.i] ? harvestGain(t.i, type) : { fresh: { forest: 0, stone: 0, iron: 0, uranium: 0 }, shared: 0 }, n = tilesWorked(g.fresh);
-      html += `<div class="${n ? 'g' : 'r'}">${n ? `+${rate(g.fresh)} from ${n} tiles in reach` : `No ${bdef.on.join(' or ')} to work within ${R} tiles`}</div>`;
+      const on = bdef.on || MOON_RIG_ON;
+      html += `<div class="${n ? 'g' : 'r'}">${n ? `+${rate(g.fresh)} from ${n} tiles in reach` : `No ${on.join(' or ')} to work within ${R} tiles`}</div>`;
       if (g.shared) html += `<div class="d">${g.shared} more tiles here are already worked by another collector</div>`;
-      html += `<div class="d">Works ${bdef.on.join(' and ')} within ${R} tiles · employs ${bdef.workers} people</div>`;
+      html += `<div class="d">Works ${on.join(' and ')} within ${R} tiles · ${bdef.workers ? `employs ${bdef.workers} people` : `uses ${bdef.use} MW; no power, no output`}</div>`;
     }
   } else if (bdef.gun) {
     const T = CFG.turret;

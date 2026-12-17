@@ -1,7 +1,7 @@
-"""Lunar settlement skins: the town centre (4 levels), the houses round it and the miner's camp, for colonies on
+"""Lunar settlement skins: the town centre (4 levels), the houses round it and the mining rig, for colonies on
 the Moon. The chosen style is A, regolith domes; B and C stay here for the mock-up.
 
-    python tools/moon_town_sprites.py            # moonSettle1-4, moonHouse*, moonCamp into prototype/sprites/
+    python tools/moon_town_sprites.py            # moonSettle1-4, moonHouse*, moonRig into prototype/sprites/
     python tools/moon_town_sprites.py --preview  # also a 5x sheet and a colony on Moon ground in tools/previews/
     python tools/moon_town_sprites.py --mock     # the three style directions side by side, in tools/previews/
 
@@ -239,7 +239,7 @@ FINAL = {
     'moonHouse': a_house, 'moonHouseB': a_houseB, 'moonHouseC': a_houseC,
     'moonHouse2': a_house2, 'moonHouse2B': a_house2B,
     'moonHouse3': a_house3, 'moonHouse3B': a_house3B,
-    'moonCamp': a_camp,
+    'moonRig': a_camp,
 }
 
 
