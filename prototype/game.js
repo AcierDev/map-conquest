@@ -126,7 +126,7 @@ const CFG = {
     // energy: every country has its own power budget (supply from plants, demand from machines)
     burner:  { cat: 'Energy', name: 'Wood burner', cap: 0, unlock: 200, cost: { wood: 50, stone: 50 }, gen: 8,
                desc: 'Burns wood for 8 MW of power, up to 0.25 wood/s. It only burns what your country needs.' },
-    rig:     { cat: 'Resources', name: 'Mining rig',  cap: 0, unlock: 500, cost: { iron: 100 }, use: 4,
+    rig:     { cat: 'Resources', name: 'Mining rig',  cap: 0, unlock: 500, cost: { stone: 50, iron: 50 }, use: 4,
                from: ['camp'],
                desc: 'Build it straight on stone, iron or uranium, or click a miner\'s camp to upgrade it: 3x a camp\'s output with no workers, but runs on 4 MW. No power, no output. It mines rock, not trees.' },
     solar:   { cat: 'Energy', name: 'Solar panel', cap: 0, unlock: 700, cost: { stone: 10, iron: 5 }, gen: 1.5,
