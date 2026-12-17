@@ -217,8 +217,14 @@ const CFG = {
   cityHp: { regrow: 0.2 },
   // air defense: shoots down an incoming shell or missile whose target is within `range` of it, if loaded and paid for
   airDefense: { range: 14, reload: 3, cost: { iron: 8 } },
-  // gun turret: kills soldiers of a push whose front is within `range`, `kills` a second, paying `iron` per soldier
-  turret: { range: 9, kills: 6, iron: 0.15 },
+  // gun turret: fires at the front of an enemy push (any ground it took in its last step, or its marker) within `range`
+  // tiles, killing `kills` soldiers a second, one push at a time, paying `iron` per soldier. Ground within reach of an
+  // enemy turret takes attackers `slow` x as long to take, so they stay under fire. A turret is upgraded in place:
+  // levels 2 and 3 cost `cost` and need `unlock` people in your empire. AI nations upgrade theirs up to `aiMaxLevel`.
+  turret: { iron: 0.05, slow: 2, aiMaxLevel: 2, levels: [
+    { name: 'Gun turret', kills: 50, range: 10 },
+    { name: 'Heavy turret', kills: 100, range: 12, unlock: 800, cost: { iron: 300 } },
+    { name: 'Fortress turret', kills: 200, range: 14, unlock: 1500, cost: { iron: 400, uranium: 10 } }] },
   mortarReserve: 20,           // your mortars fire by themselves, but not below this much iron
   weapons: {
     shell:   { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 0.05, speed: 9, minDur: 1.4, arc: 0.6, cost: { iron: 5 } },
@@ -1789,6 +1795,11 @@ function aiThink(n) {
     : count('airdef') < Math.min(A.maxAirDefs, Math.floor(n.tiles / A.tilesPerAirDef)) ? 'airdef' : null;
   const price = want ? CFG.buildings[want].cost.iron || 0 : 0;      // nations only keep iron, so that's the part they pay
   if (want && (n.iron || 0) >= price) { const sp = aiSpot(n, base % W, (base / W) | 0, 6); if (sp >= 0) { placeBuilding(sp, want); n.iron -= price; game.bldDirty = true; } }
+  // fully armed: upgrade a turret (iron only, as with its cities), up to CFG.turret.aiMaxLevel, once big enough
+  else if (!want) {
+    const T = CFG.turret, low = mine.find(b => b.type === 'turret' && (b.lvl || 0) + 1 < T.aiMaxLevel), nx = low && T.levels[(low.lvl || 0) + 1];
+    if (nx && n.people >= nx.unlock && (n.iron || 0) >= (nx.cost.iron || 0)) { n.iron -= nx.cost.iron || 0; low.lvl = (low.lvl || 0) + 1; }
+  }
   // mine: a camp on any iron in its land that nobody works yet
   for (const d of deposits) {
     if (d.type !== 'iron' || !d.tiles.length || aiOf[d.tiles[0]] !== n.id + 1) continue;
@@ -1881,7 +1892,8 @@ function stepRaid(r, dt) {
   if (r.lx == null && cands.length) { r.lx = cands[0].f % W + 0.5; r.ly = ((cands[0].f / W) | 0) + 0.5; }
   let cheapest = Infinity, guarded = 0;
   for (const c of cands) if (c.cost < cheapest) cheapest = c.cost;
-  const cities = allCities(), fought = new Set(), atk = -(n.id + 1);
+  const cities = allCities(), fought = new Set(), atk = -(n.id + 1), guns = turretsNow();
+  r.hit = [];                                      // the front this step: what your turrets in reach shoot at
   for (const c of cands) {
     const g = guardAt(c.f, atk, cities);           // your city's people defend the land in its zone, one for one
     if (g) {
@@ -1889,15 +1901,15 @@ function stepRaid(r, dt) {
       if (fought.has(g)) continue;
       fought.add(g);
       const fell = fightCity(g, Math.min(r.budget, r.work), true);
-      r.work -= fell; r.budget -= fell;
+      r.work -= fell; r.budget -= fell; r.hit.push(c.f);
       r.lx = c.f % W + 0.5; r.ly = ((c.f / W) | 0) + 0.5;
       if (r.work < 1 || r.budget < 0.5) break;
       continue;
     }
     if (c.cost > r.budget) continue;
-    const work = c.cost / CFG.tileCost.grass;
+    const work = c.cost / CFG.tileCost.grass * (guns.length && underGuns(c.f, guns) ? CFG.turret.slow : 1);
     if (work > r.work) break;
-    r.work -= work; r.budget -= c.cost;
+    r.work -= work; r.budget -= c.cost; r.hit.push(c.f);
     aiTake(n, c.f);
     r.lx = c.f % W + 0.5; r.ly = ((c.f / W) | 0) + 0.5;
     if (r.work < 1) break;
@@ -3937,9 +3949,10 @@ function stepPush(p, dt) {
   const cands = [];
   for (const m of mine) if (m.d <= minD + band) cands.push({ i: m.i, s: (m.d - minD) / band * 1.2 - m.on * 0.45 + pushRand() });
   cands.sort((a, b) => a.s - b.s);
-  const cities = allCities(), fought = new Set();
+  const cities = allCities(), fought = new Set(), guns = turretsNow(), slow = CFG.turret.slow;
   let guarded = 0;
   const took = [];
+  p.hit = [];                                      // the front this step: what turrets in reach shoot at
   for (const c of cands) {
     if (owner[c.i] === me1) continue;             // (another player's land can be taken: that's war between you)
     if (truceAt(c.i, owner0.player)) continue;     // (but not the land of anyone you have a truce with)
@@ -3953,15 +3966,19 @@ function stepPush(p, dt) {
       if (foe) provoke(foe, owner0.player);
       const fell = fightCity(g, Math.min(p.budget, p.work), false);
       p.work -= fell; p.budget -= fell;
+      p.hit.push(c.i);
+      if (owner[c.i] && owner[c.i] !== me1) { p.vs = p.vs || []; if (!p.vs.includes(owner[c.i] - 1)) p.vs.push(owner[c.i] - 1); }
       const cx = c.i % W + 0.5, cy = ((c.i / W) | 0) + 0.5;
       p.lx = cx; p.ly = cy;
       if (p.work < 1 || p.budget < 0.5) break;
       continue;
     }
-    const cost = tileCost(c.i), work = cost / grassCost;
+    const cost = tileCost(c.i), work = cost / grassCost * (guns.length && underGuns(c.i, guns) ? slow : 1);
     if (cost > p.budget) continue;
     if (work > p.work) break;
     p.work -= work; p.budget -= cost;
+    p.hit.push(c.i);
+    if (owner[c.i] && owner[c.i] !== me1) { p.vs = p.vs || []; if (!p.vs.includes(owner[c.i] - 1)) p.vs.push(owner[c.i] - 1); }
     claim(c.i, cid, true);
     took.push(c.i);
     if (p.work < 1) break;
@@ -4838,28 +4855,73 @@ function yourMortars() {
     launchShot(b, ...tileCenter(tgt.i), 'shell');
   }
 }
-// Gun turrets: each one thins out an enemy push whose front is within its range, a few soldiers every tick,
-// paying a little iron per soldier. Yours shoot nations' waves; theirs shoot your pushes.
+// Gun turrets: each one guns down the soldiers of one enemy push at a time whose front (the ground it took in its last
+// step) is within its range, paying a little iron per soldier. Yours shoot nations' waves, and other players' pushes
+// that have been taking your land; a nation's shoot any player's push. A truce holds their fire.
+const turLv = b => CFG.turret.levels[Math.min(b.lvl || 0, CFG.turret.levels.length - 1)];
+const turretRange = b => turLv(b).range;
+// is a push's front within R tiles of (bx, by)?
+function frontNear(w, bx, by, R) {
+  const R2 = R * R;
+  if (w.hit) for (const i of w.hit) { const dx = i % W + 0.5 - bx, dy = ((i / W) | 0) + 0.5 - by; if (dx * dx + dy * dy <= R2) return true; }
+  return w.lx != null && (w.lx - bx) ** 2 + (w.ly - by) ** 2 <= R2;
+}
 function gunStep(dt) {
   const T = CFG.turret;
   for (const b of game.buildings) {
     if (b.type !== 'turret') continue;
-    const bx = b.i % W + 0.5, by = ((b.i / W) | 0) + 0.5, mine = !!owner[b.i];
-    if (!mine && !aiOf[b.i]) continue;
-    const waves = mine ? game.raids : game.pushes;
-    for (const w of waves) {
-      if (w.done || w.lx == null || w.budget <= 0 || Math.hypot(w.lx - bx, w.ly - by) > T.range) continue;
-      if (mine ? truceNP(w.n, owner[b.i] - 1) : truceNP(aiOf[b.i] - 1, liveCountry(w.country)?.player ?? 0)) continue;   // a truce: hold fire
-      const kill = Math.min(w.budget, T.kills * dt), cost = kill * T.iron;
-      if (mine) { const C = countryAt(b.i); if (!C || C.res.iron < cost) break; C.res.iron -= cost; b.killed = (b.killed || 0) + kill; }
-      else { const n = game.nations[aiOf[b.i] - 1]; if (!n.alive || (n.iron || 0) < cost) break; n.iron -= cost; }
-      w.budget -= kill;
-      b.fire = game.time; b.aim = [w.lx, w.ly];
-      b.acc = (b.acc || 0) + kill;
-      if (b.acc >= 5) { floatText(w.lx, w.ly - 1.2, `-${Math.round(b.acc)}`, mine ? '#7bd389' : '#ff7a6b'); b.acc = 0; }
-      break;                                       // one target at a time
+    const bx = b.i % W + 0.5, by = ((b.i / W) | 0) + 0.5, L = turLv(b);
+    const P = owner[b.i] ? owner[b.i] - 1 : null, k = aiOf[b.i] ? aiOf[b.i] - 1 : null;
+    if (P == null && k == null) continue;
+    let tgt = null;
+    if (P != null) for (const w of game.raids) {
+      if (w.done || w.budget <= 0 || truceNP(w.n, P)) continue;
+      if (frontNear(w, bx, by, L.range)) { tgt = w; break; }
     }
+    if (!tgt) for (const w of game.pushes) {
+      if (w.done || w.budget <= 0) continue;
+      const wp = liveCountry(w.country)?.player;
+      if (wp == null) continue;
+      if (P != null ? wp === P || !(w.vs && w.vs.includes(P)) || inTruce('p' + wp, 'p' + P) : truceNP(k, wp)) continue;
+      if (frontNear(w, bx, by, L.range)) { tgt = w; break; }
+    }
+    if (!tgt) continue;
+    const kill = Math.min(tgt.budget, L.kills * dt), cost = kill * T.iron;
+    if (P != null) { const C = countryAt(b.i); if (!C || C.res.iron < cost) continue; C.res.iron -= cost; b.killed = (b.killed || 0) + kill; }
+    else { const n = game.nations[k]; if (!n.alive || (n.iron || 0) < cost) continue; n.iron -= cost; }
+    tgt.budget -= kill;
+    b.fire = game.time; b.aim = [tgt.lx ?? bx, tgt.ly ?? by];
+    b.acc = (b.acc || 0) + kill;
+    if (b.acc >= 10) { if (tgt.lx != null) floatText(tgt.lx, tgt.ly - 1.2, `-${Math.round(b.acc)}`, P != null ? '#7bd389' : '#ff7a6b'); b.acc = 0; }
   }
+}
+// ground within reach of a turret of the side that holds tile i: attackers take `slow` x as long to take it
+// (guns = the turrets, gathered once per step)
+const turretsNow = () => game.buildings.filter(b => b.type === 'turret');
+function underGuns(i, guns) {
+  const side = aiOf[i] ? -aiOf[i] : owner[i];
+  if (!side) return false;
+  const x = i % W + 0.5, y = ((i / W) | 0) + 0.5;
+  for (const b of guns) {
+    if ((aiOf[b.i] ? -aiOf[b.i] : owner[b.i]) !== side) continue;
+    const R = turretRange(b);
+    if ((b.i % W + 0.5 - x) ** 2 + (((b.i / W) | 0) + 0.5 - y) ** 2 <= R * R) return true;
+  }
+  return false;
+}
+// raise a gun turret one level, paid by its country (iron, and uranium for a fortress)
+function upgradeTurret(b) {
+  const c = countryAt(b.i), lv = b.lvl || 0, nx = CFG.turret.levels[lv + 1];
+  if (!c || b.type !== 'turret') return;
+  if (!nx) return toast(`A ${turLv(b).name.toLowerCase()} is as strong as a turret gets`);
+  if (peakOf(PID) < nx.unlock) return toast(`${nx.name}s unlock at ${fmtNum(nx.unlock)} people`);
+  if (missingFor(nx.cost, c)) return askFor(c, nx.cost);
+  for (const [r, n] of Object.entries(nx.cost)) c.res[r] -= n;
+  noteSpend(c, nx.cost);
+  b.lvl = lv + 1; b.bump = game.time;
+  const [x, y] = tileCenter(b.i);
+  ringBurst(x, y, nx.range, '#f2c14e');
+  floatText(x, y - 2, `Now a ${nx.name}: ${nx.kills} soldiers a second, ${nx.range} tiles`, '#f2c14e');
 }
 function launchShot(b, x1, y1, w, nation = null) {
   const Wp = CFG.weapons[w], [x0, y0] = tileCenter(b.i);
@@ -6922,6 +6984,14 @@ function drawDefence(b, z) {
   else if (since < 0.3) kick = (1 - since / 0.3) ** 2;
   const [sx, sy] = toScreen(x, y), back = kick * P.kick * size;
   drawTurnedSprite(P.top, sx - Math.cos(a) * back, sy - Math.sin(a) * back, size, a);
+  if (b.type === 'turret' && b.lvl && z >= 6) {    // an upgraded turret: gold chevrons under it, one per level above 1
+    const w = Math.max(3, size * 0.16);
+    ctx.fillStyle = b.lvl >= 2 ? '#ffd774' : '#f2c14e'; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1;
+    for (let k = 0; k < b.lvl; k++) {
+      const cx = sx + (k - (b.lvl - 1) / 2) * w * 1.6, cy = sy + size * 0.42;
+      ctx.beginPath(); ctx.moveTo(cx - w * 0.7, cy - w * 0.3); ctx.lineTo(cx, cy + w * 0.4); ctx.lineTo(cx + w * 0.7, cy - w * 0.3); ctx.lineTo(cx + w * 0.7, cy - w * 0.9); ctx.lineTo(cx, cy - w * 0.2); ctx.lineTo(cx - w * 0.7, cy - w * 0.9); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
 }
 function cargoLabel(c) {
   const parts = [];
@@ -8761,9 +8831,19 @@ function cardBuilding(b, ui) {
       break;
     }
     case 'turret': {
-      const firing = b.fire != null && game.time - b.fire < 0.6;
+      const firing = b.fire != null && game.time - b.fire < 0.6, L = turLv(b), nx = CFG.turret.levels[(b.lvl || 0) + 1];
       hero('Status', firing ? 'Firing' : 'Watching', firing ? 'r' : 'g');
+      row('Guns down', `${L.kills} soldiers a second`);
+      row('Reach', `${L.range} tiles`);
       row('Soldiers stopped', `${Math.floor(b.killed || 0)}`);
+      note(`Enemy soldiers take twice as long to cross ground in its reach. ${CFG.turret.iron} iron per soldier.`);
+      if (isMine(b.i) && nx) {
+        if (peakOf(PID) < nx.unlock) note(`${nx.name} (${nx.kills} a second, ${nx.range} tiles) unlocks at ${fmtNum(nx.unlock)} people`);
+        else {
+          const miss = missingFor(nx.cost, c);
+          button(miss ? `Need ${fmtNum(Math.ceil(nx.cost[miss] - (c.res[miss] || 0)))} more ${miss} for a ${nx.name}` : `Upgrade to ${nx.name}: ${nx.kills} a second, ${nx.range} tiles (${listRes(nx.cost, Object.keys(nx.cost))})`, 'upgrade');
+        }
+      }
       break;
     }
     case 'airdef': {
@@ -8804,7 +8884,7 @@ function cardBuilding(b, ui) {
     warn(`Damaged: ${(hp - b.dmg).toFixed(1)} of ${hp} hits left, mending one every ${CFG.hp.repairSec}s`);
     bar(1 - b.dmg / hp, 'bad');
   }
-  return [def.name, b.type, c.full];
+  return [b.type === 'turret' ? turLv(b).name : def.name, b.type, c.full];
 }
 // a truck or boat out on an expedition: who's aboard, what they carry, and the controls in one line.
 // It opens by itself when you take the wheel.
@@ -8970,9 +9050,17 @@ function compactCard(o) {
         break;
       }
       case 'turret': {
-        const firing = b.fire != null && game.time - b.fire < 0.6;
+        const firing = b.fire != null && game.time - b.fire < 0.6, L = turLv(b), nx = CFG.turret.levels[(b.lvl || 0) + 1];
         stat(firing ? 'warn' : 'check', firing ? 'Firing' : 'Watching', firing ? 'r' : 'g');
+        stat('range', `${L.kills}/s · ${L.range} tiles`);
         stat('person', `${Math.floor(b.killed || 0)} stopped`);
+        if (mine && nx) {
+          if (peakOf(PID) < nx.unlock) stat('clock', `${nx.name} at ${fmtNum(nx.unlock)} people`, 'd');
+          else {
+            const miss = missingFor(nx.cost, c);
+            button(miss ? `Ask for ${fmtNum(Math.ceil(nx.cost[miss] - (c.res[miss] || 0)))} ${miss}` : `Upgrade to ${nx.name}`, 'upgrade', miss ? 'ask' : 'gold', costChips(nx.cost, c));
+          }
+        }
         break;
       }
       case 'airdef': reload(); stat('rocket', `${b.stops || 0} stopped`); lowPower(); break;
@@ -9009,7 +9097,7 @@ function drawReachHover(z) {
   if (t && building[t.i] === BLD_CODE.settlement) { /* drawSettlementHover rings its zone */ }
   else if (t && building[t.i] && HARVESTS[buildingAt(t.i).type]) reachRing(t.i, '#f2c14e', z, [5, 5], CFG.collectorReach);
   else if (t && building[t.i] === BLD_CODE.mortar) reachRing(t.i, aiOf[t.i] ? 'rgba(255,122,107,0.9)' : '#f2c14e', z, [4, 5], CFG.weapons.shell.range);
-  else if (t && building[t.i] === BLD_CODE.turret) reachRing(t.i, aiOf[t.i] ? 'rgba(255,122,107,0.9)' : '#f2c14e', z, [4, 5], CFG.turret.range);
+  else if (t && building[t.i] === BLD_CODE.turret) reachRing(t.i, aiOf[t.i] ? 'rgba(255,122,107,0.9)' : '#f2c14e', z, [4, 5], turretRange(buildingAt(t.i)));
   else if (t && building[t.i] === BLD_CODE.airdef) reachRing(t.i, aiOf[t.i] ? 'rgba(120,200,255,0.9)' : '#f2c14e', z, [6, 5], CFG.airDefense.range);
 }
 
@@ -9328,7 +9416,7 @@ function applyAs(pid, cmd) {
       case 'cheat': return cheatAs(PID, cmd);
       case 'fire': return fireMissile(cmd.x, cmd.y, cmd.w === 'nuke' ? 'nuke' : 'missile');
       case 'paste': return pasteAt(cmd.x, cmd.y, cmd.items);
-      case 'upgrade': return own && b.type === 'settlement' ? upgradeCity(b) : undefined;
+      case 'upgrade': return own && b.type === 'settlement' ? upgradeCity(b) : own && b.type === 'turret' ? upgradeTurret(b) : undefined;
       case 'pad': return own && b.type === 'pad' ? padClick(b) : undefined;
       case 'demolish': return own ? demolish(b) : undefined;
       case 'supply':
@@ -10070,7 +10158,7 @@ function buildMenu() {
     if (what === 'expand') act({ t: 'expand', n: o.n });
     else if (what === 'truce' && o.rival) act({ t: 'truce', to: o.rival });
     else if (what === 'untruce' && o.rival) act({ t: 'untruce', to: o.rival });
-    else if (what === 'upgrade' && o.type === 'settlement') act({ t: 'upgrade', i: o.i });
+    else if (what === 'upgrade' && (o.type === 'settlement' || o.type === 'turret')) act({ t: 'upgrade', i: o.i });
     else if (what === 'supply') act({ t: 'supply', i: o.i, n: Number(btn.dataset.n) });
     else if (what === 'unsupply') act({ t: 'supply', i: o.i, n: null });
     else if (what === 'launch' && (o.type === 'station' || o.type === 'port')) act({ t: 'build', i: o.i, type: o.type === 'port' ? 'boat' : 'truck' });
@@ -10329,7 +10417,7 @@ const BUILD_TIPS = {
   nuclear: () => `Huge power from uranium. Goes on the coast, or anywhere on the Moon.`,
   fusion: () => `Vast power from the Moon's helium-3. Goes anywhere.`,
   mortar: () => `Shells enemies at war with you, by itself.`,
-  turret: () => `Shoots enemy soldiers pushing into your land.`,
+  turret: () => `Guns down enemy soldiers pushing into your land, ${CFG.turret.levels[0].kills} a second. Upgrade it on its card.`,
   airdef: () => `Shoots down shells and missiles near it.`,
   silo: () => `${say('Press F, then click', 'Tap Fire, then tap')} a target to fire a missile.`,
   nuke: () => `${say('Press K, then click', 'Tap Nuke, then tap')} a target. Wipes out everything nearby, yours too.`,
@@ -10762,9 +10850,9 @@ function updateHoverTip() {
       html += `<div class="d">Works ${on.join(' and ')} within ${R} tiles · ${bdef.workers ? `employs ${bdef.workers} people` : `uses ${bdef.use} MW; no power, no output`}</div>`;
     }
   } else if (bdef.gun) {
-    const T = CFG.turret;
-    html += `<div class="g">Guns down enemy soldiers within ${T.range} tiles: ${T.kills} a second</div>`;
-    html += `<div class="d">Fires by itself when a wave's front comes in range · ${T.iron} iron per soldier</div>`;
+    const T = CFG.turret, L0 = T.levels[0];
+    html += `<div class="g">Guns down enemy soldiers within ${L0.range} tiles: ${L0.kills} a second</div>`;
+    html += `<div class="d">Fires by itself at an attack's front · soldiers cross its reach twice as slowly · ${T.iron} iron per soldier · upgrades to ${T.levels.slice(1).map(l => `${l.name} (${l.kills}/s)`).join(' and ')}</div>`;
   } else if (bdef.defense) {
     const A = CFG.airDefense;
     html += `<div class="g">Covers everything within ${A.range} tiles</div>`;
@@ -11259,7 +11347,7 @@ function drawBuildPreview(z) {
   if (type === 'settlement') drawReachPreview(t.i, z);
   if (HARVESTS[type]) drawHarvestPreview(t.i, type, z);
   if (type === 'mortar') reachRing(t.i, '#7bd389', z, [4, 5], CFG.weapons.shell.range);
-  if (type === 'turret') reachRing(t.i, '#7bd389', z, [4, 5], CFG.turret.range);
+  if (type === 'turret') reachRing(t.i, '#7bd389', z, [4, 5], CFG.turret.levels[0].range);
   if (CFG.buildings[type].defense) {              // what it would cover, and what your other air defenses already do
     unionRings(game.buildings.filter(b => b.type === 'airdef' && owner[b.i]).map(b => ringAt(b.i, CFG.airDefense.range, z)),
       { color: 'rgba(255,255,255,0.3)', dash: [3, 7] });
