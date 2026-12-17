@@ -132,7 +132,7 @@ const CFG = {
     // a nuclear plant: huge power from a little uranium, but it needs the sea to cool it. 8,000 MW: a Megalopolis
     // needs (10,000 - 300) / 12.5 = 776 MW to fill, so one plant powers 10 of them with a little to spare.
     nuclear: { cat: 'Energy', name: 'Nuclear plant', cap: 0, unlock: 1500, cost: { stone: 400, iron: 250 }, gen: 8000, coast: true,
-               desc: 'Makes 8,000 MW from uranium, enough to fill 10 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it. Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant.' },
+               desc: 'Makes 8,000 MW from uranium, enough to fill 10 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on the Moon it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant.' },
     // collectors: a deposit only produces once something works it. Early on that's people.
     cabin:   { cat: 'Resources', name: "Logger's cabin", cap: 0, unlock: 0, cost: { wood: 5, stone: 10 }, workers: 5, on: ['forest'],
                desc: 'Build it in a forest: it cuts the trees within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. It can\'t go within 4 tiles of another cabin.' },
@@ -3400,7 +3400,7 @@ function canBuild(i, type) {
     if (!ladderSteps(type, have)) return 'Something is already built here';
   }
   if (type === 'port' && !isCoastal(i)) return 'Ports must be on the coast';
-  if (def.coast && !isCoastal(i)) return `${def.name}s must be on the coast: sea water cools them`;
+  if (def.coast && !isCoastal(i) && !onMoon(i)) return `${def.name}s must be on the coast: sea water cools them`;
   return null;
 }
 function planFor(i, type) {
@@ -7099,6 +7099,95 @@ function paintNukeBody() {
   oval(28, -4, 1, 1, '#f2c14e');
   return c;
 }
+// ---------- the Moon's nuclear plant ----------
+// No sea to cool it, so it stands anywhere: a reactor under a heap of moon dust (the same shielding as the Moon's
+// homes), a low turbine hall in front, and two wings of tall white radiator panels that shed the heat into space.
+// At work the panels glow, dull red at a trickle up to hot orange at full load, with heat rippling up them; the
+// reactor's band glows teal and the mast lamp blinks. Same body canvas and pixel size as the home plant.
+let moonNukeBody = null;
+const MOON_FINS = [-48, -41, -34, -27, 21, 28, 35, 42];        // each radiator panel's left edge, 5 pixels wide
+function paintMoonNukeBody() {
+  const c = document.createElement('canvas'); c.width = NUKE.W; c.height = NUKE.H;
+  const g = c.getContext('2d');
+  const R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x) + NUKE.ox, Math.round(y) + NUKE.oy, Math.round(w), Math.round(h)); };
+  const span = (l, r, y, col) => { l = Math.round(l); r = Math.round(r); if (r > l) R(l, y, r - l, 1, col); };
+  const row = (cx, y, hw, cols) => {
+    const l = Math.round(cx - hw), r = Math.round(cx + hw), w = r - l;
+    if (w <= 0) return;
+    R(l, y, w, 1, cols[3]);
+    if (w <= 2) return;
+    R(l + 1, y, w - 2, 1, cols[1]);
+    R(l + 1, y, Math.max(1, Math.round((w - 2) * 0.28)), 1, cols[0]);
+    const b = Math.max(1, Math.round((w - 2) * 0.3)); R(r - 1 - b, y, b, 1, cols[2]);
+  };
+  const oval = (cx, cy, rx, ry, col) => {
+    for (let dy = -ry; dy <= ry; dy++) { const hw = rx * Math.sqrt(Math.max(0, 1 - (dy / (ry + 0.5)) ** 2)); span(cx - hw, cx + hw, cy + dy, col); }
+  };
+  const SHADOW = 'rgba(16,20,26,0.32)';
+  // the pad: packed moon dust, a lit back edge, a dark front, a dark berm heaped along the front
+  for (let y = -14; y <= 7; y++) { const hw = 52 + (y + 14) * 0.2; span(-hw, hw, y, y >= 5 ? '#55514b' : y === -14 ? '#b3ada2' : '#8a857c'); }
+  for (let x = -50; x < 50; x += 7) R(x + ((x * 7) & 3), -6 + ((x * 13) & 7), 2, 1, '#77736c');
+  // the radiator wings: tall white panels on dark frames, a steel header pipe along their feet
+  for (const side of [-1, 1]) {
+    const x0 = side < 0 ? -49 : 20, x1 = side < 0 ? -21 : 48;
+    oval((x0 + x1) / 2 + 4, 4, (x1 - x0) / 2 + 2, 2, SHADOW);
+    R(x0, -2, x1 - x0, 4, '#3b424a'); R(x0, -2, x1 - x0, 1, '#6b747d');
+  }
+  for (const fx of MOON_FINS) {
+    R(fx - 1, -45, 7, 44, '#2b3038');
+    R(fx, -44, 5, 42, '#d9dde0'); R(fx, -44, 1, 42, '#f3f5f6'); R(fx + 4, -44, 1, 42, '#a9b0b7');
+    for (let y = -40; y < -2; y += 6) R(fx, y, 5, 1, '#b9c0c6');
+  }
+  // the reactor: a round hall under a heap of moon dust, a band round it (lit in the animation), dust speckles
+  oval(4, 5, 22, 3, SHADOW);
+  for (let y = 0; y <= 10; y++) row(0, 4 - y, 19, ['#d8d4cb', '#b3ada2', '#86817a', '#4a4640']);
+  for (let dy = 1; dy <= 22; dy++) row(0, -6 - dy, 19 * Math.sqrt(Math.max(0, 1 - (dy / 22.5) ** 2)), ['#ece9e2', '#c9c4b9', '#9a958b', '#4a4640']);
+  for (let k = 0; k < 70; k++) {                        // grains of the dust heap
+    const dy = 1 + ((k * 37) % 20), hw = 17 * Math.sqrt(Math.max(0, 1 - (dy / 22.5) ** 2));
+    R(Math.round(-hw + ((k * 53) % 100) / 100 * 2 * hw), -6 - dy, 1, 1, '#9a958b');
+  }
+  R(-18, -6, 36, 2, '#2c5b63');                         // the band
+  // the turbine hall in front: a low shed, lit windows, an airlock door
+  oval(0, 6, 15, 2, SHADOW);
+  R(-14, -4, 28, 10, '#3a4450'); R(-13, -3, 26, 9, '#8f9ca8'); R(-13, -3, 26, 2, '#a9b6c2'); R(9, -3, 4, 9, '#6b7784');
+  for (let x = -11; x < 7; x += 4) R(x, -1, 2, 2, '#ffd977');
+  R(-2, 1, 4, 5, '#353c44'); R(-1, 2, 2, 4, '#4a525b');
+  // the mast, with its lamp (blinking in the animation)
+  R(11, -46, 1, 18, '#4c535b'); R(9, -46, 5, 1, '#4c535b');
+  return c;
+}
+function drawMoonNuclear(b, z, k) {
+  if (!moonNukeBody) moonNukeBody = paintMoonNukeBody();
+  const G = nukeGeom(b, z), p = G.p * k, { bx, by } = G;
+  const load = nukeLoad(b), t = game.time, v = hash2(b.i % 9973, 3, 91), on = load > 0.01;
+  const R = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+  const smooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = p < 1;
+  ctx.save(); ctx.translate(bx, by); ctx.scale(p, p);
+  ctx.drawImage(moonNukeBody, -NUKE.ox, -NUKE.oy);
+  ctx.imageSmoothingEnabled = smooth;
+  if (on) {
+    // the radiators: hot from the foot up, more of each panel and brighter the harder it works, heat rippling up
+    const gR = 170 + 85 * load, gG = 40 + 90 * load, gB = 20 + 20 * load;
+    for (let j = 0; j < MOON_FINS.length; j++) {
+      const fx = MOON_FINS[j], hot = 10 + 32 * load;
+      for (let y = -2 - hot; y < -2; y += 2) {
+        const f = (-2 - y) / hot, ripple = 0.75 + 0.25 * Math.sin(t * 3 + y * 0.35 + j * 1.3 + v * 6);
+        R(fx, y, 5, 2, `rgba(${gR | 0},${gG | 0},${gB | 0},${(0.25 + 0.65 * load) * (1 - f * 0.8) * ripple})`);
+      }
+    }
+    // the reactor's band
+    const a = (0.35 + 0.6 * load) * (0.75 + 0.25 * Math.sin(t * 2.6 + v * 6));
+    ctx.fillStyle = `rgba(111,243,255,${0.16 * a})`;
+    ctx.beginPath(); ctx.ellipse(0, -5, 22, 5, 0, 0, Math.PI * 2); ctx.fill();
+    R(-18, -6, 36, 2, `rgba(140,248,255,${a})`);
+  }
+  if ((t * 0.9 + v) % 1 < 0.5) {                         // the mast lamp
+    ctx.fillStyle = 'rgba(255,74,58,0.3)'; ctx.beginPath(); ctx.arc(11.5, -47, 3, 0, Math.PI * 2); ctx.fill();
+    R(10.5, -48, 2, 2, '#ff4a3a');
+  } else R(10.5, -48, 2, 2, '#5a1a14');
+  ctx.restore();
+}
 const nukeSea = new WeakMap();   // per plant: which way the open sea is, and the nearest water tile
 function nukeSeaOf(b) {
   let s = nukeSea.get(b);
@@ -7125,6 +7214,10 @@ function nukeLoad(b) {
 // body's ground centre, placed so the reactor's front sits a little inland of the pump house (further when the sea
 // is up the screen, so the dome doesn't hide the pump house)
 function nukeGeom(b, z) {
+  if (onMoon(b.i)) {
+    const [tx, ty] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5), p = z * NUKE.px;
+    return { moon: true, tx, ty, dx: 0, dy: 1, flip: 1, p, bx: tx, by: ty + 6 * p };
+  }
   const S = nukeSeaOf(b), x = b.i % W + 0.5, y = ((b.i / W) | 0) + 0.5;
   const [tx, ty] = toScreen(x, y), [ax, ay] = toScreen(x + S.vx, y + S.vy);
   const L = Math.hypot(ax - tx, ay - ty) || 1, dx = (ax - tx) / L, dy = (ay - ty) / L;
@@ -7137,6 +7230,7 @@ function onNuke(b, z, x, y) {
   return Math.abs(x - G.bx) < 48 * p && y > G.by - 62 * p && y < G.by + 8 * p || Math.hypot(x - G.tx, y - G.ty) < Math.max(8, 8 * p);
 }
 function drawNuclear(b, z, k) {
+  if (onMoon(b.i)) return drawMoonNuclear(b, z, k);
   if (!nukeBody) nukeBody = paintNukeBody();
   const G = nukeGeom(b, z), { S, tx, ty, dx, dy, flip, bx, by } = G, p = G.p * k;
   const load = nukeLoad(b), t = game.time, v = hash2(b.i % 9973, 3, 91), on = load > 0.01;
@@ -9019,7 +9113,7 @@ const BUILD_TIPS = {
   burner: () => `Burns wood for power. Bigger cities need power to fill up.`,
   rig: () => `${say('Click', 'Tap')} a cabin or camp to upgrade it: 3x output, runs on power.`,
   solar: () => `Free power, forever.`,
-  nuclear: () => `Huge power from uranium. Goes on the coast.`,
+  nuclear: () => `Huge power from uranium. Goes on the coast, or anywhere on the Moon.`,
   mortar: () => `Shells enemies at war with you, by itself.`,
   turret: () => `Shoots enemy soldiers pushing into your land.`,
   airdef: () => `Shoots down shells and missiles near it.`,
@@ -9407,7 +9501,7 @@ function updateHover() {
   } else if (bdef.gen) {
     html += `<div class="g">+${bdef.gen} MW power${TC ? ' for ' + TC.short : ''}</div>`;
     if (type === 'burner') html += `<div class="d">Burns up to ${CFG.power.burnerWood} wood/s, only as much as is needed</div>`;
-    if (type === 'nuclear') html += `<div class="d">Burns up to ${CFG.power.nukeUranium} uranium/s, only as much as is needed${TC ? ` · ${TC.short} has ${fmtNum(TC.res.uranium || 0)} uranium` : ''}. Must be on the coast.</div>`;
+    if (type === 'nuclear') html += `<div class="d">Burns up to ${CFG.power.nukeUranium} uranium/s, only as much as is needed${TC ? ` · ${TC.short} has ${fmtNum(TC.res.uranium || 0)} uranium` : ''}.${onMoon(t.i) ? '' : ' Must be on the coast.'}</div>`;
   } else if (type === 'rig' || bdef.on) {
     const R = CFG.collectorReach, rate = w => DEP_TYPES.filter(k => w[k]).map(k => `${(w[k] * CFG.prodPerTile[k] * (type === 'rig' ? CFG.power.rigMult : 1)).toFixed(1)} ${DEP_RES[k]}/s`).join(' · ');
     if (type === 'rig' && !onMoon(t.i)) {

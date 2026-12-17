@@ -226,12 +226,20 @@ def a_house3B():
 
 def a_camp():
     s = S()
-    # a drill tripod over a heap of ore, a small dust-covered hut beside it
-    s.rect(17, 23, 12, 4, 'g'); s.rect(18, 22, 9, 1, 'G'); s.px(20, 24, 'F'); s.px(25, 25, 'F'); s.px(22, 23, 'F')
-    s.line(18, 22, 23, 8, 'n'); s.line(28, 22, 23, 8, 'n'); s.line(23, 8, 23, 23, 'm')
-    s.rect(21, 8, 5, 2, 'O'); s.rect(22, 16, 3, 3, 'o')
-    a_hab(s, 9, 26, 7, 6, 25)
-    return finish(s, shadow=(15, 29, 13))
+    # the Moon's mining rig, laid out like the home rig so the game's hammer, lamp and stack fit it: a steel
+    # A-frame over the drill string in the middle, sitting in a dust berm, a little dome on the left with its
+    # vent stack, ore piled on the right
+    s.rect(3, 24, 26, 3, '#8a857c'); s.rect(3, 24, 26, 1, '#b3ada2'); s.rect(3, 26, 26, 1, '#5f5b55')
+    s.line(8, 23, 15, 4, 'M', 2)
+    s.line(23, 23, 16, 4, 'm', 2)
+    s.line(11, 17, 20, 17, 'M')
+    s.line(13, 11, 18, 11, 'M')
+    s.line(10, 20, 21, 14, 'm')
+    s.rect(15, 4, 2, 20, 'n')
+    s.rect(14, 2, 4, 3, 'Y')
+    s.rect(23, 20, 6, 4, 'f'); s.rect(24, 19, 3, 1, 'F'); s.px(23, 21, 'F'); s.px(27, 22, 'F')
+    a_hab(s, 5, 25, 4, 4, 25, door=False)
+    return finish(s, shadow=(16, 29, 13))
 
 
 FINAL = {
