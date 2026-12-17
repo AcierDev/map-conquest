@@ -10077,6 +10077,7 @@ function bindTouchButtons() {
     else if (e.target.closest('.tip-off')) closeTip(true);
   });
   $('bm-tips').addEventListener('click', () => toggleTips());
+  $('bm-x').addEventListener('click', () => toggleBuildMenu(false));
   renderTipsButton();
   $('bm-new').addEventListener('click', () => { if (confirm('Start a new map? This deletes your saved game.')) newGame(); });
 }
@@ -10088,6 +10089,9 @@ function updateHaltButtons() {
 // computers: Fire, Nuke and Drive in a column at the right, under Build / Chat / Leave game, each only while it makes
 // sense (the keys F, K and X still work)
 function updatePcButtons() {
+  const bottomH = $('bottom').offsetHeight, topH = $('topbar').offsetHeight;   // (read first: the menu fits between the bars)
+  if (bottomH !== barH.bottom) { barH.bottom = bottomH; document.body.style.setProperty('--bottom-h', bottomH + 'px'); }
+  if (topH !== barH.top) { barH.top = topH; document.body.style.setProperty('--top-h', topH + 'px'); }
   const show = (id, on) => { const el = document.querySelector(`#tbar [data-act="${id}"]`); if (el && el.hidden !== !on) el.hidden = !on; };
   const nuking = !!game.aiming && game.aimKind === 'nuke', firing = !!game.aiming && !nuking;
   show('fire', firing || silosOf('missile').length > 0);
@@ -10455,7 +10459,7 @@ function renderBuildMenu() {
     el.addEventListener('click', () => {
       if (t.id === menuTab) return;
       markTabSeen(); menuTab = t.id; renderBuildMenu();
-      $('buildmenu').scrollTop = 0;
+      $('buildmenu').scrollTop = 0; $('bm-grid').scrollTop = 0;
     });
     tabs.appendChild(el);
   }
