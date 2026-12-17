@@ -152,9 +152,10 @@ const CFG = {
     // space: ice drills turn polar ice into rocket fuel, launch pads store it (and, next, launch rockets)
     drill:   { cat: 'Space', name: 'Ice drill', cap: 0, unlock: 800, cost: { stone: 20, iron: 25 }, use: 6, fuel: 0.5,
                desc: 'Only on polar ice, or the Moon\'s ice. Drills ice and splits it into rocket fuel: 0.5 fuel/s on full power, and it draws 6 MW. A pipe lays itself to your nearest launch pad in the same country; with no pad, it waits.' },
-    // helium-3: a few glittering deposits on the Moon, worked only by this, and only with a lot of power
-    extractor: { cat: 'Space', name: 'Helium-3 extractor', cap: 0, unlock: 1500, cost: { stone: 200, iron: 150 }, use: 500, on: ['helium'],
-               desc: 'Build it on a helium-3 deposit (only on the Moon): it works the glittering dust within 4 tiles. Runs on 500 MW. No power, no output.' },
+    // helium-3: a few glittering deposits on the Moon, worked only by this, and only with a lot of power: the dust is
+    // baked at furnace heat to drive the gas out, so one extractor takes a whole nuclear plant's output
+    extractor: { cat: 'Space', name: 'Helium-3 extractor', cap: 0, unlock: 1500, cost: { stone: 200, iron: 150 }, use: 2400, on: ['helium'],
+               desc: 'Build it on a helium-3 deposit (only on the Moon): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant\'s worth. No power, no output.' },
     pad:     { cat: 'Space', name: 'Launch pad', cap: 0, unlock: 800, cost: { stone: 80, iron: 60 }, store: { stone: 100, iron: 150 },
                desc: 'Has its own depot (100 stone, 150 iron). Builds a rocket at once, for 100 iron, whenever it has none and you have the iron. Then your ice drills in the same country pump fuel straight into the rocket, 0.5/s for each drill, so more drills fuel it faster. Click a pad to pause or resume it.' },
   },
@@ -6777,7 +6778,7 @@ function drawDetail(V, z) {
     if (b.type === 'port' && RAS.portHouse) { drawPort(b, z, k); continue; }
     if (b.type === 'station' && RAS.stationHouse) { drawRailStation(b, z, k); continue; }
     if (b.type === 'pad' && RAS.padDeck) continue;   // (drawn with its rocket: see drawRockets)
-    drawSprite(skinOf(b.type, b.i), x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * (b.type === 'solar' ? 1.15 : b.type === 'pad' ? 1.7 : 1.25));
+    drawSprite(skinOf(b.type, b.i), x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * (b.type === 'solar' ? 1.15 : b.type === 'pad' ? 1.7 : b.type === 'extractor' ? EXTRACTOR_SIZE : 1.25));
   }
   for (const b of game.buildings) {               // workers out on the tiles, then smoke on top of everything
     const x = b.i % W, y = (b.i / W) | 0;
@@ -6789,6 +6790,7 @@ function drawDetail(V, z) {
     if (x < x0 || x > x1 || y < y0 - 2 || y > y1) continue;
     if (b.type === 'burner') drawBurnerSmoke(b, z * 1.25);
     else if (DRILL_ANIM[b.type]) drawDrill(b, z);
+    else if (b.type === 'extractor') drawKiln(b, z * popScale(b));
   }
   for (const b of game.buildings) {               // nuclear plants last: big, and their steam goes over everything
     if (b.type !== 'nuclear') continue;
@@ -7051,6 +7053,32 @@ function drawSettlementDetail(b, z) {
 }
 // A wood burner's chimney puffs smoke while it burns: thick and steady at full load, a thin wisp when it's
 // barely needed, nothing when it's idle or out of wood. Puffs rise, swell, darken to grey and drift off.
+// The helium-3 extractor's kiln at work: its coils and hot end pulse with light, heat shimmers up off it, and the
+// radiators behind glow with the waste heat. Dark when it has no power. Drawing only.
+const EXTRACTOR_SIZE = 2.4;                       // tiles across: a big plant (its sprite is 64x64)
+function drawKiln(b, z) {
+  const e = effortOf(b);
+  if (e <= 0.01) return;
+  const S = z * EXTRACTOR_SIZE, p = S / 64, [sx, sy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
+  const ox = sx - S / 2, oy = sy - S / 2, t = game.time, v = hash2(b.i % 9973, 5, 93);
+  const pulse = 0.75 + 0.25 * Math.sin(t * 3.1 + v * 6);
+  ctx.globalCompositeOperation = 'lighter';
+  const glow = (x, y, rx, ry, col, a) => {
+    const g = ctx.createRadialGradient(ox + x * p, oy + y * p, 0, ox + x * p, oy + y * p, rx * p);
+    g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = g; ctx.save(); ctx.translate(ox + x * p, oy + y * p); ctx.scale(1, ry / rx); ctx.translate(-(ox + x * p), -(oy + y * p));
+    ctx.beginPath(); ctx.arc(ox + x * p, oy + y * p, rx * p, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  };
+  glow(34, 43, 20, 8, '255,120,50', 0.35 * e * pulse);          // the kiln's coils
+  glow(47, 43, 7, 6, '255,220,150', 0.55 * e * pulse);           // its white-hot end
+  glow(29, 36, 16, 6, '255,90,50', 0.18 * e);                    // the radiators' feet
+  ctx.globalCompositeOperation = 'source-over';
+  for (let k = 0; k < 6; k++) {                                  // heat shimmering up off the drum
+    const f = (t * 0.6 + k / 6 + v) % 1, x = 24 + (k * 37 % 24) + Math.sin(f * 6 + k) * 1.5, y = 38 - f * 16, s = (1 + f * 2) * p;
+    ctx.fillStyle = `rgba(255,200,150,${0.3 * e * (1 - f)})`;
+    ctx.fillRect(ox + x * p - s / 2, oy + y * p - s / 2, s, s);
+  }
+}
 function drawBurnerSmoke(b, size) {
   let load = 1;                                    // an AI nation's burner just always runs
   if (owner[b.i]) {
@@ -9151,7 +9179,7 @@ const BUILD_TIPS = {
   settlement: () => `Houses more people. Must be 10 tiles from your other cities.`,
   cabin: () => `Put it in a forest. Cuts wood within 4 tiles.`,
   camp: () => `Put it on rocks. Mines stone, iron or uranium within 4 tiles.`,
-  extractor: () => `Put it on the Moon's glittering helium-3 dust. Needs 500 MW.`,
+  extractor: () => `Put it on the Moon's glittering helium-3 dust. Needs 2,400 MW: a whole nuclear plant.`,
   station: () => `Launch a truck from it. Where the truck settles, rail runs back here.`,
   port: () => `Goes on the coast. Launch a boat from it. Where it lands, ships run back here.`,
   bridge: () => `${say('Click', 'Tap')} your coast, then the land across the water.`,

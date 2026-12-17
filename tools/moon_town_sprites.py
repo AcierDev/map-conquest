@@ -244,44 +244,73 @@ def a_camp():
 
 
 def extractor():
-    """The helium-3 extractor: a processing plant. A hopper of silver dust on the left feeds a conveyor up into a
-    long steel factory hall with a sawtooth roof; two tall separation columns and a silver sphere tank for the
-    helium stand behind it on the right, joined by pipes, and a vent stack on the roof."""
+    """The helium-3 extractor, drawn at 64x64 (it stands bigger than a 1-tile building): a plant that bakes the gas
+    out of moon dust, and looks it. A pylon and a substation feed thick cables into a long rotary kiln wrapped in
+    glowing induction coils, white-hot at its far end; a hopper of silver dust feeds it, radiator panels behind it
+    glow with the waste heat, and separation columns and a silver sphere tank take the helium-3 off."""
+    old = ps.N
+    ps.N = 64
     s = S()
-    # behind: the separation columns, the sphere tank and the vent stack
-    for x, top in ((19, 5), (23, 8)):
-        s.rect(x, top, 3, 22 - top, '#c9d0d6'); s.rect(x, top, 1, 22 - top, '#eef1f4'); s.rect(x + 2, top, 1, 22 - top, '#8d96a0')
-        s.rect(x - 1, top, 5, 1, '#6b747d')
-        for y in range(top + 3, 20, 4):
-            s.rect(x, y, 3, 1, '#8d96a0')
-    s.rect(20, 3, 1, 2, 'n'); s.px(20, 2, 'x')
-    for dy in range(-4, 5):
-        hw = round((20 - dy * dy) ** 0.5)
-        for x in range(27 - hw, 27 + hw + 1):
-            tt = (x - 27) / max(hw, 1)
-            s.px(x, 15 + dy, '#f4f7fb' if tt < -0.3 and dy < 1 else '#c4cbd8' if tt < 0.4 else '#8d96a8')
-    s.px(25, 13, '#ffffff')
-    s.rect(25, 19, 1, 4, 'n'); s.rect(29, 19, 1, 4, 'n')
-    s.rect(22, 11, 2, 1, '#6b747d'); s.rect(26, 21, 3, 1, '#6b747d')
-    # the factory hall: steel walls, a sawtooth roof with skylights, a row of lit windows, a loading door
-    s.rect(7, 16, 18, 11, '#7d8b9a'); s.rect(7, 16, 18, 1, '#97a5b3'); s.rect(23, 16, 2, 11, '#64717f')
-    for x in range(8, 23, 3):
-        s.rect(x, 17, 1, 10, '#6f7d8c')
-    for k in range(3):                                                         # sawtooth roof
-        x0 = 7 + k * 6
-        for r in range(4):
-            s.rect(x0 + r, 15 - r, 6 - r, 1, '#4c5664')
-        s.rect(x0 + 4, 12, 1, 3, '#9fd3ee')
-    for x in range(9, 22, 3):
-        s.rect(x, 19, 2, 2, 'y')
-    s.rect(14, 22, 5, 5, '#3a4450'); s.rect(14, 22, 5, 1, '#f2c14e')
-    s.rect(9, 9, 2, 6, '#5f666d'); s.rect(9, 8, 2, 1, '#454c55')             # roof vent stack
-    # the hopper of glittering dust and the conveyor up into the hall
-    s.line(4, 22, 9, 17, 'n'); s.line(4, 23, 9, 18, '#6b747d')
-    s.rect(1, 20, 6, 7, '#5f666d'); s.rect(1, 20, 6, 1, '#7d858f')
-    s.rect(2, 18, 4, 2, '#c4cbd8'); s.px(3, 18, '#ffffff'); s.px(5, 19, '#ffffff')
-    s.rect(0, 27, 32, 1, '#5f5b55')
-    return finish(s, shadow=(16, 29, 15))
+    # the pad
+    s.rect(1, 55, 62, 4, '#8a857c'); s.rect(1, 55, 62, 1, '#b3ada2'); s.rect(1, 58, 62, 1, '#5f5b55')
+    # behind: radiator panels shedding the kiln's heat, glowing red at their feet
+    for x in range(17, 42, 6):
+        s.rect(x - 1, 14, 6, 27, '#2b3038')
+        s.rect(x, 15, 4, 25, '#d9dde0'); s.rect(x, 15, 1, 25, '#f3f5f6'); s.rect(x + 3, 15, 1, 25, '#a9b0b7')
+        for y in range(30, 40):
+            f = (y - 30) / 10
+            s.rect(x, y, 4, 1, '#e0603a' if f > 0.6 else '#d98a6a' if f > 0.3 else '#dcc0b4')
+    # the separation columns and the sphere tank
+    for x, top in ((45, 9), (50, 15)):
+        s.rect(x, top, 4, 45 - top, '#c9d0d6'); s.rect(x, top, 1, 45 - top, '#eef1f4'); s.rect(x + 3, top, 1, 45 - top, '#8d96a0')
+        s.rect(x - 1, top, 6, 1, '#6b747d')
+        for y in range(top + 4, 44, 5):
+            s.rect(x, y, 4, 1, '#8d96a0')
+    s.rect(46, 6, 1, 3, 'n'); s.px(46, 5, 'x')
+    for dy in range(-7, 8):
+        hw = round((56 - dy * dy) ** 0.5)
+        for x in range(56 - hw, 56 + hw + 1):
+            tt = (x - 56) / max(hw, 1)
+            s.px(x, 44 + dy, '#f4f7fb' if tt < -0.3 and dy < 1 else '#c4cbd8' if tt < 0.4 else '#8d96a8')
+    s.px(52, 40, '#ffffff'); s.px(53, 40, '#ffffff')
+    s.rect(52, 51, 1, 4, 'n'); s.rect(60, 51, 1, 4, 'n')
+    # the power: a lattice pylon and a substation, cables sagging over to the kiln
+    s.line(4, 54, 7, 12, 'n'); s.line(10, 54, 7, 12, 'n'); s.line(5, 40, 9, 40, 'n'); s.line(6, 28, 8, 28, 'n')
+    s.line(5, 46, 9, 34, '#6b747d'); s.line(9, 46, 5, 34, '#6b747d')
+    s.rect(2, 14, 11, 1, 'n')
+    for x in (2, 7, 12):
+        s.rect(x, 15, 1, 2, '#e8ecef')
+    for k, x0 in enumerate((2, 12)):
+        for x in range(x0, 20):
+            sag = round(((x - x0) / max(1, 20 - x0)) * 18 + 3 * (1 - ((x - x0) / max(1, 20 - x0) * 2 - 1) ** 2))
+            s.px(x, 17 + sag + k, 'k')
+    s.rect(11, 42, 9, 12, '#5f6b7d'); s.rect(11, 42, 9, 1, '#7c8fa4'); s.rect(18, 42, 2, 12, '#3f4857')
+    for x in range(12, 18, 2):
+        s.rect(x, 44, 1, 8, '#7c8fa4')
+    for x in (12, 15, 18):
+        s.rect(x, 39, 1, 3, '#e8ecef'); s.px(x, 38, '#b9c2ca')
+    s.rect(14, 47, 3, 3, 'Y'); s.px(15, 48, 'k')
+    # the hopper of glittering dust over the kiln's cool end
+    s.line(19, 33, 25, 33, 'n')
+    for r in range(6):
+        s.rect(19 + r // 2, 34 + r, 8 - r, 1, '#5f666d')
+    s.rect(19, 32, 8, 2, '#c4cbd8'); s.px(20, 32, '#ffffff'); s.px(24, 33, '#ffffff')
+    # the rotary kiln: a long steel drum on two stands, wrapped in glowing coils, white-hot at its far end
+    for x in (26, 40):
+        s.rect(x, 48, 3, 6, 'n'); s.rect(x - 1, 53, 5, 1, 'n')
+    for x in range(20, 50):
+        hot = (x - 20) / 30
+        s.rect(x, 39, 1, 9, '#7d858f'); s.px(x, 39, '#b3b9be'); s.px(x, 47, '#4c535b')
+        if hot > 0.75:
+            s.rect(x, 41, 1, 5, '#ffe9a8' if hot > 0.9 else '#ffb347')
+    for x in range(22, 46, 4):
+        s.rect(x, 39, 2, 9, '#c8562e'); s.rect(x, 40, 2, 7, '#ff8a3d'); s.px(x, 43, '#ffd27a')
+    s.rect(49, 38, 3, 11, '#4c535b'); s.rect(50, 40, 1, 7, '#ffd27a')
+    s.outline()
+    s.sh = set()
+    img = s.image()
+    ps.N = old
+    return img
 
 
 FINAL = {
