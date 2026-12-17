@@ -63,7 +63,7 @@ const CFG = {
   // and at least this much if home has it: enough for a cabin and a camp.
   expeditionKit: { wood: 40, stone: 40 },
   // what one train / ship carries per trip. Goods and people ride the vehicle, so long routes deliver slower and later.
-  vehicles: { rail: { cargo: 30, people: 20 }, sea: { cargo: 40, people: 16 }, rocket: { cargo: 40, people: 15 } },
+  vehicles: { rail: { cargo: 30, people: 20 }, sea: { cargo: 80, people: 16 }, rocket: { cargo: 40, people: 15 } },   // a cargo ship holds most: slower than a train (9 vs 12 tiles/s), but carries well over twice as much
   // Smart shipments: each country wants `base` of each resource in stock (or `keep` x its storage, if that's more);
   // an ice colony (polar ice, drills or a launch pad) wants `ice` on top. Trains and ships carry goods from countries
   // with more than they want to the ones down the line that are short (see loadAt).
@@ -10775,6 +10775,37 @@ function shownRes(C, r) {
   hudShown[r] = sh;
   return sh;
 }
+// (computers only, screen only) a soft line under each resource with goods on a train, ship or shuttle heading to C:
+// "🚂 +60 on the way", and on hover how much, from where, by what and about how soon. One pass over the links.
+const WAY_RES = ['wood', 'stone', 'iron', 'uranium', 'helium'];
+const WAY_ICON = { rail: '🚂', sea: '🚢', rocket: '🚀' }, WAY_BY = { rail: 'train', sea: 'ship', rocket: 'supply shuttle' };
+const wayShown = {};                              // resource -> what the line and its tooltip last said
+const wayEta = e => e < 10 ? `${Math.max(1, Math.ceil(e))} s` : (e = Math.round(e / 5) * 5) < 60 ? `${e} s` : secs(e);   // rounded to 5 s so it doesn't flicker
+function showOnWay(C) {
+  const by = {};
+  for (const L of game.links) {
+    if (!L.cargo || liveCountry(L.to) !== C) continue;
+    const from = liveCountry(L.cargo.from ?? -1), eta = Math.abs((L.dir > 0 ? L.path.length - 1 : 0) - L.t) / linkSpeed(L);
+    for (const r of WAY_RES) if (L.cargo[r] >= 1) (by[r] || (by[r] = [])).push({ n: L.cargo[r], from, kind: L.kind, eta });
+  }
+  for (const r of WAY_RES) {
+    const el = $('way-' + r);
+    if (!el) continue;
+    const list = by[r];
+    let text = '', tip = '';
+    if (list) {
+      list.sort((a, b) => a.eta - b.eta);
+      const n = list.reduce((a, s) => a + s.n, 0), kinds = new Set(list.map(s => s.kind));
+      text = `${kinds.size === 1 ? WAY_ICON[list[0].kind] : '📦'} +${fmtNum(n)} on the way`;
+      tip = list.map(s => `${fmtNum(s.n)} ${r} from ${s.from ? s.from.short : 'another country'} by ${WAY_BY[s.kind] || 'ship'}, about ${wayEta(s.eta)}`).join('\n');
+    }
+    const key = text + '|' + tip;
+    if (wayShown[r] === key) continue;
+    wayShown[r] = key;
+    el.textContent = text; el.title = tip;
+    el.classList.toggle('on', !!text);
+  }
+}
 function updateHud() {
   const C = activeCountry();
   if (!C) return;                                  // game over: nothing left to show
@@ -10785,8 +10816,9 @@ function updateHud() {
   $('country-count').textContent = alive > 1 ? `${mine.indexOf(C) + 1} of ${alive}` : '';
   const inc = incomingTo(C);
   const fromTxt = [...inc.bySrc].map(([s, n]) => `${s.short} (${fmtNum(n)})`).join(', ');
+  if (!TOUCH) showOnWay(C);
   for (const r of ['wood', 'stone', 'iron']) {
-    $('val-' + r).innerHTML = fmtNum(shownRes(C, r)) + (inc[r] >= 1 ? `<span class="incoming" title="On its way by ship or train${fromTxt ? ' from ' + fromTxt : ''}">+${fmtNum(inc[r])}</span>`
+    $('val-' + r).innerHTML = fmtNum(shownRes(C, r)) + (inc[r] >= 1 && TOUCH ? `<span class="incoming" title="On its way by ship or train${fromTxt ? ' from ' + fromTxt : ''}">+${fmtNum(inc[r])}</span>`
       : askOf(C, r) >= 1 ? `<span class="incoming" style="color:var(--bad)" title="${C.short} asked your empire for ${Math.ceil(askOf(C, r))} ${r}: ships and trains bring it as soon as a country can spare it">asked</span>` : '');
     {                                               // every store has a ceiling: show it, and how full it is
       $('val-' + r).style.whiteSpace = 'nowrap';
