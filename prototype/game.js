@@ -3310,6 +3310,25 @@ function buildPipes() {
     e.n += e.b.type === 'drill' ? 1 : 0;
     if (e.up) e.up.n += e.n;
   }
+  // and so a field of drills looks like one even lattice, not a comb: each drill is also piped to its next neighbour
+  // on its network to the right and below (within 6 tiles, at most 2 off the line). Only for the look: the fuel takes
+  // the tree above.
+  for (const net of pipeNets) {
+    const ds = net.drills.map(b => [b.i % W, (b.i / W) | 0]);
+    for (const [ax, ay] of ds) for (const across of [true, false]) {
+      let bb = null, bd = Infinity;
+      for (const [bx, by] of ds) {
+        const along = across ? bx - ax : by - ay, off = Math.abs(across ? by - ay : bx - ax);
+        if (along <= 0 || along > 6 || off > 2 || along + off >= bd) continue;
+        bd = along + off; bb = [bx, by];
+      }
+      if (!bb) continue;
+      const pts = [[ax, ay], across ? [bb[0], ay] : [ax, bb[1]], bb].filter((q, k, a) => k === 0 || q[0] !== a[k - 1][0] || q[1] !== a[k - 1][1]);
+      const at = [0];
+      for (let k = 1; k < pts.length; k++) at.push(at[k - 1] + Math.abs(pts[k][0] - pts[k - 1][0]) + Math.abs(pts[k][1] - pts[k - 1][1]));
+      pipes.push({ net, pts, at, len: at[at.length - 1], up: null, kids: [], n: 1, q: 0, link: true });
+    }
+  }
   pipesDirty = false;
 }
 const pipeNetOf = i => { if (pipesDirty) buildPipes(); const e = pipeEdge.get(i); return e ? e.net : null; };
@@ -3359,6 +3378,7 @@ function drawPipes(z) {
   }
   if (z >= 1.2) {                                  // frosty collars where a pipe joins another
     for (const e of pipes) {
+      if (e.link) continue;
       const [x, y] = e.pts[e.pts.length - 1], [sx, sy] = toScreen(x + 0.5, y + 0.5), r = wOf(e.up || e) * 0.5 + 1.5;
       ctx.fillStyle = 'rgba(18,34,52,0.85)'; ctx.fillRect(sx - r - 1, sy - r - 1, 2 * r + 2, 2 * r + 2);
       ctx.fillStyle = '#e9f6fc'; ctx.fillRect(sx - r, sy - r, 2 * r, 2 * r);
