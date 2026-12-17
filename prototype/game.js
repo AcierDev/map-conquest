@@ -9820,6 +9820,7 @@ function updateHover() {
     }
     tip.style.display = 'none'; return;
   }
+  if (TOUCH) { tip.style.display = 'none'; return; }   // phones: no card while placing (a blocked tap says why in a toast)
   if (game.tool === 'bridge') { const [html, bad] = bridgeTip(t); placeTip(html, bad); return; }
   const type = game.tool, bdef = CFG.buildings[type];
   const why = canBuild(t.i, type);
