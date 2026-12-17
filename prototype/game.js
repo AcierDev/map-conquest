@@ -185,8 +185,9 @@ const CFG = {
     flight: { mu: 1.08e6, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 1200, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40,
       // Over a world's map a rocket has a height: it crosses the rim `entryH` up and comes down at `homeG` over your
       // world, `moonG` over the Moon (also the Moon's pull at its surface). `lift`: the share of the engine's push that holds it up.
-      // `sink`, `airBrake`: how hard the air slows a fall, and a glide across the ground, at home. Touching down faster than `land` is a crash.
-      homeG: 1.5, moonG: 0.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 3, land: { v: 8, vh: 8 } } },
+      // `sink`, `airBrake`: how hard the air slows a fall, and a glide across the ground, at home (strong: re-entry is hot, and the
+      // air takes most of the speed off a rocket coming in from space). Touching down faster than `land` is a crash.
+      homeG: 1.5, moonG: 0.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 8, vh: 8 } } },
   power: { burnerWood: 0.25, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 },   // uranium a nuclear plant burns a second at full output
   // AI nations. Their land costs the same to claim as anyone's; their cities defend the land in their zones (CFG.settlement).
   // Their cities count as fully powered. A nation that is nearly full upgrades one of its cities, up to `maxLevel`
@@ -2531,7 +2532,7 @@ function flightStatus(f) {
 function predictPath(f) {
   const s = { x: f.x, y: f.y, vx: f.vx, vy: f.vy, over: f.over || 0, h: f.h || 0, vh: f.vh || 0, gx: f.gx, gy: f.gy, gvx: f.gvx, gvy: f.gvy, landed: false, m: rocketMass(f) };
   const pts = [], grid = s.over === FLY_MOON;
-  let t = game.time, ang = 0, prev = Math.atan2(s.y - DISK.cy, s.x - DISK.cx), ghost = null;
+  let t = game.time, ang = 0, prev = Math.atan2(s.y - DISK.cy, s.x - DISK.cx), ghost = null, entry = null;
   const put = () => pts.push(s.over === FLY_MOON ? (grid ? [s.gx, s.gy] : gridToWorldAt(s.gx, s.gy, ghost)) : [s.x, s.y]);
   for (let k = 0; k < 4000; k++) {
     const h = s.over ? 0.1 : 0.2, was = s.over;
@@ -2539,10 +2540,16 @@ function predictPath(f) {
     t += h;
     if (s.over === FLY_MOON && was !== FLY_MOON && !grid) ghost = moonAt(t);
     if (grid && s.over !== FLY_MOON) return { pts, end: 'away', grid };       // flies off the Moon's edge
-    // from space, the path stops where it comes back down over your world's rim: re-entry (what follows is over the map)
-    if (!f.over && !was && s.over === FLY_HOME) { pts.push([s.x, s.y]); return { pts, end: 'entry', grid, ghost, t: t - game.time }; }
+    // from space, where it comes down over a world's rim: re-entry at home, arrival on the Moon. The path goes on over
+    // the ground from there, to where it touches down (`entry` marks the spot, and `first` the point it is at)
+    if (!was && s.over) { put(); entry = { first: pts.length - 1, t: t - game.time, moon: s.over === FLY_MOON }; continue; }
+    if (entry && was && !s.over) { put(); return { pts, end: 'skip', entry, grid, ghost, t: t - game.time }; }   // too fast: back out to space
     if (k % 3 === 0) put();
-    if (ev === 'touch') { put(); return { pts, end: 'land', kind: touchKind(s), grid, ghost, t: t - game.time }; }
+    if (ev === 'touch') {
+      put();
+      const across = s.over === FLY_MOON ? Math.hypot(s.gvx, s.gvy) : Math.hypot(s.vx, s.vy);
+      return { pts, end: 'land', kind: touchKind(s), across, down: Math.max(0, -s.vh), entry, grid, ghost, t: t - game.time };
+    }
     if (!s.over) {
       const a = Math.atan2(s.y - DISK.cy, s.x - DISK.cx);
       let da = a - prev; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
@@ -2787,6 +2794,7 @@ const drawRocketImg = size => {
   ctx.drawImage(img, -size / 2, -size / 2, size, size);
   ctx.imageSmoothingEnabled = sm;
 };
+let flyPred = null;   // (the path drawn for the rocket you fly: only for the camera, never part of the game)
 function drawFlights(z) {
   const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
   const fdt = stepRfx(); RFX.dt = fdt;
@@ -2804,44 +2812,66 @@ function drawFlights(z) {
     }
     if (!f.landed && (mine || f.orbit)) {          // where it is going: a dotted line
       const P = predictPath(f), at = P.grid ? (x, y) => toScreen(...moonToWorld(x, y)) : toScreen;
-      const land = P.end === 'land', good = land && P.kind === 'ok', entry = P.end === 'entry';
+      const land = P.end === 'land', L = CFG.rocket.flight.land, E = P.entry;
+      // how the touchdown goes: green gently, gold a little too fast, red too fast (or the ocean)
+      const worst = land ? Math.max(P.across / L.v, P.down / L.vh) : 0;
+      const good = land && P.kind === 'ok', close = land && P.kind === 'fast' && worst <= 1.4;
+      const xCol = good ? '#7be08a' : close ? '#f2c14e' : '#ff7a6b';
+      if (mine) flyPred = { P, f };
       if (P.ghost && mine) {                        // the Moon where it will be when you get there
         const [gx, gy] = toScreen(P.ghost.x, P.ghost.y);
         ctx.setLineDash([6, 6]); ctx.strokeStyle = 'rgba(207,214,224,0.55)'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(gx, gy, MOON.r * z, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
       }
-      ctx.fillStyle = land && !good ? 'rgba(255,122,107,0.85)' : entry ? (mine ? 'rgba(255,190,120,0.9)' : 'rgba(255,190,120,0.4)') : mine ? 'rgba(200,230,255,0.85)' : 'rgba(200,230,255,0.35)';
-      const dot = mine ? 2 : 1.4, col = ctx.fillStyle, over = f.over || P.ghost || land;   // (over the ground: dark-rimmed, to show on land)
+      // the dots: pale blue through space; over the ground (after re-entry, or flying over it now) the colour of
+      // how it will land, dark-rimmed to show on the map, and orange if it skips back out
+      const spaceCol = mine ? 'rgba(200,230,255,0.85)' : 'rgba(200,230,255,0.35)';
+      const groundCol = land ? (good ? 'rgba(123,224,138,0.9)' : close ? 'rgba(242,193,78,0.9)' : 'rgba(255,122,107,0.9)') : 'rgba(255,190,120,0.9)';
+      const dot = mine ? 2 : 1.4, first = E ? E.first : f.over ? 0 : Infinity;
       for (let k = 0; k < P.pts.length; k += 2) {
-        const [sx, sy] = at(P.pts[k][0], P.pts[k][1]);
-        if (over) { ctx.fillStyle = 'rgba(4,6,12,0.6)'; ctx.fillRect(sx - dot / 2 - 1, sy - dot / 2 - 1, dot + 2, dot + 2); ctx.fillStyle = col; }
+        const [sx, sy] = at(P.pts[k][0], P.pts[k][1]), ground = k >= first;
+        if (ground) { ctx.fillStyle = 'rgba(4,6,12,0.6)'; ctx.fillRect(sx - dot / 2 - 1, sy - dot / 2 - 1, dot + 2, dot + 2); }
+        ctx.fillStyle = ground ? (mine ? groundCol : 'rgba(255,190,120,0.4)') : spaceCol;
         ctx.fillRect(sx - dot / 2, sy - dot / 2, dot, dot);
       }
-      if (land && P.pts.length) {                   // an X where it will touch down: green if gently, red if not
+      const label = (lines, x, y, align) => {       // a line or two of text by a mark, dark-edged to read over anything
+        ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,6,12,0.85)';
+        lines.forEach(([txt, col, small], k) => {
+          ctx.font = `600 ${small ? 10 : 11}px 'Segoe UI', Arial, sans-serif`;
+          const ly = y + (k - (lines.length - 1) / 2) * 13;
+          ctx.strokeText(txt, x, ly); ctx.fillStyle = col; ctx.fillText(txt, x, ly);
+        });
+      };
+      if (E && !f.over && P.pts[E.first]) {          // where it comes down over a world's rim: a glowing ring
+        const [cx, cy] = at(...P.pts[E.first]), q = mine ? 7 : 4.5;
+        ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(4,6,12,0.8)'; ctx.beginPath(); ctx.arc(cx, cy, q, 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = 2.5; ctx.strokeStyle = E.moon ? '#cfd6e0' : '#ffa64d'; ctx.stroke();
+        ctx.fillStyle = E.moon ? 'rgba(235,240,248,0.9)' : 'rgba(255,220,150,0.9)'; ctx.beginPath(); ctx.arc(cx, cy, q * 0.35, 0, Math.PI * 2); ctx.fill();
+        if (mine) {
+          const [ox, oy] = E.moon ? at(P.ghost.x, P.ghost.y) : toScreen(DISK.cx, DISK.cy), out = Math.atan2(cy - oy, cx - ox);
+          label([[`${E.moon ? 'Arrival' : 'Re-entry'} in ${Math.ceil(E.t)} s`, E.moon ? '#e6ebf2' : '#ffc07a']],
+            cx + Math.cos(out) * (q + 8), cy + Math.sin(out) * (q + 8), Math.cos(out) < -0.3 ? 'right' : Math.cos(out) > 0.3 ? 'left' : 'center');
+        }
+      }
+      if (land && P.pts.length) {                   // an X where it will touch down, with how fast it will be going
         const [cx, cy] = at(...P.pts[P.pts.length - 1]), q = mine ? 8 : 5;
         ctx.lineCap = 'round';
         ctx.strokeStyle = 'rgba(4,6,12,0.8)'; ctx.lineWidth = 5;
         ctx.beginPath(); ctx.moveTo(cx - q, cy - q); ctx.lineTo(cx + q, cy + q); ctx.moveTo(cx + q, cy - q); ctx.lineTo(cx - q, cy + q); ctx.stroke();
-        ctx.strokeStyle = good ? '#7be08a' : '#ff7a6b'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.lineCap = 'butt';
+        ctx.strokeStyle = xCol; ctx.lineWidth = 2.5; ctx.stroke(); ctx.lineCap = 'butt';
         if (mine) {
-          ctx.font = "600 11px 'Segoe UI', Arial, sans-serif"; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-          const txt = good ? `Lands in ${Math.ceil(P.t)} s` : P.kind === 'water' ? 'Ocean' : 'Too fast';
-          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText(txt, cx + q + 5, cy);
-          ctx.fillStyle = good ? '#7be08a' : '#ff9a8a'; ctx.fillText(txt, cx + q + 5, cy);
+          const speeds = `across ${Math.round(P.across)} · falling ${Math.round(P.down)} (safe under ${L.v})`;
+          const head = P.kind === 'water' ? 'Ocean: it would sink' : good ? `Lands gently in ${Math.ceil(P.t)} s`
+            : `Too fast: ${Math.round(Math.max(P.across, P.down))}`;
+          const hud = document.getElementById('flight-hud'), edge = hud && hud.offsetParent !== null ? hud.getBoundingClientRect().left : cw, right = cx + q + 220 < edge;
+          label([[head, P.kind === 'water' ? '#ff9a8a' : good ? '#7be08a' : close ? '#f2c14e' : '#ff9a8a'], [speeds, '#cfd6e0', true]],
+            right ? cx + q + 6 : cx - q - 6, cy, right ? 'left' : 'right');
         }
       }
-      if (entry && P.pts.length) {                  // where it comes back down into the air over your world: a glowing ring
-        const [cx, cy] = at(...P.pts[P.pts.length - 1]), q = mine ? 7 : 4.5;
-        ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(4,6,12,0.8)'; ctx.beginPath(); ctx.arc(cx, cy, q, 0, Math.PI * 2); ctx.stroke();
-        ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffa64d'; ctx.stroke();
-        ctx.fillStyle = 'rgba(255,220,150,0.9)'; ctx.beginPath(); ctx.arc(cx, cy, q * 0.35, 0, Math.PI * 2); ctx.fill();
-        if (mine) {
-          const out = Math.atan2(cy - toScreen(DISK.cx, DISK.cy)[1], cx - toScreen(DISK.cx, DISK.cy)[0]), lx = cx + Math.cos(out) * (q + 8), ly = cy + Math.sin(out) * (q + 8);
-          ctx.font = "600 11px 'Segoe UI', Arial, sans-serif"; ctx.textAlign = Math.cos(out) < -0.3 ? 'right' : Math.cos(out) > 0.3 ? 'left' : 'center'; ctx.textBaseline = 'middle';
-          const txt = `Re-entry in ${Math.ceil(P.t)} s`;
-          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText(txt, lx, ly);
-          ctx.fillStyle = '#ffc07a'; ctx.fillText(txt, lx, ly);
-        }
+      if (P.end === 'skip' && mine && P.pts.length) {   // too fast and too shallow: the air can't hold it, and it leaves again
+        const [cx, cy] = at(...P.pts[P.pts.length - 1]);
+        ctx.fillStyle = '#ffa64d'; ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
+        label([['Skips back out to space', '#ffc07a'], ['come in steeper, or slow down', '#cfd6e0', true]], cx + 10, cy, 'left');
       }
       const o = orbitOf(f.x, f.y, f.vx, f.vy);
       if (mine && !f.over && o.e > 0.02 && Math.hypot(f.x - DISK.cx, f.y - DISK.cy) > DISK.R) {   // mark the high and low points
@@ -2867,6 +2897,13 @@ function drawFlights(z) {
       ctx.fillStyle = `rgba(0,0,0,${clamp(0.5 - hgt / 250, 0.25, 0.5)})`;
       ctx.beginPath(); ctx.ellipse(0, 0, sh * 0.45, sh * 1.35, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
+    }
+    const heat = f.over === FLY_HOME && !f.landed ? Math.exp(-Math.max(0, f.h) / CFG.rocket.flight.scaleH) * Math.hypot(f.vx, f.vy) ** 3 / 4000 : 0;
+    if (heat > 0.05) {                               // hot re-entry: the air it pushes through glows round it
+      const hr = size * (0.9 + Math.min(heat, 3) * 0.35), a = Math.min(0.85, heat * 0.5);
+      const gl = ctx.createRadialGradient(sx, sy, 0, sx, sy, hr);
+      gl.addColorStop(0, `rgba(255,236,190,${a})`); gl.addColorStop(0.45, `rgba(255,150,60,${a * 0.7})`); gl.addColorStop(1, 'rgba(255,90,30,0)');
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(sx, sy, hr, 0, Math.PI * 2); ctx.fill();
     }
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(rot);
     drawRocketImg(size);                             // (its fire is drawn under it, by drawFire)
@@ -3088,6 +3125,18 @@ function parkRocket() {
   act({ t: 'engine', id: f.n, on: false }); game.flying = null;
   toast(say(`Rocket ${f.n} parked: engine off, it keeps going. Click it (or press X) to fly it again.`, `Rocket ${f.n} parked: engine off, it keeps going. Tap it to fly it again.`));
 }
+// Over the ground: how high, and how fast it's falling and moving across, each against the safe landing speed
+function landMeters(f) {
+  if (!f.over || f.landed) return '';
+  const L = CFG.rocket.flight.land, across = f.over === FLY_MOON ? Math.hypot(f.gvx, f.gvy) : Math.hypot(f.vx, f.vy), down = Math.max(0, -f.vh);
+  const row = (name, v, lim) => {
+    const col = v <= lim ? '#7be08a' : v <= lim * 1.4 ? '#f2c14e' : '#ff7a6b', full = lim * 3;
+    return `<div style="display:flex;justify-content:space-between"><span style="opacity:0.75">${name}</span><b style="color:${col}">${v.toFixed(1)}</b></div>
+    <div style="position:relative;height:6px;background:rgba(255,255,255,0.12);border-radius:3px;margin:2px 0 5px"><div style="height:100%;width:${(clamp(v / full, 0, 1) * 100).toFixed(0)}%;background:${col};border-radius:3px"></div><div style="position:absolute;left:${(lim / full * 100).toFixed(0)}%;top:-2px;width:2px;height:10px;background:#fff;opacity:0.7"></div></div>`;
+  };
+  return `<div style="display:flex;justify-content:space-between;opacity:0.75;margin-top:2px"><span>HEIGHT</span><span>${Math.max(0, Math.round(f.h))}</span></div>` +
+    row('FALLING', down, L.vh) + row('ACROSS', across, L.v) + `<div style="opacity:0.55;font-size:10px;margin:-2px 0 3px">white mark: safe landing speed (${L.v})</div>`;
+}
 function flightHud() {
   let el = document.getElementById('flight-hud');
   const small = TOUCH || innerWidth < 700;
@@ -3130,7 +3179,7 @@ function flightHud() {
     <div style="opacity:0.6;font-size:11px;margin-top:4px">${TOUCH ? 'Engine on / off · ▲ ▼ throttle · ◀ ▶ turn · tap a parked rocket to fly it' : 'Space engine on / off · E / Q throttle · A / D turn · Shift full throttle · Esc park · click a parked rocket (or X) to fly it'}</div></div>`;
   const html = `<div style="font-size:${small ? 12 : 13}px;letter-spacing:0.04em">ROCKET ${f.n} · <span style="color:${stCol}">${st.toUpperCase()}</span></div>
     <div style="margin-top:3px;display:flex;justify-content:space-between"><span>ENGINE <b style="color:${f.engine ? (f.fuel > 0 ? '#ff9a3c' : '#ff7a6b') : '#97a3b6'}">${f.engine ? (f.fuel > 0 ? 'ON' : 'NO FUEL') : 'OFF'}</b></span><span style="opacity:0.75">${Math.round(f.throttle * 100)}%</span></div>${bar(f.throttle, f.engine ? '#ff9a3c' : 'rgba(255,154,60,0.35)')}
-    <div style="display:flex;justify-content:space-between;opacity:0.75"><span>FUEL</span><span>${Math.round(f.fuel / CFG.rocket.tank * 100)}%</span></div>${bar(f.fuel / CFG.rocket.tank, '#5fc4f0')}
+    <div style="display:flex;justify-content:space-between;opacity:0.75"><span>FUEL</span><span>${Math.round(f.fuel / CFG.rocket.tank * 100)}%</span></div>${bar(f.fuel / CFG.rocket.tank, '#5fc4f0')}${landMeters(f)}
     <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Park (Esc)', 'Park'), true)}${btn('more', hudMore ? 'Less ▴' : 'More ▾')}</div>${more}`;
   if (el.dataset.k !== html) { el.innerHTML = html; el.dataset.k = html; }   // (unchanged: leave the buttons alone, so a press lands)
 }
@@ -10395,6 +10444,16 @@ function rideWith(o) {
   camRide = { o, ox: cam.x - x, oy: cam.y - y };
 }
 const ridePos = o => kindOf(o) === 'orbital' ? shownOrbit(o) : shownFlight(o);
+// Coming down over the ground, the camera backs out (never in) until the touchdown X is on screen with the rocket.
+function fitLanding(dt) {
+  const fp = flyPred, f = game.flying;
+  if (!fp || fp.f !== f || !f.over || f.landed || fp.P.end !== 'land' || !fp.P.pts.length || zoomGoal) return;
+  const [px, py] = fp.P.pts[fp.P.pts.length - 1], [wx, wy] = fp.P.grid ? moonToWorld(px, py) : [px, py];
+  const [sx, sy] = toScreenRaw(wx, wy), m = 80, hud = document.getElementById('flight-hud');
+  const c = hud && hud.offsetParent !== null ? hud.getBoundingClientRect() : null;   // (and not under the rocket card)
+  const underCard = c && sx > c.left - 200 && sy > c.top - 30 && sy < c.bottom + 30;
+  if (sx < m || sy < m + 60 || sx > cw - m || sy > ch - m - 60 || underCard) cam.zoom = Math.max(CFG.zoomMin, cam.zoom * Math.exp(-dt * 2));
+}
 function panKeys(dt) {
   if (game.flying && !cam.follow && (!camRide || camRide.o !== game.flying)) rideWith(game.flying);
   if (camRide && !cam.follow) {
@@ -10403,7 +10462,7 @@ function panKeys(dt) {
       const k = Math.exp(-dt * 5), [x, y] = ridePos(camRide.o);
       camRide.ox *= k; camRide.oy *= k;
       cam.x = x + camRide.ox; cam.y = y + camRide.oy;
-      if (game.flying) return;                     // flying: the keys fly
+      if (game.flying) { fitLanding(dt); return; }   // flying: the keys fly
       if (['w', 'a', 's', 'd', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].some(q => keys.has(q))) camRide = null;   // panning lets go
       else return;
     }
