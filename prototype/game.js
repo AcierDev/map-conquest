@@ -8470,7 +8470,25 @@ const costChips = (cost, c) => Object.entries(cost).filter(([, n]) => n > 0).map
   const have = Math.floor(c.res[r] || 0), ok = have >= n;
   return `<span class="${ok ? 'ok' : 'no'}">${cardIco(r)}${ok ? kNum(n) : `${kNum(have)}/${kNum(n)}`}</span>`;
 }).join('');
+// phones: a truck or boat's short card: who and what it carries, how far out it is, whether it can settle right
+// here (and why not), and Settle / Park (or Drive, when it's parked) under your thumb
+function compactVehicle(e) {
+  const S = [], stat = (icon, text, cls = '') => S.push(`<span class="${cls}">${cardIco(icon)}${text}</span>`);
+  stat('person', `${Math.floor(e.n)}`);
+  for (const r of KIT_RES) if ((e.kit[r] || 0) >= 1) stat(r, kNum(Math.floor(e.kit[r])));
+  if (e.home != null) stat('route', `${Math.round(Math.hypot(e.x - (e.home % W + 0.5), e.y - ((e.home / W) | 0) - 0.5))} tiles out`, 'd');
+  if ((e.player ?? 0) !== ME) return { stats: S.join(''), btn: '' };
+  const site = settleSite(e), here = idx(Math.floor(e.x), Math.floor(e.y)), into = site && site.how === 'join' ? countryAt(site.i) : null;
+  if (!site) stat('warn', aiOf[here] ? `${esc(nationAt(here).short)}'s land` : e.kind === 'boat' ? 'No free land beside' : 'Drive to free land', 'r');
+  else if (into) stat('check', `Joins ${esc(into.short)}`, 'p');
+  else stat('check', 'Free land', 'g');
+  const btn = game.driving === e
+    ? `<div class="duo"><button class="gold" data-act="settle"${site ? '' : ' disabled'}><b>${into ? 'Join' : 'Settle'}</b></button><button data-act="park"><b>Park</b></button></div>`
+    : `<button class="gold" data-act="wheel"><b>Drive</b></button>`;
+  return { stats: S.join(''), btn };
+}
 function compactCard(o) {
+  if (kindOf(o) === 'exp') return compactVehicle(o);
   if (kindOf(o) !== 'building') return null;
   const b = o, c = countryAt(b.i);
   if (!c) return null;
@@ -9352,6 +9370,13 @@ function updateTouchButtons() {
   document.querySelector('#tbar [data-act="build"]').classList.toggle('on', menuOpen);
   $('mt-all').classList.toggle('on', menuOpen);
   $('dpad').classList.toggle('show', !!(game.driving || game.flying) && !menuOpen);
+  // phones: with the truck's short card open (it has Settle and Park), the steering buttons sit just above it
+  const onCard = innerWidth <= 760 && !!game.driving && inspected === game.driving && $('inspect').classList.contains('open');
+  if ($('dpad').classList.contains('oncard') !== onCard) $('dpad').classList.toggle('oncard', onCard);
+  if (onCard) {
+    const padB = Math.round(innerHeight - $('inspect').getBoundingClientRect().top + 10);
+    if (padB !== barH.pad) { barH.pad = padB; document.body.style.setProperty('--pad-b', padB + 'px'); }
+  }
   const fly = !!game.flying, mid = fly ? [game.flying.engine ? 'Engine off' : 'Engine on', 'Let go'] : ['Settle', 'Park'];   // same pad, rocket words
   if ($('dp-settle').textContent !== mid[0]) { $('dp-settle').textContent = mid[0]; $('dp-park').textContent = mid[1]; }
   if (!game.driving && !game.flying) for (const k of ['arrowup', 'arrowdown', 'arrowleft', 'arrowright']) keys.delete(k);
@@ -9595,6 +9620,9 @@ function buildMenu() {
     else if (what === 'unsupply') act({ t: 'supply', i: o.i, n: null });
     else if (what === 'launch' && (o.type === 'station' || o.type === 'port')) act({ t: 'build', i: o.i, type: o.type === 'port' ? 'boat' : 'truck' });
     else if (what === 'pad' && o.type === 'pad') act({ t: 'pad', i: o.i });
+    else if (what === 'settle' && game.driving === o) act({ t: 'settle', id: o.id });   // (phones: the truck card's Settle / Park / Drive)
+    else if (what === 'park' && game.driving === o) return cancelAll();
+    else if (what === 'wheel' && kindOf(o) === 'exp' && !o.done) { game.flying = null; takeWheel(o); }
     else if (what === 'aim') { toggleAim(btn.dataset.n === 'nuke' ? 'nuke' : 'missile'); if (game.aiming) return inspect(null); }   // (phones: the card's Fire / Nuke)
     updateInspect();
   });

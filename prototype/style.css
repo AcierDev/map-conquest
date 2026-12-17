@@ -586,4 +586,11 @@ canvas#game.building { cursor: copy; }
   #inspect.compact:not(.more) .ibody { display: none; }
   #inspect.compact .ibody { margin-top: 8px; padding-top: 4px; border-top: 1px solid var(--line); }
   #inspect.compact .upg :is(.upg-cost, .upg-go) { display: none; }   /* (the main button above has them) */
+  /* a truck or boat's short card: Settle (or Join) and Park side by side; the steering buttons sit just above the card */
+  #inspect .iact .duo { display: flex; gap: 8px; }
+  #inspect .iact .duo button { flex: 1; justify-content: center; }
+  #inspect .iact .duo .gold { flex: 2; }
+  #inspect .iact button:disabled { opacity: 0.45; cursor: default; }
+  #dpad.oncard { bottom: var(--pad-b, 200px); }
+  #dpad.oncard .dp-mid { display: none; }
 }
