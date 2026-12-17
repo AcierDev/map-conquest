@@ -416,7 +416,7 @@ const NET = (() => {
   // ---------------------------------------------------------------- boot (called by game.js once the world is made)
   function boot() {
     addLeaveButton();
-    if (JOIN) { noSave = true; showJoin(); backgroundTicker(); return; }
+    if (JOIN) { noSave = true; if (showJoin()) backgroundTicker(); return; }
     // Every game is hosted, so every game is listed under Join a game on the home page. A link with no room (an old
     // ?seed= link, or N for a new map) gets one: the same room as last time when it's the same world, so friends who
     // played in it before come back as themselves.
@@ -442,36 +442,20 @@ const NET = (() => {
     #mp-inv{position:fixed;top:64px;right:12px;z-index:40;font-family:'Segoe UI',Arial,sans-serif}
     #mp-inv .mp-card{width:min(330px,calc(100vw - 24px));padding:14px 16px}
     .mp-link{display:flex;gap:6px}.mp-link input{font-size:12px}.mp-link button{padding:0 12px;border:0;border-radius:8px;background:#f2c14e;font-weight:700;cursor:pointer}
-    #mp-list{position:fixed;right:12px;bottom:110px;z-index:3;font:600 12px 'Segoe UI',Arial,sans-serif;color:#e8edf5;background:rgba(10,14,22,0.7);border-radius:9px;padding:6px 9px;pointer-events:none}
-    #mp-list div{display:flex;align-items:center;gap:6px;margin:2px 0}@media (max-width:760px){#mp-list{right:6px;display:flex;flex-wrap:wrap;gap:0 10px;max-width:calc(100vw - 12px);font-size:11px;padding:4px 8px}}#mp-list i{width:10px;height:10px;border-radius:50%;display:inline-block}`;
+    #mp-list{position:fixed;top:66px;left:50%;transform:translateX(-50%);z-index:3;display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px;max-width:calc(100vw - 420px);font:600 12px 'Segoe UI',Arial,sans-serif;color:#e8edf5;background:rgba(10,14,22,0.7);border-radius:9px;padding:5px 12px;pointer-events:none}
+    #mp-list div{display:flex;align-items:center;gap:6px;margin:2px 0}@media (max-width:760px){#mp-list{top:auto;left:auto;transform:none;right:6px;display:flex;flex-wrap:wrap;gap:0 10px;max-width:calc(100vw - 12px);font-size:11px;padding:4px 8px}}#mp-list i{width:10px;height:10px;border-radius:50%;display:inline-block}`;
   function style() { if (!document.getElementById('mp-css')) { const s = document.createElement('style'); s.id = 'mp-css'; s.textContent = css; document.head.appendChild(s); } }
   const rgb = c => `rgb(${c.join(',')})`;
+  // Joining goes straight in with the name you gave on the home page; the host picks your colour (one per player,
+  // joinPlayer in game.js). No name yet (someone opened an invite link directly): the home page asks for it first,
+  // and the game is in its Join a game list.
   function showJoin() {
+    if (!localName()) { location.replace('../'); return false; }
     style();
-    myCol = PLAYER_COL[1 + ((crypto.getRandomValues(new Uint8Array(1))[0]) % (PLAYER_COL.length - 1))];
-    const ov = el(`<div id="mp-ov"><div class="mp-card"><h2>Join a shared world</h2>
-      <p>You'll start an empire of your own somewhere on your friend's map, and grow it alongside theirs.</p>
-      <input id="mp-name" maxlength="24" placeholder="Your name" value="${(localName() || '').replace(/"/g, '')}">
-      <div class="mp-cols">${PLAYER_COL.slice(1).map(c => `<b data-c="${c}" style="background:${rgb(c)}"></b>`).join('')}</div>
-      <button class="mp-go">Join</button><div class="mp-st" id="mp-st"></div></div></div>`);
-    document.body.appendChild(ov);
-    const mark = () => ov.querySelectorAll('.mp-cols b').forEach(b => b.classList.toggle('on', b.dataset.c === String(myCol)));
-    mark();
-    ov.querySelectorAll('.mp-cols b').forEach(b => b.addEventListener('click', () => { myCol = b.dataset.c.split(',').map(Number); mark(); }));
-    const go = ov.querySelector('.mp-go'), name = ov.querySelector('#mp-name');
-    const named = () => name.value.trim().length > 0;   // everyone needs a name: it's what the others see over your land
-    const check = () => { go.disabled = !named(); status(named() ? '' : 'Type your name to join'); };
-    name.addEventListener('input', check);
-    check();
-    name.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go.click(); });
-    go.addEventListener('click', () => {
-      if (!named()) { check(); name.focus(); return; }
-      try { localStorage.setItem('mf-mp-name', name.value.trim()); } catch (e) { /* */ }
-      go.disabled = true; name.disabled = true;
-      connect();
-    });
-    if (Q.has('go') && named()) return go.click();   // (from the home page's Join button: name already given)
-    if (!TOUCH) setTimeout(() => name.focus(), 50);
+    document.body.appendChild(el(`<div id="mp-ov"><div class="mp-card"><h2>Joining the world…</h2>
+      <p>You'll start an empire of your own somewhere on this map, and grow it alongside the others.</p><div class="mp-st" id="mp-st"></div></div></div>`));
+    connect();
+    return true;
   }
   function status(t) { const s = document.getElementById('mp-st'); if (s) s.textContent = t; else if (t && S.role === 'guest' && !welcomed && S.debug.joinedAt) toast(t); }
   function hideOverlay() { const o = document.getElementById('mp-ov'); if (o) o.remove(); }
@@ -533,6 +517,7 @@ const NET = (() => {
   function placeList(box = document.getElementById('mp-list')) {
     const bar = document.getElementById('bottom');
     if (!box || !bar) return;
+    if (innerWidth > 760) { if (box.style.bottom) box.style.bottom = ''; return; }   // (computers: it sits along the top)
     const b = Math.round(innerHeight - bar.getBoundingClientRect().top + 8) + 'px';
     if (box.style.bottom !== b) box.style.bottom = b;
   }

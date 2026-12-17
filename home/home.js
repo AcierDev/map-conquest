@@ -428,7 +428,14 @@ const store = {
 };
 const nameIn = $('name');
 nameIn.value = store.get('mf-mp-name') || '';
-nameIn.addEventListener('input', () => { store.set('mf-mp-name', nameIn.value.trim()); nameIn.classList.remove('need'); });
+nameIn.addEventListener('input', () => { store.set('mf-mp-name', nameIn.value.trim()); nameIn.classList.remove('need'); syncName(); });
+// no name, no playing: it's what everyone else sees over your land. Until there is one the buttons are greyed out.
+function syncName() {
+  const none = !nameIn.value.trim();
+  document.querySelector('.card').classList.toggle('noname', none);
+  for (const b of [$('start'), $('join'), $('start-saved'), $('start-new')]) b.disabled = none;
+  if (none) { $('startform').hidden = true; $('joinform').hidden = true; }
+}
 function needName() {
   const n = nameIn.value.trim();
   if (n) { store.set('mf-mp-name', n); return n; }
@@ -465,6 +472,7 @@ function start(fresh) {
   const seed = fresh ? `seed=${(Math.random() * 1e6) | 0}&` : '';
   location.href = `prototype/?${seed}host=${room}`;
 }
+syncName();
 $('start-saved').onclick = () => start(false);
 $('start-new').onclick = () => start(true);
 
