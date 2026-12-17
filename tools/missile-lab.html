@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Missile lab</title>
+<meta name="claude:search" content="A side-by-side lab comparing four ways to draw ballistic missiles and nuclear bombs flying across a top-down strategy map: today's look, a drifting ground shadow, a boost-coast-dive flight, and long lingering smoke trails. Fire a missile, a nuclear bomb or a salvo, change the zoom from one town to the whole world, and replay. Below the demo, a plain-language write-up recommends a direction and lists the work and risks.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#141c16;--bg2:#1c271f;--line:#2f3d32;--ink:#ece8dc;--dim:#a9b0a2;--acc:#ff5a3c;--nuke:#f2c14e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Barlow Condensed',Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,50px)}
+h2{font-size:clamp(28px,3.6vw,38px);margin-bottom:14px}
+h3{font-size:24px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:70ch}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header p{color:var(--dim);margin-top:8px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:16px 0 14px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.grp>span{color:var(--dim);font-size:14px;margin-right:2px}
+button{font:600 15px Barlow,sans-serif;color:var(--ink);background:var(--bg2);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:#56705a}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.fire{background:var(--acc);border-color:var(--acc);color:#1a0d08}
+button.nk{background:var(--nuke);border-color:var(--nuke);color:#1d1606}
+button[aria-pressed=true]{background:#33473a;border-color:#7fa486}
+input[type=range]{width:150px;accent-color:var(--acc);height:44px}
+label.tg{display:flex;align-items:center;gap:6px;font-size:15px;min-height:44px;cursor:pointer}
+label.tg input{width:20px;height:20px;accent-color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+.grid.solo{grid-template-columns:minmax(0,1fr)}
+.grid.solo figure:not(.big){display:none}
+figure{margin:0;background:#0c110d;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+figure canvas{display:block;width:100%;aspect-ratio:16/10;touch-action:none}
+figcaption{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}
+figcaption b{font:700 20px 'Barlow Condensed',sans-serif}
+figcaption small{color:var(--dim);font-size:13px;display:block}
+figcaption .ms{font-size:13px;color:var(--dim);text-align:right;white-space:nowrap}
+figcaption button{min-height:36px;font-size:13px;padding:0 10px}
+.note{font-size:13px;color:var(--dim);margin-top:10px}
+.rec{background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.pick{border-left:4px solid var(--acc);padding-left:14px}
+.pick.n{border-color:var(--nuke)}
+.pick h3 span{color:var(--dim);font-size:18px;font-weight:600}
+ul{margin:0 0 12px;padding-left:20px;max-width:72ch}
+li{margin-bottom:6px}
+.dirs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+@media(max-width:1000px){.dirs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.dirs{grid-template-columns:minmax(0,1fr)}}
+.dir{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:14px}
+.dir p{font-size:15px;color:#d6d3c6}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px;align-items:center;font-size:14px;margin:4px 0}
+.row i{display:block;height:9px;border-radius:5px;background:#2a362d;overflow:hidden}
+.row i b{display:block;height:100%;background:var(--acc)}
+.row i b.c{background:#8fb996}
+.k{font-size:13px;color:var(--dim);margin-top:6px}
+code{font-size:14px;background:#0c110d;padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.steps{counter-reset:s;list-style:none;padding:0}
+.steps li{counter-increment:s;position:relative;padding-left:34px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:24px;height:24px;border-radius:50%;background:var(--acc);color:#1a0d08;font:700 14px/24px Barlow,sans-serif;text-align:center}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Missile lab</h1>
+<p>Four ways to draw Map Conquest's silo missiles and nuclear bombs, flying the same shots over the same stand-in map. Every panel uses the game's real flight timing and ground path, so all four could ship without changing the simulation.</p>
+
+<div class="bar">
+ <div class="grp"><button class="fire" id="bMis">Fire missile</button><button class="nk" id="bNuke">Fire nuke</button><button id="bSalvo">Salvo of 24</button><button id="bReplay">Replay</button></div>
+ <div class="grp"><label class="tg"><input type="checkbox" id="cAuto" checked>Auto-replay</label></div>
+</div>
+<div class="bar">
+ <div class="grp"><span>Zoom</span><button id="zS">Settlement</button><button id="zR">Region</button><button id="zW">Whole world</button><input type="range" id="zoom" min="0" max="1000" aria-label="Zoom"></div>
+ <div class="grp"><span>Camera on</span><button id="fT">Target</button><button id="fS">Silo</button><button id="fF">Follow shot</button></div>
+</div>
+<div class="bar">
+ <div class="grp"><span>Speed</span><button id="s1">1×</button><button id="s2">½×</button><button id="s4">¼×</button></div>
+ <div class="grp"><label class="tg"><input type="checkbox" id="cShake" checked>Camera shake</label><label class="tg"><input type="checkbox" id="cFlash" checked>Impact flash</label></div>
+</div>
+
+<div class="grid" id="grid"></div>
+<p class="note">Stand-in map, made up for this page. The time under each panel is what drawing that panel costs on this device each frame; fire a salvo to see it under load. Drag a panel to pan, scroll or pinch to zoom.</p>
+</div></header>
+
+<section class="band rec"><div class="wrap">
+<h2>Recommendation: boost, coast and dive for the missile; a dread package for the nuke</h2>
+<div class="two">
+ <div class="pick">
+  <h3>Silo missile <span>· Boost, coast, dive, plus the drifting shadow</span></h3>
+  <p>The flight gets a story you can read at a glance: a cold pop out of the silo, a bright roaring climb, the engine cutting out at the top, a quiet coast, then a nose glowing hot as it dives in. Each phase changes brightness, so it reads from a settlement out to the whole world. Borrow one thing from the drifting-shadow panel: the shadow sliding back under the missile as it lands tells you exactly where and when it will hit.</p>
+  <p>Cheap enough for salvos: its smoke is short and most of the flight is a single shape.</p>
+ </div>
+ <div class="pick n">
+  <h3>Nuclear bomb <span>· Warning, heavy skin, lingering column, big finish</span></h3>
+  <p>It should feel like a different weapon from the moment it launches. Hazard-striped body with a blinking beacon, a thick smoke column that stays written on the map for about 15 seconds, and on the target a pulsing hazard ring with a countdown that speeds up, then the ground going dark under it just before it lands. On impact: a white flash, a hard shake, a ground skirt of dust and a mushroom cloud that rolls upward and hangs for ten seconds.</p>
+  <p>Only one or two nukes fly at once, so this can afford to be rich.</p>
+ </div>
+</div>
+<p class="note">Camera shake and the screen flash should come with a setting to turn them off, and stay off for people whose device asks for reduced motion.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>The four directions, judged</h2>
+<div class="dirs" id="dirs"></div>
+<p class="note">Scores are my judgement from watching the panels, 1 to 5. Measured with a 24-missile salvo on a Windows laptop: about 0.5 ms a frame for today's look, the drifting shadow and boost-coast-dive, and about 1.2 ms for lingering smoke, out of roughly 16 ms a frame has in total.</p>
+</div></section>
+
+<section class="band rec"><div class="wrap two">
+<div>
+<h2>How it works today</h2>
+<p><b>Game logic, the same on every screen.</b> A launch adds a shot to <code>game.missiles</code> with its start, target and flight time (distance ÷ speed, at least 3.5 s for a missile and 6 s for a nuke). Each sim step moves it along; at the end it explodes and does its damage. The ground spot along the way (<code>flight()</code>'s x and y) matters: air defense may knock a missile down once it is past halfway and within 21 tiles of its target. So the ground path and the flight time must not change, or it becomes a balance change for everyone.</p>
+<p><b>Purely drawing.</b> How high the shot looks (the arc's height), its size, its skin, flame, shadow, the target ring, the smoke circles, the explosion sprites, the nuke fireball, the white flash and the mushroom cloud. All of these can change freely.</p>
+<p><b>The catch.</b> Smoke, blasts, scorch marks and the nuke flash live inside the shared <code>game</code> object and are made during the sim step. They use the screen's own random numbers, not the shared ones, and they are left out of the world fingerprint, so they don't push worlds out of step today, but they ride along in every save and every copy sent to a joining player. New effects should live in a list of their own outside <code>game</code>, and must never use <code>simRand</code>.</p>
+</div>
+<div>
+<h2>What it would take</h2>
+<ol class="steps">
+<li>Add a screen-only effects list (not saved, not shared) and spawn trails, billows and impacts there, by watching <code>game.missiles</code> appear and finish from the drawing code.</li>
+<li>Replace the missile drawing (about 45 lines in the draw loop) with the new skins, the phase-based flame and the shadow. Keep the ground path from <code>flight()</code> untouched.</li>
+<li>Add the nuke's target warning and the new mushroom cloud and crater glow, replacing the 40 smoke puffs it uses now.</li>
+<li>Add shake and flash, with a setting and reduced-motion support; shake only when the impact is on screen, weaker with distance.</li>
+<li>Cap and simplify at far zoom: below about 2 pixels a tile, draw a glowing dot and a thin line instead of skins and puffs.</li>
+<li>Test with two tabs in a shared world: fire salvos and nukes and check the world fingerprints still match.</li>
+</ol>
+<p>About 350 to 450 new lines in <code>prototype/game.js</code>, mostly in the drawing code, and about 60 removed. A day or two of work.</p>
+<h3>Risks</h3>
+<ul>
+<li>Merge clashes: other sessions are editing the same file.</li>
+<li>Phones: lingering smoke is the costly part. Keep it short for missiles, cap the count, and simplify at far zoom.</li>
+<li>Flash and shake can bother people; they need the off switch.</li>
+<li>A slip that uses the shared random numbers in an effect would push shared worlds out of step.</li>
+</ul>
+</div>
+</div></section>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (RM) { $('cShake').checked = false; $('cFlash').checked = false; }
+
+// ---------- the stand-in map ----------
+const MAP = 420;
+function hash(x, y, s) { let h = Math.imul((x * 374761393 + y * 668265263 + s * 982451653) | 0, 1274126177); h ^= h >>> 13; h = Math.imul(h, 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vn(x, y, s) { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+function fbm(x, y, s) { let t = 0, a = 0.5, f = 1; for (let o = 0; o < 5; o++) { t += a * vn(x * f, y * f, s + o); a *= 0.5; f *= 2; } return t; }
+const SILO = [128, 272], NSILO = [112, 292], SILOS = [[128, 272], [140, 288], [118, 258]];
+const T1 = [205, 225], T2 = [270, 175];
+const TOWNS = [[120, 280, 0], [150, 300, 0], [95, 250, 0], [205, 225, 1], [270, 175, 1], [240, 140, 1], [320, 200, 1], [250, 250, 1], [300, 120, 1]];
+const CAPS = [[125, 275, 0], [270, 185, 1]];
+const terrain = document.createElement('canvas'); terrain.width = terrain.height = MAP;
+{
+  const c = terrain.getContext('2d'), img = c.createImageData(MAP, MAP), d = img.data;
+  for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) {
+    const r = Math.hypot(x - 210, y - 210) / 200;
+    let h = fbm(x / 46, y / 46, 3) + 0.1 - r * r * 0.35;
+    for (const t of TOWNS) h = lerp(h, 0.6, Math.max(0, 1 - Math.hypot(x - t[0], y - t[1]) / 26));
+    const fo = fbm(x / 14, y / 14, 9), n = hash(x, y, 1) * 0.08 - 0.04;
+    let col;
+    if (r > 1) col = r > 1.03 ? [12, 16, 22] : [214, 226, 234];
+    else if (h < 0.47) col = h < 0.42 ? [34, 74, 112] : [52, 102, 140];
+    else if (h < 0.5) col = [196, 182, 132];
+    else if (h > 0.83) col = [150, 146, 140];
+    else if (h > 0.76) col = [112, 112, 96];
+    else if (fo > 0.56) col = [44, 92, 48];
+    else col = [88, 136, 70];
+    // territory tint and borders
+    let own = -1, bd = 1e9, b2 = 1e9;
+    for (const cp of CAPS) { const dd = Math.hypot(x - cp[0], y - cp[1]); if (dd < bd) { b2 = bd; bd = dd; own = cp[2]; } else if (dd < b2) b2 = dd; }
+    if (r <= 1 && h >= 0.47 && bd < 95) {
+      const tc = own ? [220, 70, 60] : [60, 130, 230], edge = b2 - bd < 2 || Math.abs(bd - 95) < 1.2;
+      const k = edge ? 0.75 : 0.14; col = col.map((v, i) => lerp(v, tc[i], k));
+    }
+    const o = (y * MAP + x) * 4; d[o] = col[0] * (1 + n); d[o + 1] = col[1] * (1 + n); d[o + 2] = col[2] * (1 + n); d[o + 3] = 255;
+  }
+  c.putImageData(img, 0, 0);
+}
+
+// ---------- the game's flight (copied from prototype/game.js: ground path and timing are game logic) ----------
+const WP = { missile: { speed: 14, minDur: 3.5, arc: 0.35, radius: 3 }, nuke: { speed: 16, minDur: 6, arc: 0.35, radius: 16 } };
+function flight(m, t) {
+  const dist = Math.hypot(m.x1 - m.x0, m.y1 - m.y0), u = Math.pow(t, 1.5), v = 1 - u;
+  const p = 3 * v * u * u * 0.75 + 3 * v * v * u * 0.02 + u * u * u, s = 3 * v * u * (v + u) * 1.25 / 0.9375;
+  return { x: lerp(m.x0, m.x1, p), y: lerp(m.y0, m.y1, p), s, H: Math.max(6, dist * WP[m.w].arc) };
+}
+
+// ---------- shared clock, camera and shots ----------
+let T = 0, speed = 1, nextId = 1, lastVolley = null, cycle = 0, quietSince = 0;
+const shots = [];
+const cam = { x: 160, y: 250, z: 4, focus: 'target' };
+function fire(w, x0, y0, x1, y1, delay = 0) {
+  const dist = Math.hypot(x1 - x0, y1 - y0), Wp = WP[w];
+  shots.push({ id: nextId++, w, x0, y0, x1, y1, t0: T + delay, dur: Math.max(Wp.minDur, dist / Wp.speed), color: '#2f7de1' });
+}
+function volley(kind) {
+  lastVolley = kind;
+  if (kind === 'missile') fire('missile', SILO[0] + .5, SILO[1] + .5, T1[0] + .5, T1[1] + .5);
+  else if (kind === 'nuke') fire('nuke', NSILO[0] + .5, NSILO[1] + .5, T2[0] + .5, T2[1] + .5);
+  else for (let j = 0; j < 24; j++) {
+    const s = SILOS[j % 3], t = TOWNS[3 + (j % 6)];
+    fire('missile', s[0] + .5, s[1] + .5, t[0] + (hash(j, 1, 5) - 0.5) * 14, t[1] + (hash(j, 2, 5) - 0.5) * 14, hash(j, 3, 5) * 3);
+  }
+  aimCam();
+}
+function replay() { shots.length = 0; for (const P of panels) P.reset(); if (lastVolley) volley(lastVolley); }
+
+// ---------- panels ----------
+const STYLES = [
+  { key: 'today', name: 'Today', sub: 'The game as it is now' },
+  { key: 'shadow', name: 'Shadow that drifts', sub: 'Seen from straight above' },
+  { key: 'phase', name: 'Boost, coast, dive', sub: 'A flight in three acts' },
+  { key: 'linger', name: 'Smoke that lingers', sub: 'Trails that stay on the map' },
+];
+const grid = $('grid');
+grid.innerHTML = STYLES.map((s, i) => `<figure id="p${i}"><canvas></canvas><figcaption><div><b>${s.name}</b><small>${s.sub}</small></div><div class="ms"><span id="ms${i}">–</span><br><button data-i="${i}">Enlarge</button></div></figcaption></figure>`).join('');
+
+function Panel(i, st) {
+  const fig = $('p' + i), cv = fig.querySelector('canvas'), ctx = cv.getContext('2d');
+  const P = { i, st, fig, cv, ctx, w: 0, h: 0, ms: 0, msEl: $('ms' + i) };
+  P.reset = () => { P.smoke = []; P.ribbons = new Map(); P.blasts = []; P.scorch = []; P.clouds = []; P.prog = new Map(); P.seen = new Set(); P.shake = 0; P.flash = 0; P.phase = new Map(); };
+  P.reset();
+  return P;
+}
+const panels = STYLES.map((s, i) => Panel(i, s));
+grid.addEventListener('click', e => {
+  const b = e.target.closest('button[data-i]'); if (!b) return;
+  const f = $('p' + b.dataset.i), on = !f.classList.contains('big');
+  for (const P of panels) P.fig.classList.remove('big');
+  f.classList.toggle('big', on); grid.classList.toggle('solo', on);
+  for (const P of panels) P.fig.querySelector('button').textContent = 'Enlarge';
+  if (on) b.textContent = 'Show all four';
+});
+
+// ---------- small helpers ----------
+const scr = (P, x, y) => [(x - cam.x) * cam.z + P.w / 2, (y - cam.y) * cam.z + P.h / 2];
+const liftPx = (s, H) => s * Math.max(26, H * cam.z);
+const ks = () => clamp(cam.z / 9, 0.75, 2.4);
+function addSmoke(P, x, y, s, H, big, o = {}) {
+  if (P.smoke.length > 900) return;
+  P.smoke.push({ x, y, s, H, big, born: o.born ?? T, life: o.life || (big ? 2.2 : 0.9), size: o.size || 1, vx: o.vx || 0, vy: o.vy || 0,
+    rise: o.rise || 3, hot: o.hot || 0, dark: o.dark || 0, seed: Math.random() * 6.283 });
+}
+function billow(P, m, n, o) {
+  for (let j = 0; j < n; j++) {
+    const a = Math.random() * Math.PI * 2, v = (o.v || 0.9) * (0.4 + Math.random());
+    addSmoke(P, m.x0, m.y0, 0, 0, true, { vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7, life: o.life || 3, size: o.size || 1.8, rise: o.rise || 4, hot: o.hot || 0 });
+  }
+}
+function ribbon(P, m) { let r = P.ribbons.get(m.id); if (!r) { r = { pts: [], m }; P.ribbons.set(m.id, r); } return r; }
+// where a shot is drawn: oblique (lifted up the screen, as the game does) or straight from above (shadow style)
+function at(P, m, t, top) {
+  const f = flight(m, t), [gx, gy] = scr(P, f.x, f.y), lp = liftPx(f.s, f.H);
+  return top ? { hx: gx, hy: gy, gx: gx + lp * 0.62, gy: gy + lp * 0.38, s: f.s, lp } : { hx: gx, hy: gy - lp, gx, gy, s: f.s, lp };
+}
+
+// ---------- trails: what each style leaves behind ----------
+const EVERY = { today: 0.03, shadow: 0.04, phase: 0.03, linger: 0.05 };
+const phaseOf = t => t < 0.05 ? 'pop' : t < 0.33 ? 'boost' : t < 0.74 ? 'coast' : 'dive';
+function launch(P, m) {
+  const k = P.st.key, nuke = m.w === 'nuke';
+  if (k === 'today') billow(P, m, nuke ? 24 : 12, {});
+  else if (k === 'phase') { billow(P, m, nuke ? 22 : 12, { v: 1.4, life: 2.6, size: 1.6, rise: 2 }); }   // cold launch: a ring of white gas
+  else if (k === 'linger') billow(P, m, nuke ? 30 : 14, { life: nuke ? 9 : 6, size: 2.2, rise: 2, v: 0.6 });
+  else billow(P, m, nuke ? 16 : 8, { life: 2.4 });
+}
+function emit(P, m, t) {
+  const k = P.st.key, nuke = m.w === 'nuke', f = flight(m, t), born = m.t0 + t * m.dur;
+  if (k === 'today') return addSmoke(P, f.x, f.y, f.s, f.H, true, { hot: 1, born });
+  if (k === 'shadow') return ribbon(P, m).pts.push({ x: f.x, y: f.y, s: f.s, H: f.H, born, life: nuke ? 6 : 3 });
+  if (k === 'linger') return ribbon(P, m).pts.push({ x: f.x, y: f.y, s: f.s, H: f.H, born, life: nuke ? 15 : 8, c: Math.random() * 6.28 });
+  const ph = phaseOf(t);                            // boost, coast, dive
+  if (ph === 'boost') {
+    addSmoke(P, f.x, f.y, f.s, f.H, true, { hot: 1, born, life: nuke ? 3.2 : 2.4, size: nuke ? 1.5 : 1.1 });
+    ribbon(P, m).pts.push({ x: f.x, y: f.y, s: f.s, H: f.H, born, life: nuke ? 9 : 4, w: 1 });
+  } else if (ph === 'coast' && Math.random() < 0.5) ribbon(P, m).pts.push({ x: f.x, y: f.y, s: f.s, H: f.H, born, life: nuke ? 6 : 2.5, w: 0.35 });
+  else if (ph === 'dive') ribbon(P, m).pts.push({ x: f.x, y: f.y, s: f.s, H: f.H, born, life: 0.5, w: 0.25, hot: 1 });
+  if (nuke && ph === 'coast' && Math.random() < 0.3) ribbon(P, m).pts.push({ x: f.x, y: f.y, s: f.s, H: f.H, born, life: 8, w: 0.6 });
+}
+function burnout(P, m) {                            // engine cut: a puff ring at the top of the climb
+  const f = flight(m, 0.33);
+  for (let j = 0; j < 10; j++) { const a = j / 10 * 6.283; addSmoke(P, f.x, f.y, f.s, f.H, true, { vx: Math.cos(a) * 0.8, vy: Math.sin(a) * 0.5, life: 2.2, size: 0.9, rise: 1, hot: 0.6 }); }
+}
+
+// ---------- impacts ----------
+function impact(P, m) {
+  const k = P.st.key, nuke = m.w === 'nuke', R = WP[m.w].radius, x = m.x1, y = m.y1, seed = (x * 31 + y * 17) | 0;
+  const shake = $('cShake').checked, flash = $('cFlash').checked;
+  if (k === 'today') {
+    if (nuke) {
+      P.blasts.push({ x, y, born: T, R, life: 3.5, big: true, nuke: true, seed, old: true });
+      P.blasts.push({ x, y, born: T, R: R * 0.55, life: 2.2, big: true, seed: seed + 3, old: true });
+      P.scorch.push({ x, y, R: R * 1.05, born: T, life: 45, nuke: true });
+      P.flash = 1;
+      for (let j = 0; j < 60; j++) { const a = Math.random() * 6.283, d = R * (0.4 + Math.random() * 0.7);
+        addSmoke(P, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, 0, 0, true, { life: 5 + Math.random() * 3, size: 3.5, rise: 4, dark: 1, vx: Math.cos(a) * 2.2, vy: Math.sin(a) * 1.6 }); }
+      for (let j = 0; j < 40; j++) { const cap = j >= 16, a = Math.random() * 6.283, d = Math.random() * (cap ? R * 0.45 : R * 0.12);
+        addSmoke(P, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.5, 0, 0, true, { life: 8 + Math.random() * 3, size: cap ? 6 : 3.2, rise: cap ? 26 : 10 + j, hot: cap ? 0.6 : 1, vx: Math.cos(a) * 0.3 }); }
+    } else {
+      P.blasts.push({ x, y, born: T, R, life: 2, big: true, seed, old: true });
+      P.scorch.push({ x, y, R, born: T, life: 45 });
+      for (let j = 0; j < 14; j++) { const a = Math.random() * 6.283, d = Math.random() * R * 0.7;
+        addSmoke(P, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7, 0, 0, true, { life: 4.5 * (0.7 + Math.random() * 0.5), size: 2.6, rise: 9, dark: 1, vx: Math.cos(a) * 0.25, vy: Math.sin(a) * 0.15 }); }
+    }
+    return;
+  }
+  // the new impacts (shared by the three new directions)
+  const onScreen = (() => { const [sx, sy] = scr(P, x, y); return sx > -P.w * 0.5 && sx < P.w * 1.5 && sy > -P.h * 0.5 && sy < P.h * 1.5; })();
+  if (nuke) {
+    P.blasts.push({ x, y, born: T, R, life: 4.5, seed, nuke: true });
+    P.clouds.push({ x, y, R, born: T, life: 14, seed });
+    P.scorch.push({ x, y, R: R * 1.05, born: T, life: 60, nuke: true });
+    if (flash) P.flash = 1;
+    if (shake && onScreen) P.shake = Math.max(P.shake, 22);
+    for (let j = 0; j < 46; j++) { const a = j / 46 * 6.283 + Math.random() * 0.1, d = R * (0.85 + Math.random() * 0.3);   // a skirt of dust racing out along the ground
+      addSmoke(P, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, 0, 0, true, { life: 6 + Math.random() * 3, size: 3, rise: 2, dark: 1, vx: Math.cos(a) * 3.2, vy: Math.sin(a) * 2.4 }); }
+  } else {
+    P.blasts.push({ x, y, born: T, R, life: 1.8, seed });
+    P.scorch.push({ x, y, R, born: T, life: 45 });
+    if (shake && onScreen) P.shake = Math.max(P.shake, cam.z >= 4 ? 7 : 4);
+    for (let j = 0; j < (k === 'linger' ? 16 : 9); j++) { const a = Math.random() * 6.283, d = Math.random() * R * 0.7;
+      addSmoke(P, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7, 0, 0, true, { life: (k === 'linger' ? 8 : 4.5) * (0.7 + Math.random() * 0.5), size: 2.6, rise: 7, dark: 1, vx: 0.35 + Math.cos(a) * 0.25, vy: Math.sin(a) * 0.15 }); }
+  }
+}
+
+// ---------- stepping ----------
+function step(P, dt) {
+  for (const m of shots) {
+    if (T < m.t0) continue;
+    const mt = Math.min(1, (T - m.t0) / m.dur);
+    let pr = P.prog.get(m.id);
+    if (pr == null) { pr = 0; launch(P, m); }
+    const e = EVERY[P.st.key] / m.dur;
+    while (pr + e <= mt) {
+      const was = pr; pr += e;
+      if (P.st.key === 'phase' && was < 0.33 && pr >= 0.33) burnout(P, m);
+      emit(P, m, pr);
+    }
+    P.prog.set(m.id, pr);
+    if (m.w === 'nuke') P.phase.set(m.id, (P.phase.get(m.id) || 0) + dt * (0.8 + 7 * mt * mt));   // the warning pulse quickens
+    if (mt >= 1 && !P.seen.has(m.id)) { P.seen.add(m.id); impact(P, m); }
+  }
+  P.smoke = P.smoke.filter(p => T - p.born < p.life);
+  for (const [id, r] of P.ribbons) { while (r.pts.length && T - r.pts[0].born > r.pts[0].life) r.pts.shift(); if (!r.pts.length && P.seen.has(id)) P.ribbons.delete(id); }
+  P.blasts = P.blasts.filter(b => T - b.born < b.life);
+  P.scorch = P.scorch.filter(b => T - b.born < b.life);
+  P.clouds = P.clouds.filter(b => T - b.born < b.life);
+  P.shake = Math.max(0, P.shake - dt * (P.shake > 10 ? 9 : 14));
+  P.flash = Math.max(0, P.flash - dt / 1.3);
+}
+
+// ---------- drawing ----------
+function drawMap(P) {
+  const c = P.ctx, z = cam.z, [ox, oy] = scr(P, 0, 0);
+  c.fillStyle = '#0b0f14'; c.fillRect(-40, -40, P.w + 80, P.h + 80);
+  c.imageSmoothingEnabled = false; c.drawImage(terrain, ox, oy, MAP * z, MAP * z); c.imageSmoothingEnabled = true;
+  for (const t of TOWNS) {
+    const [sx, sy] = scr(P, t[0] + .5, t[1] + .5);
+    if (sx < -60 || sy < -60 || sx > P.w + 60 || sy > P.h + 60) continue;
+    if (z >= 4) for (let j = 0; j < 16; j++) {
+      const hx = (hash(t[0], j, 2) - 0.5) * 7, hy = (hash(t[1], j, 3) - 0.5) * 6, s = z * 0.8;
+      c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(sx + hx * z - s / 2 + z * 0.12, sy + hy * z - s / 2 + z * 0.12, s, s);
+      c.fillStyle = j % 3 ? '#e9dcc4' : '#c46a4a'; c.fillRect(sx + hx * z - s / 2, sy + hy * z - s / 2, s, s);
+    } else { c.beginPath(); c.arc(sx, sy, Math.max(3, z * 2.2), 0, 6.283); c.fillStyle = t[2] ? '#ff8a7a' : '#8cc0ff'; c.fill(); c.strokeStyle = '#111'; c.lineWidth = 1.5; c.stroke(); }
+  }
+  for (const s of [...SILOS, NSILO]) {
+    const [sx, sy] = scr(P, s[0] + .5, s[1] + .5), r = Math.max(3, z * 0.55), nk = s === NSILO;
+    c.fillStyle = nk ? '#4a5a3a' : '#6c7480'; c.fillRect(sx - r, sy - r, r * 2, r * 2);
+    c.beginPath(); c.arc(sx, sy, r * 0.6, 0, 6.283); c.fillStyle = '#1d2126'; c.fill();
+  }
+  for (const s of P.scorch) {                     // scorch marks and the nuke crater's glow
+    const [sx, sy] = scr(P, s.x, s.y), age = (T - s.born) / s.life, r = Math.max(5, s.R * z * 1.1);
+    const g = c.createRadialGradient(sx, sy, 0, sx, sy, r);
+    g.addColorStop(0, `rgba(20,16,14,${0.75 * (1 - age)})`); g.addColorStop(0.7, `rgba(40,30,24,${0.45 * (1 - age)})`); g.addColorStop(1, 'rgba(40,30,24,0)');
+    c.fillStyle = g; c.beginPath(); c.ellipse(sx, sy, r, r * 0.85, 0, 0, 6.283); c.fill();
+    if (s.nuke) { const gl = c.createRadialGradient(sx, sy, 0, sx, sy, r * 0.7); gl.addColorStop(0, `rgba(255,110,40,${0.5 * (1 - age) ** 2})`); gl.addColorStop(0.6, `rgba(150,220,90,${0.18 * (1 - age)})`); gl.addColorStop(1, 'rgba(150,220,90,0)');
+      c.globalCompositeOperation = 'lighter'; c.fillStyle = gl; c.beginPath(); c.arc(sx, sy, r * 0.7, 0, 6.283); c.fill(); c.globalCompositeOperation = 'source-over'; }
+  }
+}
+function drawSmoke(P) {
+  const c = P.ctx, k = ks();
+  for (const p of P.smoke) {
+    const age = (T - p.born) / p.life; if (age < 0) continue;
+    const secs = T - p.born, [sx, sy0] = scr(P, p.x + p.vx * secs, p.y + p.vy * secs);
+    const sy = sy0 - liftPx(p.s, p.H) - age * p.life * p.rise * k;
+    const r = (p.big ? 2.2 : 1.7) * p.size * k * (1 + age * (p.big ? 2.6 : 2));
+    if (sx < -r || sy < -r || sx > P.w + r || sy > P.h + r) continue;
+    let col = p.dark ? [72, 67, 64] : p.big ? [230, 230, 228] : [170, 170, 168];
+    const heat = p.hot && age < 0.2 ? (1 - age / 0.2) * p.hot : 0;
+    if (heat) col = [lerp(col[0], 255, heat), lerp(col[1], 185, heat), lerp(col[2], 90, heat)];
+    const a = (p.dark ? 0.6 : 0.5) * Math.pow(1 - age, 1.3) * Math.min(1, age * 12 + 0.4);
+    c.beginPath(); c.arc(sx + Math.sin(p.seed + age * 4) * k * age * 3, sy, r, 0, 6.283);
+    c.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${a})`; c.fill();
+  }
+}
+// a trail as a line through its points: each segment fades and widens with age
+function drawRibbon(P, r, mode) {
+  const c = P.ctx, pts = r.pts, n = pts.length, k = ks(), top = mode === 'shadow', nuke = r.m.w === 'nuke';
+  if (n < 2) return;
+  const pos = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], age = T - p.born;
+    let x = p.x, y = p.y, rise = 0;
+    if (mode === 'linger') { x += 0.45 * age + Math.sin(p.c + age * 0.9) * 0.12 * age; y += -0.12 * age + Math.cos(p.c * 1.3 + age * 0.7) * 0.08 * age; rise = age * 1.6 * k; }
+    const [gx, gy] = scr(P, x, y), lp = liftPx(p.s, p.H);
+    pos[i] = top ? [gx, gy, gx + lp * 0.62, gy + lp * 0.38] : [gx, gy - lp - rise];
+  }
+  c.lineCap = 'round';
+  if (top) {                                      // the contrail's shadow on the ground, then the contrail
+    for (let i = 1; i < n; i++) { const a = 1 - (T - pts[i].born) / pts[i].life;
+      c.beginPath(); c.moveTo(pos[i - 1][2], pos[i - 1][3]); c.lineTo(pos[i][2], pos[i][3]); c.strokeStyle = `rgba(0,0,0,${0.22 * a})`; c.lineWidth = (nuke ? 3 : 2) * k; c.stroke(); }
+    for (let i = 1; i < n; i++) { const p = pts[i], age = T - p.born, a = 1 - age / p.life;
+      c.beginPath(); c.moveTo(pos[i - 1][0], pos[i - 1][1]); c.lineTo(pos[i][0], pos[i][1]);
+      c.strokeStyle = `rgba(255,255,255,${0.75 * a * a})`; c.lineWidth = ((nuke ? 2.4 : 1.4) + age * 1.6) * k; c.stroke(); }
+    return;
+  }
+  if (mode === 'linger') {
+    for (const pass of [0, 1]) for (let i = 1; i < n; i++) {
+      const p = pts[i], age = T - p.born, a = Math.pow(1 - age / p.life, 1.4) * Math.min(1, age * 4 + 0.3);
+      const wd = ((nuke ? 3.4 : 1.8) + age * (nuke ? 2.6 : 1.5)) * k;
+      c.beginPath(); c.moveTo(pos[i - 1][0], pos[i - 1][1] + (pass ? 0 : wd * 0.28)); c.lineTo(pos[i][0], pos[i][1] + (pass ? 0 : wd * 0.28));
+      const hot = age < 0.25 ? 1 - age / 0.25 : 0;
+      c.strokeStyle = pass ? (nuke ? `rgba(${lerp(200, 255, hot) | 0},${lerp(196, 190, hot) | 0},${lerp(188, 110, hot) | 0},${0.55 * a})` : `rgba(${lerp(236, 255, hot) | 0},${lerp(234, 200, hot) | 0},${lerp(228, 120, hot) | 0},${0.5 * a})`)
+                        : `rgba(60,58,56,${0.25 * a})`;
+      c.lineWidth = pass ? wd : wd * 1.15; c.stroke();
+    }
+    return;
+  }
+  for (let i = 1; i < n; i++) {                   // phase: thick white in the boost, thin in the coast, a hot streak in the dive
+    const p = pts[i], age = T - p.born, a = Math.pow(1 - age / p.life, 1.3);
+    c.beginPath(); c.moveTo(pos[i - 1][0], pos[i - 1][1]); c.lineTo(pos[i][0], pos[i][1]);
+    c.strokeStyle = p.hot ? `rgba(255,${190 + 50 * a | 0},120,${0.9 * a})` : `rgba(245,243,238,${0.55 * a})`;
+    c.lineWidth = (p.hot ? 1.6 : (nuke ? 4 : 3) * p.w + age * 2.2 * p.w) * k; c.stroke();
+  }
+}
+
+// ---------- skins ----------
+function skinToday(c, m, mt, nuke) {               // copied from the game
+  const boost = mt < 0.3 ? 1.6 - mt * 2 : 1, fl = (7 + Math.random() * 6) * boost;
+  c.beginPath(); c.arc(-9, 0, 5 * boost, 0, 6.283); c.fillStyle = 'rgba(255,170,60,0.3)'; c.fill();
+  c.beginPath(); c.moveTo(-8, -2.6); c.lineTo(-8 - fl, 0); c.lineTo(-8, 2.6); c.closePath(); c.fillStyle = '#ff9a3c'; c.fill();
+  c.beginPath(); c.moveTo(-8, -1.4); c.lineTo(-8 - fl * 0.55, 0); c.lineTo(-8, 1.4); c.closePath(); c.fillStyle = '#fff3b0'; c.fill();
+  c.fillStyle = '#59616b';
+  c.beginPath(); c.moveTo(-8, -2.4); c.lineTo(-10.5, -5.5); c.lineTo(-4.5, -2.4); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(-8, 2.4); c.lineTo(-10.5, 5.5); c.lineTo(-4.5, 2.4); c.closePath(); c.fill();
+  c.fillStyle = '#eef1f3'; c.fillRect(-8, -2.4, 13, 4.8);
+  c.fillStyle = nuke ? '#f2c14e' : m.color; c.fillRect(-3, -2.4, 3, 4.8);
+  if (nuke) { c.fillStyle = '#1d2126'; c.beginPath(); c.arc(-1.5, 0, 1, 0, 6.283); c.fill(); }
+  c.beginPath(); c.moveTo(5, -2.4); c.quadraticCurveTo(10.5, -1.6, 11.5, 0); c.quadraticCurveTo(10.5, 1.6, 5, 2.4); c.closePath(); c.fillStyle = '#d64045'; c.fill();
+  c.strokeStyle = 'rgba(30,36,44,0.7)'; c.lineWidth = 0.6; c.strokeRect(-8, -2.4, 13, 4.8);
+}
+function flame(c, x, r, len, hot) {                // a flickering flame out of the nozzle at x, pointing back
+  const fl = len * (0.85 + Math.random() * 0.3);
+  c.globalCompositeOperation = 'lighter';
+  const g = c.createRadialGradient(x - 2, 0, 0, x - 2, 0, r * 3.2 * hot);
+  g.addColorStop(0, `rgba(255,190,90,${0.55 * hot})`); g.addColorStop(1, 'rgba(255,120,40,0)');
+  c.fillStyle = g; c.beginPath(); c.arc(x - 2, 0, r * 3.2 * hot, 0, 6.283); c.fill();
+  c.beginPath(); c.moveTo(x, -r); c.quadraticCurveTo(x - fl * 0.5, -r * 1.1, x - fl, 0); c.quadraticCurveTo(x - fl * 0.5, r * 1.1, x, r); c.closePath(); c.fillStyle = 'rgba(255,140,50,0.9)'; c.fill();
+  c.beginPath(); c.moveTo(x, -r * 0.55); c.quadraticCurveTo(x - fl * 0.3, -r * 0.5, x - fl * 0.6, 0); c.quadraticCurveTo(x - fl * 0.3, r * 0.5, x, r * 0.55); c.closePath(); c.fillStyle = '#fff6cf'; c.fill();
+  c.globalCompositeOperation = 'source-over';
+}
+function skinMissile(c, col, fl, heat) {           // fl: flame size (0 = engine off); heat: the nose glowing in the dive
+  if (fl > 0) flame(c, -10, 2.2, 14 * fl, Math.min(1.4, fl));
+  c.fillStyle = '#353c44';                         // rear fins
+  c.beginPath(); c.moveTo(-10, -2.5); c.lineTo(-12.5, -6.6); c.lineTo(-6.5, -2.5); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(-10, 2.5); c.lineTo(-12.5, 6.6); c.lineTo(-6.5, 2.5); c.closePath(); c.fill();
+  const g = c.createLinearGradient(0, -2.6, 0, 2.6); g.addColorStop(0, '#ffffff'); g.addColorStop(0.45, '#d4d9de'); g.addColorStop(1, '#7d868f');
+  c.fillStyle = g; c.beginPath(); c.roundRect(-10.5, -2.6, 17, 5.2, 1.2); c.fill();
+  c.fillStyle = col; c.fillRect(-5, -2.6, 2.6, 5.2);
+  c.fillStyle = '#353c44';                         // small mid fins
+  c.beginPath(); c.moveTo(1, -2.6); c.lineTo(2.6, -4.2); c.lineTo(4.4, -2.6); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(1, 2.6); c.lineTo(2.6, 4.2); c.lineTo(4.4, 2.6); c.closePath(); c.fill();
+  const n = c.createLinearGradient(0, -2.6, 0, 2.6); n.addColorStop(0, '#ff7a6b'); n.addColorStop(1, '#9e2a2f');
+  c.fillStyle = n; c.beginPath(); c.moveTo(6.5, -2.6); c.quadraticCurveTo(12.5, -2, 14, 0); c.quadraticCurveTo(12.5, 2, 6.5, 2.6); c.closePath(); c.fill();
+  if (heat > 0) {
+    c.globalCompositeOperation = 'lighter';
+    const h = c.createRadialGradient(13, 0, 0, 13, 0, 7 * heat + 2); h.addColorStop(0, `rgba(255,230,170,${0.95 * heat})`); h.addColorStop(0.4, `rgba(255,120,40,${0.6 * heat})`); h.addColorStop(1, 'rgba(255,80,20,0)');
+    c.fillStyle = h; c.beginPath(); c.arc(13, 0, 7 * heat + 2, 0, 6.283); c.fill(); c.globalCompositeOperation = 'source-over';
+  }
+  c.fillStyle = 'rgba(255,255,255,0.75)'; c.fillRect(-9, -2.1, 15, 0.7);   // light along its top
+}
+function skinNuke(c, fl, heat, blink) {
+  if (fl > 0) flame(c, -15, 3.4, 20 * fl, Math.min(1.5, fl));
+  c.fillStyle = '#2b3025';                         // big fins
+  for (const s of [-1, 1]) { c.beginPath(); c.moveTo(-15, 3.6 * s); c.lineTo(-18.5, 9.5 * s); c.lineTo(-8, 3.6 * s); c.closePath(); c.fill(); }
+  const g = c.createLinearGradient(0, -4, 0, 4); g.addColorStop(0, '#9aa384'); g.addColorStop(0.45, '#5f6a4a'); g.addColorStop(1, '#2f3626');
+  c.fillStyle = g; c.beginPath(); c.roundRect(-15.5, -4, 25, 8, 2); c.fill();
+  c.save(); c.beginPath(); c.rect(-8, -4, 6, 8); c.clip();      // hazard band: yellow and black stripes
+  c.fillStyle = '#f2c14e'; c.fillRect(-8, -4, 6, 8); c.fillStyle = '#16140f';
+  for (let x = -12; x < 0; x += 2.6) { c.beginPath(); c.moveTo(x, 4); c.lineTo(x + 1.3, 4); c.lineTo(x + 5.3, -4); c.lineTo(x + 4, -4); c.closePath(); c.fill(); }
+  c.restore();
+  c.beginPath(); c.arc(3, 0, 2.3, 0, 6.283); c.fillStyle = '#f2c14e'; c.fill();     // a trefoil mark
+  c.fillStyle = '#16140f'; for (let j = 0; j < 3; j++) { c.beginPath(); c.moveTo(3, 0); c.arc(3, 0, 2, j * 2.094 - 0.5, j * 2.094 + 0.5); c.closePath(); c.fill(); }
+  const n = c.createLinearGradient(0, -4, 0, 4); n.addColorStop(0, '#6d7377'); n.addColorStop(1, '#25292c');
+  c.fillStyle = n; c.beginPath(); c.moveTo(9.5, -4); c.quadraticCurveTo(16, -3.4, 17, 0); c.quadraticCurveTo(16, 3.4, 9.5, 4); c.closePath(); c.fill();
+  c.fillStyle = '#c8322f'; c.beginPath(); c.arc(16.4, 0, 1.2, 0, 6.283); c.fill();
+  if (heat > 0) { c.globalCompositeOperation = 'lighter'; const h = c.createRadialGradient(16, 0, 0, 16, 0, 9 * heat + 2); h.addColorStop(0, `rgba(255,230,170,${heat})`); h.addColorStop(1, 'rgba(255,80,20,0)'); c.fillStyle = h; c.beginPath(); c.arc(16, 0, 9 * heat + 2, 0, 6.283); c.fill(); c.globalCompositeOperation = 'source-over'; }
+  if (blink) { c.globalCompositeOperation = 'lighter'; const b = c.createRadialGradient(2, -4.2, 0, 2, -4.2, 6); b.addColorStop(0, 'rgba(255,60,50,1)'); b.addColorStop(1, 'rgba(255,0,0,0)'); c.fillStyle = b; c.beginPath(); c.arc(2, -4.2, 6, 0, 6.283); c.fill(); c.globalCompositeOperation = 'source-over'; }
+  c.fillStyle = 'rgba(255,255,255,0.3)'; c.fillRect(-14, -3.3, 22, 0.9);
+}
+
+// ---------- target warnings ----------
+function warnToday(P, m, mt) {
+  const c = P.ctx, [tx, ty] = scr(P, m.x1, m.y1), nuke = m.w === 'nuke', rr = Math.max(7, WP[m.w].radius * cam.z);
+  const blink = mt > 0.8 && Math.floor(T * 8) % 2 === 0;
+  c.lineWidth = blink ? 2.5 : 1.5; c.strokeStyle = nuke ? 'rgba(255,211,107,0.95)' : 'rgba(255,122,107,0.7)';
+  c.setLineDash([4, 4]); c.beginPath(); c.arc(tx, ty, rr, 0, 6.283); c.stroke(); c.setLineDash([]);
+  c.beginPath(); c.arc(tx, ty, rr * mt, 0, 6.283); c.fillStyle = nuke ? `rgba(255,200,80,${0.08 + 0.17 * mt})` : `rgba(255,90,70,${0.08 + 0.17 * mt})`; c.fill();
+}
+function warnNuke(P, m, mt) {                       // the new nuke warning: hazard ring, quickening pulse, countdown, the shadow of what's coming
+  const c = P.ctx, [tx, ty] = scr(P, m.x1, m.y1), R = WP.nuke.radius, rr = Math.max(16, R * cam.z), ph = P.phase.get(m.id) || 0, pu = 0.5 + 0.5 * Math.sin(ph * 6.283);
+  c.beginPath(); c.arc(tx, ty, rr, 0, 6.283); c.fillStyle = `rgba(255,60,40,${0.05 + 0.13 * pu * (0.4 + mt)})`; c.fill();
+  if (mt > 0.75) { const d = (mt - 0.75) / 0.25, g = c.createRadialGradient(tx, ty, 0, tx, ty, rr);   // the ground darkens under it
+    g.addColorStop(0, `rgba(0,0,0,${0.55 * d})`); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(tx, ty, rr, 0, 6.283); c.fill(); }
+  const fr = ph % 1, rw = rr * (1.7 - 0.7 * fr);   // a ring closing in on each beat
+  c.beginPath(); c.arc(tx, ty, rw, 0, 6.283); c.strokeStyle = `rgba(255,80,60,${0.7 * fr})`; c.lineWidth = 2; c.stroke();
+  const seg = 24, rot = T * 0.4, lw = Math.max(3, Math.min(7, rr * 0.08));
+  for (let j = 0; j < seg; j++) { c.beginPath(); c.arc(tx, ty, rr, rot + j / seg * 6.283, rot + (j + 1) / seg * 6.283); c.strokeStyle = j % 2 ? '#16140f' : '#f2c14e'; c.lineWidth = lw; c.stroke(); }
+  c.strokeStyle = '#f2c14e'; c.lineWidth = 2;
+  for (let j = 0; j < 4; j++) { const a = j * 1.5708; c.beginPath(); c.moveTo(tx + Math.cos(a) * (rr + 4), ty + Math.sin(a) * (rr + 4)); c.lineTo(tx + Math.cos(a) * (rr + 14), ty + Math.sin(a) * (rr + 14)); c.stroke(); }
+  const left = Math.max(0, (1 - mt) * m.dur), txt = `IMPACT IN ${left.toFixed(1)} s`;
+  c.font = '700 13px Barlow, sans-serif'; const tw = c.measureText(txt).width;
+  c.fillStyle = 'rgba(20,10,8,0.85)'; c.beginPath(); c.roundRect(tx - tw / 2 - 8, ty - rr - 36, tw + 16, 22, 5); c.fill();
+  c.fillStyle = pu > 0.5 ? '#ffd36b' : '#ff7a6b'; c.textAlign = 'center'; c.fillText(txt, tx, ty - rr - 20); c.textAlign = 'start';
+}
+
+// ---------- shots in flight ----------
+function drawShot(P, m, mt) {
+  const c = P.ctx, k0 = P.st.key, nuke = m.w === 'nuke', top = k0 === 'shadow', z = cam.z;
+  const A = at(P, m, mt, top), a0 = at(P, m, Math.max(0, mt - 0.01), top), a1 = at(P, m, Math.min(1, mt + 0.01), top);
+  let ang = Math.atan2(a1.hy - a0.hy, a1.hx - a0.hx);
+  if (top && Math.hypot(a1.hx - a0.hx, a1.hy - a0.hy) < 0.3) ang = Math.atan2(m.y1 - m.y0, m.x1 - m.x0);
+  if (k0 === 'today') {
+    warnToday(P, m, mt);
+    const k = ks() * (nuke ? 1.6 : 1) * (1 + 0.4 * A.s);
+    c.beginPath(); c.ellipse(A.gx, A.gy, 5 * k * (1 - 0.5 * A.s), 2.5 * k * (1 - 0.5 * A.s), 0, 0, 6.283); c.fillStyle = `rgba(0,0,0,${0.32 * (1 - 0.55 * A.s)})`; c.fill();
+    c.save(); c.translate(A.hx, A.hy); c.rotate(ang); c.scale(k, k); skinToday(c, m, mt, nuke); c.restore();
+    return;
+  }
+  if (nuke) warnNuke(P, m, mt); else warnToday(P, m, mt);
+  const far = z < 2.2;
+  // the ground shadow: in the shadow style it drifts off with height and slides back under the missile as it lands
+  const k = clamp(z / 9, 0.8, 2.6) * (nuke ? 1.35 : 1) * (top ? 1 + 0.9 * A.s : 1 + 0.4 * A.s);
+  if (top || !far) {
+    c.save(); c.translate(A.gx, A.gy); c.rotate(ang); const sk = k * (top ? 1 - 0.35 * A.s : 1 - 0.5 * A.s);
+    c.globalAlpha = top ? 0.35 * (1 - 0.4 * A.s) : 0.3 * (1 - 0.55 * A.s); c.fillStyle = '#000';
+    c.beginPath(); c.ellipse(0, 0, (nuke ? 16 : 12) * sk, (nuke ? 4 : 3) * sk, 0, 0, 6.283); c.fill(); c.globalAlpha = 1; c.restore();
+  }
+  const ph = phaseOf(mt);
+  const fl = k0 === 'phase' ? (ph === 'pop' ? 0 : ph === 'boost' ? (mt < 0.08 ? 2 : 1.3) : 0) : (mt < 0.25 ? 1.3 : 0.9);
+  const heat = k0 === 'phase' && ph === 'dive' ? (mt - 0.74) / 0.26 : 0;
+  const blink = nuke && Math.floor(T * 2.5) % 2 === 0;
+  if (far) {                                       // far away: a glowing dot and a short heading line
+    const r = nuke ? 6 : 3.5, col = nuke ? (blink ? '255,70,50' : '255,210,110') : fl > 0 ? '255,190,110' : heat > 0 ? '255,140,60' : '235,240,245';
+    c.globalCompositeOperation = 'lighter';
+    const g = c.createRadialGradient(A.hx, A.hy, 0, A.hx, A.hy, r * 2.6); g.addColorStop(0, `rgba(${col},1)`); g.addColorStop(1, `rgba(${col},0)`);
+    c.fillStyle = g; c.beginPath(); c.arc(A.hx, A.hy, r * 2.6, 0, 6.283); c.fill(); c.globalCompositeOperation = 'source-over';
+    c.strokeStyle = '#fff'; c.lineWidth = nuke ? 2.5 : 1.6; c.beginPath(); c.moveTo(A.hx, A.hy); c.lineTo(A.hx - Math.cos(ang) * r * 2, A.hy - Math.sin(ang) * r * 2); c.stroke();
+    return;
+  }
+  c.save(); c.translate(A.hx, A.hy); c.rotate(ang); c.scale(k, k);
+  if (nuke) skinNuke(c, fl, heat, blink); else skinMissile(c, m.color, fl, heat);
+  c.restore();
+}
+
+// ---------- blasts ----------
+function drawBlasts(P) {
+  const c = P.ctx, z = cam.z;
+  for (const b of P.blasts) {
+    const [sx, sy] = scr(P, b.x, b.y), secs = T - b.born, t = secs / b.life;
+    if (b.old) {                                   // today's look (the game's drawing without its sprite strips)
+      if (b.nuke) {
+        const R = b.R * z, fr = R * (0.35 + 0.75 * Math.min(1, secs / 1.2)), fa = Math.max(0, 1 - secs / 3.2);
+        const g = c.createRadialGradient(sx, sy - fr * 0.2, 0, sx, sy, fr);
+        g.addColorStop(0, `rgba(255,255,235,${fa})`); g.addColorStop(0.35, `rgba(255,214,110,${0.95 * fa})`); g.addColorStop(0.75, `rgba(255,110,40,${0.7 * fa})`); g.addColorStop(1, 'rgba(160,40,20,0)');
+        c.globalCompositeOperation = 'lighter'; c.fillStyle = g; c.beginPath(); c.arc(sx, sy, fr, 0, 6.283); c.fill(); c.globalCompositeOperation = 'source-over';
+        const te = Math.min(1, secs / 2.4), rw = R * (0.3 + 2.4 * (1 - (1 - te) ** 3));
+        if (te < 1) { c.beginPath(); c.ellipse(sx, sy, rw, rw * 0.8, 0, 0, 6.283); c.strokeStyle = `rgba(255,250,235,${0.8 * (1 - te)})`; c.lineWidth = 8 * (1 - te) + 1; c.stroke(); }
+        continue;
+      }
+      const r0 = Math.max(b.big ? 16 : 9, (b.R + 1) * z), tf = Math.min(1, t * 2.2), ease = 1 - (1 - tf) * (1 - tf);
+      for (let j = 0; j < 7; j++) { const a = hash(b.seed, j, 61) * 6.283, d = hash(b.seed, j, 62) * r0 * 0.6;
+        c.beginPath(); c.arc(sx + Math.cos(a) * d * (0.5 + t), sy + Math.sin(a) * d * 0.6 - t * r0 * (0.5 + hash(b.seed, j, 63) * 0.5), r0 * (0.22 + t * 0.35), 0, 6.283);
+        c.fillStyle = `rgba(${60 + j * 9},${58 + j * 9},${58 + j * 9},${0.5 * Math.pow(1 - t, 1.4)})`; c.fill(); }
+      if (tf < 1) {
+        const fr = r0 * (0.35 + 0.75 * ease), g = c.createRadialGradient(sx, sy, 0, sx, sy, fr);
+        g.addColorStop(0, `rgba(255,250,220,${1 - tf})`); g.addColorStop(0.35, `rgba(255,170,50,${0.9 * (1 - tf)})`); g.addColorStop(0.75, `rgba(215,70,25,${0.6 * (1 - tf)})`); g.addColorStop(1, 'rgba(90,20,10,0)');
+        c.fillStyle = g; c.beginPath(); c.arc(sx, sy, fr, 0, 6.283); c.fill();
+        c.beginPath(); c.ellipse(sx, sy, r0 * (0.3 + 1.5 * ease), r0 * (0.3 + 1.5 * ease) * 0.8, 0, 0, 6.283); c.strokeStyle = `rgba(255,255,255,${0.75 * (1 - tf)})`; c.lineWidth = 5 * (1 - tf) + 0.5; c.stroke();
+      }
+      if (t < 0.07) { c.beginPath(); c.arc(sx, sy, r0 * 1.3, 0, 6.283); c.fillStyle = `rgba(255,255,255,${0.85 * (1 - t / 0.07)})`; c.fill(); }
+      continue;
+    }
+    if (b.nuke) {                                  // the new nuke: fireball, two shock rings, then a dull red glow
+      const R = Math.max(18, b.R * z), fr = R * (0.3 + 0.9 * Math.min(1, secs / 1.5)), fa = Math.max(0, 1 - secs / 4);
+      c.globalCompositeOperation = 'lighter';
+      const gl = c.createRadialGradient(sx, sy, 0, sx, sy, R * 4); gl.addColorStop(0, `rgba(255,200,120,${0.5 * fa * fa})`); gl.addColorStop(1, 'rgba(255,120,60,0)');
+      c.fillStyle = gl; c.beginPath(); c.arc(sx, sy, R * 4, 0, 6.283); c.fill();
+      const g = c.createRadialGradient(sx, sy - fr * 0.25, 0, sx, sy, fr);
+      g.addColorStop(0, `rgba(255,255,240,${fa})`); g.addColorStop(0.3, `rgba(255,220,120,${fa})`); g.addColorStop(0.7, `rgba(255,110,40,${0.8 * fa})`); g.addColorStop(1, 'rgba(150,30,10,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(sx, sy, fr, 0, 6.283); c.fill(); c.globalCompositeOperation = 'source-over';
+      for (const [d, sp, w] of [[0, 2.2, 10], [0.35, 3.2, 4]]) {
+        const te = clamp((secs - d) / sp, 0, 1); if (te <= 0 || te >= 1) continue;
+        const rw = R * (0.4 + 3 * (1 - (1 - te) ** 3)); c.beginPath(); c.ellipse(sx, sy, rw, rw * 0.82, 0, 0, 6.283);
+        c.strokeStyle = `rgba(255,250,235,${0.85 * (1 - te)})`; c.lineWidth = w * (1 - te) + 1; c.stroke();
+      }
+      continue;
+    }
+    const r0 = Math.max(14, (b.R + 1) * z);          // the new missile impact
+    if (secs < 0.5) { const gl = r0 * 3, g = c.createRadialGradient(sx, sy, 0, sx, sy, gl); g.addColorStop(0, `rgba(255,200,110,${0.6 * (1 - secs / 0.5) ** 2})`); g.addColorStop(1, 'rgba(255,140,60,0)');
+      c.globalCompositeOperation = 'lighter'; c.fillStyle = g; c.beginPath(); c.arc(sx, sy, gl, 0, 6.283); c.fill(); c.globalCompositeOperation = 'source-over'; }
+    const tf = Math.min(1, secs / 0.8), ease = 1 - (1 - tf) ** 3;
+    if (tf < 1) {
+      const fr = r0 * (0.4 + 0.8 * ease), g = c.createRadialGradient(sx, sy - fr * 0.2, 0, sx, sy, fr);
+      g.addColorStop(0, `rgba(255,252,230,${1 - tf})`); g.addColorStop(0.35, `rgba(255,180,60,${0.95 * (1 - tf)})`); g.addColorStop(0.75, `rgba(220,70,25,${0.7 * (1 - tf)})`); g.addColorStop(1, 'rgba(90,20,10,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(sx, sy, fr, 0, 6.283); c.fill();
+      const rw = r0 * (0.4 + 2.4 * ease); c.beginPath(); c.ellipse(sx, sy, rw, rw * 0.8, 0, 0, 6.283); c.strokeStyle = `rgba(255,255,255,${0.8 * (1 - tf)})`; c.lineWidth = 4 * (1 - tf) + 0.5; c.stroke();
+    }
+    const px = Math.max(2, Math.round(z * 0.14)) * 1.4;
+    for (let j = 0; j < 18; j++) {                  // dirt and embers thrown up and falling back
+      const Tj = 0.5 + hash(b.seed, j, 81) * 0.6; if (secs > Tj) continue;
+      const e = secs / Tj, a = hash(b.seed, j, 82) * 6.283, d = r0 * 1.6 * (0.4 + hash(b.seed, j, 83)) * e, up = r0 * 1.5 * (0.5 + hash(b.seed, j, 84)) * 4 * e * (1 - e);
+      c.fillStyle = hash(b.seed, j, 85) < 0.4 ? `rgba(255,${170 + j * 4},70,${1 - e * 0.6})` : j % 2 ? '#4a3a2c' : '#6b6359';
+      c.fillRect(sx + Math.cos(a) * d - px / 2, sy + Math.sin(a) * d * 0.7 - up - px / 2, px, px);
+    }
+    if (secs < 0.09 && $('cFlash').checked) { c.beginPath(); c.arc(sx, sy, r0 * 1.5, 0, 6.283); c.fillStyle = `rgba(255,255,255,${0.9 * (1 - secs / 0.09)})`; c.fill(); }
+  }
+}
+// the new mushroom cloud: a stem and a rolling cap that climb, lit warm from below at first, then grey
+function drawClouds(P) {
+  const c = P.ctx, z = cam.z;
+  for (const cl of P.clouds) {
+    const secs = T - cl.born, [sx, sy] = scr(P, cl.x, cl.y), R = Math.max(14, cl.R * z * 0.9);
+    const fade = secs < 9 ? 1 : Math.max(0, 1 - (secs - 9) / 5), rise = 1 - Math.exp(-secs / 2.6);
+    const h = R * (0.2 + 2.1 * rise) + secs * R * 0.03, cr = R * (0.3 + 0.55 * (1 - Math.exp(-secs / 2))), hot = Math.max(0, 1 - secs / 4.5);
+    const cy = sy - h, sw = R * 0.16 * (0.6 + rise);
+    const sg = c.createLinearGradient(sx - sw, 0, sx + sw, 0);   // the stem
+    sg.addColorStop(0, `rgba(${lerp(120, 200, hot) | 0},${lerp(112, 110, hot) | 0},${lerp(104, 60, hot) | 0},${0.85 * fade})`);
+    sg.addColorStop(0.4, `rgba(${lerp(200, 255, hot) | 0},${lerp(192, 190, hot) | 0},${lerp(182, 110, hot) | 0},${0.9 * fade})`);
+    sg.addColorStop(1, `rgba(${lerp(110, 170, hot) | 0},${lerp(104, 80, hot) | 0},${lerp(98, 40, hot) | 0},${0.85 * fade})`);
+    c.fillStyle = sg; c.beginPath(); c.moveTo(sx - sw * 2.2, sy); c.quadraticCurveTo(sx - sw, sy - h * 0.4, sx - sw * 0.8, cy + cr * 0.2);
+    c.lineTo(sx + sw * 0.8, cy + cr * 0.2); c.quadraticCurveTo(sx + sw, sy - h * 0.4, sx + sw * 2.2, sy); c.closePath(); c.fill();
+    if (hot > 0) { c.globalCompositeOperation = 'lighter'; const u = c.createRadialGradient(sx, cy + cr * 0.3, 0, sx, cy + cr * 0.3, cr * 1.3);
+      u.addColorStop(0, `rgba(255,150,60,${0.7 * hot})`); u.addColorStop(1, 'rgba(255,80,20,0)'); c.fillStyle = u; c.beginPath(); c.arc(sx, cy + cr * 0.3, cr * 1.3, 0, 6.283); c.fill(); c.globalCompositeOperation = 'source-over'; }
+    const puffs = [];                               // the cap: a ring of billows rolling over, then a crown on top
+    for (let j = 0; j < 13; j++) { const a = j / 13 * 6.283 + secs * 0.18, roll = Math.sin(secs * 1.1 + j * 1.7) * 0.08;
+      puffs.push([sx + Math.cos(a) * cr * 0.78, cy + Math.sin(a) * cr * 0.26 - cr * (0.05 + roll), cr * (0.36 + 0.12 * hash(cl.seed, j, 4)), Math.sin(a)]); }
+    for (let j = 0; j < 6; j++) { const a = j / 6 * 6.283 - secs * 0.1; puffs.push([sx + Math.cos(a) * cr * 0.35, cy - cr * 0.32 + Math.sin(a) * cr * 0.1, cr * (0.38 + 0.1 * hash(cl.seed, j, 7)), -0.2]); }
+    puffs.sort((p, q) => p[3] - q[3]);
+    for (const [px, py, pr, d] of puffs) {
+      const g = c.createRadialGradient(px - pr * 0.35, py - pr * 0.4, pr * 0.1, px, py, pr);
+      const base = [lerp(150, 235, hot), lerp(142, 160, hot), lerp(134, 90, hot)], hi = [lerp(236, 255, hot), lerp(230, 236, hot), lerp(222, 200, hot)];
+      g.addColorStop(0, `rgba(${hi[0] | 0},${hi[1] | 0},${hi[2] | 0},${fade})`); g.addColorStop(1, `rgba(${base[0] * (0.8 + 0.2 * d) | 0},${base[1] * (0.8 + 0.2 * d) | 0},${base[2] * (0.8 + 0.2 * d) | 0},${0.95 * fade})`);
+      c.fillStyle = g; c.beginPath(); c.arc(px, py, pr, 0, 6.283); c.fill();
+    }
+  }
+}
+
+function draw(P) {
+  const c = P.ctx, t0 = performance.now(), dpr = devicePixelRatio || 1;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const sh = P.shake, ox = sh ? (Math.random() - 0.5) * sh : 0, oy = sh ? (Math.random() - 0.5) * sh : 0;
+  c.translate(ox, oy);
+  drawMap(P);
+  const k0 = P.st.key;
+  // the ground under the shots, then their trails, then the shots, then fire and smoke over them
+  const live = [];
+  for (const m of shots) { if (T < m.t0) continue; const mt = Math.min(1, (T - m.t0) / m.dur); if (mt < 1) live.push([m, mt]); }
+  for (const r of P.ribbons.values()) drawRibbon(P, r, k0);
+  drawSmoke(P);
+  for (const [m, mt] of live) drawShot(P, m, mt);
+  drawBlasts(P);
+  drawClouds(P);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (P.flash > 0) { c.fillStyle = `rgba(255,252,240,${0.85 * P.flash ** 2})`; c.fillRect(0, 0, P.w, P.h); }
+  if (k0 !== 'today') for (const [m, mt] of live) if (m.w === 'nuke') {   // the edges of the screen pulse red while a nuke is up
+    const pu = 0.5 + 0.5 * Math.sin((P.phase.get(m.id) || 0) * 6.283), g = c.createRadialGradient(P.w / 2, P.h / 2, Math.min(P.w, P.h) * 0.45, P.w / 2, P.h / 2, Math.max(P.w, P.h) * 0.75);
+    g.addColorStop(0, 'rgba(200,20,10,0)'); g.addColorStop(1, `rgba(200,20,10,${0.1 + 0.18 * pu * mt})`); c.fillStyle = g; c.fillRect(0, 0, P.w, P.h); break;
+  }
+  const ms = performance.now() - t0; P.ms = P.ms ? P.ms * 0.94 + ms * 0.06 : ms;
+}
+
+// ---------- camera and controls ----------
+const fitZ = () => (panels[0].w || 400) / (MAP * 1.05);
+const Z0 = Math.log(0.5), Z1 = Math.log(24);
+function setZoom(z) { cam.z = clamp(z, 0.5, 24); $('zoom').value = Math.round((Math.log(cam.z) - Z0) / (Z1 - Z0) * 1000); aimCam(); }
+function mainShot() { return shots.findLast(m => T >= m.t0 - 0.01 && T < m.t0 + m.dur) || shots[shots.length - 1]; }
+function aimCam() {
+  if (cam.z <= fitZ() * 1.05) { cam.x = MAP / 2; cam.y = MAP / 2; return; }
+  const m = mainShot();
+  if (cam.focus === 'silo') { cam.x = m ? m.x0 : SILO[0]; cam.y = m ? m.y0 - 8 / Math.max(1, cam.z / 4) : SILO[1]; }
+  else if (cam.focus === 'target') { cam.x = m ? m.x1 : T1[0]; cam.y = m ? m.y1 - (cam.z > 6 ? 4 : 0) : T1[1]; }
+}
+function followCam() {
+  if (cam.focus !== 'follow' || cam.z <= fitZ() * 1.05) return;
+  const m = mainShot(); if (!m) return;
+  const mt = clamp((T - m.t0) / m.dur, 0, 1), f = flight(m, mt), P = panels[0];
+  cam.x = lerp(cam.x, f.x, 0.12); cam.y = lerp(cam.y, f.y - liftPx(f.s, f.H) / cam.z * 0.6, 0.12);
+}
+const press = (ids, on) => { for (const id of ids) $(id).setAttribute('aria-pressed', id === on); };
+$('bMis').onclick = () => { volley('missile'); };
+$('bNuke').onclick = () => { volley('nuke'); };
+$('bSalvo').onclick = () => { volley('salvo'); };
+$('bReplay').onclick = replay;
+$('zS').onclick = () => { setZoom(14); press(['zS', 'zR', 'zW'], 'zS'); };
+$('zR').onclick = () => { setZoom(4); press(['zS', 'zR', 'zW'], 'zR'); };
+$('zW').onclick = () => { setZoom(fitZ()); press(['zS', 'zR', 'zW'], 'zW'); };
+$('zoom').oninput = e => { cam.z = Math.exp(Z0 + (Z1 - Z0) * e.target.value / 1000); press(['zS', 'zR', 'zW'], ''); aimCam(); };
+for (const [id, f] of [['fT', 'target'], ['fS', 'silo'], ['fF', 'follow']]) $(id).onclick = () => { cam.focus = f; press(['fT', 'fS', 'fF'], id); aimCam(); };
+for (const [id, s] of [['s1', 1], ['s2', 0.5], ['s4', 0.25]]) $(id).onclick = () => { speed = s; press(['s1', 's2', 's4'], id); };
+// drag to pan, wheel to zoom (any panel moves the shared camera)
+let drag = null;
+grid.addEventListener('pointerdown', e => { if (e.target.tagName !== 'CANVAS') return; drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; e.target.setPointerCapture(e.pointerId); });
+grid.addEventListener('pointermove', e => { if (!drag) return; cam.x = drag.cx - (e.clientX - drag.x) / cam.z; cam.y = drag.cy - (e.clientY - drag.y) / cam.z; if (cam.focus === 'follow') { cam.focus = 'target'; press(['fT', 'fS', 'fF'], ''); } });
+grid.addEventListener('pointerup', () => { drag = null; });
+grid.addEventListener('wheel', e => { if (e.target.tagName !== 'CANVAS') return; e.preventDefault(); cam.z = clamp(cam.z * Math.exp(-e.deltaY * 0.0015), 0.5, 24); $('zoom').value = Math.round((Math.log(cam.z) - Z0) / (Z1 - Z0) * 1000); press(['zS', 'zR', 'zW'], ''); }, { passive: false });
+
+function resize() {
+  const dpr = devicePixelRatio || 1;
+  for (const P of panels) { const r = P.cv.getBoundingClientRect(); if (!r.width) continue; P.w = r.width; P.h = r.height; P.cv.width = Math.round(r.width * dpr); P.cv.height = Math.round(r.height * dpr); }
+}
+const ro = new ResizeObserver(resize); ro.observe(grid);
+
+// ---------- the loop ----------
+let last = performance.now(), msTick = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000) * speed; last = now;
+  T += dt;
+  followCam();
+  for (const P of panels) { if (!P.w || P.fig.offsetParent === null) continue; const t0 = performance.now(); step(P, dt); const a = performance.now() - t0; draw(P); P.ms += a * 0.06; }
+  // auto-replay: once everything has landed and settled, fire the next in turn (missile, nuke)
+  const busy = shots.some(m => T < m.t0 + m.dur);
+  if (busy) quietSince = T;
+  else if ($('cAuto').checked && T - quietSince > (lastVolley === 'nuke' ? 9 : 3.5)) { shots.length = 0; for (const P of panels) P.reset(); cycle++; volley(lastVolley === 'salvo' ? 'salvo' : cycle % 2 ? 'nuke' : 'missile'); }
+  if (shots.length > 200) shots.splice(0, shots.length - 200);
+  if (now - msTick > 400) { msTick = now; for (const P of panels) P.msEl.textContent = `${P.ms.toFixed(1)} ms a frame · ${P.smoke.length} puffs`; }
+  requestAnimationFrame(frame);
+}
+resize();
+setZoom(4); press(['zS', 'zR', 'zW'], 'zR'); press(['fT', 'fS', 'fF'], 'fT'); press(['s1', 's2', 's4'], 's1');
+volley('missile');
+requestAnimationFrame(frame);
+
+// ---------- the directions, judged ----------
+const DIRS = [
+  { n: 'Today', d: 'A white-and-red rocket lifted up the screen on its arc, a puff of smoke every 30 ms, a sprite explosion. Clear, but every shot looks the same from launch to landing, and the nuke is the same rocket scaled up.',
+    s: [2, 4, 3, 4, 5] },
+  { n: 'Shadow that drifts', d: 'Seen straight from above: the missile stays on its ground track and grows as it climbs, while its shadow slides away and races back to meet it at impact. A thin contrail with its own shadow. Looks like a satellite view, but the arc itself is gone, so short shots feel flat.',
+    s: [3, 4, 4, 5, 4] },
+  { n: 'Boost, coast, dive', d: 'A cold pop out of the silo, a roaring climb with a bright plume, a puff ring when the engine cuts, a quiet coast, then a glowing nose and a hot streak in the dive. Each phase looks different, so you can tell what a shot is doing at a glance, even far out.',
+    s: [5, 5, 4, 4, 3] },
+  { n: 'Smoke that lingers', d: 'Thick trails that drift with the wind, curl and fade over 8 seconds (15 for a nuke). Zoomed out, a war writes itself across the map, which is great to look at. Close up it can bury the town under smoke, and it is the costliest with a salvo.',
+    s: [4, 3, 5, 2, 3] },
+];
+const LAB = ['Satisfying', 'Close up', 'Zoomed out', 'Cheap to draw', 'Little code'];
+$('dirs').innerHTML = DIRS.map(d => `<div class="dir"><h3>${d.n}</h3><p>${d.d}</p>${d.s.map((v, i) => `<div class="row"><span>${LAB[i]}</span><i><b class="${i > 2 ? 'c' : ''}" style="width:${v * 20}%"></b></i></div>`).join('')}</div>`).join('');
+}
+</script>
+</body>
+</html>
