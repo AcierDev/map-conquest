@@ -117,9 +117,13 @@ canvas#game.building { cursor: copy; }
 #help .hover { margin-top: 5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- country ---------- */
-#topbar .res.country { min-width: 210px; cursor: pointer; }
+#topbar .res.country { min-width: 210px; max-width: 250px; cursor: pointer; }
+#topbar .res.country > div { min-width: 0; flex: 1 1 auto; }   /* the name wraps inside the box, not over the wood */
 .flag { width: 14px; height: 18px; border-radius: 2px; background: linear-gradient(180deg, #2f7de1 0 50%, #f2c14e 50% 100%); box-shadow: 0 0 0 1.5px #1c62d6; flex: none; }
-#val-country { max-width: 230px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#val-country { max-width: 230px; overflow: hidden; }
+@media not all and (max-width: 760px) {   /* computers: a long name wraps onto a second line (and is cut at two) */
+  #topbar #val-country { white-space: normal; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+}
 
 /* ---------- build menu (E) ---------- */
 #buildmenu {
@@ -376,6 +380,9 @@ canvas#game.building { cursor: copy; }
 
 /* narrower screens: the build bar grows with unlocks, so the controls panel gives way first */
 /* the controls panel stays hidden: the tips teach the controls, and the people panel takes the rest of the row */
+/* a softer line under a resource: goods on a train, ship or shuttle heading to this country (computers only) */
+.onway { display: none; font-size: 10px; font-weight: 600; line-height: 11px; margin-top: 1px; color: rgba(150, 200, 255, 0.72); white-space: nowrap; cursor: default; }
+.onway.on { display: block; }
 #help { display: none; }
 
 /* goods and people on their way by ship or train */
