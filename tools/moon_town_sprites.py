@@ -242,12 +242,39 @@ def a_camp():
     return finish(s, shadow=(16, 29, 13))
 
 
+
+def extractor():
+    """The helium-3 extractor: a bucket wheel scooping the glittering dust into a dust-heaped processing hall, a
+    silver sphere tank holding the helium on the right, a radiator fin shedding the heat."""
+    s = S()
+    s.rect(2, 25, 28, 2, '#8a857c'); s.rect(2, 25, 28, 1, '#b3ada2')
+    s.rect(17, 8, 2, 12, 'n'); s.rect(16, 7, 4, 1, 'm')                       # radiator mast
+    s.rect(19, 6, 3, 13, '#e3e6e8'); s.rect(19, 6, 1, 13, '#f3f5f6')
+    a_hab(s, 15, 25, 8, 8, 41)                                                 # processing hall under dust
+    s.line(4, 18, 12, 22, 'n')                                                 # the wheel's boom
+    for k in range(8):                                                         # the bucket wheel
+        import math
+        a = k * math.pi / 4
+        x, y = 5 + round(math.cos(a) * 4), 18 + round(math.sin(a) * 4)
+        s.rect(x, y, 2, 2, 'O' if k % 2 else 'o')
+    s.rect(4, 17, 3, 3, 'm'); s.px(5, 18, 'M')
+    s.rect(24, 22, 1, 3, 'n'); s.rect(28, 22, 1, 3, 'n')                       # the tank and its legs
+    for dy in range(-4, 5):
+        hw = round((20 - dy * dy) ** 0.5)
+        for x in range(26 - hw, 26 + hw + 1):
+            t = (x - 26) / max(hw, 1)
+            s.px(x, 18 + dy, '#f4f7fb' if t < -0.3 and dy < 1 else '#c4cbd8' if t < 0.4 else '#8d96a8')
+    s.px(24, 16, '#ffffff')
+    return finish(s, shadow=(16, 29, 14))
+
+
 FINAL = {
     'moonSettle1': a_settle1, 'moonSettle2': a_settle2, 'moonSettle3': a_settle3, 'moonSettle4': a_settle4,
     'moonHouse': a_house, 'moonHouseB': a_houseB, 'moonHouseC': a_houseC,
     'moonHouse2': a_house2, 'moonHouse2B': a_house2B,
     'moonHouse3': a_house3, 'moonHouse3B': a_house3B,
     'moonRig': a_camp,
+    'extractor': extractor,
 }
 
 

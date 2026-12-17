@@ -66,7 +66,7 @@ const CFG = {
   // Smart shipments: each country wants `base` of each resource in stock (or `keep` x its storage, if that's more);
   // an ice colony (polar ice, drills or a launch pad) wants `ice` on top. Trains and ships carry goods from countries
   // with more than they want to the ones down the line that are short (see loadAt).
-  supply: { base: { wood: 100, stone: 100, iron: 30, uranium: 0 }, keep: 0.3, ice: { wood: 0, stone: 200, iron: 250, uranium: 0 },
+  supply: { base: { wood: 100, stone: 100, iron: 30, uranium: 0, helium: 0 }, keep: 0.3, ice: { wood: 0, stone: 200, iron: 250, uranium: 0, helium: 0 },
            nuke: 40,   // uranium a country with a nuclear plant keeps in stock (on top of the rest), so ships bring it in
   // People too: every country wants a crew of `crew` free people (on top of its workers) to claim land and build
   // with, an ice colony `iceCrew` (ice is costly to claim and holds almost nobody). Trains and ships bring people
@@ -97,10 +97,10 @@ const CFG = {
   // Every resource can only be stockpiled so far, and cities hold the stock: a country stores `base` plus `city` x each
   // of its cities' `store` (Village 1, Town 2, City 4 ...), plus what a launch pad's depot holds. Wood and stone are
   // generous (enough for a long building spree); iron is tighter, because it is what war runs on.
-  storage: { wood: { base: 100, city: 300 }, stone: { base: 100, city: 300 }, iron: { base: 30, city: 60 }, uranium: { base: 20, city: 20 } },
+  storage: { wood: { base: 100, city: 300 }, stone: { base: 100, city: 300 }, iron: { base: 30, city: 60 }, uranium: { base: 20, city: 20 }, helium: { base: 10, city: 10 } },
   // AI nations keep iron under the same rule: they mine the iron in their land, plus a small trickle so none is ever unarmed.
   iron: { aiStart: 30, aiTrickle: 0.15 },
-  prodPerTile: { forest: 0.1, stone: 0.12, iron: 0.1, uranium: 0.02 },   // stone a bit richer: it's in almost everything   // per owned, connected deposit tile, per second
+  prodPerTile: { forest: 0.1, stone: 0.12, iron: 0.1, uranium: 0.02, helium: 0.005 },   // stone a bit richer: it's in almost everything   // per owned, connected deposit tile, per second
 
   // unlock = how many people your whole empire must reach (at its peak) before you can build it
   buildings: {
@@ -152,6 +152,9 @@ const CFG = {
     // space: ice drills turn polar ice into rocket fuel, launch pads store it (and, next, launch rockets)
     drill:   { cat: 'Space', name: 'Ice drill', cap: 0, unlock: 800, cost: { stone: 20, iron: 25 }, use: 6, fuel: 0.5,
                desc: 'Only on polar ice, or the Moon\'s ice. Drills ice and splits it into rocket fuel: 0.5 fuel/s on full power, and it draws 6 MW. A pipe lays itself to your nearest launch pad in the same country; with no pad, it waits.' },
+    // helium-3: a few glittering deposits on the Moon, worked only by this, and only with a lot of power
+    extractor: { cat: 'Space', name: 'Helium-3 extractor', cap: 0, unlock: 1500, cost: { stone: 200, iron: 150 }, use: 500, on: ['helium'],
+               desc: 'Build it on a helium-3 deposit (only on the Moon): it works the glittering dust within 4 tiles. Runs on 500 MW. No power, no output.' },
     pad:     { cat: 'Space', name: 'Launch pad', cap: 0, unlock: 800, cost: { stone: 80, iron: 60 }, store: { stone: 100, iron: 150 },
                desc: 'Has its own depot (100 stone, 150 iron). Builds a rocket at once, for 100 iron, whenever it has none and you have the iron. Then your ice drills in the same country pump fuel straight into the rocket, 0.5/s for each drill, so more drills fuel it faster. Click a pad to pause or resume it.' },
   },
@@ -238,6 +241,7 @@ const CFG = {
     craters: 340,                          // how many craters to scatter (most land on the highlands)
     ironPer: 1200, stonePer: 1500,         // one iron deposit per so many Moon tiles, one stone deposit per so many
     uraniumPer: 1000, uraniumSize: [7, 14], // uranium: far richer than on your world (about 50 deposits, bigger ones)
+    helium: { count: 4, size: [5, 9], apart: 0.7 },   // helium-3: a handful of small deposits, at least `apart` Moon radii from each other
     // Ice near the poles: none nearer the equator than `from` (share of the radius); from there to the pole, the
     // chance a patch starts rises as (how far along)^`power`, and patches grow from `size[0]` tiles out there to
     // `size[1]` at the pole, so the ice thickens into a nearly solid cap. `count` patches in all, half at each pole.
@@ -542,6 +546,11 @@ const SHAPES = {
     <path d="M2.6 -6 V9" stroke="#c4ccd3" stroke-width="1.4"/>
     <circle cx="0" cy="-2" r="2" fill="#5fc4f0" stroke="#1d5a7a" stroke-width="0.8"/>
     <path d="M-3 10 L-2.2 13 L2.2 13 L3 10 Z" fill="#59616b" stroke="#2b3038" stroke-width="0.6"/>`,
+  helium: `<circle r="8" fill="#c9d0e0" stroke="#3a4250" stroke-width="1"/><circle cx="-2.5" cy="-2.5" r="3" fill="#eef2fa"/>
+    <path d="M5 -9 V-3 M2 -6 H8 M-7 5 V9 M-9 7 H-5" stroke="#ffffff" stroke-width="1.4"/>`,
+  extractor: `<rect x="-11" y="-6" width="24" height="19" fill="#000" opacity="0.2"/>
+    <path d="M-12 10 C-12 -2 -4 -6 2 -6 C8 -6 12 -2 12 10 Z" fill="#c9c4b9" stroke="#4a4640" stroke-width="1"/>
+    <circle cx="-7" cy="2" r="5" fill="none" stroke="#7d858f" stroke-width="2"/><circle cx="7" cy="-8" r="3.5" fill="#dfe5f0" stroke="#3a4250" stroke-width="0.9"/>`,
   uranium: `<ellipse cx="1" cy="4" rx="8" ry="3.5" fill="#000" opacity="0.2"/>
     <path d="M-8 2 L-5 -5 L1 -7 L6 -4 L8 2 L4 6 L-4 5 Z" fill="#3f4a38" stroke="#20281c" stroke-width="1"/>
     <path d="M-5 -5 L1 -7 L6 -4 L2 0 L-4 -1 Z" fill="#5b6b4c"/>
@@ -731,12 +740,12 @@ function drawFx(fx, f, sx, sy, size, cy = 0.5, rot = 0, alpha = 1) {
 }
 const AIMED_BY = { silo: 'missile', nuke: 'nuke' };   // the buildings you aim yourself, and what they fire
 const DEP_SPRITE = { forest: 'tree', stone: 'rock', iron: 'ore' };
-const DEP_RES = { forest: 'wood', stone: 'stone', iron: 'iron', uranium: 'uranium' };
-const DEP_TYPES = ['forest', 'stone', 'iron', 'uranium'];
-const DEP_COLOR = { forest: '#3f7a35', stone: '#a7adb3', iron: '#a8654a', uranium: '#7dff5a' };
-const BLD_CODE = { settlement: 1, station: 3, port: 4, burner: 6, rig: 7, solar: 8, cabin: 9, camp: 10, silo: 11, mortar: 12, airdef: 13, turret: 14, drill: 15, pad: 16, nuclear: 17, nuke: 18 };
+const DEP_RES = { forest: 'wood', stone: 'stone', iron: 'iron', uranium: 'uranium', helium: 'helium' };
+const DEP_TYPES = ['forest', 'stone', 'iron', 'uranium', 'helium'];
+const DEP_COLOR = { forest: '#3f7a35', stone: '#a7adb3', iron: '#a8654a', uranium: '#7dff5a', helium: '#d6dcea' };
+const BLD_CODE = { settlement: 1, station: 3, port: 4, burner: 6, rig: 7, solar: 8, cabin: 9, camp: 10, silo: 11, mortar: 12, airdef: 13, turret: 14, drill: 15, pad: 16, nuclear: 17, nuke: 18, extractor: 19 };
 const BLD_COLOR = { settlement: '#de6d4c', station: '#8f979f', port: '#a67c52',
-  burner: '#8a5a44', rig: '#e0a93a', solar: '#1d3e78', cabin: '#a0683e', camp: '#c9a66b', silo: '#6c7480', mortar: '#8f7a52', airdef: '#4f7f8c', turret: '#6f7a4a', drill: '#7fb8d8', pad: '#c9ced3', nuclear: '#cfd6dc', nuke: '#4a5a3a' };
+  burner: '#8a5a44', rig: '#e0a93a', solar: '#1d3e78', cabin: '#a0683e', camp: '#c9a66b', silo: '#6c7480', mortar: '#8f7a52', airdef: '#4f7f8c', turret: '#6f7a4a', drill: '#7fb8d8', pad: '#c9ced3', nuclear: '#cfd6dc', nuke: '#4a5a3a', extractor: '#d6dcea' };
 const buildingAt = i => (building[i] ? game.buildings.find(b => b.i === i) : null);
 // the steps from `have` (or clear land) up to `type`, or null if `have` isn't below `type` on its ladder
 const MOON_RIG_ON = ['stone', 'iron', 'uranium'];   // what a rig built straight on Moon rock can stand on
@@ -751,7 +760,7 @@ function ladderSteps(type, have) {
   }
   return have ? null : steps;
 }
-const RES_ICON = { wood: 'log', stone: 'rock', iron: 'ore', fuel: 'fuel', uranium: 'uranium' };
+const RES_ICON = { wood: 'log', stone: 'rock', iron: 'ore', fuel: 'fuel', uranium: 'uranium', helium: 'helium' };
 
 // ======================================================================
 // world state
@@ -810,7 +819,7 @@ const game = {
   active: 0,              // the country the HUD is showing
   population: 0, peakPop: 0, unlocked: new Set(),
   time: 0, landTiles: 0, ownedCount: 0,
-  ownedDep: { forest: 0, stone: 0, iron: 0, uranium: 0 },
+  ownedDep: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 },
   buildings: [], stations: [], ports: [], links: [],
   pushes: [], expeditions: [], floats: [],
   routes: [],                      // the way each colony's truck or boat came: { kind, home, colony, path } (see routePlan)
@@ -1123,6 +1132,10 @@ function generateMoon() {
   scatter('iron', Math.round(n / M.ironPer), [8, 16], i => !polar(i) && (plains(i) || r() < 0.25), i => !polar(i));
   scatter('stone', Math.round(n / M.stonePer), [8, 16], i => !polar(i) && (!plains(i) || r() < 0.25), i => !polar(i));
   scatter('uranium', Math.round(n / M.uraniumPer), M.uraniumSize, i => !polar(i), i => !polar(i));   // plenty, all over (it doesn't glow here)
+  // helium-3: only a handful, small and far apart (made last, so every map keeps its older deposits)
+  const apart = (M.helium.apart * R) ** 2;
+  const farOff = i => deposits.every(d => d.type !== 'helium' || (i % W - d.cx) ** 2 + (((i / W) | 0) - d.cy) ** 2 >= apart);
+  scatter('helium', M.helium.count, M.helium.size, i => !polar(i) && farOff(i), i => !polar(i));
   game.landTiles += n;
 }
 
@@ -1695,15 +1708,15 @@ function aiFire() {
 const defenseAt = i => { const g = aiOf[i] ? guardAt(i, 1, allCities()) : null; return g ? g.pop : 0; };
 
 const newPower = () => ({ ammo: {}, burners: 0, solar: 0, nukes: 0, need: 0, capPow: 0, workers: 0, drills: 0, pads: 0, padList: [], cities: 0, cityStore: 0, depot: {},
-  rigDep: { forest: 0, stone: 0, iron: 0, uranium: 0 }, colDep: { forest: 0, stone: 0, iron: 0, uranium: 0 } });
+  rigDep: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }, colDep: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 } });
 // people not working a collector: only they can be sent on pushes and expeditions
 const freePeople = c => Math.max(0, c.people - c.pw.workers);
 function newCountry({ people = 0, res = {}, player = PID } = {}) {
   const id = game.countries.length;
   const c = { id, player, ...countryName(id), people, cap: 0, growth: 0, tier: 0, geo: { coast: 0, mtn: 0, desert: 0, port: 0, ice: 0 }, sx: 0, sy: 0,
     box: [Infinity, Infinity, -Infinity, -Infinity],
-    res: { wood: 0, stone: 0, iron: 0, fuel: 0, uranium: 0, ...res }, rates: { wood: 0, stone: 0, iron: 0, fuel: 0, uranium: 0 },
-    ownedDep: { forest: 0, stone: 0, iron: 0, uranium: 0 }, tiles: 0, lx: 0, ly: 0, alive: true, mergedInto: -1,
+    res: { wood: 0, stone: 0, iron: 0, fuel: 0, uranium: 0, helium: 0, ...res }, rates: { wood: 0, stone: 0, iron: 0, fuel: 0, uranium: 0, helium: 0 },
+    ownedDep: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }, tiles: 0, lx: 0, ly: 0, alive: true, mergedInto: -1,
     capBase: 0, capPow: 0, sat: 1, pw: newPower(), mw: { gen: 0, max: 0, need: 0, burn: 0 } };
   game.countries.push(c);
   return c;
@@ -2848,7 +2861,7 @@ function recomputeLand() {
 }
 // the deposit tiles a country owns, by kind (counted when asked: a walk over every deposit tile on the map)
 function ownedDepOf(c) {
-  const out = { forest: 0, stone: 0, iron: 0, uranium: 0, ice: 0 };
+  const out = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0, ice: 0 };
   for (const d of deposits) for (const t of d.tiles) if (owner[t] && countryOf[t] === c.id) out[d.type]++;
   return out;
 }
@@ -3022,7 +3035,8 @@ function settlementGain(i) {
 }
 
 // ---------- collectors: each works the deposit tiles within its reach ----------
-const HARVESTS = { cabin: ['forest'], camp: ['stone', 'iron', 'uranium'], rig: ['forest', 'stone', 'iron', 'uranium'] };
+const HARVESTS = { cabin: ['forest'], camp: ['stone', 'iron', 'uranium'], rig: ['forest', 'stone', 'iron', 'uranium'], extractor: ['helium'] };
+const POWERED = t => t === 'rig' || t === 'extractor';   // collectors run on power, not workers
 const harvStamp = new Int32Array(N), harvD = new Uint16Array(N), harvBy = new Int32Array(N);
 let harvN = 0;
 const isHarvested = i => harvStamp[i] === harvN;
@@ -3037,7 +3051,7 @@ function recomputeHarvest() {
   for (const q of game.nations) q.ironTiles = 0;
   for (let k = 0; k < list.length; k++) {
     const b = list[k], side = sideOf(b.i), kinds = HARVESTS[b.type], cx = b.i % W, cy = (b.i / W) | 0;
-    b.work = { forest: 0, stone: 0, iron: 0, uranium: 0 };
+    b.work = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
     for (let j = 0; j < n; j++) {
       const x = cx + dx[j], y = cy + dy[j];
       if (x < 0 || y < 0 || x >= W || y >= H) continue;
@@ -3048,7 +3062,7 @@ function recomputeHarvest() {
   }
   for (let k = 0; k < list.length; k++) {
     const b = list[k], cx = b.i % W, cy = (b.i / W) | 0;
-    const mine = owner[b.i], pw = mine ? game.countries[countryOf[b.i]].pw : null, into = mine ? (b.type === 'rig' ? pw.rigDep : pw.colDep) : null;
+    const mine = owner[b.i], pw = mine ? game.countries[countryOf[b.i]].pw : null, into = mine ? (POWERED(b.type) ? pw.rigDep : pw.colDep) : null;
     let d1 = 1e9, d2b = 1e9;
     b.spots = [];                                  // the two nearest tiles it works: where its workers stand (not saved)
     for (let j = 0; j < n; j++) {
@@ -3069,7 +3083,7 @@ function recomputeHarvest() {
 // how many tiles a work tally covers, every kind counted (uranium included)
 const tilesWorked = w => DEP_TYPES.reduce((n, k) => n + (w[k] || 0), 0);
 function harvestGain(i, type) {
-  const side = sideOf(i), kinds = HARVESTS[type], fresh = { forest: 0, stone: 0, iron: 0, uranium: 0 };
+  const side = sideOf(i), kinds = HARVESTS[type], fresh = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
   let shared = 0;
   if (side) eachInReach(i, t => {
     if (!harvestable(t, side, kinds)) return;
@@ -3080,7 +3094,7 @@ function harvestGain(i, type) {
 
 function recomputeBuildings() {
   recomputeLand();
-  for (const c of game.countries) { c.capBase = 0; c.ownedDep = { forest: 0, stone: 0, iron: 0, uranium: 0 }; c.pw = newPower(); c.geo.port = 0; }
+  for (const c of game.countries) { c.capBase = 0; c.ownedDep = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }; c.pw = newPower(); c.geo.port = 0; }
   for (const b of game.buildings) {
     if (!owner[b.i]) continue;                    // an AI nation's building
     const def = CFG.buildings[b.type], c = game.countries[countryOf[b.i]];
@@ -3116,7 +3130,7 @@ function recomputeBuildings() {
 // has above its own wish list. So goods flow from the best-supplied countries to the neediest, hop by hop, and a
 // colony two links away gets fed through the one in between. Ice colonies (rocket country) wish for a lot of stone
 // and iron, so the rest of the empire keeps them supplied. People move too: toward the country with more room.
-const CARGO_RES = ['wood', 'stone', 'iron', 'uranium'];
+const CARGO_RES = ['wood', 'stone', 'iron', 'uranium', 'helium'];
 // how fast a link's vehicle runs, in route steps a second (a shuttle's route is a single step: pad to pad)
 const linkSpeed = L => L.kind === 'rail' ? CFG.trainSpeed : L.kind === 'sea' ? CFG.shipSpeed : 1 / CFG.rocket.shuttleTrip;
 const cargoSum = o => CARGO_RES.reduce((a, r) => a + (o[r] || 0), 0);   // goods in a load (not people)
@@ -3164,8 +3178,8 @@ const floorOf = (C, r) => Math.min(storeOf(C, r), CFG.supply.base[r] + demandOf(
 const spareOf = (C, r, press) => Math.max(0, C.res[r] - (press ? floorOf(C, r) : supplyWish(C)[r]));
 // spending on buildings: it wants that much back in stock, and it no longer needs what it had asked for
 function noteSpend(C, cost) {
-  if (!C.used) C.used = { wood: 0, stone: 0, iron: 0, uranium: 0 };
-  if (!C.ask) C.ask = { wood: 0, stone: 0, iron: 0, uranium: 0 };
+  if (!C.used) C.used = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
+  if (!C.ask) C.ask = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
   for (const r of CARGO_RES) if (cost[r] > 0) { C.used[r] = Math.min(storeOf(C, r), (C.used[r] || 0) + cost[r]); C.ask[r] = Math.max(0, (C.ask[r] || 0) - cost[r]); }
 }
 // asks and busy spending fade away when nothing renews them
@@ -3187,7 +3201,7 @@ function needBeyond(src, dst) {
     const A = countryAt(L.a), B = countryAt(L.b);
     if (A && B && A !== B) { link(A, B); link(B, A); }
   }
-  const seen = new Set([src, dst]), q = [dst], need = { wood: 0, stone: 0, iron: 0, uranium: 0, people: 0 }, press = {};
+  const seen = new Set([src, dst]), q = [dst], need = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0 }, press = {};
   for (let h = 0; h < q.length; h++) {
     const C = q[h], w = supplyWish(C), inc = incomingTo(C);
     for (const r of CARGO_RES) { need[r] += w[r] - (C.res[r] || 0) - inc[r]; if (pressing(C, r)) press[r] = true; }
@@ -3201,7 +3215,7 @@ function needBeyond(src, dst) {
 function loadAt(L, src, dst) {
   L.cargo = null; L.to = -1;
   if (!src || !dst || src === dst) return;
-  const V = CFG.vehicles[L.kind], cargo = { wood: 0, stone: 0, iron: 0, uranium: 0, people: 0, from: src.id };
+  const V = CFG.vehicles[L.kind], cargo = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0, from: src.id };
   const wish = supplyWish(src), need = needBeyond(src, dst);
   let room = V.cargo;
   for (const press of [true, false]) {             // goods someone down the line asked for first, then the rest
@@ -3224,10 +3238,10 @@ function loadAt(L, src, dst) {
 }
 // goods (and people) on their way to a country right now, and from where (bySrc: country -> amount of goods)
 function incomingTo(C) {
-  const inc = { wood: 0, stone: 0, iron: 0, uranium: 0, people: 0, bySrc: new Map() };
+  const inc = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0, bySrc: new Map() };
   for (const L of game.links) {
     if (!L.cargo || liveCountry(L.to) !== C) continue;
-    for (const r of ['wood', 'stone', 'iron', 'uranium', 'people']) inc[r] += L.cargo[r] || 0;
+    for (const r of ['wood', 'stone', 'iron', 'uranium', 'helium', 'people']) inc[r] += L.cargo[r] || 0;
     const from = liveCountry(L.cargo.from ?? -1), goods = cargoSum(L.cargo);
     if (from && goods) inc.bySrc.set(from, (inc.bySrc.get(from) || 0) + goods);
   }
@@ -3245,7 +3259,7 @@ function askFor(C, cost) {
   const short = Object.entries(cost).filter(([r, n]) => C.res[r] < n);
   const goods = short.filter(([r]) => CARGO_RES.includes(r));
   if (!goods.length) return toast(`${C.short} doesn't have enough ${short.length ? short[0][0] : 'resources'}`);
-  if (!C.ask) C.ask = { wood: 0, stone: 0, iron: 0, uranium: 0 };
+  if (!C.ask) C.ask = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
   for (const [r, n] of goods) C.ask[r] = Math.min(storeOf(C, r), C.ask[r] + n);
   const what = goods.map(([r, n]) => `${Math.ceil(n - C.res[r])} ${r}`).join(' and ');
   let soon = Infinity;
@@ -3388,7 +3402,7 @@ function canBuild(i, type) {
     // collectors go on the deposit itself: a cabin in the forest, a camp (or a Moon rig) on the rock. They still work all within reach.
     if (building[i]) return 'Something is already built here';
     if (depositOf[i] < 0 || !(def.on || MOON_RIG_ON).includes(deposits[depositOf[i]].type))
-      return type === 'cabin' ? "Logger's cabins go in a forest: put it on the trees" : `${def.name}s go on stone, iron or uranium: put it on the rock`;
+      return type === 'cabin' ? "Logger's cabins go in a forest: put it on the trees" : type === 'extractor' ? 'Helium-3 extractors go on the glittering helium-3 dust (on the Moon)' : `${def.name}s go on stone, iron or uranium: put it on the rock`;
     // and not inside the reach of another one of yours (or a rig, which works everything): each works its own patch
     const R = CFG.collectorReach, x = i % W, y = (i / W) | 0;
     const near = game.buildings.find(b => (b.type === type || b.type === 'rig') && owner[b.i] === owner[i]
@@ -4225,14 +4239,14 @@ function saveGame() {
     }
     runs.push(prev, count);
     // people and supplies still out on a push or expedition go back home in the save
-    const back = game.countries.map(() => ({ people: 0, wood: 0, stone: 0, iron: 0, uranium: 0 }));
+    const back = game.countries.map(() => ({ people: 0, wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }));
     for (const q of game.pushes) { const c = liveCountry(q.country); if (c) back[c.id].people += q.budget; }
     for (const e of game.expeditions) { const c = liveCountry(e.from); if (c) { back[c.id].people += e.n; for (const r in e.kit) back[c.id][r] += e.kit[r]; } }
     const data = {
       v: SAVE_V, lv: 1, seed: SEED, savedAt: Date.now(), time: game.time, active: game.active, peakPop: game.peakPop,
       sendPct: game.sendPct, unlocked: [...game.unlocked], hotbar: game.hotbar, barUsed: game.barUsed, useTick: game.useTick, seenTech: [...game.seenTech],
       countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, alive: c.alive, mergedInto: c.mergedInto,
-        people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, fuel: c.res.fuel || 0, uranium: (c.res.uranium || 0) + back[c.id].uranium } })),
+        people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, fuel: c.res.fuel || 0, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
       nations: game.nations.map(n => ({ people: n.people, alive: n.alive, hostile: !!n.hostile, iron: n.iron ?? CFG.iron.aiStart })),
       buildings: game.buildings.map(b => { const x = keptState(b); return x ? [b.i, b.type, b.ready || 0, x] : [b.i, b.type, b.ready || 0]; }),
       links: game.links.map(L => ({ kind: L.kind, a: L.a, b: L.b, path: L.path, t: L.t, dir: L.dir, cargo: L.cargo || null, to: L.to ?? -1, out: L.out || null })),
@@ -4792,7 +4806,7 @@ function drawClaimFlash(z, x0, y0, x1, y1) {
 function outputOf(b) {
   if (!HARVESTS[b.type] || !b.work) return null;
   const c = owner[b.i] ? game.countries[countryOf[b.i]] : null, out = {};
-  const k = !c ? 1 : b.type === 'rig' ? CFG.power.rigMult * (c.sat ?? 1) : (c.staff ?? 1);
+  const k = !c ? 1 : POWERED(b.type) ? CFG.power.rigMult * (c.sat ?? 1) : (c.staff ?? 1);
   for (const t of DEP_TYPES) if (b.work[t]) out[DEP_RES[t]] = b.work[t] * CFG.prodPerTile[t] * k;
   return out;
 }
@@ -4803,7 +4817,7 @@ function effortOf(b) {
   if (!owner[b.i]) return 1;
   const c = game.countries[countryOf[b.i]], out = outputOf(b);
   if (!Object.keys(out).some(r => !isFull(c, r))) return 0;     // storage full: they down tools
-  return b.type === 'rig' ? (c.sat ?? 1) : (c.staff ?? 1);
+  return POWERED(b.type) ? (c.sat ?? 1) : (c.staff ?? 1);
 }
 // The hover card for a building: what it is and what it's doing right now. [html, bad]
 function buildingCard(b) {
@@ -4993,6 +5007,7 @@ function paintTerrain() {
         c = mix([196, 216, 234], [242, 247, 251], clamp((detail[i] - 0.5) * 2.2 + 0.55 + (hash2(x, y, SEED + 6) - 0.5) * 0.15, 0, 1));
         if (detail[i] > 0.6 && detail[i] < 0.625) c = mix(c, [140, 172, 204], 0.65);
       }
+      else if (t === 'helium') c = mix([150, 156, 172], [182, 188, 206], hash2(x, y, SEED + 7));   // pale silver dust
       else if (t === 'uranium' && onMoon(i)) c = mix([58, 74, 56], [88, 106, 72], hash2(x, y, SEED + 5));   // dull green-black ore: no glow on the Moon
       else if (t === 'uranium') c = hash2(x, y, SEED + 4) < 0.45 ? mix([150, 255, 90], [200, 255, 120], hash2(x, y, SEED + 5))   // glowing green ore
         : mix([46, 52, 50], [64, 70, 66], hash2(x, y, SEED + 5));   // in near-black rock: nothing else on the map looks like it
@@ -6786,12 +6801,12 @@ function drawDetail(V, z) {
 // Forests and deposits up close. Each tile gets a patch of ground (forest floor, gravel, rust-stained earth)
 // and one to three pieces picked by the tile's own hash: mixed trees with stands of conifers, boulders and
 // rubble, ore chunks with bright flecks. Thick in the middle of a deposit, thinner and smaller at its edge.
-const GROUND = { forest: 'rgba(32,62,30,0.36)', stone: 'rgba(118,122,126,0.38)', iron: 'rgba(120,66,44,0.42)', uranium: 'rgba(44,58,38,0.5)' };
+const GROUND = { forest: 'rgba(32,62,30,0.36)', stone: 'rgba(118,122,126,0.38)', iron: 'rgba(120,66,44,0.42)', uranium: 'rgba(44,58,38,0.5)', helium: 'rgba(196,204,224,0.32)' };
 const ROCKS = { stone: ['rockA', 'rockB', 'rockC'], iron: ['oreA', 'oreB', 'oreC'], uranium: ['uranium', 'uranium', 'rockC'] };   // uranium: its own green-crystal rock, with a few plain ones
 // Paint the deposits of tiles x0..x1, y0..y1 into context g: `s` = g pixels per tile, `devK` = device pixels per
 // g pixel, map(wx, wy) = where a world point lands in g. Used straight onto the screen, and for the chunk cache.
 function paintDeposits(g, x0, y0, x1, y1, s, devK, map) {
-  const ground = { forest: new Path2D(), stone: new Path2D(), iron: new Path2D(), uranium: new Path2D() };
+  const ground = { forest: new Path2D(), stone: new Path2D(), iron: new Path2D(), uranium: new Path2D(), helium: new Path2D() };
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const dep = depositOf[idx(x, y)];
     if (dep < 0 || deposits[dep].type === 'ice') continue;   // (ice is just its ground: nothing drawn over it)
@@ -6813,6 +6828,15 @@ function paintDeposits(g, x0, y0, x1, y1, s, devK, map) {
     if (dep < 0 || building[i]) continue;
     const t = deposits[dep].type;
     if (t === 'ice') continue;
+    if (t === 'helium') {                          // glitter dust: no rocks, just sparkling grains (they twinkle in drawUraniumGlow)
+      for (let k = 0; k < 7; k++) {
+        const [gx, gy] = map(x + 0.1 + hash2(x + k, y, 61) * 0.8, y + 0.1 + hash2(x, y + k, 62) * 0.8), q = Math.max(1, s * 0.035);
+        g.fillStyle = k < 2 ? '#ffffff' : '#e2e8f6'; g.fillRect(gx - q / 2, gy - q / 2, q, q);
+        if (k < 2) { g.fillStyle = 'rgba(214,226,250,0.9)'; g.fillRect(gx - q * 2, gy - q / 4, q * 4, q / 2); g.fillRect(gx - q / 4, gy - q * 2, q / 2, q * 4); }
+      }
+      if (hash2(x, y, 63) < 0.25) sprite('rockC', x + 0.5, y + 0.55, s * 1.1);
+      continue;
+    }
     let same = 0;
     for (const [dx, dy] of DIRS4) if (inb(x + dx, y + dy) && depositOf[idx(x + dx, y + dy)] === dep) same++;
     const inner = same === 4, n = inner ? (t === 'forest' ? 2 : 2 + (hash2(x, y, 41) < 0.35 ? 1 : 0)) : 1;
@@ -6886,9 +6910,28 @@ function depChunk(cx, cy, s, ver) {
 }
 // Uranium glows: a soft green halo that slowly pulses over every deposit (it scales with the map, so it stays
 // in proportion zoomed out), and up close a sparkle that twinkles on its tiles now and then. Drawing only; there are only a few deposits.
+// Helium-3 glitters: zoomed out a faint silver shimmer marks the deposit; up close its grains twinkle, a few at a time.
+function heliumGlitter(d, z) {
+  const [sx, sy] = toScreen(d.cx + 0.5, d.cy + 0.5), r = Math.max(2, Math.sqrt(d.tiles.length) * 1.6 * z);
+  if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) return;
+  if (z < CFG.detailZoom) {
+    const a = 0.16 + 0.1 * Math.sin(game.time * 1.7 + d.cx), g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+    g.addColorStop(0, `rgba(230,236,255,${a})`); g.addColorStop(1, 'rgba(230,236,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+  }
+  if (z < 3) return;
+  for (const t of d.tiles) for (let k = 0; k < 2; k++) {
+    const x = t % W, y = (t / W) | 0, ph = (game.time * 1.3 + hash2(x + k * 9, y, 64) * 5) % 1.6;
+    if (ph > 0.35) continue;
+    const e = Math.sin(ph / 0.35 * Math.PI), [px, py] = toScreen(x + 0.15 + hash2(x, y + k * 9, 65) * 0.7, y + 0.15 + hash2(x + k * 9, y + 3, 66) * 0.7), L = (0.1 + 0.12 * e) * z;
+    ctx.strokeStyle = `rgba(240,246,255,${0.95 * e})`; ctx.lineWidth = Math.max(1, z * 0.04);
+    ctx.beginPath(); ctx.moveTo(px - L, py); ctx.lineTo(px + L, py); ctx.moveTo(px, py - L); ctx.lineTo(px, py + L); ctx.stroke();
+  }
+}
 function drawUraniumGlow(z) {
   ctx.globalCompositeOperation = 'lighter';
   for (const d of deposits) {
+    if (d.type === 'helium' && d.tiles.length) { heliumGlitter(d, z); continue; }
     if (d.type !== 'uranium' || !d.tiles.length || onMoon(d.tiles[0])) continue;   // (a nuked deposit has no tiles left; the Moon's doesn't glow)
     const [sx, sy] = toScreen(d.cx + 0.5, d.cy + 0.5), close = z >= CFG.detailZoom, r = Math.max(2, Math.sqrt(d.tiles.length) * (close ? 1.2 : 2.4) * z);   // (no bigger minimum: zooming out, it shrinks with the map)
     if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
@@ -7905,12 +7948,12 @@ function cardBuilding(b, ui) {
   }
   const M = c.mw || { gen: 0, max: 0, need: 0 };
   switch (b.type) {
-    case 'cabin': case 'camp': case 'rig': {
+    case 'cabin': case 'camp': case 'rig': case 'extractor': {
       const out = outputOf(b), res = Object.keys(out).filter(r => out[r] > 0);
       if (!DEP_TYPES.some(k => b.work && b.work[k])) { hero('Makes', 'Nothing', 'r'); warn('Nothing in reach to work: it needs a deposit within 4 tiles'); break; }
       hero('Makes', res.length ? res.map(r => `+${out[r].toFixed(2)} ${r} / sec`).join(' · ') : 'Nothing right now', res.length ? 'g' : 'r');
       for (const r of Object.keys(out)) if (isFull(c, r)) warn(`${c.short}'s ${r} storage is full: nothing comes in until it's used`);
-      if (b.type === 'rig') powerWarn();
+      if (POWERED(b.type)) powerWarn();
       else if (c.staff < 0.999) warn(`${c.short} is short of workers: working at ${Math.round(c.staff * 100)}%`);
       break;
     }
@@ -9107,6 +9150,7 @@ const BUILD_TIPS = {
   settlement: () => `Houses more people. Must be 10 tiles from your other cities.`,
   cabin: () => `Put it in a forest. Cuts wood within 4 tiles.`,
   camp: () => `Put it on rocks. Mines stone, iron or uranium within 4 tiles.`,
+  extractor: () => `Put it on the Moon's glittering helium-3 dust. Needs 500 MW.`,
   station: () => `Launch a truck from it. Where the truck settles, rail runs back here.`,
   port: () => `Goes on the coast. Launch a boat from it. Where it lands, ships run back here.`,
   bridge: () => `${say('Click', 'Tap')} your coast, then the land across the water.`,
@@ -9283,6 +9327,20 @@ function updateHud() {
       el.textContent = !C.pw.pads && C.pw.drills ? 'NO PAD' : `${rate < 0 ? '' : '+'}${rate.toFixed(2)}/s`;
       el.classList.toggle('zero', rate === 0 && !!C.pw.pads);
       el.classList.toggle('neg', !C.pw.pads && !!C.pw.drills);
+    }
+  }
+  {                                                 // helium-3 shows up once this country has some or mines it
+    const u = C.res.helium || 0, rate = (C.rates || {}).helium || 0, show = u >= 0.01 || (C.prod && C.prod.helium > 0) || C.pw.rigDep.helium > 0;
+    $('res-helium').style.display = show ? '' : 'none';
+    if (show) {
+      const cap = storeOf(C, 'helium'), f = cap ? clamp(u / cap, 0, 1) : 0;
+      $('val-helium').style.whiteSpace = 'nowrap';
+      $('val-helium').innerHTML = `${u < 10 ? u.toFixed(2) : fmtNum(u)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(cap)}</span>
+        <div title="Helium-3: from the Moon's glittering deposits" style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
+        <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : '#dfe6f5'};border-radius:2px"></div></div>`;
+      const el = $('rate-helium');
+      el.textContent = `+${rate.toFixed(3)}/s`;
+      el.classList.toggle('zero', Math.abs(rate) < 0.0005);
     }
   }
   {                                                 // uranium shows up once this country has some, mines it, or runs a plant
@@ -9503,13 +9561,13 @@ function updateHover() {
     if (type === 'burner') html += `<div class="d">Burns up to ${CFG.power.burnerWood} wood/s, only as much as is needed</div>`;
     if (type === 'nuclear') html += `<div class="d">Burns up to ${CFG.power.nukeUranium} uranium/s, only as much as is needed${TC ? ` · ${TC.short} has ${fmtNum(TC.res.uranium || 0)} uranium` : ''}.${onMoon(t.i) ? '' : ' Must be on the coast.'}</div>`;
   } else if (type === 'rig' || bdef.on) {
-    const R = CFG.collectorReach, rate = w => DEP_TYPES.filter(k => w[k]).map(k => `${(w[k] * CFG.prodPerTile[k] * (type === 'rig' ? CFG.power.rigMult : 1)).toFixed(1)} ${DEP_RES[k]}/s`).join(' · ');
+    const R = CFG.collectorReach, rate = w => DEP_TYPES.filter(k => w[k]).map(k => `${(w[k] * CFG.prodPerTile[k] * (POWERED(type) ? CFG.power.rigMult : 1)).toFixed(type === 'extractor' ? 2 : 1)} ${DEP_RES[k]}/s`).join(' · ');
     if (type === 'rig' && !onMoon(t.i)) {
       const old = building[t.i] ? buildingAt(t.i) : null;
       if (old && old.work) html += `<div class="g">${rate(old.work) || 'nothing in reach'} from the ${tilesWorked(old.work)} tiles it works</div>`;
       html += `<div class="d">Uses ${bdef.use} MW and frees the workers; no power, no output</div>`;
     } else {
-      const g = owner[t.i] ? harvestGain(t.i, type) : { fresh: { forest: 0, stone: 0, iron: 0, uranium: 0 }, shared: 0 }, n = tilesWorked(g.fresh);
+      const g = owner[t.i] ? harvestGain(t.i, type) : { fresh: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }, shared: 0 }, n = tilesWorked(g.fresh);
       const on = bdef.on || MOON_RIG_ON;
       html += `<div class="${n ? 'g' : 'r'}">${n ? `+${rate(g.fresh)} from ${n} tiles in reach` : `No ${on.join(' or ')} to work within ${R} tiles`}</div>`;
       if (g.shared) html += `<div class="d">${g.shared} more tiles here are already worked by another collector</div>`;
