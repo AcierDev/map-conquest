@@ -2342,7 +2342,7 @@ function toggleEngine(f) {
 function takeRocket(f) {
   stopFollow(); cam.anim = null;
   game.driving = null; game.flying = f;
-  setTool(null); setAiming(false);
+  setTool(null); setAiming(false); inspect(null);   // (off the pad now: its card closes)
   if (cam.zoom > 6) cam.zoom = 6;
 }
 function gravityAt(x, y) {
@@ -2871,7 +2871,15 @@ function drawFlights(z) {
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(rot);
     drawRocketImg(size);                             // (its fire is drawn under it, by drawFire)
     ctx.restore();
-    if (mine) { ctx.strokeStyle = 'rgba(242,193,78,0.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(sx, sy, size * 0.75, 0, Math.PI * 2); ctx.stroke(); }
+    if (!mine && (f.player ?? 0) === ME) {           // one of yours, parked: a pulsing ring and a label to click to fly it again
+      const pr = Math.max(size * 0.75, 16) + Math.sin(performance.now() / 300) * 2;
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(242,193,78,0.85)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(sx, sy, pr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.font = "600 11px 'Segoe UI', Arial, sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      const txt = `Rocket ${f.n} · ${say('click', 'tap')} to fly`;
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText(txt, sx, sy + pr + 4);
+      ctx.fillStyle = '#f2c14e'; ctx.fillText(txt, sx, sy + pr + 4);
+    }
   }
 }
 // ---------- space stations ----------
@@ -3071,42 +3079,60 @@ function moonNote(f) {
   if (d > MOON.orbitR * 0.6) return '';
   return `<div>Moon <b>${Math.max(0, Math.round(d))}</b> away · <b>${Math.hypot(f.vx - M.vx, f.vy - M.vy).toFixed(1)}</b> tiles/s to it</div>`;
 }
-// the flight readout: shown while you fly
+// the flight card: shown while you fly. Small by default (status, engine, throttle, fuel, Park); More opens the numbers and keys.
+let hudMore = (() => { try { return localStorage.getItem('mc.flightMore') === '1'; } catch (e) { return false; } })();
+// let go of the rocket you fly: engine off, it keeps flying (or sits where it landed); click it, or press X, to fly it again
+function parkRocket() {
+  const f = game.flying;
+  if (!f) return;
+  act({ t: 'engine', id: f.n, on: false }); game.flying = null;
+  toast(say(`Rocket ${f.n} parked: engine off, it keeps going. Click it (or press X) to fly it again.`, `Rocket ${f.n} parked: engine off, it keeps going. Tap it to fly it again.`));
+}
 function flightHud() {
   let el = document.getElementById('flight-hud');
+  const small = TOUCH || innerWidth < 700;
   if (!el) {
     el = document.createElement('div');
     el.id = 'flight-hud';
     // a phone: a narrower panel tucked under the top bar, clear of the steering pad at the bottom
-    const small = TOUCH || innerWidth < 700;
-    el.style.cssText = (small ? 'position:fixed;right:8px;top:calc(var(--top-h, 56px) + 8px);width:172px;padding:7px 9px;font:600 11px "Segoe UI",Arial,sans-serif;line-height:1.45;'
-      : 'position:fixed;right:14px;top:50%;transform:translateY(-50%);width:230px;padding:10px 12px;font:600 12px "Segoe UI",Arial,sans-serif;line-height:1.55;') +
+    el.style.cssText = (small ? 'position:fixed;right:8px;top:calc(var(--top-h, 56px) + 8px);width:164px;padding:7px 9px;font:600 11px "Segoe UI",Arial,sans-serif;line-height:1.45;'
+      : 'position:fixed;right:14px;top:calc(var(--top-h, 56px) + 64px);width:200px;padding:9px 11px;font:600 12px "Segoe UI",Arial,sans-serif;line-height:1.5;') +
       'background:rgba(14,18,26,0.9);border:1px solid rgba(255,255,255,0.14);border-radius:10px;color:#e8edf2;z-index:30;pointer-events:none;display:none';
     document.body.appendChild(el);
-    // its button is rebuilt ten times a second, so catch the press itself rather than a click
-    el.addEventListener('pointerdown', e => { if (e.target.dataset && e.target.dataset.act === 'station' && game.flying) { e.preventDefault(); act({ t: 'station', id: game.flying.n }); } });
+    // its buttons are rebuilt ten times a second, so catch the press itself rather than a click
+    el.addEventListener('pointerdown', e => {
+      const b = e.target.closest && e.target.closest('[data-act]');
+      if (!b || !game.flying) return;
+      e.preventDefault(); e.stopPropagation();
+      if (b.dataset.act === 'park') parkRocket();
+      if (b.dataset.act === 'more') { hudMore = !hudMore; try { localStorage.setItem('mc.flightMore', hudMore ? '1' : '0'); } catch (err) { /* private mode */ } el.dataset.k = ''; }
+    });
   }
   const f = game.flying;
   if (!f) { el.style.display = 'none'; return; }
   el.style.display = 'block';
+  el.style.width = small ? '164px' : hudMore ? '232px' : '200px';
   const F = CFG.rocket.flight, r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy);
-  const bar = (v, col) => `<div style="height:6px;background:rgba(255,255,255,0.12);border-radius:3px;margin:2px 0 6px"><div style="height:100%;width:${(clamp(v, 0, 1) * 100).toFixed(0)}%;background:${col};border-radius:3px"></div></div>`;
+  const bar = (v, col) => `<div style="height:6px;background:rgba(255,255,255,0.12);border-radius:3px;margin:2px 0 5px"><div style="height:100%;width:${(clamp(v, 0, 1) * 100).toFixed(0)}%;background:${col};border-radius:3px"></div></div>`;
   const alt = d => `${Math.round(d - DISK.R)}`;
   const st = flightStatus(f), stCol = f.orbit ? '#7be08a' : st === 'Falling back' ? '#ff7a6b' : '#f2c14e';
   const air = airAt(r);
-  el.innerHTML = `<div style="font-size:13px;letter-spacing:0.04em">ROCKET ${f.n} · <span style="color:${stCol}">${st.toUpperCase()}</span></div>
-    <div style="margin-top:4px">ENGINE <b style="color:${f.engine ? (f.fuel > 0 ? '#ff9a3c' : '#ff7a6b') : '#97a3b6'}">${f.engine ? (f.fuel > 0 ? 'ON' : 'ON · NO FUEL') : 'OFF'}</b></div>
-    <div style="opacity:0.7;margin-top:2px">THROTTLE ${Math.round(f.throttle * 100)}%${f.engine ? '' : ' (when on)'}</div>${bar(f.throttle, f.engine ? '#ff9a3c' : 'rgba(255,154,60,0.35)')}
-    <div style="opacity:0.7">FUEL ${Math.round(f.fuel)} / ${CFG.rocket.tank}</div>${bar(f.fuel / CFG.rocket.tank, '#5fc4f0')}
+  const btn = (a, txt, gold) => `<button data-act="${a}" style="pointer-events:auto;flex:1;padding:${small ? 5 : 5}px 4px;border:1px solid ${gold ? '#f2c14e' : 'rgba(255,255,255,0.22)'};border-radius:7px;background:${gold ? 'rgba(242,193,78,0.15)' : 'rgba(255,255,255,0.06)'};color:${gold ? '#f2c14e' : '#cfd6e0'};font:700 ${small ? 11 : 12}px 'Segoe UI',Arial,sans-serif;cursor:pointer">${txt}</button>`;
+  const more = !hudMore ? '' : `<div style="border-top:1px solid rgba(255,255,255,0.1);margin-top:6px;padding-top:5px">
     ${f.over ? '' : `<div>Speed <b>${Math.hypot(f.vx, f.vy).toFixed(1)}</b> tiles/s</div>`}${moonNote(f)}
     ${f.over ? `<div>Height <b>${Math.round(f.h)}</b> over ${f.over === FLY_MOON ? 'the Moon' : 'the ground'}</div>
     <div>Falling <b style="color:${-f.vh > F.land.vh ? '#ff9a8a' : '#7be08a'}">${Math.max(0, -f.vh).toFixed(1)}</b> · across <b style="color:${(f.over === FLY_MOON ? Math.hypot(f.gvx, f.gvy) : Math.hypot(f.vx, f.vy)) > F.land.v ? '#ff9a8a' : '#7be08a'}">${(f.over === FLY_MOON ? Math.hypot(f.gvx, f.gvy) : Math.hypot(f.vx, f.vy)).toFixed(1)}</b></div>
     <div style="opacity:0.6;font-size:11px">Land under ${F.land.vh} falling and ${F.land.v} across</div>`
     : `<div>Height <b>${alt(r)} tiles</b>${air > 0.001 ? ` · air ${Math.round(air * 100)}%` : ' · no air'}</div>
     <div>Apoapsis <b>${o.escape ? 'none: escaping' : alt(o.ap)}</b></div>
-    <div>Periapsis <b style="color:${o.pe > DISK.R + F.atm ? '#7be08a' : '#ff9a8a'}">${o.pe < DISK.R ? 'under the rim' : alt(o.pe)}</b></div>`}
-    ${f.orbit ? `<button data-act="station" style="pointer-events:auto;margin-top:8px;width:100%;padding:6px;border:1px solid #f2c14e;border-radius:7px;background:rgba(242,193,78,0.15);color:#f2c14e;font:700 12px 'Segoe UI',Arial,sans-serif;cursor:pointer">${TOUCH ? 'Make it a space station' : 'Enter: make it a space station'}</button>` : ''}
-    <div style="opacity:0.6;font-size:11px;margin-top:6px">Orbit = periapsis above ${F.atm} (out of the air)<br>${TOUCH ? 'Engine on / off · ▲ ▼ throttle · ◀ ▶ turn · Drive takes it back' : 'Space engine on / off · E / Q throttle up / down · A / D turn · Shift full throttle · Esc let go · X or click it to take it back'}</div>`;
+    <div>Periapsis <b style="color:${o.pe > DISK.R + F.atm ? '#7be08a' : '#ff9a8a'}">${o.pe < DISK.R ? 'under the rim' : alt(o.pe)}</b></div>
+    <div style="opacity:0.6;font-size:11px">Orbit = periapsis above ${F.atm} (out of the air)</div>`}
+    <div style="opacity:0.6;font-size:11px;margin-top:4px">${TOUCH ? 'Engine on / off · ▲ ▼ throttle · ◀ ▶ turn · tap a parked rocket to fly it' : 'Space engine on / off · E / Q throttle · A / D turn · Shift full throttle · Esc park · click a parked rocket (or X) to fly it'}</div></div>`;
+  const html = `<div style="font-size:${small ? 12 : 13}px;letter-spacing:0.04em">ROCKET ${f.n} · <span style="color:${stCol}">${st.toUpperCase()}</span></div>
+    <div style="margin-top:3px;display:flex;justify-content:space-between"><span>ENGINE <b style="color:${f.engine ? (f.fuel > 0 ? '#ff9a3c' : '#ff7a6b') : '#97a3b6'}">${f.engine ? (f.fuel > 0 ? 'ON' : 'NO FUEL') : 'OFF'}</b></span><span style="opacity:0.75">${Math.round(f.throttle * 100)}%</span></div>${bar(f.throttle, f.engine ? '#ff9a3c' : 'rgba(255,154,60,0.35)')}
+    <div style="display:flex;justify-content:space-between;opacity:0.75"><span>FUEL</span><span>${Math.round(f.fuel / CFG.rocket.tank * 100)}%</span></div>${bar(f.fuel / CFG.rocket.tank, '#5fc4f0')}
+    <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Park (Esc)', 'Park'), true)}${btn('more', hudMore ? 'Less ▴' : 'More ▾')}</div>${more}`;
+  if (el.dataset.k !== html) { el.innerHTML = html; el.dataset.k = html; }   // (unchanged: leave the buttons alone, so a press lands)
 }
 function padClick(b) {
   if (rocketState(b) === 'ready' && !b.supply) launchRocket(b); else togglePad(b);
@@ -8837,7 +8863,7 @@ function pickAt(x, y) {
   const z = cam.zoom, [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy);
   const near = (p, r, f = toScreen) => { const [sx, sy] = f(p[0], p[1]); return Math.hypot(sx - x, sy - y) < r; };
   for (const st of game.orbitals) if (near(shownOrbit(st), stationSize(st, z) * 0.6, toScreenRaw)) return st;
-  for (const f of game.flights) if (!f.done && near(shownFlight(f), rocketSize(z) * 0.6, toScreenRaw)) return f;
+  for (const f of game.flights) if (!f.done && near(shownFlight(f), Math.max(rocketSize(z) * 0.6, (f.player ?? 0) === ME ? 24 : 0), toScreenRaw)) return f;
   for (const e of game.expeditions) if (!e.auto && !e.done && near(shownPos(e), expSize() * 0.55)) return e;
   if (z >= 1) for (const L of game.links) if (near(vehiclePos(L), Math.max(10, z * 1.1))) return L;
   // a station: its hall as drawn (beside the track), not the track tile it stands on
@@ -9954,7 +9980,6 @@ window.addEventListener('keydown', e => {
   if (k === 'x' && !e.repeat) nextVehicle();
   if (k.startsWith('arrow') && (game.driving || game.flying)) e.preventDefault();
   if (k === ' ' && game.flying) { e.preventDefault(); if (!e.repeat) act({ t: 'engine', id: game.flying.n }); }
-  if (k === 'enter' && game.flying && !e.repeat) act({ t: 'station', id: game.flying.n });
   if (k === 'f' && !e.repeat) toggleAim('missile');
   if (k === 'k' && !e.repeat) toggleAim('nuke');
   if (k === 'e' && !e.repeat && !game.flying) toggleBuildMenu();   // flying, E is throttle up
@@ -9987,8 +10012,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) keys.
 // Esc: let go of whatever you're doing
 function cancelAll() {
   if (game.flying && !game.tool && !menuOpen && !game.aiming) {
-    act({ t: 'engine', id: game.flying.n, on: false }); game.flying = null;
-    toast('Let go of the rocket: engine off, it keeps flying. Press X to take it again.');
+    parkRocket();
   }
   if (game.driving && !game.tool && !menuOpen && !game.aiming) { game.driving = null; toast(say('Parked. Press X to take the wheel again.', 'Parked. Tap Drive to take the wheel again.')); }
   setTool(null); clearSelection(); stopFollow(); setAiming(false); if (menuOpen) toggleBuildMenu(false); if (techOpen) toggleTechTree(false);
