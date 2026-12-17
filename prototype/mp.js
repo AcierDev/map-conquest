@@ -424,8 +424,8 @@ const NET = (() => {
     #mp-inv{position:fixed;top:64px;right:12px;z-index:40;font-family:'Segoe UI',Arial,sans-serif}
     #mp-inv .mp-card{width:min(330px,calc(100vw - 24px));padding:14px 16px}
     .mp-link{display:flex;gap:6px}.mp-link input{font-size:12px}.mp-link button{padding:0 12px;border:0;border-radius:8px;background:#f2c14e;font-weight:700;cursor:pointer}
-    #mp-list{position:fixed;left:12px;bottom:215px;z-index:30;font:600 12px 'Segoe UI',Arial,sans-serif;color:#e8edf5;background:rgba(10,14,22,0.7);border-radius:9px;padding:6px 9px;pointer-events:none}
-    #mp-list div{display:flex;align-items:center;gap:6px;margin:2px 0}#mp-list i{width:10px;height:10px;border-radius:50%;display:inline-block}`;
+    #mp-list{position:fixed;right:12px;bottom:110px;z-index:3;font:600 12px 'Segoe UI',Arial,sans-serif;color:#e8edf5;background:rgba(10,14,22,0.7);border-radius:9px;padding:6px 9px;pointer-events:none}
+    #mp-list div{display:flex;align-items:center;gap:6px;margin:2px 0}@media (max-width:760px){#mp-list{right:6px;display:flex;flex-wrap:wrap;gap:0 10px;max-width:calc(100vw - 12px);font-size:11px;padding:4px 8px}}#mp-list i{width:10px;height:10px;border-radius:50%;display:inline-block}`;
   function style() { if (!document.getElementById('mp-css')) { const s = document.createElement('style'); s.id = 'mp-css'; s.textContent = css; document.head.appendChild(s); } }
   const rgb = c => `rgb(${c.join(',')})`;
   function showJoin() {
@@ -511,6 +511,14 @@ const NET = (() => {
     });
   }
   function toggleInvite() { const p = document.getElementById('mp-inv'); if (!p || p.style.display === 'none') showInvite(); else p.style.display = 'none'; }
+  // the list sits at the bottom right, just above the bottom bar (whose height changes with the screen)
+  function placeList(box = document.getElementById('mp-list')) {
+    const bar = document.getElementById('bottom');
+    if (!box || !bar) return;
+    const b = Math.round(innerHeight - bar.getBoundingClientRect().top + 8) + 'px';
+    if (box.style.bottom !== b) box.style.bottom = b;
+  }
+  addEventListener('resize', () => placeList());
   function renderPlayers() {
     if (!game.players) return;
     style();
@@ -518,11 +526,12 @@ const NET = (() => {
     if (!box) { box = document.createElement('div'); box.id = 'mp-list'; document.body.appendChild(box); }
     if (S.role === 'host' && !box.onclick) { box.onclick = toggleInvite; box.style.pointerEvents = 'auto'; box.style.cursor = 'pointer'; box.title = 'Show the invite link'; }
     const online = S.role === 'host' ? new Set([0, ...members.values()]) : new Set(S.online || []);
+    placeList(box);
     box.innerHTML = game.players.map((p, k) => p && `<div><i style="background:${rgb(p.col)}"></i>${p.name.replace(/</g, '&lt;')}${k === ME ? ' (you)' : ''}${online.has(k) || k === ME ? '' : ' <span style="opacity:0.5">away</span>'}</div>`).filter(Boolean).join('');
   }
 
   // testing hooks
   Object.assign(S.debug, { worldHash: () => worldHash(), snapshotText: () => snapshotText(), encode, decode, applyRoots, snapRoots,
-    takeText: text => { applyRoots(decode(JSON.parse(text))); }, queueLen: () => inq.length, members: () => [...members] });
+    takeText: text => { applyRoots(decode(JSON.parse(text))); }, queueLen: () => inq.length, members: () => [...members], renderPlayers });
   return S;
 })();
