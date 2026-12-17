@@ -20,7 +20,7 @@
     // Old links (?seed=42, ?join=ROOM, ?host=ROOM, cheat links) still go straight into the game.
     if (/[?&](seed|join|host|cheat|garrison|fresh|name|nation|perf)=?/.test(location.search)) location.replace('prototype/' + location.search);
   </script>
-  <link rel="stylesheet" href="home/home.css?v=5">
+  <link rel="stylesheet" href="home/home.css?v=6">
 </head>
 <body>
   <canvas id="scene"></canvas>
@@ -45,14 +45,11 @@
         <p class="note">Every game is public: anyone can find it under Join a game and play in it with you, up to 8 players, while your game is open.</p>
       </div>
 
-      <button class="big join" id="join"><span class="em">⚔</span> Join a game <span id="live-n"></span></button>
-      <div id="joinform" class="drawer" hidden>
-        <h2>Live games</h2>
-        <div id="games"><div class="empty" id="empty">Looking for games…</div></div>
-      </div>
+      <h2>Join a game <span id="live-n"></span></h2>
+      <div id="games"><div class="empty" id="empty">Looking for games…</div></div>
     </div>
   </main>
 
-  <script src="home/home.js?v=9"></script>
+  <script src="home/home.js?v=10"></script>
 </body>
 </html>

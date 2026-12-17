@@ -433,8 +433,8 @@ nameIn.addEventListener('input', () => { store.set('mf-mp-name', nameIn.value.tr
 function syncName() {
   const none = !nameIn.value.trim();
   document.querySelector('.card').classList.toggle('noname', none);
-  for (const b of [$('start'), $('join'), $('start-saved'), $('start-new')]) b.disabled = none;
-  if (none) { $('startform').hidden = true; $('joinform').hidden = true; }
+  for (const b of [$('start'), $('start-saved'), $('start-new')]) b.disabled = none;
+  if (none) $('startform').hidden = true;
 }
 function needName() {
   const n = nameIn.value.trim();
@@ -447,15 +447,11 @@ const savedSeed = () => { try { const v = JSON.parse(localStorage.getItem('map-f
 const hasSave = savedSeed() != null;
 if (!hasSave) { $('start-saved').hidden = true; $('start-new').textContent = 'Start'; }
 
-// the two drawers: Start a game (name it, continue or new map) and Join a game (the live games); one open at a time
-function drawer(id) {
-  for (const d of ['startform', 'joinform']) $(d).hidden = d === id ? !$(d).hidden : true;
-}
+// Start a game opens a little form (name it, continue or new map); the live games to join are always listed below
 $('start').onclick = () => {
-  drawer('startform');
+  $('startform').hidden = !$('startform').hidden;
   if (!$('startform').hidden) { const n = nameIn.value.trim(); if (!$('gname').value) $('gname').placeholder = n ? `${n}'s world` : 'My world'; $('gname').focus(); }
 };
-$('join').onclick = () => drawer('joinform');
 const newRoom = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 // your saved world keeps its room, so friends who played in it before come back as themselves (prototype/mp.js, myRoom)
 function savedRoom() {
@@ -491,7 +487,7 @@ function renderGames() {
   const t = Date.now();
   for (const [k, v] of games) if (t - v.at > 15000) games.delete(k);
   const list = [...games.values()].sort((a, b) => (b.ad.players || 0) - (a.ad.players || 0) || a.ad.since - b.ad.since);
-  $('live-n').textContent = list.length ? `(${list.length})` : '';
+  $('live-n').textContent = list.length || lobbyUp ? String(list.length) : '';   // (how many games are open right now)
   const box = $('games');
   if (!list.length) { box.innerHTML = `<div class="empty">${lobbyUp ? 'No games running right now. Start one!' : 'Looking for games…'}</div>`; return; }
   const have = new Set();

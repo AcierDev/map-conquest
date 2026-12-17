@@ -32,7 +32,6 @@ input.need { border-color: #ff6b6b; animation: shake 0.3s; }
 .big:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--sh); }
 .big .em { font-size: 17px; }
 .start { background: linear-gradient(#ffd86a, #f2b53a); --sh: #a8701c; }
-.join { background: linear-gradient(#ff8a6a, #e2503a); --sh: #93291b; color: #fff; }
 
 .drawer { margin-top: 12px; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); border: 2px dashed #5b4d82; }
 .choice { display: flex; gap: 8px; }
@@ -44,8 +43,10 @@ input.need { border-color: #ff6b6b; animation: shake 0.3s; }
 h2 { margin: 16px 0 8px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.8px; color: #c9bfe6; display: flex; align-items: center; gap: 8px; }
 h2::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #4be07a; box-shadow: 0 0 8px #4be07a; animation: pulse 1.4s infinite; }
 @keyframes pulse { 50% { opacity: 0.35; } }
-#live-n { font-size: 15px; opacity: 0.85; }
-.drawer h2 { margin-top: 0; }
+#live-n { min-width: 22px; padding: 1px 7px; border-radius: 10px; background: #e2503a; color: #fff; font-size: 12px; text-align: center; letter-spacing: 0; }
+#live-n:empty { display: none; }
+/* about 4 games show at once; past that the list scrolls */
+#games { max-height: 222px; overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; scrollbar-width: thin; scrollbar-color: #5b4d82 transparent; }
 .game .seen { color: #4be07a; }
 .empty { font-size: 13px; color: #a89cc8; padding: 10px; text-align: center; border-radius: 10px; background: rgba(255, 255, 255, 0.04); }
 .game { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 11px; background: rgba(255, 255, 255, 0.06); margin-bottom: 6px; animation: pop 0.25s ease-out; }
