@@ -384,7 +384,7 @@ canvas#game.building { cursor: copy; }
 #topbar .val { white-space: nowrap; }
 
 /* ---------- touch screens: buttons for the keys, and a steering pad ---------- */
-#tbar, #dpad, #bm-new, .bm-pin, #mt-all, .mt-pane, #mtabs, #mt-topbtns, #mt-morepanel, #inspect .imore { display: none; }
+#tbar, #dpad, #bm-new, .bm-pin, #mt-all, .mt-pane, #mtabs, #mt-topbtns, #mt-morepanel, #inspect .imore, #inspect .istats, #inspect .iinfo, #inspect .iact { display: none; }
 #tbar button, #dpad button, #bm-new, .bm-pin {
   background: rgba(20, 26, 37, 0.94); border: 1px solid #3a4560; border-radius: 9px; color: var(--text);
   font-size: 13px; font-weight: 700; padding: 8px 12px; cursor: pointer;
@@ -547,8 +547,43 @@ canvas#game.building { cursor: copy; }
   #inspect { background: #141a25; }
   body:has(#inspect.open) #tip { visibility: hidden; }   /* (the card sits where the tip is) */
   #inspect .ih { margin-bottom: 6px; }
-  #inspect:not(.more) :is(.ichips, .upg-h, .upg-gain, .in) { display: none; }
+  #inspect:not(.more):not(.compact) :is(.ichips, .upg-h, .upg-gain, .in) { display: none; }
   #inspect .upg { margin-top: 8px; padding: 8px; }
   #inspect .imore { display: block; margin: 6px auto 0; padding: 4px 12px; border: 0; background: none; color: var(--dim); font: 600 12px inherit; font-family: inherit; text-decoration: underline; cursor: pointer; }
   #inspect .imore[hidden] { display: none; }
+  /* the short card: name, a line of numbers with icons, and one main button with its cost; (i) opens the full card below */
+  #inspect.compact { padding: 8px 10px; }
+  #inspect.compact .ih { margin: 0; gap: 10px; padding-right: 82px; min-height: 40px; }
+  #inspect.compact .iicon { width: 36px; height: 36px; }
+  #inspect.compact .iicon svg { width: 30px; height: 30px; }
+  #inspect.compact .iname { min-width: 0; }
+  #inspect.compact .it { font-size: 15px; line-height: 1.2; }
+  #inspect.compact .isub, #inspect.compact .imore { display: none; }
+  #inspect.compact .istats { display: flex; flex-wrap: wrap; column-gap: 11px; row-gap: 1px; margin-top: 2px; }
+  #inspect .istats span { display: flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 700; white-space: nowrap; color: var(--text); }
+  #inspect .istats svg { width: 13px; height: 13px; flex: none; }
+  #inspect .ri { display: contents; }
+  #inspect .istats .ri svg, #inspect .iact .ri svg { width: 15px; height: 15px; }
+  #inspect .istats .g { color: var(--good); } #inspect .istats .r { color: var(--bad); } #inspect .istats .p { color: #8fd3ff; }
+  #inspect .istats .a { color: var(--accent); } #inspect .istats .d { color: var(--dim); } #inspect .istats .own { color: #ff9f6b; }
+  #inspect.compact .iinfo { display: block; position: absolute; top: 4px; right: 46px; width: 36px; height: 36px; border-radius: 50%;
+    border: 1px solid #3a4560; background: #232b3c; color: var(--text); font: italic 800 15px Georgia, serif; cursor: pointer; }
+  #inspect.compact .iinfo.on { background: var(--accent); border-color: var(--accent); color: #2a1f05; }
+  #inspect.compact .iact { display: block; }
+  #inspect .iact button { position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px; width: 100%; height: 42px; margin-top: 8px;
+    padding: 0 14px; border-radius: 10px; font: 800 14px inherit; font-family: inherit; cursor: pointer; border: 1px solid #3d4a6a; background: #232c40; color: var(--text); }
+  #inspect .iact button b { position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #inspect .iact .cost { position: relative; display: flex; gap: 8px; margin-left: auto; font-size: 12.5px; }
+  #inspect .iact .cost span { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+  #inspect .iact .cost .ok { color: var(--good); } #inspect .iact .cost .no { color: var(--bad); }
+  #inspect .iact .gold { background: var(--accent); border-color: #8a6414; color: #2a1f05; }
+  #inspect .iact .gold .cost span { color: #2a1f05; }
+  #inspect .iact .fire { background: #e5534b; border-color: #a3302a; color: #fff; justify-content: center; }
+  #inspect .iact .nuke { background: #c63b9b; border-color: #8a2470; color: #fff; justify-content: center; }
+  #inspect .iact .wait { background: #1d2433; color: var(--accent); justify-content: center; }
+  #inspect .iact .fill { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(242, 193, 78, 0.16); }
+  #inspect .iact button:active { transform: translateY(1px); }
+  #inspect.compact:not(.more) .ibody { display: none; }
+  #inspect.compact .ibody { margin-top: 8px; padding-top: 4px; border-top: 1px solid var(--line); }
+  #inspect.compact .upg :is(.upg-cost, .upg-go) { display: none; }   /* (the main button above has them) */
 }

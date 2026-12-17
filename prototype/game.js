@@ -8175,6 +8175,16 @@ function updateInspect() {
   }
   el.querySelector('.it').textContent = title;
   el.querySelector('.isub').textContent = sub;
+  // phones: the short card (numbers in a line, one main button); the full card below opens with (i)
+  const cc = innerWidth <= 760 ? compactCard(o) : null;
+  if (el.classList.contains('compact') !== !!cc) el.classList.toggle('compact', !!cc);
+  if (cc) {
+    const ist = el.querySelector('.istats'), iac = el.querySelector('.iact');
+    if (ist.dataset.html !== cc.stats) { ist.innerHTML = cc.stats; ist.dataset.html = cc.stats; }
+    if (iac.dataset.html !== cc.btn) { iac.innerHTML = cc.btn; iac.dataset.html = cc.btn; }
+    const inf = el.querySelector('.iinfo'), on = el.classList.contains('more');
+    if (inf.classList.contains('on') !== on) inf.classList.toggle('on', on);
+  }
   const body = rows.join(''), ib = el.querySelector('.ibody');
   if (ib.dataset.html !== body) {                 // only touch the page when something changed
     ib.innerHTML = body; ib.dataset.html = body;
@@ -8387,6 +8397,156 @@ function cardBridge(br, { row, hero }) {
   hero('Joins', A && Z && A !== Z ? `${A.short} and ${Z.short}` : A ? `${A.short}, both shores` : '-');
   row('Length', `${br.len} tiles of water`);
   return ['Bridge', 'bridge', A ? A.full : 'Bridge'];
+}
+
+// ---------- phones: the short card ----------
+// One line of numbers with small icons under the name, and the main action as one button with its cost inside.
+// The full card (sentences, upgrade details) opens with the (i) button. Only cities and buildings get it.
+const CARD_ICO = {
+  person: 'M8 7.5a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM2.6 14c.6-3 2.8-4.6 5.4-4.6s4.8 1.6 5.4 4.6',
+  bolt: 'M9.2 1.5 3.5 9h4.3l-1 5.5L12.5 7H8.2z',
+  clock: 'M8 14.2A6.2 6.2 0 1 0 8 1.8a6.2 6.2 0 0 0 0 12.4zM8 4.8v3.6l2.4 1.6',
+  range: 'M8 14.2A6.2 6.2 0 1 0 8 1.8a6.2 6.2 0 0 0 0 12.4zM8 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z',
+  warn: 'M8 1.8 1.2 13.8h13.6zM8 6.4v3.4M8 11.6v.4',
+  check: 'M2.8 8.6 6.4 12 13.2 4.4',
+  rocket: 'M8 1.5c2.6 2 3.6 5 3.1 9H4.9C4.4 6.5 5.4 3.5 8 1.5zM4.9 10.5 3 13.5M11.1 10.5l1.9 3',
+  route: 'M2 12.5h3.5a2.5 2.5 0 0 0 0-5h-1a2.5 2.5 0 0 1 0-5H14'
+};
+const cardIco = k => CARD_ICO[k] ? `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${CARD_ICO[k]}"/></svg>`
+  : SVG[RES_ICON[k]] ? `<i class="ri">${SVG[RES_ICON[k]]}</i>` : '';
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);   // (player names are typed by people)
+const kNum = n => n >= 10000 ? `${Math.floor(n / 1000)}k` : n >= 1000 ? `${+(Math.floor(n / 100) / 10).toFixed(1)}k` : fmtNum(n);
+// a cost inside the button: the amount, or what you have of it out of what it takes when you're short
+const costChips = (cost, c) => Object.entries(cost).filter(([, n]) => n > 0).map(([r, n]) => {
+  const have = Math.floor(c.res[r] || 0), ok = have >= n;
+  return `<span class="${ok ? 'ok' : 'no'}">${cardIco(r)}${ok ? kNum(n) : `${kNum(have)}/${kNum(n)}`}</span>`;
+}).join('');
+function compactCard(o) {
+  if (kindOf(o) !== 'building') return null;
+  const b = o, c = countryAt(b.i);
+  if (!c) return null;
+  const S = [], stat = (icon, text, cls = '') => S.push(`<span class="${cls}">${cardIco(icon)}${text}</span>`);
+  const mine = owner[b.i] === ME + 1, pct = f => `${Math.round(f * 100)}%`;
+  let btn = '';
+  const button = (label, act, cls, chips = '', fill = -1, n = '') =>
+    btn = `<button class="${cls}" data-act="${act}" data-n="${n}">${fill >= 0 ? `<i class="fill" style="width:${(clamp(fill, 0, 1) * 100).toFixed(1)}%"></i>` : ''}<b>${label}</b>${chips ? `<span class="cost">${chips}</span>` : ''}</button>`;
+  if (!mine) {                                       // someone else's: whose it is, in their colour
+    const pc = c.player != null ? playerCol(c.player) : null;
+    S.push(`<span class="own"${pc ? ` style="color:rgb(${pc.map(v => Math.round(v * 0.4 + 150)).join(',')})"` : ''}>${c.player != null ? `${esc(playerName(c.player))} · ` : ''}${esc(c.short)}</span>`);
+  }
+  const reload = (quiet = false) => {             // quiet: the button already shows the reload
+    const left = (b.ready || 0) - game.time;
+    if (left > 0.05 && b.rd) { if (!quiet) stat('clock', `Reloading ${left.toFixed(1)}s`, 'a'); return { left, f: 1 - left / b.rd }; }
+    stat('check', 'Loaded', 'g'); return null;
+  };
+  const lowPower = () => { if (c.sat < 0.999) stat('bolt', `${pct(c.sat)} power`, 'r'); };
+  if (b.type === 'settlement') {
+    const lvl = cityLevel(b), cap = settlementCap(b), pop = b.pop || 0, S2 = CFG.settlement;
+    const unp = unpoweredHousing(lvl), maxPow = poweredHousing(lvl), powered = Math.max(0, cap - unp);
+    const full = pop >= cap - 0.5, growing = !full && c.growth > 0.005;
+    if (underFire(b)) stat('warn', `Under attack ${fireLeft(b)}s`, 'r');
+    stat('person', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}${full ? ' · full' : growing ? ' ↑' : ''}`, growing ? 'g' : '');
+    if (maxPow > 0) {
+      stat('bolt', `${fmtNum(powered / S2.perMW)} / ${fmtNum(maxPow / S2.perMW)} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');
+      if (maxPow - powered > 0.5) stat('warn', `${fmtNum(Math.round(maxPow - powered))} homes dark`, 'r');
+    }
+    const step = mine && upgradeStep(lvl);
+    if (step) {
+      const miss = missingFor(step.cost, c);
+      button(miss ? `Ask for ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} ${miss}` : `Upgrade to ${levelDef(lvl + 1).name}`, 'upgrade', miss ? 'ask' : 'gold', costChips(step.cost, c));
+    }
+  } else {
+    const def = CFG.buildings[b.type], M = c.mw || { gen: 0, max: 0, need: 0 };
+    switch (b.type) {
+      case 'cabin': case 'camp': case 'rig': case 'extractor': {
+        if (!DEP_TYPES.some(k => b.work && b.work[k])) { stat('warn', 'No deposit in reach', 'r'); break; }
+        const out = outputOf(b), res = Object.keys(out).filter(r => out[r] > 0);
+        if (!res.length) stat('warn', 'Idle', 'r');
+        for (const r of res) stat(r, `+${out[r].toFixed(2)} / sec`, 'g');
+        for (const r of Object.keys(out)) if (isFull(c, r)) stat('warn', `${r} storage full`, 'r');
+        if (POWERED(b.type)) lowPower();
+        else if (c.staff < 0.999) stat('person', `${pct(c.staff)} workers`, 'r');
+        break;
+      }
+      case 'burner': case 'nuclear': case 'fusion': {
+        const nuke = b.type !== 'burner', fus = b.type === 'fusion', fuel = fus ? 'helium' : nuke ? 'uranium' : 'wood';
+        const per = fus ? (c.pw.fusions ? (M.burnHe || 0) / c.pw.fusions : 0) : nuke ? (c.pw.nukes ? (M.burnU || 0) / c.pw.nukes : 0) : (c.pw.burners ? M.burn / c.pw.burners : 0);
+        const load = per / (fus ? CFG.power.fusionHelium : nuke ? CFG.power.nukeUranium : CFG.power.burnerWood);
+        stat('bolt', `${fmtNum(load * def.gen)} / ${fmtNum(def.gen)} MW`, 'p');
+        if (per <= (nuke ? 0.0001 : 0.001)) {
+          if ((c.res[fuel] || 0) < (fus ? 0.01 : nuke ? 0.05 : 1)) stat('warn', `Out of ${fus ? 'helium-3' : fuel}`, 'r');
+          else stat('clock', 'Idle', 'd');
+        }
+        break;
+      }
+      case 'solar': stat('bolt', `${def.gen} MW`, 'p'); break;
+      case 'station': case 'port': {
+        const veh = b.type === 'station' ? 'truck' : 'boat', L = game.links.find(L => L.a === b.i || L.b === b.i);
+        if (L) {
+          const other = countryAt(L.a === b.i ? L.b : L.a), here = L.a === b.i ? 0 : L.path.length - 1;
+          const toHere = (L.dir > 0 ? L.path.length - 1 : 0) === here, eta = Math.abs((toHere ? here : (here ? 0 : L.path.length - 1)) - L.t) / linkSpeed(L);
+          stat('route', `${other ? other.short : '?'}: ${toHere ? 'here' : 'there'} in ${secs(eta)}`, 'd');
+        }
+        const asks = CARGO_RES.filter(r => pressing(c, r));
+        if (asks.length) stat('warn', `Needs ${asks.join(', ')}`, 'r');
+        if (mine) {
+          const V = CFG.buildings[veh], miss = missingFor(V.cost, c), crew = crewFor(c);
+          if (miss) button(`Ask for ${fmtNum(Math.ceil(V.cost[miss] - (c.res[miss] || 0)))} ${miss}`, 'launch', 'ask', costChips(V.cost, c));
+          else if (crew < 2) button(`No free people for a ${veh}`, 'launch', 'wait');
+          else button(`Launch ${veh}`, 'launch', 'gold', costChips(V.cost, c));
+        }
+        break;
+      }
+      case 'mortar': {
+        const Wp = CFG.weapons.shell;
+        reload();
+        stat('range', `${Wp.range} tiles`);
+        if (c.res.iron < Wp.cost.iron + CFG.mortarReserve) stat('warn', 'Low iron', 'r');
+        break;
+      }
+      case 'silo': case 'nuke': {
+        const kind = b.type === 'nuke' ? 'nuke' : 'missile', Wp = CFG.weapons[kind], rl = reload(mine);
+        stat('range', `${Wp.range} tiles`);
+        lowPower();
+        if (mine) {
+          const aiming = game.aiming && (game.aimKind || 'missile') === kind;
+          if (aiming) button('Stop aiming', 'aim', 'wait', '', -1, kind);
+          else if (rl) button(`Ready in ${rl.left.toFixed(1)}s`, 'aim', 'wait', '', rl.f, kind);
+          else button(kind === 'nuke' ? 'Nuke' : 'Fire', 'aim', kind === 'nuke' ? 'nuke' : 'fire', '', -1, kind);
+        }
+        break;
+      }
+      case 'turret': {
+        const firing = b.fire != null && game.time - b.fire < 0.6;
+        stat(firing ? 'warn' : 'check', firing ? 'Firing' : 'Watching', firing ? 'r' : 'g');
+        stat('person', `${Math.floor(b.killed || 0)} stopped`);
+        break;
+      }
+      case 'airdef': reload(); stat('rocket', `${b.stops || 0} stopped`); lowPower(); break;
+      case 'drill': {
+        if (pipesDirty) buildPipes();
+        const pp = pipeOf(b.i), rate = pp && c.fuelFlow ? def.fuel * c.sat : 0;
+        stat('fuel', `+${rate.toFixed(2)} / sec`, rate > 0 ? 'g' : 'r');
+        if (!pp) stat('warn', 'No launch pad', 'r');
+        else if (!c.fuelFlow) stat('clock', 'Idle', 'd');
+        lowPower();
+        break;
+      }
+      case 'pad': {
+        const R = CFG.rocket, st = rocketState(b), k = b.rocket, fuel = k ? k.fuel : 0, on = !b.paused;
+        if (!on) stat('warn', 'Paused', 'r');
+        else if (st === 'none') { stat('rocket', 'Needs iron', 'r'); stat('iron', `${fmtNum(c.res.iron || 0)} / ${R.iron + R.ironReserve}`, 'r'); }
+        else if (st === 'ready') stat('rocket', b.supply ? `Supplying Station ${b.supply}` : 'Rocket ready', 'g');
+        else stat('rocket', st === 'fuelling' ? `Fuelling ${Math.floor(fuel / R.tank * 100)}%` : 'Fuelling', 'p');
+        if (on && st === 'fuelling' && !(b.useFuel > 0)) stat('warn', c.pw.drills ? 'Drills unpowered' : 'No ice drills', 'r');
+        if (mine && on && st === 'ready' && !b.supply) button('Launch rocket', 'pad', 'gold');
+        break;
+      }
+      default: break;
+    }
+    if (b.dmg > 0.01) stat('warn', `Damaged: ${(hpOf(b) - b.dmg).toFixed(1)} hits left`, 'r');
+  }
+  return { stats: S.join(''), btn };
 }
 
 // pointing at a settlement (with nothing else selected) shows the land it reaches
@@ -9076,6 +9236,7 @@ function bindTouchButtons() {
   $('mt-more').addEventListener('click', () => more(!$('mt-morepanel').classList.contains('show')));
   $('mt-expand').addEventListener('click', () => $('topbar').click());
   document.querySelector('#inspect .imore').addEventListener('click', () => $('inspect').classList.toggle('more'));
+  document.querySelector('#inspect .iinfo').addEventListener('click', () => { $('inspect').classList.toggle('more'); updateInspect(); });
   $('mt-morepanel').addEventListener('click', e => { if (e.target.closest('button[data-act]')) { onAct(e); more(false); } });
   // phones: the bottom sheet's tabs; tapping the open one folds the sheet down to the people meter and the tabs
   $('mtabs').addEventListener('click', e => {
@@ -9392,6 +9553,8 @@ function buildMenu() {
     else if (what === 'supply') act({ t: 'supply', i: o.i, n: Number(btn.dataset.n) });
     else if (what === 'unsupply') act({ t: 'supply', i: o.i, n: null });
     else if (what === 'launch' && (o.type === 'station' || o.type === 'port')) act({ t: 'build', i: o.i, type: o.type === 'port' ? 'boat' : 'truck' });
+    else if (what === 'pad' && o.type === 'pad') act({ t: 'pad', i: o.i });
+    else if (what === 'aim') { toggleAim(btn.dataset.n === 'nuke' ? 'nuke' : 'missile'); if (game.aiming) return inspect(null); }   // (phones: the card's Fire / Nuke)
     updateInspect();
   });
 }

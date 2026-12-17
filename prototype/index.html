@@ -17,7 +17,7 @@
   <meta property="og:image:alt" content="Map Conquest: a pixel-art village at sunset under the game's title">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
-  <link rel="stylesheet" href="style.css?v=54">
+  <link rel="stylesheet" href="style.css?v=55">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -125,7 +125,8 @@
   <!-- the card of the building you clicked: live stats, Esc or x to close -->
   <div id="inspect" class="panel">
     <button class="ix" aria-label="Close">&times;</button>
-    <div class="ih"><span class="iicon"></span><div><div class="it"></div><div class="isub"></div></div></div>
+    <div class="ih"><span class="iicon"></span><div class="iname"><div class="it"></div><div class="isub"></div><div class="istats"></div></div><button class="iinfo" aria-label="Details">i</button></div>
+    <div class="iact"></div>
     <div class="ibody"></div>
     <button class="imore">Details</button>
   </div>
@@ -141,6 +142,6 @@
   <div id="mt-morepanel" class="panel"><button data-act="home">Home</button><button data-act="tech">Tech tree</button><button data-act="tips">Tips off</button></div>
 
   <script src="mp.js?v=20"></script>
-  <script src="game.js?v=137"></script>
+  <script src="game.js?v=138"></script>
 </body>
 </html>
