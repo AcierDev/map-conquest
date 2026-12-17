@@ -8949,7 +8949,7 @@ window.addEventListener('mousemove', e => {
   const dx = e.clientX - mouse.sx, dy = e.clientY - mouse.sy;
   if (!mouse.dragged && Math.hypot(dx, dy) > 5) {
     mouse.dragged = true; cancelHold();
-    if (mouse.down === 0) mouse.selecting = true;
+    if (mouse.down === 0 && !centreAim()) mouse.selecting = true;   // (aiming a missile: a left drag moves the map)
     else canvas.classList.add('dragging');
   }
   if (mouse.dragged && !mouse.selecting) {
