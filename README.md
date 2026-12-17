@@ -46,7 +46,7 @@ Add `?seed=123` to the address to play a specific map (this starts that map, and
 | Flying a rocket (click a ready launch pad, or click a rocket) | **Space** engine on / off · **E / Q** throttle up / down (W / S too; **Shift** full) · **A / D** turn · **Esc** let go (it keeps flying) · **X** or a click on it takes it back · in orbit, **Enter** makes it a space station |
 | Click a space station | Its card (people, stock, supply runs, orbit, Expand) and the camera rides along with it; pan or Esc to let go |
 | E | Build menu (everything, including what's still locked) |
-| 1 – 5 | The build bar: 1 Settlement, 2 Logger's cabin, 3 Miner's camp, and 4 – 5 your 2 latest builds of anything else (an empty slot opens the build menu) · Esc cancels |
+| 1 – 5 | The build bar: 1 Settlement, 2 Logger's cabin, 3 Miner's camp, and 4 – 5 your 2 latest builds of anything else (Station and Port until you've built other things) · Esc cancels |
 | F, then click | Fire a missile from a silo in range (mortars and turrets fire by themselves) |
 | K, then click | Fire a nuclear bomb from a nuclear silo in range (on a phone: the **Nuke** button) |
 | Settlement tool, then hover | Shows the zone the new village would protect (green), or in red the city it's too close to |

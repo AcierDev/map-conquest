@@ -824,6 +824,7 @@ let seaLevel = 0, mtnLevel = 0, maxElev = 1;
 let spawn = { x: 0, y: 0 };
 let capitalTile = 0;
 
+const BAR_START = ['station', 'port'];          // what the build bar's two recent slots hold before you've built anything else
 const game = {
   countries: [],          // every country you have founded (merged ones stay, marked not alive)
   active: 0,              // the country the HUD is showing
@@ -837,7 +838,7 @@ const game = {
   bridgeStart: null,               // with the bridge tool: the tile of your coast the first click picked
   sendPct: 25, tool: null, netDirty: true,   // sendPct: every push sends a quarter of the free people (fixed: no send % buttons)
   nations: [],                     // AI nations
-  hotbar: ['settlement', 'cabin', 'camp', null, null],   // the build bar, keys 1-5: three fixed slots, then your 2 latest other builds
+  hotbar: ['settlement', 'cabin', 'camp', ...BAR_START],   // the build bar, keys 1-5: three fixed slots, then your 2 latest other builds (a station and a port to start)
   barUsed: [0, 0, 0, 0, 0], useTick: 0,           // when each recent slot was last built from: something new takes the older one
   seenTech: new Set(),    // unlocked buildings you've looked at in the E menu (the rest show NEW)
   missiles: [], blasts: [], scorch: [], tracers: [], smoke: [], aiming: false,
@@ -4358,6 +4359,7 @@ function loadGame(sv) {
     else game.hotbar = [...FIXED_SLOTS, recent[0] ? recent[0].t : null, recent[1] ? recent[1].t : null];
     game.barUsed = sv.hotbar.length === 5 && sv.barUsed ? sv.barUsed : [0, 0, 0, 2, 1];
     game.useTick = Math.max(2, sv.useTick || 0);
+    for (const k of [3, 4]) if (!game.hotbar[k]) game.hotbar[k] = BAR_START.find(t => !game.hotbar.includes(t)) || null;   // an empty slot gets a starter
   }
   game.seenTech = new Set(sv.seenTech || sv.unlocked);   // from before NEW tags: nothing is new
   if (sv.cheaters) game.cheaters = sv.cheaters;
