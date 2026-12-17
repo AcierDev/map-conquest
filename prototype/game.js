@@ -5037,14 +5037,15 @@ function setAiming(on, kind = 'missile') {
   if (on) {
     setTool(null); clearSelection();
     toast(kind === 'nuke' ? say('Aiming a NUCLEAR BOMB: click a target in range · K or Esc to stop', 'Aiming a NUCLEAR BOMB: tap a target, then tap it again to fire')
-      : say('Aiming: drag the map to put the target under the crosshair, then press Fire (or Space) · Esc to stop', 'Aiming: drag the map to put the target under the crosshair, then press Fire'));
+      : say('Aiming: click a target in range (or point at it and press Space) · F or Esc to stop', 'Aiming: drag the map to put the target under the crosshair, then press Fire'));
   }
   updateLaunchPad();
 }
 // Missiles aim from the middle of the screen: the crosshair stays put, you drag the map under it and press the
 // red Fire button (or Space / Enter). Each launch goes through the same shared 'fire' command as a click did.
 // The marks on the spots your missiles are flying to are drawn on your screen only (see drawMyTargets).
-function centreAim() { return game.aiming && (game.aimKind || 'missile') === 'missile'; }
+// That's on touch screens; on a computer the target follows the mouse instead (click, or Space, to fire).
+function centreAim() { return TOUCH && game.aiming && (game.aimKind || 'missile') === 'missile'; }
 // where the crosshair sits on screen: the middle, or on phones a little above it (the bottom of a phone is full of buttons)
 const aimScreen = () => [cw / 2, TOUCH ? ch * 0.4 : ch / 2];
 function aimCentre() { const [wx, wy] = toWorld(...aimScreen()); return { x: Math.floor(wx), y: Math.floor(wy) }; }
@@ -9976,6 +9977,11 @@ window.addEventListener('keydown', e => {
   }
   if (k === 'escape') cancelAll();
   if ((k === ' ' || k === 'enter') && centreAim() && !game.driving && !game.flying) { e.preventDefault(); if (!e.repeat) launchAim(); }
+  else if ((k === ' ' || k === 'enter') && !TOUCH && game.aiming && (game.aimKind || 'missile') === 'missile' && !game.driving && !game.flying) {
+    e.preventDefault();                            // computers: Space fires a missile at the spot under the mouse
+    const t = mouse.in ? hoverTile() : null;
+    if (!e.repeat && t) act({ t: 'fire', x: t.x, y: t.y, w: 'missile' });
+  }
   if (k === ' ' && game.driving) { e.preventDefault(); if (!e.repeat) act({ t: 'settle', id: game.driving.id }); }
   if (k === 'x' && !e.repeat) nextVehicle();
   if (k.startsWith('arrow') && (game.driving || game.flying)) e.preventDefault();
