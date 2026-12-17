@@ -8610,24 +8610,15 @@ function drawReachHover(z) {
   else if (t && building[t.i] === BLD_CODE.airdef) reachRing(t.i, aiOf[t.i] ? 'rgba(120,200,255,0.9)' : '#f2c14e', z, [6, 5], CFG.airDefense.range);
 }
 
-// a vehicle you drive: the trail it has left, where it would settle, and the vehicle itself (its card says the rest)
+// a vehicle you drive: the trail it has left and the vehicle itself (its card says the rest)
 function drawVehicle(e, z) {
-  const mine = game.driving === e, [sx, sy] = toScreen(...shownPos(e));
+  const [sx, sy] = toScreen(...shownPos(e));
   if (e.trail.length > 1) {
     ctx.beginPath();
     e.trail.forEach((p, k) => { const [x, y] = toScreen(p[0], p[1]); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
     ctx.lineTo(sx, sy);
     ctx.setLineDash([2, 8]); ctx.lineCap = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(242,193,78,0.75)'; ctx.stroke();
     ctx.setLineDash([]); ctx.lineCap = 'butt';
-  }
-  if (mine) {                                      // the land a settlement here would start with
-    const site = settleSite(e);
-    if (site) {
-      const [cx, cy] = toScreen(...tileCenter(site.i)), ok = site.how === 'found';
-      ctx.beginPath(); ctx.arc(cx, cy, (CFG.outpostRadius + 0.5) * z, 0, Math.PI * 2);
-      ctx.fillStyle = ok ? 'rgba(123,211,137,0.14)' : 'rgba(47,125,225,0.14)'; ctx.fill();
-      ctx.setLineDash([6, 5]); ctx.lineWidth = 1.8; ctx.strokeStyle = ok ? '#7bd389' : OWN_HEX; ctx.stroke(); ctx.setLineDash([]);
-    }
   }
   const size = clamp(z * 2.6, 26, 60), spr = e.kind === 'boat' ? SPR.boat : SPR.truck, left = Math.cos(e.a) < 0;
   ctx.save();
