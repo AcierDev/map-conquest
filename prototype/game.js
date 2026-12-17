@@ -854,6 +854,7 @@ const game = {
   truces: [],                      // 'a|b' for each pair of sides at truce (a side: 'p' + player id or 'n' + nation index)
   offers: [],                      // truces one player has offered another, waiting for an answer: { from, to, until }
   truceCool: {},                   // 'from>to': when `from` may offer `to` a truce again after a no
+  truceBroken: {},                 // 'a|b': the side that broke their truce (shown as a broken red shield until a new truce)
   driving: null,                   // the expedition you're steering right now
   selection: [],   // tiles of selected buildings (box-select with left-drag)
   flights: [],     // rockets in the air or in orbit
@@ -1611,6 +1612,7 @@ function nationAnswer(n, pid) {
 function makeTruce(a, b) {
   if (inTruce(a, b)) return;
   game.truces.push(tkey(a, b));
+  delete game.truceBroken[tkey(a, b)];
   game.offers = game.offers.filter(o => !(tkey('p' + o.from, 'p' + o.to) === tkey(a, b)));
   const at = s => s[0] === 'n' ? [game.nations[+s.slice(1)].lx, game.nations[+s.slice(1)].ly] : null;
   asPlayer(SYS, () => toast(`Truce: ${sideName(a)} and ${sideName(b)} won't attack each other`, { good: true, at: at(a) || at(b) }));
@@ -1644,6 +1646,7 @@ function breakTruce(to) {                          // (as PID)
   const me = 'p' + PID;
   if (typeof to !== 'string' || !inTruce(me, to)) return;
   game.truces = game.truces.filter(k => k !== tkey(me, to));
+  game.truceBroken[tkey(me, to)] = me;
   asPlayer(SYS, () => toast(`${Cap(sideName(me))} broke the truce with ${sideName(to)}`, { alert: true }));
 }
 // offers nobody answered in time lapse (and truces with a side that's gone are dropped)
@@ -4453,7 +4456,7 @@ function saveGame() {
       countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, alive: c.alive, mergedInto: c.mergedInto,
         people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, fuel: c.res.fuel || 0, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
       nations: game.nations.map(n => ({ people: n.people, alive: n.alive, hostile: !!n.hostile, iron: n.iron ?? CFG.iron.aiStart, hitBy: n.hitBy || null })),
-      truces: game.truces, truceCool: game.truceCool,
+      truces: game.truces, truceCool: game.truceCool, truceBroken: game.truceBroken,
       buildings: game.buildings.map(b => { const x = keptState(b); return x ? [b.i, b.type, b.ready || 0, x] : [b.i, b.type, b.ready || 0]; }),
       links: game.links.map(L => ({ kind: L.kind, a: L.a, b: L.b, path: L.path, t: L.t, dir: L.dir, cargo: L.cargo || null, to: L.to ?? -1, out: L.out || null })),
       routes: game.routes,
@@ -4484,7 +4487,7 @@ function loadGame(sv) {
     Object.assign(c, { short: sc.short, full: sc.full, tier: sc.tier, alive: sc.alive, mergedInto: sc.mergedInto });
   }
   game.nations.forEach((n, k) => { const sn = sv.nations[k]; if (sn) { n.people = sn.people; n.alive = sn.alive; n.hostile = !!sn.hostile; if (sn.iron != null) n.iron = sn.iron; if (sn.hitBy) n.hitBy = sn.hitBy; } });
-  game.truces = Array.isArray(sv.truces) ? sv.truces : []; game.truceCool = sv.truceCool || {}; game.offers = [];   // (saves from before truces: none)
+  game.truces = Array.isArray(sv.truces) ? sv.truces : []; game.truceCool = sv.truceCool || {}; game.truceBroken = sv.truceBroken || {}; game.offers = [];   // (saves from before truces: none)
   let i = 0;
   for (let k = 0; k < sv.runs.length; k += 2) {
     const v = sv.runs[k], n = sv.runs[k + 1];
@@ -8452,12 +8455,15 @@ function updateInspect() {
 // a rival's card: a nation or another player, with Offer truce or Break truce
 const RIVALS = {};
 const rivalObj = s => RIVALS[s] || (RIVALS[s] = { rival: s });
-SVG.truce = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-15 -15 30 30" width="64" height="64"><path d="M-7 -11 V12" stroke="#8a6a3c" stroke-width="2.4" stroke-linecap="round"/><path d="M-6 -11 Q2 -14 10 -9 Q4 -5 10 -1 Q2 3 -6 -1 Z" fill="#f7f3e8" stroke="#bdb59e" stroke-width="1"/></svg>`;
+SVG.truce = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-15 -15 30 30" width="64" height="64"><path d="M0 -11 L9 -7.5 V0 Q8.5 7.5 0 12 Q-8.5 7.5 -9 0 V-7.5 Z" fill="#3fae5a" stroke="#1d5a2c" stroke-width="1.8" stroke-linejoin="round"/><path d="M-4 0.5 L-1 3.8 L4.5 -3" fill="none" stroke="#eafbe9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+SVG.trucebroken = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-15 -15 30 30" width="64" height="64"><defs><clipPath id="tbL"><path d="M-14 -14 H0.5 L-1.5 -6 L1.5 -1 L-1 4 L1 14 H-14 Z"/></clipPath><clipPath id="tbR"><path d="M14 -14 H0.5 L-1.5 -6 L1.5 -1 L-1 4 L1 14 H14 Z"/></clipPath></defs><g transform="translate(-2 0.5) rotate(-8)"><path clip-path="url(#tbL)" d="M0 -11 L9 -7.5 V0 Q8.5 7.5 0 12 Q-8.5 7.5 -9 0 V-7.5 Z" fill="#d9453a" stroke="#6e1a14" stroke-width="1.8" stroke-linejoin="round"/></g><g transform="translate(2 -0.5) rotate(8)"><path clip-path="url(#tbR)" d="M0 -11 L9 -7.5 V0 Q8.5 7.5 0 12 Q-8.5 7.5 -9 0 V-7.5 Z" fill="#d9453a" stroke="#6e1a14" stroke-width="1.8" stroke-linejoin="round"/></g></svg>`;
 function cardRival(o, { row, note, button, warn, hero }) {
   const s = o.rival, me = 'p' + ME, nat = s[0] === 'n', n = nat ? game.nations[+s.slice(1)] : null;
   const name = nat ? n.full : playerName(+s.slice(1)), at = inTruce(me, s);
   const ys = strengthOf(me), ts = strengthOf(s);
-  hero('Status', at ? 'Truce' : nat ? (n.hostile ? 'At war' : 'At peace') : 'Rival', at ? 'g' : nat && n.hostile ? 'r' : '');
+  const broke = !at && game.truceBroken[tkey(me, s)];
+  hero('Status', at ? 'Truce' : broke ? 'Truce broken' : nat ? (n.hostile ? 'At war' : 'At peace') : 'Rival', at ? 'g' : broke || (nat && n.hostile) ? 'r' : '');
+  if (broke) row('Broken by', broke === me ? 'you' : Cap(sideName(broke)), 'r');
   if (nat) row('People', fmtNum(n.people)); else row('People', fmtNum(myCountries(+s.slice(1)).reduce((a, c) => a + c.people, 0)));
   row('Strength', `you ${fmtNum(ys)} · them ${fmtNum(ts)}`, ys >= ts ? 'g' : 'r');
   if (at) {
@@ -8466,10 +8472,11 @@ function cardRival(o, { row, note, button, warn, hero }) {
   } else {
     const ask = game.offers.find(q => q.from === ME && 'p' + q.to === s), wait = (game.truceCool[me + '>' + s] || 0) - game.time;
     if (ask) warn(`Waiting for ${name} to answer: ${Math.ceil(ask.until - game.time)} s`);
+    if (TOUCH && o.at) button(`Attack here (${game.sendPct}% of your people)`, 'attack');
     button(ask ? 'Truce offered' : wait > 0 ? `Offer truce (wait ${Math.ceil(wait)} s)` : 'Offer truce', 'truce', !ask && wait <= 0);
     note(nat ? 'A nation accepts if you are clearly stronger, or if it is not at war with you yet and you are evenly matched. It refuses for 3 minutes after you attack it.' : `${name} gets ${CFG.truce.answerSec} seconds to say yes or no.`);
   }
-  return [Cap(name), 'truce', nat ? 'Nation' : 'Player'];
+  return [Cap(name), at ? 'truce' : broke ? 'trucebroken' : 'truce', nat ? 'Nation' : 'Player'];
 }
 // a truce offer from another player: Yes / No, on the screen it was made to
 function truceAskUI() {
@@ -8996,13 +9003,33 @@ function fitName(full, short, useFull, size) {
   const text = (useFull && wide(full, size) <= room ? full : short).toUpperCase();
   return [text, wide(text, size) > room ? Math.max(8, room / (text.length * 0.82)) : size];
 }
-// a little white flag over the name of a side you have a truce with
-function truceFlag(x, y, size) {
-  const k = clamp(size / 14, 0.8, 1.6);
-  ctx.save(); ctx.translate(x, y + 2 * k); ctx.scale(k, k);
-  ctx.strokeStyle = '#5b4a2f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-6, 8); ctx.lineTo(-6, -10); ctx.stroke();
-  ctx.fillStyle = '#f7f3e8'; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(-5, -10); ctx.quadraticCurveTo(2, -13, 9, -8); ctx.quadraticCurveTo(4, -4, 9, 0); ctx.quadraticCurveTo(2, 3, -5, -1); ctx.closePath(); ctx.fill(); ctx.stroke();
+// next to the name of a side you have a truce with: a green shield; once the truce is broken, a red one split in half
+const truceMarkOf = side => inTruce(side, 'p' + ME) ? 'ok' : game.truceBroken && game.truceBroken[tkey(side, 'p' + ME)] ? 'broken' : null;
+function shieldPath() {
+  ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(7.5, -6); ctx.lineTo(7.5, 0); ctx.quadraticCurveTo(7, 6.5, 0, 10);
+  ctx.quadraticCurveTo(-7, 6.5, -7.5, 0); ctx.lineTo(-7.5, -6); ctx.closePath();
+}
+function truceMark(x, y, size, kind) {
+  if (!kind) return;
+  const k = clamp(size / 11, 1, 2);
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.lineJoin = 'round';
+  const face = (fill, edge) => { shieldPath(); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = edge; ctx.lineWidth = 1.6; ctx.stroke(); };
+  if (kind === 'ok') {
+    face('#3fae5a', '#1d5a2c');
+    ctx.strokeStyle = '#eafbe9'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-3.2, 0.5); ctx.lineTo(-0.8, 3); ctx.lineTo(3.6, -2.6); ctx.stroke();
+  } else {
+    // two halves along a jagged crack, pulled apart and tipped outwards
+    const crack = [[0.5, -10], [-1.5, -5], [1.5, -1], [-1, 3], [0.8, 11]];
+    for (const side of [-1, 1]) {
+      ctx.save(); ctx.translate(side * 1.8, side * 0.4); ctx.rotate(side * 0.14);
+      ctx.beginPath(); ctx.moveTo(side * 12, -12);
+      for (const [cx, cy] of crack) ctx.lineTo(cx, cy);
+      ctx.lineTo(side * 12, 12); ctx.closePath(); ctx.clip();
+      face('#d9453a', '#6e1a14');
+      ctx.restore();
+    }
+  }
   ctx.restore();
 }
 function drawCountryLabels(z) {
@@ -9026,7 +9053,7 @@ function drawCountryLabels(z) {
     const [text, size] = fitName(c.full, c.short, span > 140, clamp(span * 0.16, 11, 26));
     const sy = sy0 + (z < CFG.detailZoom ? 14 + size * 0.6 : z * 3.2);   // sit below the settlement at the centre
     const pc = c.player !== ME ? playerCol(c.player) : null;   // another player's country: their name over it, in their colour
-    if (pc && inTruce('p' + c.player, 'p' + ME)) truceFlag(sx - text.length * size * 0.4 - size * 0.6, sy, size);
+    if (pc) truceMark(sx - text.length * size * 0.4 - size * 0.9, sy - size * 0.1, size, truceMarkOf('p' + c.player));
     if (pc) stampLabel(playerName(c.player).toUpperCase(), 800, size * 0.7, 0.12, 4, `rgb(${pc.map(v => Math.round(v * 0.5 + 128)).join(',')})`, sx, sy - size * 1.05);
     stampLabel(text, 800, size, 0.12, 4, pc ? `rgb(${pc.map(v => Math.round(v * 0.4 + 150)).join(',')})` : c.id === game.active ? '#ffffff' : 'rgba(214,228,255,0.88)', sx, sy);
     under(c, c.people, sx, sy, size, '#f2c14e');
@@ -9034,13 +9061,13 @@ function drawCountryLabels(z) {
   for (const n of game.nations) {
     if (!n.alive) continue;
     const span = Math.sqrt(n.tiles) * z;
-    if (span < 18) { if (n.tiles && truceNP(n.id, ME)) { const [fx, fy] = toScreen(n.lx, n.ly); truceFlag(fx, fy - 16, 12); } continue; }
+    if (span < 18) { if (n.tiles) { const [fx, fy] = toScreen(n.lx, n.ly); truceMark(fx, fy - 16, 12, truceMarkOf('n' + n.id)); } continue; }
     const [sx, sy0] = toScreen(n.lx, n.ly);
     const [text, size] = fitName(n.full, n.short, span > 160, clamp(span * 0.14, 10, 22));
     const sy = sy0 + (z < CFG.cityZoom ? 14 + size * 0.6 : 0);
     const [r, g, b] = n.col;
     stampLabel(text, 800, size, 0.12, 4, `rgb(${Math.min(255, r + 60)},${Math.min(255, g + 60)},${Math.min(255, b + 60)})`, sx, sy);
-    if (truceNP(n.id, ME)) truceFlag(sx - text.length * size * 0.4 - size * 0.6, sy, size);
+    truceMark(sx - text.length * size * 0.4 - size * 0.9, sy - size * 0.1, size, truceMarkOf('n' + n.id));
     under(n, n.people, sx, sy, size, 'rgba(255,255,255,0.85)');
   }
 }
@@ -9245,7 +9272,9 @@ function clickAt(btn, x, y) {
         else if (c) game.active = c.id;
       }
     }
-    else if (truceAt(t.i, ME)) inspect(rivalObj(rivalAt(t.i)));   // land you have a truce with: its card (Break truce), never an attack
+    else if (truceAt(t.i, ME) || (TOUCH && rivalAt(t.i))) {   // land you have a truce with (or, on a phone, any rival's): its card
+      const o = rivalObj(rivalAt(t.i)); o.at = { x: t.x, y: t.y }; inspect(o);
+    }
     else if (owner[t.i] && !isMine(t.i)) { tips.pushed = true; act({ t: 'push', x: t.x, y: t.y, pct: game.sendPct }); }   // another player's land: attack it
     else if (owner[t.i]) {                         // clicking inside one of your countries selects it
       inspect(null);
@@ -9257,7 +9286,7 @@ function clickAt(btn, x, y) {
     if (game.tool === 'bridge' && game.bridgeStart != null) game.bridgeStart = null;   // pick another start
     else if (game.tool) setTool(null);
     else if (blueprint) clearSelection();
-    else if (rivalAt(t.i)) inspect(rivalObj(rivalAt(t.i)));   // a rival's land (right-click, or hold on a phone): its card, to offer a truce
+    else if (rivalAt(t.i)) { const o = rivalObj(rivalAt(t.i)); o.at = { x: t.x, y: t.y }; inspect(o); }   // a rival's land (right-click, or hold on a phone): its card, to offer a truce
     else if (!owner[t.i]) toast(`Expeditions leave from a station or port: ${say('click', 'tap')} one and launch.`);
   }
 }
@@ -9897,6 +9926,7 @@ function buildMenu() {
     if (what === 'expand') act({ t: 'expand', n: o.n });
     else if (what === 'truce' && o.rival) act({ t: 'truce', to: o.rival });
     else if (what === 'untruce' && o.rival) act({ t: 'untruce', to: o.rival });
+    else if (what === 'attack' && o.rival && o.at) { tips.pushed = true; act({ t: 'push', x: o.at.x, y: o.at.y, pct: game.sendPct }); inspect(null); }
     else if (what === 'upgrade' && o.type === 'settlement') act({ t: 'upgrade', i: o.i });
     else if (what === 'supply') act({ t: 'supply', i: o.i, n: Number(btn.dataset.n) });
     else if (what === 'unsupply') act({ t: 'supply', i: o.i, n: null });
