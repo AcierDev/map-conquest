@@ -249,6 +249,7 @@ const CFG = {
     landReach: 2,              // a boat can put settlers ashore on free land this close
   },
   outpostRadius: 5,            // land claimed on arrival
+  settleGap: 4,                // tiles between a new colony's station (or port), where the vehicle stopped, and its town
   routeReach: 40,              // a colony's first station or port joins its vehicle's route if it is within this many tiles of it
   railReach: 150,              // a colony with no line home and no truck road left: its new station lays track to your nearest station this close
   railPerTile: { stone: 1 },   // what that new track costs, per tile
@@ -4318,9 +4319,48 @@ function arriveAs(e) {
     const x = cx + dx, y = cy + dy;
     if (inb(x, y)) claim(idx(x, y), col.id);
   }
-  // the settlers found a settlement: on the landing spot, or the nearest clear tile if that's a deposit
-  let site = -1, sd = Infinity;
-  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+  // the settlers build their own station (truck) or port (boat) where they stopped, free, and its rail or shipping
+  // lane runs back along the way the vehicle came to the one it left from: the colony's supply line home
+  const type = e.kind === 'boat' ? 'port' : e.kind === 'rocket' ? 'pad' : 'station';
+  const wantsDepot = (e.home != null || e.kind === 'rocket') && !!e.kind;
+  let site = -1, depot = -1, linked = false;
+  const findDepot = () => {                        // the free tile nearest where the vehicle stopped
+    let pd = Infinity, at = -1;
+    for (let dy = -r - 1; dy <= r + 1; dy++) for (let dx = -r - 1; dx <= r + 1; dx++) {
+      const x = cx + dx, y = cy + dy;
+      if (!inb(x, y) || canBuild(idx(x, y), type) || countryAt(idx(x, y)) !== liveCountry(col.id)) continue;
+      if (type === 'pad' && site >= 0 && Math.hypot(x - site % W, y - ((site / W) | 0)) < 3.5) continue;   // (a pad is 4 tiles across: clear of the town)
+      const d = Math.hypot(x + 0.5 - e.x, y + 0.5 - e.y);
+      if (d < pd) { pd = d; at = idx(x, y); }
+    }
+    return at;
+  };
+  // a truck or boat: the station or port goes right where it stopped, and the town a few tiles on from it, so the two
+  // don't sit on top of each other (on ahead of the way it came, so the line home doesn't run through the town)
+  const early = wantsDepot && type !== 'pad' ? findDepot() : -1;
+  if (early >= 0) {
+    const ex = early % W, ey = (early / W) | 0;
+    let fx = 0, fy = 0;
+    const tr = e.trail || [];
+    for (let k = tr.length - 1; k >= 0; k--) {
+      const ddx = e.x - tr[k][0], ddy = e.y - tr[k][1], dd = Math.hypot(ddx, ddy);
+      if (dd >= 3) { fx = ddx / dd; fy = ddy / dd; break; }
+    }
+    let best = Infinity;
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const x = cx + dx, y = cy + dy;
+      if (!inb(x, y)) continue;
+      const t = idx(x, y);
+      if (t === early || !owner[t] || countryOf[t] !== col.id || depositOf[t] >= 0 || building[t]) continue;
+      const ox = x - ex, oy = y - ey, d = Math.hypot(ox, oy);
+      if (d < 2.5) continue;
+      const score = Math.abs(d - CFG.settleGap) - 0.6 * (ox * fx + oy * fy) / d;
+      if (score < best) { best = score; site = t; }
+    }
+  }
+  // otherwise the settlement goes on the landing spot, or the nearest clear tile if that's a deposit
+  let sd = Infinity;
+  if (site < 0) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     const x = cx + dx, y = cy + dy, d = dx * dx + dy * dy;
     if (d >= sd || !inb(x, y)) continue;
     const t = idx(x, y);
@@ -4328,19 +4368,8 @@ function arriveAs(e) {
   }
   if (site >= 0) { placeBuilding(site, 'settlement'); popIn(site); }
   recomputeNetwork();
-  // the settlers build their own station (truck) or port (boat) where they stopped, free, and its rail or shipping
-  // lane runs back along the way the vehicle came to the one it left from: the colony's supply line home
-  const type = e.kind === 'boat' ? 'port' : e.kind === 'rocket' ? 'pad' : 'station';
-  let depot = -1, linked = false;
-  if ((e.home != null || e.kind === 'rocket') && e.kind) {
-    let pd = Infinity;
-    for (let dy = -r - 1; dy <= r + 1; dy++) for (let dx = -r - 1; dx <= r + 1; dx++) {
-      const x = cx + dx, y = cy + dy;
-      if (!inb(x, y) || canBuild(idx(x, y), type) || countryAt(idx(x, y)) !== liveCountry(col.id)) continue;
-      if (type === 'pad' && site >= 0 && Math.hypot(x - site % W, y - ((site / W) | 0)) < 3.5) continue;   // (a pad is 4 tiles across: clear of the town)
-      const d = Math.hypot(x + 0.5 - e.x, y + 0.5 - e.y);
-      if (d < pd) { pd = d; depot = idx(x, y); }
-    }
+  if (wantsDepot) {
+    depot = early >= 0 && !canBuild(early, type) && countryAt(early) === liveCountry(col.id) ? early : findDepot();
     if (depot >= 0) {
       placeBuilding(depot, type); popIn(depot);
       if (type === 'pad') {                        // a rocket colony: a shuttle flies between its pad and the one it left from
@@ -6955,7 +6984,8 @@ function drawPort(b, z, k) {
 // A station sits on its real rail line: the track runs through its tile along the way its rail leaves (ending in
 // a buffer stop behind it), the hall stands beside the track, and a truck waits by the hall, ready to launch.
 // A station with no rail yet gets a short stretch of track, buffers at both ends.
-function drawRailStation(b, z, k) {
+// where a station's track runs and its hall stands on screen (shared by drawing and clicking: the hall is what you click)
+function stationGeom(b, z, k) {
   const x = b.i % W + 0.5, y = ((b.i / W) | 0) + 0.5, L = game.links.find(q => q.kind === 'rail' && (q.a === b.i || q.b === b.i));
   let vx = 1, vy = 0;
   if (L) {
@@ -6964,9 +6994,20 @@ function drawRailStation(b, z, k) {
     if (d > 0.01) { vx = (tx - x) / d; vy = (ty - y) / d; }
   }
   const [sx, sy] = toScreen(x, y), [ax, ay] = toScreen(x + vx, y + vy);
-  const D = Math.hypot(ax - sx, ay - sy) || 1, dx = (ax - sx) / D, dy = (ay - sy) / D, u = z * k;
+  const D = Math.hypot(ax - sx, ay - sy) || 1, dx = (ax - sx) / D, dy = (ay - sy) / D, u = z * k, nx = -dy, ny = dx;
+  const side = ny < 0 || (Math.abs(ny) < 0.2 && nx < 0) ? 1 : -1, px = nx * side, py = ny * side;
+  const off = u * (0.55 + 0.4 * Math.abs(px));     // the hall is wider than it is tall: further out beside an upright track
+  return { L, sx, sy, dx, dy, nx, ny, u, px, hx: sx + px * off - dx * u * 0.15, hy: sy + py * off - dy * u * 0.15 };
+}
+// is screen point (x, y) on a station's hall as drawn?
+function onStationHall(b, z, x, y) {
+  const g = stationGeom(b, z, popScale(b));
+  return Math.abs(x - g.hx) < g.u * 0.62 && Math.abs(y - (g.hy - g.u * 0.2)) < g.u * 0.55;
+}
+function drawRailStation(b, z, k) {
+  const { L, sx, sy, dx, dy, nx, ny, u, px, hx, hy } = stationGeom(b, z, k);
   // the track: sleepers, then two rails, the way strokeRoute draws a rail line, so it runs on into the line
-  const back = u * 0.9, front = L ? u * 0.5 : u * 0.9, nx = -dy, ny = dx;
+  const back = u * 0.9, front = L ? u * 0.5 : u * 0.9;
   const seg = () => { ctx.beginPath(); ctx.moveTo(sx - dx * back, sy - dy * back); ctx.lineTo(sx + dx * front, sy + dy * front); };
   ctx.lineCap = 'butt';
   seg(); ctx.setLineDash([Math.max(1.5, z * 0.13), Math.max(3, z * 0.3)]);
@@ -6983,9 +7024,6 @@ function drawRailStation(b, z, k) {
   buffer(sx - dx * back, sy - dy * back);
   if (!L) buffer(sx + dx * front, sy + dy * front);
   // the hall beside the track, on the side away from the viewer (up the screen), and a truck parked by it
-  const side = ny < 0 || (Math.abs(ny) < 0.2 && nx < 0) ? 1 : -1, px = nx * side, py = ny * side;
-  const off = u * (0.55 + 0.4 * Math.abs(px));     // the hall is wider than it is tall: further out beside an upright track
-  const hx = sx + px * off - dx * u * 0.15, hy = sy + py * off - dy * u * 0.15;
   // the truck stands beside the hall: toward the track's buffer end, or (by an upright track) on the hall's far side
   const tdir = Math.abs(dx) > 0.35 ? -Math.sign(dx) : Math.sign(px) || 1;
   const tx = hx + tdir * u * 0.95, ty = hy + u * 0.12;
@@ -8675,9 +8713,12 @@ function pickAt(x, y) {
   for (const f of game.flights) if (!f.done && near(shownFlight(f), rocketSize(z) * 0.6, toScreenRaw)) return f;
   for (const e of game.expeditions) if (!e.auto && !e.done && near(shownPos(e), expSize() * 0.55)) return e;
   if (z >= 1) for (const L of game.links) if (near(vehiclePos(L), Math.max(10, z * 1.1))) return L;
+  // a station: its hall as drawn (beside the track), not the track tile it stands on
+  const halls = z >= CFG.detailZoom && !!RAS.stationHouse;
+  if (halls) for (const b of game.buildings) if (b.type === 'station' && onStationHall(b, z, x, y)) return b;
   if (inb(tx, ty)) {
     const t = idx(tx, ty);
-    if (building[t] && building[t] !== BLD_CODE.settlement) {
+    if (building[t] && building[t] !== BLD_CODE.settlement && !(halls && building[t] === BLD_CODE.station)) {
       const b = buildingAt(t);
       if (b && (z >= CFG.cityZoom || b.type === 'station' || b.type === 'port' || b.type === 'pad')) return b;
     }
@@ -8755,6 +8796,7 @@ function ringGeom(o, z) {
   const [cx, cy] = tileCenter(o.i);
   if (o.type === 'nuclear' && z >= CFG.detailZoom) { const G = nukeGeom(o, z); return [...toWorld(G.bx, G.by - 24 * G.p), 52 * G.p]; }
   if (o.type === 'fusion' && z >= CFG.detailZoom) { const G = fusionGeom(o, z); return [...toWorld(G.bx, G.by - 40 * G.p), 46 * G.p]; }
+  if (o.type === 'station' && z >= CFG.detailZoom && RAS.stationHouse) { const G = stationGeom(o, z, popScale(o)); return [...toWorld(G.hx, G.hy - G.u * 0.2), Math.max(0.8 * z, 12)]; }
   if (o.type !== 'settlement') return [cx, cy, Math.max(0.8 * z, 12)];
   const lvl = settlementLevel(o);
   return [cx, cy - 0.15, z >= CFG.cityZoom ? Math.max((1.3 + lvl * 0.22) * z, 16) : 15 + lvl * 3];
