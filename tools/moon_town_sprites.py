@@ -244,28 +244,44 @@ def a_camp():
 
 
 def extractor():
-    """The helium-3 extractor: a bucket wheel scooping the glittering dust into a dust-heaped processing hall, a
-    silver sphere tank holding the helium on the right, a radiator fin shedding the heat."""
+    """The helium-3 extractor: a processing plant. A hopper of silver dust on the left feeds a conveyor up into a
+    long steel factory hall with a sawtooth roof; two tall separation columns and a silver sphere tank for the
+    helium stand behind it on the right, joined by pipes, and a vent stack on the roof."""
     s = S()
-    s.rect(2, 25, 28, 2, '#8a857c'); s.rect(2, 25, 28, 1, '#b3ada2')
-    s.rect(17, 8, 2, 12, 'n'); s.rect(16, 7, 4, 1, 'm')                       # radiator mast
-    s.rect(19, 6, 3, 13, '#e3e6e8'); s.rect(19, 6, 1, 13, '#f3f5f6')
-    a_hab(s, 15, 25, 8, 8, 41)                                                 # processing hall under dust
-    s.line(4, 18, 12, 22, 'n')                                                 # the wheel's boom
-    for k in range(8):                                                         # the bucket wheel
-        import math
-        a = k * math.pi / 4
-        x, y = 5 + round(math.cos(a) * 4), 18 + round(math.sin(a) * 4)
-        s.rect(x, y, 2, 2, 'O' if k % 2 else 'o')
-    s.rect(4, 17, 3, 3, 'm'); s.px(5, 18, 'M')
-    s.rect(24, 22, 1, 3, 'n'); s.rect(28, 22, 1, 3, 'n')                       # the tank and its legs
+    # behind: the separation columns, the sphere tank and the vent stack
+    for x, top in ((19, 5), (23, 8)):
+        s.rect(x, top, 3, 22 - top, '#c9d0d6'); s.rect(x, top, 1, 22 - top, '#eef1f4'); s.rect(x + 2, top, 1, 22 - top, '#8d96a0')
+        s.rect(x - 1, top, 5, 1, '#6b747d')
+        for y in range(top + 3, 20, 4):
+            s.rect(x, y, 3, 1, '#8d96a0')
+    s.rect(20, 3, 1, 2, 'n'); s.px(20, 2, 'x')
     for dy in range(-4, 5):
         hw = round((20 - dy * dy) ** 0.5)
-        for x in range(26 - hw, 26 + hw + 1):
-            t = (x - 26) / max(hw, 1)
-            s.px(x, 18 + dy, '#f4f7fb' if t < -0.3 and dy < 1 else '#c4cbd8' if t < 0.4 else '#8d96a8')
-    s.px(24, 16, '#ffffff')
-    return finish(s, shadow=(16, 29, 14))
+        for x in range(27 - hw, 27 + hw + 1):
+            tt = (x - 27) / max(hw, 1)
+            s.px(x, 15 + dy, '#f4f7fb' if tt < -0.3 and dy < 1 else '#c4cbd8' if tt < 0.4 else '#8d96a8')
+    s.px(25, 13, '#ffffff')
+    s.rect(25, 19, 1, 4, 'n'); s.rect(29, 19, 1, 4, 'n')
+    s.rect(22, 11, 2, 1, '#6b747d'); s.rect(26, 21, 3, 1, '#6b747d')
+    # the factory hall: steel walls, a sawtooth roof with skylights, a row of lit windows, a loading door
+    s.rect(7, 16, 18, 11, '#7d8b9a'); s.rect(7, 16, 18, 1, '#97a5b3'); s.rect(23, 16, 2, 11, '#64717f')
+    for x in range(8, 23, 3):
+        s.rect(x, 17, 1, 10, '#6f7d8c')
+    for k in range(3):                                                         # sawtooth roof
+        x0 = 7 + k * 6
+        for r in range(4):
+            s.rect(x0 + r, 15 - r, 6 - r, 1, '#4c5664')
+        s.rect(x0 + 4, 12, 1, 3, '#9fd3ee')
+    for x in range(9, 22, 3):
+        s.rect(x, 19, 2, 2, 'y')
+    s.rect(14, 22, 5, 5, '#3a4450'); s.rect(14, 22, 5, 1, '#f2c14e')
+    s.rect(9, 9, 2, 6, '#5f666d'); s.rect(9, 8, 2, 1, '#454c55')             # roof vent stack
+    # the hopper of glittering dust and the conveyor up into the hall
+    s.line(4, 22, 9, 17, 'n'); s.line(4, 23, 9, 18, '#6b747d')
+    s.rect(1, 20, 6, 7, '#5f666d'); s.rect(1, 20, 6, 1, '#7d858f')
+    s.rect(2, 18, 4, 2, '#c4cbd8'); s.px(3, 18, '#ffffff'); s.px(5, 19, '#ffffff')
+    s.rect(0, 27, 32, 1, '#5f5b55')
+    return finish(s, shadow=(16, 29, 15))
 
 
 FINAL = {

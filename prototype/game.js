@@ -549,8 +549,8 @@ const SHAPES = {
   helium: `<circle r="8" fill="#c9d0e0" stroke="#3a4250" stroke-width="1"/><circle cx="-2.5" cy="-2.5" r="3" fill="#eef2fa"/>
     <path d="M5 -9 V-3 M2 -6 H8 M-7 5 V9 M-9 7 H-5" stroke="#ffffff" stroke-width="1.4"/>`,
   extractor: `<rect x="-11" y="-6" width="24" height="19" fill="#000" opacity="0.2"/>
-    <path d="M-12 10 C-12 -2 -4 -6 2 -6 C8 -6 12 -2 12 10 Z" fill="#c9c4b9" stroke="#4a4640" stroke-width="1"/>
-    <circle cx="-7" cy="2" r="5" fill="none" stroke="#7d858f" stroke-width="2"/><circle cx="7" cy="-8" r="3.5" fill="#dfe5f0" stroke="#3a4250" stroke-width="0.9"/>`,
+    <rect x="2" y="-13" width="3" height="20" fill="#c9d0d6" stroke="#2b3038" stroke-width="0.8"/><circle cx="9" cy="-3" r="4" fill="#dfe5f0" stroke="#3a4250" stroke-width="0.9"/>
+    <path d="M-10 10 V-2 L-6 -6 V-2 L-2 -6 V-2 L2 -6 V10 Z" fill="#7d8b9a" stroke="#2b3038" stroke-width="1"/><path d="M-8 3 H0" stroke="#f2d98a" stroke-width="1.6"/>`,
   uranium: `<ellipse cx="1" cy="4" rx="8" ry="3.5" fill="#000" opacity="0.2"/>
     <path d="M-8 2 L-5 -5 L1 -7 L6 -4 L8 2 L4 6 L-4 5 Z" fill="#3f4a38" stroke="#20281c" stroke-width="1"/>
     <path d="M-5 -5 L1 -7 L6 -4 L2 0 L-4 -1 Z" fill="#5b6b4c"/>
@@ -4901,14 +4901,15 @@ function drawWorkers(b, z) {
   const spots = b.spots;
   if (!spots || spots[0] === undefined) return;
   const effort = effortOf(b), bx = b.i % W, by = (b.i / W) | 0;
-  if (b.type === 'rig') {                          // dust kicked up off the worked tiles
+  if (POWERED(b.type)) {                           // no workers: dust kicked up off the worked tiles (silver off helium-3)
+    const dust = b.type === 'extractor' ? '214,222,240' : '150,128,100';
     if (effort <= 0) return;
     for (const t of spots) {
       if (t === undefined) continue;
       const [sx, sy] = toScreen(t % W + 0.5, ((t / W) | 0) + 0.7), u = z / 16;
       for (let k = 0; k < 4; k++) {
         const f = (game.time * 0.9 * effort + k / 4 + hash2(t, k, 76)) % 1, s = u * (1.5 + f * 3);
-        ctx.fillStyle = `rgba(150,128,100,${0.55 * (1 - f)})`;
+        ctx.fillStyle = `rgba(${dust},${0.55 * (1 - f)})`;
         ctx.fillRect(sx + (hash2(t, k, 77) - 0.5) * z * 0.6 + f * u * 3 - s / 2, sy - f * z * 0.4 - s / 2, s, s);
       }
     }
