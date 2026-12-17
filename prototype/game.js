@@ -7302,15 +7302,26 @@ function paintFusionBody() {
   R(-16, -10, 32, 14, '#2b3038'); R(-15, -9, 30, 13, '#8f9ca8'); R(-15, -9, 30, 2, '#a9b6c2'); R(11, -9, 4, 13, '#6b7784');
   for (let x = -12; x < 10; x += 4) R(x, -5, 2, 2, '#ffd977');
   R(-3, -2, 6, 6, '#353c44');
-  // the ring: a steel annulus lit from the top left, banded into 24 panels
+  // the ring: a magnet ring. A glowing containment track round its inner face (lit live), white armour panels
+  // lit from the top left with dark seams between them, twelve gold superconducting coils wrapped round it, and a
+  // graphite outer rim with vents
   const { cy, rOut, rIn } = FUS;
   for (let y = -rOut; y <= rOut; y++) for (let x = -rOut; x <= rOut; x++) {
     const d = Math.hypot(x, y);
     if (d < rIn || d > rOut) continue;
-    const a = Math.atan2(y, x), light = -(x + y) / (d * 1.414), rim = d > rOut - 1 || d < rIn + 1;
-    const seg = Math.floor((a + Math.PI) / (Math.PI * 2) * 24) % 2 && d > rIn + 2 && d < rOut - 2;
-    const k = light > 0.55 ? 0 : light > -0.1 ? 1 : light > -0.6 ? 2 : 3;
-    R(x, cy + y, 1, 1, rim ? '#2b3038' : (seg ? ['#d9dde2', '#b3bac2', '#7f8892', '#5a626c'] : ['#eef1f4', '#c9cfd5', '#929ba4', '#6b747d'])[k]);
+    const a = Math.atan2(y, x), light = -(x + y) / (d * 1.414), k = light > 0.55 ? 0 : light > -0.1 ? 1 : light > -0.6 ? 2 : 3;
+    const u = ((a + Math.PI) / (Math.PI * 2) * 12) % 1;               // where it is between two coils, 0..1
+    const tu = ((a + Math.PI) / (Math.PI * 2) * 36) % 1;               // and between two armour seams
+    let col;
+    if (d > rOut - 1 || d < rIn + 0.6) col = '#1d2228';                                        // outline
+    else if (d < rIn + 1.8) col = '#173848';                                                    // the containment track
+    else if (d < rIn + 2.6 || (d > rOut - 3 && d < rOut - 2.2)) col = '#2b3038';               // trim lines
+    else if (d >= rOut - 2.2) col = tu < 0.12 ? '#1d2228' : ['#6b7684', '#4c5560', '#3a4250', '#2b3038'][k];   // graphite rim, vents
+    else if (u < 0.22) col = ['#f7dd8a', '#f2c14e', '#c98f2a', '#8a6420'][k];                // a coil
+    else if (u < 0.26 || u > 0.97) col = '#2b3038';                                              // the coil's edges
+    else if (tu < 0.08) col = ['#a9b3bf', '#8a95a3', '#6b7684', '#4c5560'][k];                // armour seams
+    else col = ['#ffffff', '#e2e7eb', '#aab3bb', '#7f8892'][k];                                 // armour
+    R(x, cy + y, 1, 1, col);
   }
   // the three laser emitters: sleek graphite pods set through the ring, pointing at the middle. Finned heat sinks out
   // the back, a gold clamp collar where they pass the ring, panel seams, and a dark focusing nozzle at the tip
@@ -7370,13 +7381,26 @@ function drawFusion(b, z, k) {
   ctx.drawImage(fusionBody, -NUKE.ox, -NUKE.oy);
   ctx.imageSmoothingEnabled = smooth;
   const cy = FUS.cy, pulse = on ? 0.5 + 0.5 * Math.sin(t * Math.PI * 2 / (1.6 - 0.6 * load) + v * 6) : 0;
-  // lights chasing round the ring's middle
-  const rm = (FUS.rOut + FUS.rIn) / 2;
-  for (let j = 0; j < 24; j++) {
-    const a = j / 24 * Math.PI * 2, lit = on && (j - Math.floor(t * 12)) % 6 === 0;
-    R(Math.round(Math.cos(a) * rm), Math.round(cy + Math.sin(a) * rm), 1, 1, lit ? '#ffd977' : '#7a6a3a');
-  }
   ctx.globalCompositeOperation = 'lighter';
+  if (on) {
+    // the containment track glows cyan, breathing with the sun, and three bright pulses race round it
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = `rgba(90,220,255,${0.35 + 0.35 * pulse})`;
+    ctx.beginPath(); ctx.arc(0.5, cy + 0.5, FUS.rIn + 1.2, 0, Math.PI * 2); ctx.stroke();
+    const spin = t * (1.5 + 3 * load);
+    for (let q = 0; q < 3; q++) for (let k2 = 0; k2 < 10; k2++) {
+      const a = spin + q * Math.PI * 2 / 3 - k2 * 0.05;
+      ctx.fillStyle = `rgba(200,250,255,${0.9 * (1 - k2 / 10)})`;
+      ctx.fillRect(Math.round(Math.cos(a) * (FUS.rIn + 1.2)), Math.round(cy + Math.sin(a) * (FUS.rIn + 1.2)), 1, 1);
+    }
+    // the coils hum: each glows amber in turn
+    for (let q = 0; q < 12; q++) {
+      const a = (q + 0.11) / 12 * Math.PI * 2 - Math.PI, hum = 0.5 + 0.5 * Math.sin(t * 4 - q * 0.9);
+      const rr = (FUS.rIn + FUS.rOut) / 2;
+      ctx.fillStyle = `rgba(255,190,80,${(0.08 + 0.22 * hum) * (0.3 + 0.7 * load)})`;
+      ctx.beginPath(); ctx.arc(0.5 + Math.cos(a) * rr, cy + 0.5 + Math.sin(a) * rr, 2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   if (on) {
     // the sun's light on the pad under the ring
     ctx.save(); ctx.translate(0, -2); ctx.scale(1, 0.25); glow(0, 0, 40, '255,170,90', (0.12 + 0.12 * pulse) * load); ctx.restore();
