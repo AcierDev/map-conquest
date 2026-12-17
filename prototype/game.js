@@ -9202,7 +9202,11 @@ function renderBuildBar() {
 function buildMenu() {
   renderBuildBar();
   document.querySelector('#topbar .res.country').addEventListener('click', () => flyToCountry(activeCountry()));
-  document.querySelector('#inspect .ix').addEventListener('click', () => { if (camRide && camRide.o === inspected && !game.flying) camRide = null; inspect(null); });
+  // close on the press itself: on phones the click after a tap can get lost, so the X seemed to do nothing
+  const closeCard = () => { if (camRide && camRide.o === inspected && !game.flying) camRide = null; inspect(null); };
+  const ix = document.querySelector('#inspect .ix');
+  ix.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); closeCard(); });
+  ix.addEventListener('click', closeCard);         // keyboard (Enter on the focused X)
   // buttons on a card (rebuilt as the numbers change, so catch the press itself)
   $('inspect').addEventListener('pointerdown', e => {
     const btn = e.target.closest && e.target.closest('[data-act]'), what = btn && btn.dataset.act, o = inspected;
