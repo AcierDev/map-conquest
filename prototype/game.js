@@ -4491,7 +4491,64 @@ function setAiming(on, kind = 'missile') {
   if (on) {
     setTool(null); clearSelection();
     toast(kind === 'nuke' ? say('Aiming a NUCLEAR BOMB: click a target in range · K or Esc to stop', 'Aiming a NUCLEAR BOMB: tap a target, then tap it again to fire')
-      : say('Aiming: click a target in range · F or Esc to stop', 'Aiming: tap a target in range, then tap it again to fire'));
+      : say('Aiming: drag the map to put the target under the crosshair, then press Fire (or Space) · Esc to stop', 'Aiming: drag the map to put the target under the crosshair, then press Fire'));
+  }
+  if (myTargets) myTargets.length = 0;
+  updateLaunchPad();
+}
+// Missiles aim from the middle of the screen: the crosshair stays put, you drag the map under it and press the
+// red Fire button (or Space / Enter). Each launch goes through the same shared 'fire' command as a click did.
+// The markers on the spots you fired at are drawn on your screen only (myTargets is not part of the world).
+function centreAim() { return game.aiming && (game.aimKind || 'missile') === 'missile'; }
+function aimCentre() { const [wx, wy] = toWorld(cw / 2, ch / 2); return { x: Math.floor(wx), y: Math.floor(wy) }; }
+var myTargets = [];                                // (var: setAiming can run before this line does)
+function launchState() {
+  const c = aimCentre();
+  if (!inb(c.x, c.y)) return { c, ok: false, inR: false, msg: 'Off the map', btn: 'Fire' };
+  const { inR, ready } = pickWeapon(c.x, c.y, 'missile');
+  if (!inR.length) return { c, ok: false, inR: false, msg: `Out of range: silos reach ${CFG.weapons.missile.range} tiles`, btn: 'Out of range' };
+  const o = ready || inR[0], C = countryAt(o.b.i), cost = Object.entries(o.Wp.cost);
+  const n = C ? Math.min(...cost.map(([r, k]) => Math.floor((C.res[r] || 0) / k))) : 0;
+  if (!n) { const [r] = cost.find(([r, k]) => !C || (C.res[r] || 0) < k); return { c, ok: false, inR: true, msg: `Not enough ${r}: a missile costs ${cost.map(([r, k]) => k + ' ' + r).join(' + ')}`, btn: 'Fire' }; }
+  if (!ready) return { c, ok: false, inR: true, msg: `Reloading: ${Math.ceil(Math.min(...inR.map(q => q.b.ready)) - game.time)} s`, btn: 'Reloading' };
+  return { c, ok: true, inR: true, msg: `${Math.round(o.d)} tiles away · ${n} shot${n > 1 ? 's' : ''} left`, btn: 'Fire' };
+}
+function launchAim() {
+  if (!centreAim()) return;
+  const s = launchState(), b = $('launchbtn');
+  b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit');
+  if (!s.inR) return toast(s.msg);
+  act({ t: 'fire', x: s.c.x, y: s.c.y, w: 'missile' });     // the silo's own checks say why if it can't fire
+  if (s.ok) myTargets.push({ x: s.c.x, y: s.c.y, at: performance.now(), seen: false });
+}
+function updateLaunchPad() {
+  const pad = $('launchpad'), on = centreAim();
+  if (!pad) return;
+  if (pad.hidden === on) pad.hidden = !on;
+  if (!on) return;
+  const s = launchState(), b = $('launchbtn'), note = pad.querySelector('.note');
+  if (note.textContent !== s.msg) note.textContent = s.msg;
+  note.classList.toggle('bad', !s.ok);
+  if (b.textContent !== s.btn) b.textContent = s.btn;
+  b.classList.toggle('off', !s.ok);
+}
+$('launchbtn').addEventListener('click', launchAim);
+$('launchdone').addEventListener('click', () => setAiming(false));
+// the spots you fired at: a ringed marker with a countdown, until that missile lands
+function drawMyTargets(z) {
+  const now = performance.now();
+  for (let k = myTargets.length - 1; k >= 0; k--) {
+    const tg = myTargets[k], m = game.missiles.find(q => !q.done && q.ai < 0 && q.w === 'missile' && Math.floor(q.x1) === tg.x && Math.floor(q.y1) === tg.y);
+    if (m) tg.seen = true;
+    if (!m) { if (tg.seen || now - tg.at > 5000) myTargets.splice(k, 1); continue; }
+    const [sx, sy] = toScreen(tg.x + 0.5, tg.y + 0.5), r = Math.max(12, (CFG.weapons.missile.radius + 0.5) * z), pu = 0.5 + 0.5 * Math.sin(now / 130);
+    ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fillStyle = `rgba(255,60,40,${0.06 + 0.1 * pu})`; ctx.fill();
+    const seg = 16, rot = now / 2000, lw = Math.max(2.5, Math.min(5, r * 0.08));
+    for (let j = 0; j < seg; j++) { ctx.beginPath(); ctx.arc(sx, sy, r, rot + j / seg * Math.PI * 2, rot + (j + 1) / seg * Math.PI * 2); ctx.strokeStyle = j % 2 ? '#16140f' : '#ff4b3a'; ctx.lineWidth = lw; ctx.stroke(); }
+    const txt = `${Math.max(0, (1 - m.t) * m.dur).toFixed(1)} s`;
+    ctx.font = '700 12px system-ui, sans-serif'; const tw = ctx.measureText(txt).width;
+    ctx.fillStyle = 'rgba(20,10,8,0.85)'; ctx.beginPath(); ctx.roundRect(sx - tw / 2 - 6, sy - r - 26, tw + 12, 19, 5); ctx.fill();
+    ctx.fillStyle = '#ffd36b'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText(txt, sx, sy - r - 12); ctx.textAlign = 'start';
   }
 }
 // F / K: start aiming that weapon, switch to it, or stop if you're already aiming it
@@ -8984,6 +9041,7 @@ function act(cmd) {
 function clickAt(btn, x, y) {
   mouse.x = x; mouse.y = y;
   // a plain click on any body (or your world from far out) locks onto it
+  if (btn === 0 && centreAim()) return;           // aiming a missile: drag the map, press Fire
   if (btn === 0 && game.aiming) { const t = hoverTile(); if (t) act({ t: 'fire', x: t.x, y: t.y, w: game.aimKind || 'missile' }); return; }
   if (btn === 2 && game.aiming) { setAiming(false); return; }
   if (camRide && !game.flying && pickAt(x, y) !== camRide.o) camRide = null;   // a click anywhere else lets go of a station
@@ -9078,6 +9136,7 @@ window.addEventListener('keydown', e => {
     else if (!game.hotbar[slot]) toggleBuildMenu(true);
   }
   if (k === 'escape') cancelAll();
+  if ((k === ' ' || k === 'enter') && centreAim() && !game.driving && !game.flying) { e.preventDefault(); if (!e.repeat) launchAim(); }
   if (k === ' ' && game.driving) { e.preventDefault(); if (!e.repeat) act({ t: 'settle', id: game.driving.id }); }
   if (k === 'x' && !e.repeat) nextVehicle();
   if (k.startsWith('arrow') && (game.driving || game.flying)) e.preventDefault();
@@ -9196,7 +9255,7 @@ canvas.addEventListener('pointerup', e => liftFinger(e, false));
 canvas.addEventListener('pointercancel', e => liftFinger(e, true));
 function touchTap(x, y) {
   const [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy);
-  if ((game.tool || game.aiming) && inb(tx, ty)) {
+  if ((game.tool || (game.aiming && !centreAim())) && inb(tx, ty)) {
     const p = tch.pending;
     if (!p || p.tool !== (game.tool || 'aim') || Math.hypot(tx - p.x, ty - p.y) > Math.max(1, 28 / cam.zoom)) {
       tch.pending = { x: tx, y: ty, tool: game.tool || 'aim' };
@@ -10264,6 +10323,7 @@ function updateHoverTip() {
     tip.style.top = Math.min(mouse.y + 18, ch - 120) + 'px';
   };
 
+  if (centreAim()) { tip.style.display = 'none'; return; }
   if (game.aiming) {
     const kind = game.aimKind || 'missile', nuke = kind === 'nuke';
     const { inR, ready } = pickWeapon(t.x, t.y, kind), o = ready || inR[0], foe = nationAt(t.i), mine = countryAt(t.i);
@@ -10459,7 +10519,16 @@ function drawMissiles(z) {
     const byKind = {};
     for (const b of silosOf()) { const kind = CFG.buildings[b.type].weapon; (byKind[kind] = byKind[kind] || []).push(ring(b, CFG.weapons[kind].range)); }
     for (const kind in byKind) unionRings(byKind[kind], { color: WEAPON_RING[kind], dash: kind === 'shell' ? [4, 5] : [8, 6], width: 2, fill: 'rgba(255,122,107,0.05)' });
-    const t = mouse.in ? hoverTile() : null;
+    if (centreAim()) {                             // a crosshair fixed in the middle of the screen, turning slowly
+      const s = launchState(), x = cw / 2, y = ch / 2, r = Math.max(14, (CFG.weapons.missile.radius + 0.5) * z), col = s.ok ? '#ff4b3a' : 'rgba(210,210,210,0.8)', rot = performance.now() / 1600;
+      ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 3; for (let j = 0; j < 4; j++) { const a = rot + j * Math.PI / 2; ctx.beginPath(); ctx.arc(x, y, r + 7, a, a + 0.7); ctx.stroke(); }
+      ctx.lineWidth = 2; ctx.beginPath();
+      ctx.moveTo(x - r - 16, y); ctx.lineTo(x - 6, y); ctx.moveTo(x + 6, y); ctx.lineTo(x + r + 16, y);
+      ctx.moveTo(x, y - r - 16); ctx.lineTo(x, y - 6); ctx.moveTo(x, y + 6); ctx.lineTo(x, y + r + 16); ctx.stroke();
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+    const t = mouse.in && !centreAim() ? hoverTile() : null;
     if (t) {
       const { inR, ready } = pickWeapon(t.x, t.y, game.aimKind || 'missile'), o = ready || inR[0];
       const [sx, sy] = toScreen(t.x + 0.5, t.y + 0.5), r = Math.max(8, ((o ? o.Wp.radius : 1.5) + 0.5) * z);
@@ -10469,6 +10538,7 @@ function drawMissiles(z) {
       ctx.beginPath(); ctx.moveTo(sx - r - 6, sy); ctx.lineTo(sx + r + 6, sy); ctx.moveTo(sx, sy - r - 6); ctx.lineTo(sx, sy + r + 6); ctx.stroke();
     }
   }
+  drawMyTargets(z);                                // the spots you fired missiles at, until they land
   // smoke: the trails shots leave in the air (they stay where they were left), launch billows, smoke over craters
   const ks = clamp(z / 9, 0.75, 2.4);
   drawRocketTrails(z, liftPx, ks);                 // missiles' and nukes' lingering smoke trails
@@ -10946,7 +11016,7 @@ function start() {
     } finally { game.time = simTime; lead = 0; }
     hudT += dt;
     // touch buttons first: they read the layout, which is only clean before the HUD writes into the page
-    if (hudT > 0.1) { if (TOUCH) updateTouchButtons(); updateHaltButtons(); updateHud(); updateInspect(); hudT = 0; }
+    if (hudT > 0.1) { updateLaunchPad(); if (TOUCH) updateTouchButtons(); updateHaltButtons(); updateHud(); updateInspect(); hudT = 0; }
   }
   requestAnimationFrame(frame);
 }
