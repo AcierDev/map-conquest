@@ -8936,7 +8936,7 @@ function bindTouchButtons() {
   });
   $('logbtn')?.addEventListener('click', () => toggleLog());
   $('buildbtn').addEventListener('click', () => toggleBuildMenu());
-  $('techbtn').addEventListener('click', () => toggleTechTree());
+  $('techbtn')?.addEventListener('click', () => toggleTechTree());
   document.querySelector('#techtree .tt-x').addEventListener('click', () => toggleTechTree(false));
   for (const b of document.querySelectorAll('#dpad [data-key]')) {
     const k = b.dataset.key, up = () => { keys.delete(k); b.classList.remove('on'); };
