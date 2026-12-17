@@ -213,8 +213,8 @@ const CFG = {
   hp: { other: 2, repairSec: 15 },
   underFire: 25,
   // city hit points: `regrow` = share of full health a city gets back per minute once it's no longer under fire
-  // (0 = never: a damaged city stays damaged; 0.02 = 50 minutes from 0% to 100%; 0.1 = 10 minutes)
-  cityHp: { regrow: 0.02 },
+  // (0 = never: a damaged city stays damaged; 0.2 = 5 minutes from 0% to 100%; 0.1 = 10 minutes)
+  cityHp: { regrow: 0.2 },
   // air defense: shoots down an incoming shell or missile whose target is within `range` of it, if loaded and paid for
   airDefense: { range: 14, reload: 3, cost: { iron: 8 } },
   // gun turret: kills soldiers of a push whose front is within `range`, `kills` a second, paying `iron` per soldier
