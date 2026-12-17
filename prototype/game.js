@@ -8853,7 +8853,8 @@ function updateInspect() {
   const el = $('inspect');
   if (!el) return;
   const o = inspected;
-  if (!o || !stillThere(o)) { inspected = null; el.classList.remove('open'); return; }
+  // (a building whose land was just lost, say to a nuke, has no country to show: close its card)
+  if (!o || !stillThere(o) || (kindOf(o) === 'building' && !o.rival && !countryAt(o.i))) { inspected = null; el.classList.remove('open'); return; }
   const rows = [];
   const row = (k, v, cls = '') => rows.push(`<div class="ir"><span>${k}</span><b class="${cls}">${v}</b></div>`);
   const bar = (f, cls = '') => rows.push(`<div class="ibar ${cls}"><i style="width:${(clamp(f, 0, 1) * 100).toFixed(1)}%"></i></div>`);
