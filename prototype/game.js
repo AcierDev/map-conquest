@@ -9019,7 +9019,7 @@ function cardBuilding(b, ui) {
       if (TOUCH) note(b.type === 'nuke' ? 'Tap Nuke, then tap a target' : 'Tap Fire, then tap a target');
       else if (isMine(b.i)) {                      // computers: a real button, like the phone card's (the key still works)
         const k = b.type === 'nuke' ? 'nuke' : 'missile', aiming = game.aiming && (game.aimKind || 'missile') === k;
-        button(aiming ? 'Stop aiming' : `${k === 'nuke' ? 'Nuke' : 'Fire'} <kbd>${k === 'nuke' ? 'K' : 'F'}</kbd>`, 'aim', true, k);
+        button(aiming ? 'Stop aiming' : (k === 'nuke' ? 'Nuke' : 'Fire'), 'aim', true, k);
       }
       break;
     }
@@ -10072,7 +10072,7 @@ function updateHaltButtons() {
   const el = $('haltbtn'); if (el.hidden !== !on) el.hidden = !on;
 }
 // computers: Fire, Nuke and Drive in a column at the right, under Build / Chat / Leave game, each only while it makes
-// sense (the keys F, K and X still work, and each button shows its key)
+// sense (the keys F, K and X still work)
 function updatePcButtons() {
   const show = (id, on) => { const el = document.querySelector(`#tbar [data-act="${id}"]`); if (el && el.hidden !== !on) el.hidden = !on; };
   const nuking = !!game.aiming && game.aimKind === 'nuke', firing = !!game.aiming && !nuking;
