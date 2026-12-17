@@ -404,6 +404,8 @@ canvas#game.building { cursor: copy; }
   #dpad .dp-mid { flex-direction: column; align-self: center; }
   #dpad .dp-side button { width: 66px; height: 66px; font-size: 24px; border-radius: 16px; touch-action: none; background: rgba(20, 26, 37, 0.8); }
   #dpad .dp-mid button { min-width: 84px; }
+  #inspect .ix { top: 2px; right: 2px; width: 44px; height: 44px; font-size: 26px; }   /* big enough for a thumb */
+  #inspect .ih { padding-right: 36px; }
   #dp-settle { background: var(--accent) !important; color: #2a1f05 !important; border-color: #5a4310 !important; }
 }
 
@@ -460,5 +462,5 @@ canvas#game.building { cursor: copy; }
   .bm-catgrid { grid-template-columns: 1fr; gap: 8px; }
   .bm-card { padding: 10px; }
   #tooltip { max-width: 70vw; }
-  #inspect { top: calc(var(--top-h, 118px) + 48px); left: 6px; right: 6px; width: auto; padding: 10px 12px; }
+  #inspect { top: calc(var(--tbar-b, 166px) + 8px); left: 6px; right: 6px; width: auto; padding: 10px 12px; max-height: calc(100% - var(--tbar-b, 166px) - var(--bottom-h, 200px) - 20px); overflow-y: auto; }
 }

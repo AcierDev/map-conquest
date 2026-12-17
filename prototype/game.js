@@ -8019,6 +8019,16 @@ function pickAt(x, y) {
       if (b && (z >= CFG.cityZoom || b.type === 'station' || b.type === 'port' || b.type === 'pad')) return b;
     }
   }
+  // on a touch screen a fingertip covers more than a tile: a station, port or pad near the tap counts
+  if (TOUCH) {
+    let hit = null, hd = Math.max(26, z * 0.9);
+    for (const b of game.buildings) {
+      if (b.type !== 'station' && b.type !== 'port' && b.type !== 'pad') continue;
+      const [sx, sy] = toScreen(...tileCenter(b.i)), d = Math.hypot(sx - x, sy - y);
+      if (d < hd) { hd = d; hit = b; }
+    }
+    if (hit) return hit;
+  }
   // a nuclear plant: anywhere on it as drawn (its towers and dome stand inland of the tile it's on)
   if (z >= CFG.detailZoom) for (const b of game.buildings) if (b.type === 'nuclear' && onNuke(b, z, x, y) || b.type === 'fusion' && onFusion(b, z, x, y)) return b;
   // a bridge: anywhere on its deck as drawn (a straight span from shore to shore), not only the stair of water
@@ -8952,6 +8962,8 @@ function updateTouchButtons() {
   const bottomH = $('bottom').offsetHeight, topH = $('topbar').offsetHeight;
   if (bottomH !== barH.bottom) { barH.bottom = bottomH; document.body.style.setProperty('--bottom-h', bottomH + 'px'); }
   if (topH !== barH.top) { barH.top = topH; document.body.style.setProperty('--top-h', topH + 'px'); }
+  const tbarB = Math.round($('tbar').getBoundingClientRect().bottom);   // the card sits below the buttons, however many rows they take
+  if (tbarB !== barH.tbar) { barH.tbar = tbarB; document.body.style.setProperty('--tbar-b', tbarB + 'px'); }
   const show = (id, on) => { const el = document.querySelector(`#tbar [data-act="${id}"]`); if (el && el.hidden !== !on) el.hidden = !on; };
   const anyOut = game.expeditions.some(e => !e.auto && !e.done) || game.flights.some(f => !f.done);
   show('fire', game.aiming || silosOf('missile').length > 0);
