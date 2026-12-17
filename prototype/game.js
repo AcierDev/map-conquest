@@ -8866,7 +8866,11 @@ function cancelAll() {
 function goHome() {
   game.driving = null; stopFollow(); camRide = null;
   if (mapStage) { savedView = null; mapStage = 0; }
-  flyCam(spawn.x + 0.5, spawn.y + 0.5, cam.zoom < CFG.cityZoom ? CFG.startZoom * 0.7 : cam.zoom);
+  // your biggest country (in a shared world your own, not the host's); where you started if you have none
+  const big = myCountries().filter(c => c.tiles).sort((a, b) => b.people - a.people)[0];
+  if (big) game.active = big.id;
+  const [x, y] = big ? [big.lx, big.ly] : [spawn.x + 0.5, spawn.y + 0.5];
+  flyCam(x, y, cam.zoom < CFG.cityZoom ? CFG.startZoom * 0.7 : cam.zoom);
 }
 function nextCountry(dir) {
   const alive = myCountries().filter(c => c.tiles);
@@ -9710,8 +9714,7 @@ function renderLog() {
   const list = $('loglist');
   if (!list) return;
   const hot = logUnseen > 0 && eventLog.slice(-logUnseen).some(e => e.kind === 'alert');
-  $('mt-more').classList.toggle('hot', logUnseen > 0);
-  for (const btn of [$('logbtn'), document.querySelector('#tbar [data-act="log"]'), document.querySelector('#mt-morepanel [data-act="log"]')]) {
+  for (const btn of [$('logbtn'), document.querySelector('#tbar [data-act="log"]')]) {
     if (!btn) continue;
     btn.querySelector('.logn').textContent = logUnseen ? String(logUnseen) : '';
     btn.classList.toggle('hot', hot);

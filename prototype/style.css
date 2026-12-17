@@ -469,8 +469,6 @@ canvas#game.building { cursor: copy; }
   .lhead { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 6px 8px; font-size: 14px; }
   .lhead .lx { width: 36px; height: 36px; border: 0; border-radius: 8px; background: #2a3348; color: var(--text); font-size: 20px; line-height: 1; }
   #mt-more { position: relative; }
-  #mt-more.hot::after { content: ''; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
-  #mt-morepanel .logn:not(:empty) { margin-left: 6px; }
   /* aiming or placing: the help sits under the top bar, clear of the buttons on the right: what it is, and what's wrong */
   #tooltip { left: 6px !important; right: 86px; top: calc(var(--top-h, 40px) + 6px) !important; max-width: none; padding: 6px 10px; }
   #tooltip .d { display: none; }
