@@ -750,3 +750,32 @@ body .mp-go[style] { background: linear-gradient(#4a5775, #36425c) !important; c
 #pick-mark{position:fixed;z-index:54;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;border:3px dashed #ffd86a;background:rgba(255,216,106,0.14);box-shadow:0 0 0 2px rgba(0,0,0,0.35)}
 #pick-mark.ok{border-color:#5be38a;background:rgba(91,227,138,0.16)}
 body.picking #bottom,body.picking #tbar,body.picking #inspect,body.picking #mtabs,body.picking #launchpad,body.picking #dpad,body.picking #haltbtn,body.picking #topbar .res{display:none!important}
+
+/* ---------- computers: Fire / Nuke / Drive as real buttons (phones keep theirs above) ---------- */
+@media not all and (pointer: coarse) {
+  #tbar { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; position: fixed; right: 14px; top: 112px; z-index: 5; }
+  #tbar [data-act="build"], #tbar [data-act="home"], #tbar [data-act="next"], #tbar [data-act="leave"], #tbar [data-act="chat"], #tbar [data-act="cancel"] { display: none; }
+  #tbar button {
+    --f1: #4a5775; --f2: #36425c; --sh: #1f2638;
+    display: flex; align-items: center; gap: 10px; min-width: 118px; justify-content: space-between;
+    padding: 11px 14px 11px 18px; border: 0; border-radius: 12px; color: #fff; font-size: 17px; font-weight: 800;
+    background: linear-gradient(var(--f1), var(--f2)); box-shadow: 0 5px 0 var(--sh), 0 8px 14px rgba(0, 0, 0, 0.35);
+    transition: transform 0.08s, box-shadow 0.08s, filter 0.15s;
+  }
+  #tbar button[hidden] { display: none; }
+  #tbar [data-act="fire"] { --f1: #ff7a6a; --f2: #e0453a; --sh: #8f2018; }
+  #tbar [data-act="nuke"] { --f1: #6fdc5a; --f2: #2fa33a; --sh: #17601f; }
+  #tbar [data-act="fire"]::after { content: 'F'; }
+  #tbar [data-act="nuke"]::after { content: 'K'; }
+  #tbar [data-act="drive"]::after { content: 'X'; }
+  #tbar button::after { font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 6px; background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.35); }
+  #tbar button:hover { filter: brightness(1.08); }
+  #tbar button:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--sh), 0 2px 5px rgba(0, 0, 0, 0.3); }
+  #tbar button.on { background: linear-gradient(var(--f1), var(--f2)); outline: 3px solid #fff; outline-offset: 2px; }
+  #tbar button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  /* the silo's card: Fire red, Nuke green, with the key */
+  #inspect .ibtn[data-act="aim"] { --f1: #ff7a6a; --f2: #e0453a; --sh: #8f2018; --txt: #fff; color: #fff; font-size: 15px;
+    background: linear-gradient(var(--f1), var(--f2)); box-shadow: 0 4px 0 var(--sh), 0 6px 12px rgba(0, 0, 0, 0.3); }
+  #inspect .ibtn[data-act="aim"][data-n="nuke"] { --f1: #6fdc5a; --f2: #2fa33a; --sh: #17601f; }
+  #inspect .ibtn kbd { font: 700 11px inherit; font-family: inherit; margin-left: 6px; padding: 0 6px; border-radius: 5px; background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.35); }
+}

@@ -9016,7 +9016,11 @@ function cardBuilding(b, ui) {
       reloadRows(b, ui);
       row('Range', `${Wp.range} tiles`);
       powerWarn();
-      note(b.type === 'nuke' ? say('Press K, then click a target', 'Tap Nuke, then tap a target') : say('Press F, then click a target', 'Tap Fire, then tap a target'));
+      if (TOUCH) note(b.type === 'nuke' ? 'Tap Nuke, then tap a target' : 'Tap Fire, then tap a target');
+      else if (isMine(b.i)) {                      // computers: a real button, like the phone card's (the key still works)
+        const k = b.type === 'nuke' ? 'nuke' : 'missile', aiming = game.aiming && (game.aimKind || 'missile') === k;
+        button(aiming ? 'Stop aiming' : `${k === 'nuke' ? 'Nuke' : 'Fire'} <kbd>${k === 'nuke' ? 'K' : 'F'}</kbd>`, 'aim', true, k);
+      }
       break;
     }
     case 'turret': {
@@ -10066,6 +10070,19 @@ function bindTouchButtons() {
 function updateHaltButtons() {
   const on = myPushes();
   const el = $('haltbtn'); if (el.hidden !== !on) el.hidden = !on;
+}
+// computers: Fire, Nuke and Drive in a column at the right, under Build / Chat / Leave game, each only while it makes
+// sense (the keys F, K and X still work, and each button shows its key)
+function updatePcButtons() {
+  const show = (id, on) => { const el = document.querySelector(`#tbar [data-act="${id}"]`); if (el && el.hidden !== !on) el.hidden = !on; };
+  const nuking = !!game.aiming && game.aimKind === 'nuke', firing = !!game.aiming && !nuking;
+  show('fire', firing || silosOf('missile').length > 0);
+  show('nuke', nuking || silosOf('nuke').length > 0);
+  show('drive', !game.driving && !game.flying && (game.expeditions.some(e => !e.auto && !e.done) || game.flights.some(f => !f.done)));
+  show('cancel', false);
+  const f = document.querySelector('#tbar [data-act="fire"]'), n = document.querySelector('#tbar [data-act="nuke"]');
+  if (f.classList.contains('on') !== firing) f.classList.toggle('on', firing);
+  if (n.classList.contains('on') !== nuking) n.classList.toggle('on', nuking);
 }
 // which buttons make sense right now
 let barH = { bottom: -1, top: -1 };
@@ -11655,7 +11672,7 @@ function start() {
     } finally { game.time = simTime; lead = 0; }
     hudT += dt;
     // touch buttons first: they read the layout, which is only clean before the HUD writes into the page
-    if (hudT > 0.1) { updateLaunchPad(); if (TOUCH) updateTouchButtons(); updateHaltButtons(); updateHud(); checkAwaiting(); updateInspect(); truceAskUI(); hudT = 0; }
+    if (hudT > 0.1) { updateLaunchPad(); if (TOUCH) updateTouchButtons(); else updatePcButtons(); updateHaltButtons(); updateHud(); checkAwaiting(); updateInspect(); truceAskUI(); hudT = 0; }
   }
   requestAnimationFrame(frame);
 }
