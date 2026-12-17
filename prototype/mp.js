@@ -257,6 +257,7 @@ const NET = (() => {
     game.peakPop = peakOf(ME); game.unlocked = new Set(); checkUnlocks(true); renderNewBadges();
     const c = myCountries()[0];
     if (c) { game.active = c.id; if (first) { flyCam(c.lx, c.ly, CFG.startZoom); toast(`Welcome to the shared world! This is your empire: ${c.full}. Grow it your own way.`, { good: true }); } }
+    else if (game.players[ME] && game.players[ME].pick) showPick('join');   // just joined: tap where to start
     renderPlayers();
   }
 
