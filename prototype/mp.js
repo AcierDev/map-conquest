@@ -26,6 +26,24 @@ const NET = (() => {
     return m ? m[1] : '?';
   }).join('/');
   const OTHER_BUILD = 'This game is running a different version from yours. The host needs to reload their page, then you can join again.';
+  // which build is newer: compare the game.js numbers, then mp.js (>0: a is newer, <0: b is newer, 0: can't tell)
+  const newer = (a, b) => {
+    const p = s => String(s || '').split('/').map(Number);
+    const [am, ag] = p(a), [bm, bg] = p(b);
+    return Number.isFinite(ag) && Number.isFinite(bg) && ag !== bg ? ag - bg : Number.isFinite(am) && Number.isFinite(bm) ? am - bm : 0;
+  };
+  const HOST_OLD = 'The host is on an older version of the game. We\'ve asked them to reload their page (their world is saved). Try joining again in a moment.';
+  const ME_OLD = 'Your page is on an older version of the game than this world. Reload to update, then join again.';
+  // Host: someone on a newer version knocked. Ask (once until answered) to reload; the world saves itself as the page closes.
+  function askHostReload(name) {
+    if (document.getElementById('mp-update')) return;
+    style();
+    const box = el(`<div id="mp-update"><b></b><p>The game has been updated. Reload your page to update and let them in: your world is saved and stays open.</p><div><button class="mp-go">Reload now</button><button class="mp-later">Later</button></div></div>`);
+    box.querySelector('b').textContent = `${String(name || 'Someone').slice(0, 24)} is trying to join`;
+    box.querySelector('.mp-go').onclick = () => location.reload();
+    box.querySelector('.mp-later').onclick = () => box.remove();
+    document.body.appendChild(box);
+  }
   const LIB = 'https://cdn.jsdelivr.net/npm/trystero@0.26.0/+esm';
   const HASH_EVERY = 100;                          // sim steps between world fingerprints (5 s)
   const MAX_PLAYERS = 8;
@@ -243,7 +261,7 @@ const NET = (() => {
   }
   async function takeSnap(bytes) {
     const [head, body] = unpack(bytes);
-    if (head.v !== PROTO || head.build !== build()) return refuse(OTHER_BUILD);   // (an older host sends no build at all)
+    if (head.v !== PROTO || head.build !== build()) { const d = newer(head.build, build()); return refuse(d < 0 || !head.build ? HOST_OLD.replace(/ We've asked.*\(their world is saved\)\./, ' They need to reload their page.') : d > 0 ? ME_OLD : OTHER_BUILD); }   // (an older host sends no build at all)
     const roots = decode(JSON.parse(await gunzip(body)));
     const first = !S.debug.joinedAt;
     ME = PID = head.pid;                            // this screen plays as its own player from now on
@@ -323,7 +341,10 @@ const NET = (() => {
     };
   }
   function onHello(msg, peer) {
-    if (!msg || msg.v !== PROTO || msg.build !== build()) return tx.nope.send({ why: 'version', build: build() }, { target: peer });
+    if (!msg || msg.v !== PROTO || msg.build !== build()) {
+      if (msg && newer(msg.build, build()) > 0) askHostReload(msg.name);   // they have the newer game: this page should update
+      return tx.nope.send({ why: 'version', build: build() }, { target: peer });
+    }
     let pid = typeof msg.token === 'string' ? tokens[msg.token] : undefined, isNew = false;
     if (pid == null || !game.players[pid]) {
       pid = Math.max(game.players.length, nextPid);
@@ -376,7 +397,11 @@ const NET = (() => {
       if (offlineSaid) toast('Back online: your game is listed under Join a game now.', { good: true });
       lobbyAnnounce(lib);
     } else {
-      tx.nope.onMessage = m => refuse(m && m.why === 'full' ? 'This world is full.' : OTHER_BUILD);
+      tx.nope.onMessage = m => {
+        if (m && m.why === 'full') return refuse('This world is full.');
+        const d = m ? newer(m.build, build()) : 0;   // who's out of date: the host (asked to reload) or this page
+        refuse(d < 0 ? HOST_OLD : d > 0 ? ME_OLD : OTHER_BUILD);
+      };
       tx.ticks.onMessage = (batch, { peerId }) => {
         if (!Array.isArray(batch) || !batch.length) return;
         if (welcomed && peerId !== hostPeer) return;
@@ -545,7 +570,11 @@ const NET = (() => {
     .mp-card input{width:100%;box-sizing:border-box;padding:9px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#fff;font-size:15px}
     .mp-cols{display:flex;gap:8px;margin:12px 0}.mp-cols b{width:28px;height:28px;border-radius:50%;cursor:pointer;border:3px solid transparent}.mp-cols b.on{border-color:#fff}
     .mp-go{width:100%;padding:10px;border:0;border-radius:9px;background:#f2c14e;color:#1a1408;font-weight:700;font-size:15px;cursor:pointer;margin-top:4px}
-    .mp-go:disabled{opacity:0.5;cursor:default}.mp-st{font-size:12px;opacity:0.75;margin-top:10px;min-height:16px}
+    .mp-go:disabled{opacity:0.5;cursor:default}
+    #mp-update{position:fixed;left:50%;top:104px;transform:translateX(-50%);z-index:60;width:min(340px,calc(100vw - 24px));padding:12px 14px;border-radius:12px;background:rgba(22,26,34,0.96);border:1px solid rgba(242,193,78,0.7);box-shadow:0 10px 30px rgba(0,0,0,0.45);color:#f7f3e8;font:14px 'Segoe UI',Arial,sans-serif}
+    #mp-update b{display:block;font-size:15px}#mp-update p{margin:6px 0 10px;font-size:13px;opacity:0.85}
+    #mp-update div{display:flex;gap:8px}#mp-update .mp-go{margin:0;flex:1}
+    #mp-update .mp-later{flex:0 0 auto;padding:10px 14px;border:1px solid rgba(247,243,232,0.35);border-radius:9px;background:none;color:inherit;font-weight:700;cursor:pointer}.mp-st{font-size:12px;opacity:0.75;margin-top:10px;min-height:16px}
     #mp-inv{position:fixed;top:64px;right:12px;z-index:40;font-family:'Segoe UI',Arial,sans-serif}
     #mp-inv .mp-card{width:min(330px,calc(100vw - 24px));padding:14px 16px}
     .mp-link{display:flex;gap:6px}.mp-link input{font-size:12px}.mp-link button{padding:0 12px;border:0;border-radius:8px;background:#f2c14e;font-weight:700;cursor:pointer}
