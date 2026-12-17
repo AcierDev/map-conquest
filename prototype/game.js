@@ -8950,6 +8950,102 @@ function touchTap(x, y) {
   mouse.in = !!(game.tool || game.aiming);
 }
 
+// ---------- touch screens: drag a building out of the bar onto the map to build it ----------
+// Press a building in the bar and drag: a ghost of it follows a little above your finger, with its zone, and the help
+// under the top bar says what's wrong with a spot that won't do. Let go on the map to build there; let go on a bad
+// spot or back on the bar and nothing is built or spent. Holding the ghost near an edge scrolls the map.
+// A bridge: drag from your coast across the water and let go on the far side. A plain tap on a slot says what it is.
+const touchPick = e => TOUCH && e.pointerType !== 'mouse';   // (a mouse on a touch screen still clicks the old way)
+const DRAG_LIFT = 56;                              // the ghost sits this far above the finger, so the finger doesn't hide it
+let barDrag = null, barHints = 0;
+// a pick from the build menu: onto the first of the bar's two recent slots (unless it's on the bar already)
+function toBar(type) {
+  let k = game.hotbar.indexOf(type);
+  if (k < 0) {
+    game.hotbar[4] = game.hotbar[3]; game.barUsed[4] = game.barUsed[3];
+    game.hotbar[3] = type; game.barUsed[3] = ++game.useTick; k = 3;
+  }
+  renderBuildBar();
+  const el = $('build').children[k];
+  if (el) { el.classList.add('just'); setTimeout(() => el.classList.remove('just'), 900); }
+  if (barHints++ < 3) toast(`${CFG.buildings[type].name}: drag it from the bar onto the map to build`);
+}
+// the map between the bars, where a drop builds
+const mapBand = () => [$('topbar').offsetHeight, $('bottom').getBoundingClientRect().top];
+function bindBarDrag() {
+  const bar = $('build');
+  bar.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.bbtn[data-type]');
+    if (!el || !touchPick(e) || !isUnlocked(el.dataset.type) || barDrag) return;
+    e.preventDefault();
+    try { bar.setPointerCapture(e.pointerId); } catch (_) {}   // (the bar can be redrawn mid-drag: hold on to the finger here, not on the slot)
+    barDrag = { id: e.pointerId, type: el.dataset.type, sx: e.clientX, sy: e.clientY, fx: e.clientX, fy: e.clientY, moved: false, out: false };
+  });
+  bar.addEventListener('pointermove', e => {
+    const d = barDrag;
+    if (!d || e.pointerId !== d.id) return;
+    d.fx = e.clientX; d.fy = e.clientY;
+    if (!d.moved && Math.hypot(d.fx - d.sx, d.fy - d.sy) > 8) {
+      d.moved = true;
+      if (menuOpen) toggleBuildMenu(false);
+      if (techOpen) toggleTechTree(false);
+      inspect(null); setAiming(false);
+      setTool(d.type);
+    }
+    if (d.moved) barDragAim();
+  });
+  const end = cancelled => e => {
+    const d = barDrag;
+    if (!d || e.pointerId !== d.id) return;
+    barDrag = null;
+    if (!d.moved) { if (!cancelled) sayBarSlot(d.type); return; }
+    const t = !cancelled && mouse.in ? hoverTile() : null;
+    if (t && !game.over) dropBuilding(d.type, t.i);
+    setTool(null);
+    mouse.in = false;
+  };
+  bar.addEventListener('pointerup', end(false));
+  bar.addEventListener('pointercancel', end(true));
+  bar.addEventListener('lostpointercapture', end(true));
+}
+// where the ghost is: above the finger, and only over the map (dragging back onto the bar puts it away)
+function barDragAim() {
+  const d = barDrag, [top, bot] = mapBand();
+  mouse.x = d.fx; mouse.y = d.fy - DRAG_LIFT;
+  mouse.in = d.fy < bot && mouse.y > top;
+  if (d.fy < bot - 60) d.out = true;               // it has been out on the map: from now on the bottom edge scrolls too
+  if (d.type === 'bridge' && mouse.in) {           // a bridge starts at the last tile of your land the ghost crossed
+    const t = hoverTile();
+    if (t && isMine(t.i)) game.bridgeStart = t.i;
+  }
+}
+// every frame while dragging: near an edge of the map the view scrolls that way, faster the closer you are
+function stepBarDrag(dt) {
+  const d = barDrag;
+  if (!d || !d.moved) return;
+  const [top, bot] = mapBand(), E = 44, gy = d.fy - DRAG_LIFT;
+  const push = (gap) => gap < E ? (1 - Math.max(0, gap) / E) : 0;
+  const vx = push(cw - d.fx) - push(d.fx), vy = push(gy - top) * -1 + (d.out ? push(bot - d.fy) : 0);
+  if ((vx || vy) && mouse.in) { const sp = 520 * dt / cam.zoom; nudgeScreen(vx * sp, vy * sp); camRide = null; stopFollow(); }
+  barDragAim();
+}
+// let go on the map: build it there, or say why not
+function dropBuilding(type, i) {
+  if (type === 'bridge') {
+    const st = game.bridgeStart;
+    if (st == null || st === i) return toast('Drag the bridge from your coast across the water, and let go on the land on the far side');
+    return bridgeClick(i);
+  }
+  const why = canBuild(i, type);
+  if (why) return toast(why.replace(/^Click one of your (\w+)s: a/, 'Drop it on one of your $1s: a'));
+  act({ t: 'build', i, type });
+}
+// a plain tap on a slot: what it is and what it costs
+function sayBarSlot(type) {
+  const b = CFG.buildings[type], cost = Object.entries(b.cost).filter(([, n]) => n > 0).map(([r, n]) => `${n} ${r}`).join(' · ');
+  toast(`${b.name}${cost ? ': ' + cost : ''}. Drag it onto the map to build.`);
+}
+
 // on-screen buttons for touch screens: the keys, and a steering pad while you drive
 function bindTouchButtons() {
   const onAct = e => {
@@ -8968,6 +9064,7 @@ function bindTouchButtons() {
     else if (what === 'tech') toggleTechTree();
     else if (what === 'tips') toggleTips();
   };
+  bindBarDrag();
   $('tbar').addEventListener('click', onAct);
   $('mt-menu').addEventListener('click', onAct);
   // phones: the menu button at the top right opens more options; picking one closes them again
@@ -9268,7 +9365,7 @@ function renderBuildBar() {
       `<span data-r="${r}" data-n="${n}">${SVG[RES_ICON[r]]}${n}</span>`).join('');
     el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">${SVG[type]}</div>
       <div class="name">${b.name}</div><div class="cost">${cost}</div>`;
-    el.addEventListener('click', () => setTool(game.tool === type ? null : type));
+    el.addEventListener('click', e => { if (!touchPick(e) || !isUnlocked(type)) setTool(game.tool === type ? null : type); });
     wrap.appendChild(el);
   });
 }
@@ -9376,7 +9473,7 @@ function renderBuildMenu() {
       <div class="bm-desc">${TOUCH ? (b.desc || '').replace('Press F, then click', 'Tap Fire, then tap') : b.desc || ''}</div>
       <div class="bm-foot"><div class="cost">${cost}</div>
       <div class="bm-status">${open ? (type === 'settlement' ? `houses ${CFG.settlement.levels[0].housing} · ${b.people} settlers` : b.gen ? `+${b.gen} MW` : b.workers ? `${b.workers} workers` : 'Unlocked') : bmToGo(b)}</div></div></div>`;
-    if (open) el.addEventListener('click', () => { setTool(type); toggleBuildMenu(false); });
+    if (open) el.addEventListener('click', e => { if (touchPick(e)) toBar(type); else setTool(type); toggleBuildMenu(false); });
     sub.appendChild(el);
   }
 }
@@ -9917,7 +10014,7 @@ function updateHoverTip() {
     }
     tip.style.display = 'none'; return;
   }
-  if (TOUCH) { tip.style.display = 'none'; return; }   // phones: no card while placing (a blocked tap says why in a toast)
+  if (TOUCH && !barDrag) { tip.style.display = 'none'; return; }   // touch: the card shows only while you drag a building out of the bar
   if (game.tool === 'bridge') { const [html, bad] = bridgeTip(t); placeTip(html, bad); return; }
   const type = game.tool, bdef = CFG.buildings[type];
   const why = canBuild(t.i, type);
@@ -10553,6 +10650,7 @@ function start() {
       panKeys(dt);
       stepCamAnim(dt);
       stepZoom(dt);
+      stepBarDrag(dt);
       applyFollow();
       stepHold();
       render();

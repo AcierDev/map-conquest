@@ -55,6 +55,10 @@ canvas#game.building { cursor: copy; }
 .panel { background: rgba(20, 26, 37, 0.94); border: 1px solid rgba(0, 0, 0, 0.3); border-radius: 14px; }
 
 #build { display: flex; gap: 6px; }
+/* touch screens drag buildings out of the bar: the finger mustn't scroll, select or call up a menu instead */
+#build .bbtn { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#build .bbtn.just { animation: barjust 0.9s ease-out; }
+@keyframes barjust { 0% { transform: translateY(-14px) scale(1.15); box-shadow: 0 0 0 3px var(--accent); } 100% { transform: none; box-shadow: 0 0 0 0 transparent; } }
 .bbtn {
   width: 88px; height: 104px; border-radius: 12px; position: relative; cursor: pointer;
   background: rgba(20, 26, 37, 0.94); border: 1px solid rgba(0, 0, 0, 0.3);
