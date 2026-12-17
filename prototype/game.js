@@ -8934,8 +8934,8 @@ function touchTap(x, y) {
 
 // on-screen buttons for touch screens: the keys, and a steering pad while you drive
 function bindTouchButtons() {
-  $('tbar').addEventListener('click', e => {
-    const b = e.target.closest('button');
+  const onAct = e => {
+    const b = e.target.closest('button[data-act]');
     if (!b) return;
     const what = b.dataset.act;
     if (what === 'build') toggleBuildMenu();
@@ -8948,7 +8948,22 @@ function bindTouchButtons() {
     else if (what === 'cancel') cancelAll();
     else if (what === 'log') toggleLog();
     else if (what === 'tech') toggleTechTree();
+    else if (what === 'tips') toggleTips();
+  };
+  $('tbar').addEventListener('click', onAct);
+  $('mt-menu').addEventListener('click', onAct);
+  // phones: the bottom sheet's tabs; tapping the open one folds the sheet down to the people meter and the tabs
+  $('mtabs').addEventListener('click', e => {
+    const b = e.target.closest('button[data-tab]');
+    if (!b) return;
+    const tab = $('bottom').dataset.tab === b.dataset.tab ? '' : b.dataset.tab;
+    $('bottom').dataset.tab = tab;
+    for (const t of $('mtabs').children) t.classList.toggle('on', t.dataset.tab === tab);
   });
+  $('bottom').dataset.tab = 'build';
+  $('mt-all').addEventListener('click', () => toggleBuildMenu());
+  // phones: the top bar is one row of numbers; a tap opens the full details, another closes them
+  $('topbar').addEventListener('click', () => { if (innerWidth <= 760) $('topbar').classList.toggle('open'); });
   $('logbtn')?.addEventListener('click', () => toggleLog());
   $('buildbtn').addEventListener('click', () => toggleBuildMenu());
   $('haltbtn').addEventListener('click', () => act({ t: 'halt' }));
@@ -8985,7 +9000,7 @@ function updateTouchButtons() {
   if (topH !== barH.top) { barH.top = topH; document.body.style.setProperty('--top-h', topH + 'px'); }
   const tbarB = Math.round($('tbar').getBoundingClientRect().bottom);   // the card sits below the buttons, however many rows they take
   if (tbarB !== barH.tbar) { barH.tbar = tbarB; document.body.style.setProperty('--tbar-b', tbarB + 'px'); }
-  const show = (id, on) => { const el = document.querySelector(`#tbar [data-act="${id}"]`); if (el && el.hidden !== !on) el.hidden = !on; };
+  const show = (id, on) => { for (const el of document.querySelectorAll(`[data-act="${id}"]`)) if (el.hidden !== !on) el.hidden = !on; };
   const anyOut = game.expeditions.some(e => !e.auto && !e.done) || game.flights.some(f => !f.done);
   show('fire', game.aiming || silosOf('missile').length > 0);
   show('nuke', silosOf('nuke').length > 0);
@@ -8995,6 +9010,7 @@ function updateTouchButtons() {
   document.querySelector('#tbar [data-act="fire"]').classList.toggle('on', !!game.aiming && game.aimKind !== 'nuke');
   document.querySelector('#tbar [data-act="nuke"]').classList.toggle('on', !!game.aiming && game.aimKind === 'nuke');
   document.querySelector('#tbar [data-act="build"]').classList.toggle('on', menuOpen);
+  $('mt-all').classList.toggle('on', menuOpen);
   $('dpad').classList.toggle('show', !!(game.driving || game.flying) && !menuOpen);
   const fly = !!game.flying, mid = fly ? [game.flying.engine ? 'Engine off' : 'Engine on', 'Let go'] : ['Settle', 'Park'];   // same pad, rocket words
   if ($('dp-settle').textContent !== mid[0]) { $('dp-settle').textContent = mid[0]; $('dp-park').textContent = mid[1]; }
@@ -9277,7 +9293,7 @@ function markTabSeen() {
 // the count of NEW buildings on the Build buttons
 function renderNewBadges() {
   const n = newCount(Object.keys(CFG.buildings));
-  for (const el of document.querySelectorAll('.newn')) el.textContent = !n ? '' : el.closest('#tbar') ? String(n) : `${n} new`;   // the phone's button row is tight
+  for (const el of document.querySelectorAll('.newn')) el.textContent = !n ? '' : el.closest('#tbar, #mt-all') ? String(n) : `${n} new`;   // the phone's buttons are tight
 }
 const bmSub = C => `Your empire: ${fmtNum(game.population)} people (peak ${fmtNum(game.peakPop)}) · building in ${C ? C.short : '-'}`;
 const bmToGo = b => `🔒 at ${fmtNum(b.unlock)} people · ${fmtNum(Math.max(1, Math.ceil((b.unlock || 0) - game.peakPop)))} to go`;
@@ -9535,7 +9551,7 @@ function closeTip(all) {
   else if (key[0] === 'b') { tipSeen.add(key.slice(1)); saveTips(); }
   tips.shown = null; updateTips(); renderTipsButton();
 }
-function renderTipsButton() { $('bm-tips').textContent = tipStore.off ? 'Show tips' : 'Tips off'; }
+function renderTipsButton() { for (const b of [$('bm-tips'), document.querySelector('#mt-menu [data-act="tips"]')]) b.textContent = tipStore.off ? 'Show tips' : 'Tips off'; }
 function toggleTips() {
   tipStore.off = !tipStore.off;
   if (!tipStore.off) { tipSeen.clear(); tipStep(0); tips.pushed = false; }   // from the top again

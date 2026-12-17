@@ -17,7 +17,7 @@
   <meta property="og:image:alt" content="Map Conquest: a pixel-art village at sunset under the game's title">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
-  <link rel="stylesheet" href="style.css?v=42">
+  <link rel="stylesheet" href="style.css?v=43">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -81,6 +81,12 @@
       </div>
     </div>
 
+    <!-- phones: the bottom sheet's tabs (Build shows the build bar; Players and Menu their own panes) -->
+    <button id="mt-all">All <span class="newn"></span></button>
+    <div id="mt-players" class="mt-pane"></div>
+    <div id="mt-menu" class="mt-pane"><button data-act="home">Home</button><button data-act="next" hidden>Next country</button><button data-act="tech">Tech tree</button><button data-act="tips">Tips off</button></div>
+    <div id="mtabs"><button data-tab="build" class="on">Build</button><button data-tab="players">Players <span class="mt-n"></span></button><button data-tab="menu">Menu</button></div>
+
     <div id="help" class="panel">
       <div class="lbl">CONTROLS</div>
       <div class="help-row"><b>Click</b> near your border: expand (into a nation: conquer) · <b>Click</b> a country: view it (zoomed out: fly to it) · <b>Click</b> anything of yours (building, city, vehicle, train, bridge): its stats</div>
@@ -130,7 +136,7 @@
   </div>
   <div id="loglist" class="panel"></div>
 
-  <script src="mp.js?v=18"></script>
-  <script src="game.js?v=128"></script>
+  <script src="mp.js?v=19"></script>
+  <script src="game.js?v=129"></script>
 </body>
 </html>

@@ -443,7 +443,7 @@ const NET = (() => {
     #mp-inv .mp-card{width:min(330px,calc(100vw - 24px));padding:14px 16px}
     .mp-link{display:flex;gap:6px}.mp-link input{font-size:12px}.mp-link button{padding:0 12px;border:0;border-radius:8px;background:#f2c14e;font-weight:700;cursor:pointer}
     #mp-list{position:fixed;top:66px;left:50%;transform:translateX(-50%);z-index:3;display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px;max-width:calc(100vw - 420px);font:600 12px 'Segoe UI',Arial,sans-serif;color:#e8edf5;background:rgba(10,14,22,0.7);border-radius:9px;padding:5px 12px;pointer-events:none}
-    #mp-list div{display:flex;align-items:center;gap:6px;margin:2px 0}@media (max-width:760px){#mp-list{top:auto;left:auto;transform:none;right:6px;display:flex;flex-wrap:wrap;gap:0 10px;max-width:calc(100vw - 12px);font-size:11px;padding:4px 8px}}#mp-list i{width:10px;height:10px;border-radius:50%;display:inline-block}`;
+    #mp-list div{display:flex;align-items:center;gap:6px;margin:2px 0}@media (max-width:760px){#mp-list{display:none}}#mp-list i{width:10px;height:10px;border-radius:50%;display:inline-block}`;
   function style() { if (!document.getElementById('mp-css')) { const s = document.createElement('style'); s.id = 'mp-css'; s.textContent = css; document.head.appendChild(s); } }
   const rgb = c => `rgb(${c.join(',')})`;
   // Joining goes straight in with the name you gave on the home page; the host picks your colour (one per player,
@@ -464,7 +464,7 @@ const NET = (() => {
     hideOverlay();
     document.body.appendChild(el(`<div id="mp-ov"><div class="mp-card"><h2>Shared world</h2><p>${msg}</p><button class="mp-go" onclick="location.reload()">Reload</button></div></div>`));
   }
-  function addLeaveButton() {                      // on the HUD (mouse) and on the touch bar (phones): back to the home screen
+  function addLeaveButton() {                      // on the HUD (mouse), the touch bar (tablets) and the Menu tab (phones): back to the home screen
     const leave = () => {
       const others = S.role === 'host' ? members.size : 0;
       if (others && !confirm(`Leave the game? Your world runs on your screen, so ${others === 1 ? 'the friend' : `the ${others} friends`} playing in it will be cut off.`)) return;
@@ -480,9 +480,16 @@ const NET = (() => {
     }
     if (home) {
       const b = document.createElement('button');
-      b.textContent = 'Leave';
+      b.textContent = 'Leave'; b.dataset.act = 'leave';
       b.addEventListener('click', e => { e.stopPropagation(); leave(); });
       home.after(b);
+    }
+    const menu = document.getElementById('mt-menu');
+    if (menu) {
+      const b = document.createElement('button');
+      b.textContent = 'Leave game';
+      b.addEventListener('click', leave);
+      menu.appendChild(b);
     }
   }
   function showInvite() {
@@ -513,15 +520,6 @@ const NET = (() => {
     });
   }
   function toggleInvite() { const p = document.getElementById('mp-inv'); if (!p || p.style.display === 'none') showInvite(); else p.style.display = 'none'; }
-  // the list sits at the bottom right, just above the bottom bar (whose height changes with the screen)
-  function placeList(box = document.getElementById('mp-list')) {
-    const bar = document.getElementById('bottom');
-    if (!box || !bar) return;
-    if (innerWidth > 760) { if (box.style.bottom) box.style.bottom = ''; return; }   // (computers: it sits along the top)
-    const b = Math.round(innerHeight - bar.getBoundingClientRect().top + 8) + 'px';
-    if (box.style.bottom !== b) box.style.bottom = b;
-  }
-  addEventListener('resize', () => placeList());
   function renderPlayers() {
     if (!game.players) return;
     style();
@@ -529,8 +527,17 @@ const NET = (() => {
     if (!box) { box = document.createElement('div'); box.id = 'mp-list'; document.body.appendChild(box); }
     if (S.role === 'host' && !box.onclick) { box.onclick = toggleInvite; box.style.pointerEvents = 'auto'; box.style.cursor = 'pointer'; box.title = 'Show the invite link'; }
     const online = S.role === 'host' ? new Set([0, ...members.values()]) : new Set(S.online || []);
-    placeList(box);
-    box.innerHTML = game.players.map((p, k) => p && `<div><i style="background:${rgb(p.col)}"></i>${p.name.replace(/</g, '&lt;')}${k === ME ? ' (you)' : ''}${online.has(k) || k === ME ? '' : ' <span style="opacity:0.5">away</span>'}</div>`).filter(Boolean).join('');
+    const rows = game.players.map((p, k) => p && { col: rgb(p.col), name: p.name.replace(/</g, '&lt;') + (k === ME ? ' (you)' : ''), away: !online.has(k) && k !== ME }).filter(Boolean);
+    const html = rows.map(r => `<div><i style="background:${r.col}"></i>${r.name}${r.away ? ' <span style="opacity:0.5">away</span>' : ''}</div>`).join('');
+    if (box.innerHTML !== html) box.innerHTML = html;
+    // phones: the same list in the Players tab, with the invite link for the host
+    const pane = document.getElementById('mt-players'), n = document.querySelector('#mtabs .mt-n');
+    if (n) n.textContent = rows.length;
+    if (pane) {
+      const ph = rows.map(r => `<div class="mt-p"><i style="background:${r.col}"></i>${r.name}${r.away ? ' <span>away</span>' : ''}</div>`).join('')
+        + (S.role === 'host' ? '<button id="mt-invite">Invite a friend</button>' : '');
+      if (pane.dataset.html !== ph) { pane.dataset.html = ph; pane.innerHTML = ph; const b = document.getElementById('mt-invite'); if (b) b.onclick = showInvite; }
+    }
   }
 
   // testing hooks
