@@ -1119,19 +1119,32 @@ function generateWorld() {
 }
 
 // The Moon's tiles: all the ground there plays like mountains (slow to spread over). Its own random numbers, so
-// your world comes out the same as before. Stone and iron are scattered over it (iron mostly on the dark basalt
-// plains, stone on the highlands); ice lies near its poles, in the floors of craters the sun never reaches.
+// your world comes out the same as before. Ores are scattered over it (see moonOres: uranium on the dark basalt
+// plains, iron and most stone on the highlands); ice lies near its poles, in the floors of craters the sun never reaches.
 const MOON_LM = 1 << 20;                                           // the Moon's landmass id (rail never links to it)
 const moonGridX = (MOON_S >> 1) + MOON_X0, moonGridY = (MOON_S >> 1) + MOON_Y0;   // its middle, in grid coordinates
 function generateMoon() {
   computeMoon();
-  const S = MOON_S, R = MOON.r, r = mulberry32(SEED + 6161), M = CFG.moon;
+  const S = MOON_S;
   const moonTiles = [];
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     if (moonBiome[y * S + x] === 255) continue;
     const i = idx(MOON_X0 + x, MOON_Y0 + y);
     biome[i] = MOUNTAIN; landmass[i] = MOON_LM; moonTiles.push(i);
   }
+  moonTileList = moonTiles;
+  moonOres(MOON_ORES);
+  game.landTiles += moonTiles.length;
+}
+// What lies in the Moon's ground. v1: iron mostly on the dark basalt plains and uranium anywhere. v2: uranium only on
+// the basalt plains, iron only on the highlands, so where you land decides what you mine. A world keeps the version it
+// was made with (in its save, and in what the host sends a joining player), so no old Moon colony finds its ground changed.
+const MOON_ORES = 2;
+let moonTileList = [], moonDep0 = 0;
+function moonOres(v) {
+  const S = MOON_S, R = MOON.r, r = mulberry32(SEED + 6161), M = CFG.moon, moonTiles = moonTileList;
+  moonDep0 = deposits.length;
+  game.moonV = v;
   const local = i => [i % W - MOON_X0, ((i / W) | 0) - MOON_Y0];
   const plains = i => { const [x, y] = local(i); return moonBiome[y * S + x] === 0; };
   const lat = i => Math.abs(((i / W) | 0) + 0.5 - moonGridY) / R;   // 0 at the equator, 1 at a pole
@@ -1152,14 +1165,24 @@ function generateMoon() {
   const north = i => ((i / W) | 0) < moonGridY;
   for (const pole of [north, i => !north(i)])     // half near each pole, thicker the nearer the pole
     scatter('ice', Math.round(IC.count / 2), i => Math.round(IC.size[0] + (IC.size[1] - IC.size[0]) * iceT(i) * (0.6 + r() * 0.4)), i => polar(i) && pole(i) && r() < iceT(i) ** IC.power, i => polar(i) && pole(i));
-  scatter('iron', Math.round(n / M.ironPer), [8, 16], i => !polar(i) && (plains(i) || r() < 0.25), i => !polar(i));
+  if (v >= 2) scatter('iron', Math.round(n / M.ironPer), [8, 16], i => !polar(i) && !plains(i), i => !polar(i) && !plains(i));   // highlands only
+  else scatter('iron', Math.round(n / M.ironPer), [8, 16], i => !polar(i) && (plains(i) || r() < 0.25), i => !polar(i));
   scatter('stone', Math.round(n / M.stonePer), [8, 16], i => !polar(i) && (!plains(i) || r() < 0.25), i => !polar(i));
-  scatter('uranium', Math.round(n / M.uraniumPer), M.uraniumSize, i => !polar(i), i => !polar(i));   // plenty, all over (it doesn't glow here)
+  if (v >= 2) scatter('uranium', Math.round(n / M.uraniumPer), M.uraniumSize, i => !polar(i) && plains(i), i => !polar(i) && plains(i));   // basalt plains only (it doesn't glow here)
+  else scatter('uranium', Math.round(n / M.uraniumPer), M.uraniumSize, i => !polar(i), i => !polar(i));
   // helium-3: only a handful, small and far apart (made last, so every map keeps its older deposits)
   const apart = (M.helium.apart * R) ** 2;
   const farOff = i => deposits.every(d => d.type !== 'helium' || (i % W - d.cx) ** 2 + (((i / W) | 0) - d.cy) ** 2 >= apart);
   scatter('helium', M.helium.count, M.helium.size, i => !polar(i) && farOff(i), i => !polar(i));
-  game.landTiles += n;
+}
+// a save or a host's world made with other Moon ores: lay those instead (the Moon's deposits are the last ones made)
+function matchMoon(v) {
+  v = v || 1;
+  if (game.moonV === v) return;
+  for (let k = moonDep0; k < deposits.length; k++) for (const t of deposits[k].tiles) depositOf[t] = -1;
+  deposits.length = moonDep0;
+  moonOres(v);
+  if (terrainCanvas.width) paintTerrain();          // (the ground was already painted with the other ores)
 }
 
 // A player joins a shared world: an empire of their own on a free spot, as far from everyone else as can be found,
@@ -4545,7 +4568,7 @@ function saveGame() {
     for (const q of game.pushes) { const c = liveCountry(q.country); if (c) back[c.id].people += q.budget; }
     for (const e of game.expeditions) { const c = liveCountry(e.from); if (c) { back[c.id].people += e.n; for (const r in e.kit) back[c.id][r] += e.kit[r]; } }
     const data = {
-      v: SAVE_V, lv: 1, seed: SEED, savedAt: Date.now(), time: game.time, active: game.active, peakPop: game.peakPop,
+      v: SAVE_V, lv: 1, mv: game.moonV, seed: SEED, savedAt: Date.now(), time: game.time, active: game.active, peakPop: game.peakPop,
       sendPct: game.sendPct, unlocked: [...game.unlocked], hotbar: game.hotbar, barUsed: game.barUsed, useTick: game.useTick, seenTech: [...game.seenTech],
       countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, alive: c.alive, mergedInto: c.mergedInto,
         people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, fuel: c.res.fuel || 0, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
@@ -4574,6 +4597,7 @@ function loadGame(sv) {
   if (tiles === ND) { sv.runs.push(0, N - ND); tiles = N; }   // (saved before the Moon had tiles: its rows are nobody's)
   if (tiles !== N || !Array.isArray(sv.countries) || !sv.countries.length || !Array.isArray(sv.links) ||
       !Array.isArray(sv.buildings) || sv.buildings.some(b => !CFG.buildings[b[1]])) throw new Error('save does not fit this version');
+  matchMoon(sv.mv);                                // (saved before the Moon's ores moved: its old ones)
   owner.fill(0); countryOf.fill(-1); aiOf.fill(0); building.fill(0); frontier.clear(); pfront.clear();
   game.buildings = []; game.stations.length = 0; game.ports.length = 0; game.countries = []; game.ownedCount = 0;
   for (const sc of sv.countries) {

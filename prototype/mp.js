@@ -142,7 +142,9 @@ const NET = (() => {
   }
   function applyRoots(R) {
     for (const k of Object.keys(game)) if (!LOCAL.has(k) && !(k in R.game)) delete game[k];
+    const had = game.moonV, mv = R.game.moonV;
     for (const k of Object.keys(R.game)) game[k] = R.game[k];
+    game.moonV = had; matchMoon(mv);            // (the host's world may have older Moon ores: lay the same)
     const A = ARRAYS();
     for (const k in R.arr) A[k].set(R.arr[k]);
     frontier.clear();
