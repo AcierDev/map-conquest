@@ -4869,7 +4869,9 @@ function setAiming(on, kind = 'missile') {
 // red Fire button (or Space / Enter). Each launch goes through the same shared 'fire' command as a click did.
 // The marks on the spots your missiles are flying to are drawn on your screen only (see drawMyTargets).
 function centreAim() { return game.aiming && (game.aimKind || 'missile') === 'missile'; }
-function aimCentre() { const [wx, wy] = toWorld(cw / 2, ch / 2); return { x: Math.floor(wx), y: Math.floor(wy) }; }
+// where the crosshair sits on screen: the middle, or on phones a little above it (the bottom of a phone is full of buttons)
+const aimScreen = () => [cw / 2, TOUCH ? ch * 0.4 : ch / 2];
+function aimCentre() { const [wx, wy] = toWorld(...aimScreen()); return { x: Math.floor(wx), y: Math.floor(wy) }; }
 function launchState() {
   const c = aimCentre();
   if (!inb(c.x, c.y)) return { c, ok: false, inR: false, msg: 'Off the map', btn: 'Fire' };
@@ -11170,7 +11172,7 @@ function drawMissiles(z) {
     for (const b of silosOf()) { const kind = CFG.buildings[b.type].weapon; (byKind[kind] = byKind[kind] || []).push(ring(b, CFG.weapons[kind].range)); }
     for (const kind in byKind) unionRings(byKind[kind], { color: WEAPON_RING[kind], dash: kind === 'shell' ? [4, 5] : [8, 6], width: 2, fill: 'rgba(255,122,107,0.05)' });
     if (centreAim()) {                             // a crosshair fixed in the middle of the screen, turning slowly
-      const s = launchState(), x = cw / 2, y = ch / 2, r = Math.max(14, (CFG.weapons.missile.radius + 0.5) * z), col = s.ok ? '#ff4b3a' : 'rgba(210,210,210,0.8)', rot = performance.now() / 1600;
+      const s = launchState(), [x, y] = aimScreen(), r = Math.max(14, (CFG.weapons.missile.radius + 0.5) * z), col = s.ok ? '#ff4b3a' : 'rgba(210,210,210,0.8)', rot = performance.now() / 1600;
       ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
       ctx.lineWidth = 3; for (let j = 0; j < 4; j++) { const a = rot + j * Math.PI / 2; ctx.beginPath(); ctx.arc(x, y, r + 7, a, a + 0.7); ctx.stroke(); }
       ctx.lineWidth = 2; ctx.beginPath();
