@@ -9422,6 +9422,9 @@ function saveTips() {
   try { localStorage.setItem(TIP_KEY, JSON.stringify(tipStore)); } catch (e) { /* storage blocked: tips just come back */ }
 }
 const tips = { step: 0, began: false, pushed: false, had: 0, levels: null, flash: null, shown: '' };
+// how far you got through the starting tips is kept per map, so a reload carries on instead of starting again
+if (tipStore.prog && tipStore.prog.seed === SEED) tips.step = tipStore.prog.step | 0;
+function tipStep(n) { tips.step = n; tips.began = false; tipStore.prog = { seed: SEED, step: n }; saveTips(); }
 const myOfType = type => game.buildings.filter(b => b.type === type && owner[b.i] === ME + 1);
 const myCityLevels = () => { const m = {}; for (const b of myOfType('settlement')) m[b.i] = cityLevel(b); return m; };
 const START_TIPS = [
@@ -9473,7 +9476,7 @@ function currentTip() {
     if (!tips.began) { if (s.start) s.start(); tips.began = true; }
     if (!s.done()) break;
     if (tips.shown === 's' + tips.step) tips.flash = { title: s.title, until: performance.now() + 1400 };
-    tips.step++; tips.began = false;
+    tipStep(tips.step + 1);
   }
   if (tips.flash && performance.now() < tips.flash.until) return { key: 'f' + tips.flash.title, done: true, title: tips.flash.title, icon: null };
   tips.flash = null;
@@ -9507,14 +9510,14 @@ function closeTip(all) {
   if (all) {
     tipStore.off = true; saveTips();
     toast('Tips are off. Turn them back on in the Build menu.');
-  } else if (key[0] === 's') { tips.step++; tips.began = false; }
+  } else if (key[0] === 's') tipStep(tips.step + 1);
   else if (key[0] === 'b') { tipSeen.add(key.slice(1)); saveTips(); }
   tips.shown = null; updateTips(); renderTipsButton();
 }
 function renderTipsButton() { $('bm-tips').textContent = tipStore.off ? 'Show tips' : 'Tips off'; }
 function toggleTips() {
   tipStore.off = !tipStore.off;
-  if (!tipStore.off) { tipSeen.clear(); tips.step = 0; tips.began = false; tips.pushed = false; }   // from the top again
+  if (!tipStore.off) { tipSeen.clear(); tipStep(0); tips.pushed = false; }   // from the top again
   saveTips(); renderTipsButton(); tips.shown = null; updateTips();
   toast(tipStore.off ? 'Tips are off' : 'Tips are on: they start again from the first one');
 }
