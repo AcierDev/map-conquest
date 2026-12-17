@@ -380,7 +380,7 @@ canvas#game.building { cursor: copy; }
 #topbar .val { white-space: nowrap; }
 
 /* ---------- touch screens: buttons for the keys, and a steering pad ---------- */
-#tbar, #dpad, #bm-new, .bm-pin, #mt-all, .mt-pane, #mtabs, #mt-topbtns, #mt-morepanel { display: none; }
+#tbar, #dpad, #bm-new, .bm-pin, #mt-all, .mt-pane, #mtabs, #mt-topbtns, #mt-morepanel, #inspect .imore { display: none; }
 #tbar button, #dpad button, #bm-new, .bm-pin {
   background: rgba(20, 26, 37, 0.94); border: 1px solid #3a4560; border-radius: 9px; color: var(--text);
   font-size: 13px; font-weight: 700; padding: 8px 12px; cursor: pointer;
@@ -450,9 +450,26 @@ canvas#game.building { cursor: copy; }
   /* Fire, Nuke, Drive, Cancel: a column at the right edge, each only while it makes sense (Build, Home, Next, Leave live in the tabs) */
   #tbar { top: calc(var(--top-h, 40px) + 8px); left: auto; right: 6px; transform: none; flex-direction: column; align-items: flex-end; gap: 6px; }
   #tbar button { padding: 9px 14px; font-size: 13px; white-space: nowrap; }
-  #tbar [data-act="build"], #tbar [data-act="home"], #tbar [data-act="next"], #tbar [data-act="leave"] { display: none; }
+  #tbar [data-act="build"], #tbar [data-act="home"], #tbar [data-act="next"], #tbar [data-act="leave"], #tbar [data-act="chat"] { display: none; }
   body:has(#buildmenu.show) #tbar, body:has(#techtree.show) #tbar { display: none; }   /* (the menus close with All or their x) */
-  #toast { top: calc(var(--top-h, 40px) + 8px); max-width: calc(100vw - 24px); width: max-content; text-align: center; font-size: 12.5px; }
+  /* messages: just above the bottom bar (or the tip, or an open card), clear of the map's top and its buttons;
+     only the newest alert, two lines at most (Alerts in the menu keeps them all) */
+  #toast { top: auto; bottom: var(--msg-b, 160px); width: calc(100vw - 16px); max-width: none; align-items: stretch; gap: 4px; }
+  .tmsg { display: flex; align-items: center; gap: 8px; text-align: left; font-size: 12.5px; padding: 7px 12px; }
+  .tmsg.hint { justify-content: center; text-align: center; }
+  #toast .tmsg.alert:not(:last-child), #toast .tmsg.good:not(:last-child) { display: none; }
+  .tmsg .tx { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tgo { margin-left: auto; }
+  /* the list of alerts (menu > Alerts), and the menu button's dot while some are unread */
+  #loglist { left: 6px; right: 6px; width: auto; max-width: none; top: calc(var(--top-h, 40px) + 6px); max-height: calc(100% - var(--top-h, 40px) - var(--bottom-h, 150px) - 20px); z-index: 12; }
+  .lhead { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 6px 8px; font-size: 14px; }
+  .lhead .lx { width: 36px; height: 36px; border: 0; border-radius: 8px; background: #2a3348; color: var(--text); font-size: 20px; line-height: 1; }
+  #mt-more { position: relative; }
+  #mt-more.hot::after { content: ''; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
+  #mt-morepanel .logn:not(:empty) { margin-left: 6px; }
+  /* aiming or placing: the help sits under the top bar, clear of the buttons on the right: what it is, and what's wrong */
+  #tooltip { left: 6px !important; right: 86px; top: calc(var(--top-h, 40px) + 6px) !important; max-width: none; padding: 6px 10px; }
+  #tooltip .d { display: none; }
 
   /* the bottom sheet: people meter, then the open tab (build bar, players or menu), then the tabs */
   #bottom {
@@ -464,7 +481,7 @@ canvas#game.building { cursor: copy; }
   #build { order: 2; padding: 0 0 6px !important; }
   #mt-all { order: 2; display: block; margin-bottom: 6px; padding: 0 8px; border-radius: 10px; background: rgba(42, 51, 72, 0.9); border: 1px solid #3a4560; color: var(--text); font-weight: 700; font-size: 12px; }
   #mt-all.on { border-color: var(--accent); color: var(--accent); }
-  #mt-all .newn { display: block; color: var(--accent); font-size: 10.5px; }
+  #mt-all .newn:not(:empty) { display: block; margin: 3px auto 0; padding: 0 5px; font-size: 10px; line-height: 15px; }
   #mt-all .newn:empty { display: none; }
   .mt-pane { grid-column: 1 / -1; order: 2; padding: 2px 2px 8px; }
   #bottom[data-tab="players"] #mt-players, #bottom[data-tab="menu"] #mt-menu { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -506,5 +523,17 @@ canvas#game.building { cursor: copy; }
   .bm-catgrid { grid-template-columns: 1fr; gap: 8px; }
   .bm-card { padding: 10px; }
   #tooltip { max-width: 70vw; }
-  #inspect { top: calc(var(--tbar-b, 48px) + 8px); left: 6px; right: 6px; width: auto; padding: 10px 12px; max-height: calc(100% - var(--tbar-b, 48px) - var(--bottom-h, 200px) - 20px); overflow-y: auto; }
+  /* the card of what you tapped: a short sheet just above the bottom bar; Details shows the rest */
+  #inspect {
+    top: auto; bottom: calc(var(--bottom-h, 150px) + 8px); left: 6px; right: 6px; width: auto; z-index: 11; padding: 10px 12px;
+    max-height: calc(100% - var(--top-h, 40px) - var(--bottom-h, 150px) - 24px); overflow-y: auto; transform: translateY(16px);
+  }
+  #inspect.open { transform: none; }
+  #inspect { background: #141a25; }
+  body:has(#inspect.open) #tip { visibility: hidden; }   /* (the card sits where the tip is) */
+  #inspect .ih { margin-bottom: 6px; }
+  #inspect:not(.more) :is(.ichips, .upg-h, .upg-gain, .in) { display: none; }
+  #inspect .upg { margin-top: 8px; padding: 8px; }
+  #inspect .imore { display: block; margin: 6px auto 0; padding: 4px 12px; border: 0; background: none; color: var(--dim); font: 600 12px inherit; font-family: inherit; text-decoration: underline; cursor: pointer; }
+  #inspect .imore[hidden] { display: none; }
 }

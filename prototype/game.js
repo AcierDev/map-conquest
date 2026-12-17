@@ -8138,6 +8138,16 @@ function drawRings(z) {
 function inspect(o) {
   inspected = kindOf(o) === 'flight' ? null : o;   // a rocket has its own readout while you fly it
   updateInspect();
+  if (inspected && innerWidth <= 760) keepAboveCard(inspected);
+}
+// phones: the card covers the bottom of the screen; if what you tapped is under it, slide the map up so it shows above the card
+function keepAboveCard(o) {
+  const p = Number.isInteger(o.i) ? [o.i % W + 0.5, ((o.i / W) | 0) + 0.5] : Number.isFinite(o.x) && Number.isFinite(o.y) ? [o.x, o.y] : null;
+  if (!p) return;
+  const top = $('inspect').getBoundingClientRect().top, sy = toScreen(p[0], p[1])[1];
+  if (sy < top - 30) return;
+  const want = ($('topbar').offsetHeight + top) / 2;   // halfway between the top bar and the card
+  flyCam(cam.x, cam.y + (sy - want) / cam.zoom, cam.zoom, 0.35);
 }
 const secs = s => s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${Math.ceil(s)}s`;
 const listRes = (o, keys = ['wood', 'stone', 'iron', 'people']) => keys.filter(r => (o[r] || 0) >= 1).map(r => `${Math.floor(o[r])} ${r}`).join(' · ');
@@ -8164,11 +8174,18 @@ function updateInspect() {
   if (el.dataset.key !== key) {                    // something new (or a settlement that levelled up): redo the icon
     el.dataset.key = key;
     el.querySelector('.iicon').innerHTML = SVG[icon] || '';
+    el.classList.remove('more');                   // (phones: a new card starts short)
   }
   el.querySelector('.it').textContent = title;
   el.querySelector('.isub').textContent = sub;
   const body = rows.join(''), ib = el.querySelector('.ibody');
-  if (ib.dataset.html !== body) { ib.innerHTML = body; ib.dataset.html = body; }   // only touch the page when something changed
+  if (ib.dataset.html !== body) {                 // only touch the page when something changed
+    ib.innerHTML = body; ib.dataset.html = body;
+    const mb = el.querySelector('.imore'), extra = !!ib.querySelector('.ichips, .upg-h, .upg-gain, .in');
+    if (mb.hidden !== !extra) mb.hidden = !extra;
+  }
+  const ml = el.classList.contains('more') ? 'Less' : 'Details';
+  if (el.querySelector('.imore').textContent !== ml) el.querySelector('.imore').textContent = ml;
   el.classList.add('open');
 }
 // reloading weapons: ready, or how long until they are, with a bar
@@ -8504,6 +8521,12 @@ function stampLabel(text, weight, size, spacing, lw, color, x, y) {
   const im = textImage(text, weight, q, Math.round(q * spacing), lw, color), k = size / q;
   ctx.drawImage(im.c, x - im.w * k / 2, y - im.h * k / 2, im.w * k, im.h * k);
 }
+// a name that fits across the screen: the full name if there's room, else the short one, made smaller if it still won't fit
+function fitName(full, short, useFull, size) {
+  const room = cw - 16, wide = (t, s) => t.length * s * 0.82;
+  const text = (useFull && wide(full, size) <= room ? full : short).toUpperCase();
+  return [text, wide(text, size) > room ? Math.max(8, room / (text.length * 0.82)) : size];
+}
 function drawCountryLabels(z) {
   if (z !== labelZ) { labelZ = z; labelZAt = performance.now(); }
   if (z < 0.15) return;
@@ -8522,9 +8545,8 @@ function drawCountryLabels(z) {
     const span = Math.sqrt(c.tiles) * z;           // rough on-screen size of the country
     if (span < 18) continue;
     const [sx, sy0] = toScreen(c.lx, c.ly);
-    const size = clamp(span * 0.16, 11, 26);
+    const [text, size] = fitName(c.full, c.short, span > 140, clamp(span * 0.16, 11, 26));
     const sy = sy0 + (z < CFG.detailZoom ? 14 + size * 0.6 : z * 3.2);   // sit below the settlement at the centre
-    const text = (span > 140 ? c.full : c.short).toUpperCase();
     const pc = c.player !== ME ? playerCol(c.player) : null;   // another player's country: their name over it, in their colour
     if (pc) stampLabel(playerName(c.player).toUpperCase(), 800, size * 0.7, 0.12, 4, `rgb(${pc.map(v => Math.round(v * 0.5 + 128)).join(',')})`, sx, sy - size * 1.05);
     stampLabel(text, 800, size, 0.12, 4, pc ? `rgb(${pc.map(v => Math.round(v * 0.4 + 150)).join(',')})` : c.id === game.active ? '#ffffff' : 'rgba(214,228,255,0.88)', sx, sy);
@@ -8535,9 +8557,8 @@ function drawCountryLabels(z) {
     const span = Math.sqrt(n.tiles) * z;
     if (span < 18) continue;
     const [sx, sy0] = toScreen(n.lx, n.ly);
-    const size = clamp(span * 0.14, 10, 22);
+    const [text, size] = fitName(n.full, n.short, span > 160, clamp(span * 0.14, 10, 22));
     const sy = sy0 + (z < CFG.cityZoom ? 14 + size * 0.6 : 0);
-    const text = (span > 160 ? n.full : n.short).toUpperCase();
     const [r, g, b] = n.col;
     stampLabel(text, 800, size, 0.12, 4, `rgb(${Math.min(255, r + 60)},${Math.min(255, g + 60)},${Math.min(255, b + 60)})`, sx, sy);
     under(n, n.people, sx, sy, size, 'rgba(255,255,255,0.85)');
@@ -8956,6 +8977,7 @@ function bindTouchButtons() {
   const more = on => { $('mt-morepanel').classList.toggle('show', on); $('mt-more').classList.toggle('on', on); };
   $('mt-more').addEventListener('click', () => more(!$('mt-morepanel').classList.contains('show')));
   $('mt-expand').addEventListener('click', () => $('topbar').click());
+  document.querySelector('#inspect .imore').addEventListener('click', () => $('inspect').classList.toggle('more'));
   $('mt-morepanel').addEventListener('click', e => { if (e.target.closest('button[data-act]')) { onAct(e); more(false); } });
   // phones: the bottom sheet's tabs; tapping the open one folds the sheet down to the people meter and the tabs
   $('mtabs').addEventListener('click', e => {
@@ -9005,8 +9027,16 @@ function updateTouchButtons() {
   // what changed: a write followed by a read (or any change to a style on <body>) makes the browser redo
   // the layout and styles of the whole page.
   const bottomH = $('bottom').offsetHeight, topH = $('topbar').offsetHeight;
+  let msgB = -1;
+  if (innerWidth <= 760) {                         // phones: messages sit just above whatever is at the bottom: the bar, the tip, a card
+    let y = $('bottom').getBoundingClientRect().top;
+    if (!$('tip').hidden) y = Math.min(y, $('tip').getBoundingClientRect().top);
+    if ($('inspect').classList.contains('open')) y = Math.min(y, $('inspect').getBoundingClientRect().top);
+    msgB = Math.round(innerHeight - y + 6);
+  }
   if (bottomH !== barH.bottom) { barH.bottom = bottomH; document.body.style.setProperty('--bottom-h', bottomH + 'px'); }
   if (topH !== barH.top) { barH.top = topH; document.body.style.setProperty('--top-h', topH + 'px'); }
+  if (msgB >= 0 && msgB !== barH.msg) { barH.msg = msgB; document.body.style.setProperty('--msg-b', msgB + 'px'); }
   const tbarB = Math.round($('tbar').getBoundingClientRect().bottom);   // the card sits below the buttons, however many rows they take
   if (tbarB !== barH.tbar) { barH.tbar = tbarB; document.body.style.setProperty('--tbar-b', tbarB + 'px'); }
   const show = (id, on) => { for (const el of document.querySelectorAll(`[data-act="${id}"]`)) if (el.hidden !== !on) el.hidden = !on; };
@@ -9441,7 +9471,9 @@ function toast(msg, opt) {
   renderLog();
   const el = document.createElement('div');
   el.className = `tmsg ${kind}`;
-  el.textContent = msg;
+  const tx = document.createElement('span');
+  tx.className = 'tx'; tx.textContent = msg;
+  el.appendChild(tx);
   if (at) {
     const go = document.createElement('span');
     go.className = 'tgo'; go.textContent = TOUCH ? 'Go ›' : 'Go › ⌫';
@@ -9583,14 +9615,16 @@ function renderLog() {
   const list = $('loglist');
   if (!list) return;
   const hot = logUnseen > 0 && eventLog.slice(-logUnseen).some(e => e.kind === 'alert');
-  for (const btn of [$('logbtn'), document.querySelector('#tbar [data-act="log"]')]) {
+  $('mt-more').classList.toggle('hot', logUnseen > 0);
+  for (const btn of [$('logbtn'), document.querySelector('#tbar [data-act="log"]'), document.querySelector('#mt-morepanel [data-act="log"]')]) {
     if (!btn) continue;
     btn.querySelector('.logn').textContent = logUnseen ? String(logUnseen) : '';
     btn.classList.toggle('hot', hot);
   }
   if (!logOpen) return;
-  list.innerHTML = '';
-  if (!eventLog.length) { list.innerHTML = '<div class="lempty">Nothing yet. Wars, raids, conquests and lost countries show up here.</div>'; return; }
+  list.innerHTML = TOUCH ? '<div class="lhead"><b>Alerts</b><button class="lx" aria-label="Close">&times;</button></div>' : '';
+  if (TOUCH) list.querySelector('.lx').onclick = () => toggleLog(false);
+  if (!eventLog.length) { list.insertAdjacentHTML('beforeend', '<div class="lempty">Nothing yet. Wars, raids, conquests and lost countries show up here.</div>'); return; }
   for (let j = eventLog.length - 1; j >= 0; j--) {
     const e = eventLog[j], row = document.createElement('div');
     row.className = `lrow ${e.kind}${e.at ? ' go' : ''}`;
@@ -9771,6 +9805,19 @@ function bridgeTip(t) {
 }
 
 function updateHover() {
+  updateHoverTip();
+  if (TOUCH) touchTip();
+}
+// touch screens: the help next to what you're aiming or placing speaks of taps, and leaves out the keyboard keys
+const TAP_WORDS = { click: 'tap', clicks: 'taps', clicked: 'tapped', clicking: 'tapping' };
+function touchTip() {
+  const tip = $('tooltip');
+  if (tip.style.display === 'none' || tip.dataset.done === tip.innerHTML) return;
+  for (const d of tip.querySelectorAll('div:not(.t)')) if (/\bEsc\b|\bpress [A-Z0-9⌫]\b|right-click/i.test(d.textContent)) d.remove();
+  tip.innerHTML = tip.innerHTML.replace(/\b(c)(lick(?:s|ed|ing)?)\b/gi, (m, c) => { const w = TAP_WORDS[m.toLowerCase()]; return c === 'C' ? w[0].toUpperCase() + w.slice(1) : w; });
+  tip.dataset.done = tip.innerHTML;
+}
+function updateHoverTip() {
   const tip = $('tooltip');
   if (mouse.in) {
     const [wx, wy] = toWorld(mouse.x, mouse.y);

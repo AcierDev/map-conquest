@@ -34,6 +34,7 @@ const NET = (() => {
     role: JOIN ? 'guest' : null, room: JOIN || null,
     T: 0,                                          // the last sim step run here
     act, frame, boot, host: startHosting, debug: {},
+    chat: on => toggleChat(on),                    // opens (or closes) the chat box: for buttons elsewhere, like the phones' Players tab
   };
   let room = null, tx = {};                        // the Trystero room and its actions
   // host
@@ -222,7 +223,10 @@ const NET = (() => {
     if (!to.length) return;
     const T = S.T, text = snapshotText();
     gzip(text).then(body => {
-      for (const [peer, pid] of to) if (peer && pid != null) tx.snap.send(pack({ T, pid, v: PROTO }, body), { target: peer });
+      for (const [peer, pid] of to) if (peer && pid != null) {
+        tx.snap.send(pack({ T, pid, v: PROTO }, body), { target: peer });
+        if (chatLog.length) tx.chat.send({ old: 1, list: chatLog.slice(-CHAT_KEEP).map(c => ({ pid: c.pid, text: c.text })) }, { target: peer });   // (what was said before they came)
+      }
       S.debug.lastSnap = { T, raw: text.length, gz: body.length };
     });
   }
@@ -338,9 +342,10 @@ const NET = (() => {
       return refuse('Could not load the multiplayer library. Check your connection and reload.');
     }
     room = lib.joinRoom({ appId: 'factory-conquest-shared-worlds' }, 'fc-' + S.room);
-    for (const a of ['hello', 'nope', 'ticks', 'cmd', 'snap', 'resync', 'who']) tx[a] = room.makeAction(a);
+    for (const a of ['hello', 'nope', 'ticks', 'cmd', 'snap', 'resync', 'who', 'chat']) tx[a] = room.makeAction(a);
     if (S.role === 'host') {
       tx.hello.onMessage = (m, { peerId }) => onHello(m, peerId);
+      tx.chat.onMessage = (text, { peerId }) => { const pid = members.get(peerId); if (pid != null) postChat(pid, text); };
       tx.cmd.onMessage = (cmd, { peerId }) => {
         const pid = members.get(peerId);
         if (pid == null || !cmd || typeof cmd !== 'object' || typeof cmd.t !== 'string' || cmd.t === 'join') return;
@@ -367,8 +372,21 @@ const NET = (() => {
         if (!welcomed && inq.length > 4000) inq.splice(0, inq.length - 4000);
         if (!welcomed && !S.debug.joinedAt) status('Found the host, waiting for the world…');
       };
-      tx.snap.onMessage = (bytes, { peerId }) => { hostPeer = peerId; takeSnap(bytes).catch(e => { console.error(e); refuse('The world did not arrive whole. Reload to try again.'); }); };
+      const takeChat = m => {
+        if (!m || !Array.isArray(m.list) || (m.old && chatLog.length)) return;   // (a fresh copy of the world after a hiccup brings the old messages again)
+        for (const c of m.list.slice(-CHAT_KEEP)) if (c && Number.isInteger(c.pid) && typeof c.text === 'string') addChat({ pid: c.pid, text: cleanChat(c.text) }, !m.old);
+      };
+      const earlyChat = {};                        // (what was said before you came can overtake the world on its way here)
+      tx.snap.onMessage = (bytes, { peerId }) => {
+        hostPeer = peerId;
+        if (earlyChat[peerId]) { takeChat(earlyChat[peerId]); delete earlyChat[peerId]; }
+        takeSnap(bytes).catch(e => { console.error(e); refuse('The world did not arrive whole. Reload to try again.'); });
+      };
       tx.who.onMessage = (m, { peerId }) => { if (peerId === hostPeer) { S.online = m; renderPlayers(); } };
+      tx.chat.onMessage = (m, { peerId }) => {     // only the host's copies count: it puts the right name on each message
+        if (peerId === hostPeer) takeChat(m);
+        else if (m && m.old && !hostPeer) earlyChat[peerId] = m;
+      };
       room.onPeerJoin = peer => { if (!welcomed) sayHello(peer); };
       room.onPeerLeave = peer => { if (peer === hostPeer && welcomed) loseHost(); };
       for (const p of Object.keys(room.getPeers ? room.getPeers() : {})) sayHello(p);
@@ -413,6 +431,81 @@ const NET = (() => {
   };
   const localName = () => { try { return localStorage.getItem('mf-mp-name') || ''; } catch (e) { return ''; } };
 
+  // ---------------------------------------------------------------- chat
+  // Everyone in the world can read what anyone types. A guest's message goes to the host, which puts the sender's name
+  // on it (so nobody can pretend to be someone else), keeps it short and not too frequent, and sends it to everyone.
+  // It never touches the world itself, so it can't put anyone out of step. Messages show in the middle of the screen
+  // for a few seconds; the chat box shows the last few while it's open.
+  const CHAT_MAX = 200, CHAT_KEEP = 30, CHAT_SHOW = 8000;
+  const chatLog = [], chatSent = {};               // (what was said; when each player last spoke, for the host's limit)
+  let chatOpen = false;
+  const cleanChat = t => String(t).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
+  function postChat(pid, text) {                   // (host) someone said something: show it here and send it to everyone
+    text = cleanChat(text);
+    if (!text) return;
+    const now = performance.now(), times = (chatSent[pid] || []).filter(t => now - t < 5000);
+    if (times.length >= 3) return;                 // at most 3 messages in 5 seconds each
+    chatSent[pid] = [...times, now];
+    addChat({ pid, text }, true);
+    if (tx.chat) tx.chat.send({ list: [{ pid, text }] });
+  }
+  function sendChat(text) {
+    text = cleanChat(text);
+    if (!text) return;
+    if (S.role === 'host') postChat(ME, text);
+    else if (welcomed && tx.chat && hostPeer) tx.chat.send(text, { target: hostPeer });
+  }
+  function addChat(c, live) {
+    c.at = live ? performance.now() : -1e9;        // (old messages go in the log, not across the screen)
+    chatLog.push(c);
+    if (chatLog.length > CHAT_KEEP) chatLog.shift();
+    renderChat();
+  }
+  function chatLine(c) {
+    const p = game.players && game.players[c.pid], d = document.createElement('div'), b = document.createElement('b');
+    d.className = 'mp-cm';
+    b.textContent = (p ? p.name : 'Someone') + ': ';
+    if (p) b.style.color = rgb(p.col.map(v => Math.min(255, v + 60)));
+    d.append(b, document.createTextNode(c.text));
+    return d;
+  }
+  let chatTimer = 0;
+  function renderChat() {
+    style();
+    let box = document.getElementById('mp-chat');
+    if (!box) {
+      box = el(`<div id="mp-chat"><div class="mp-cl"></div><form class="mp-cf"><input maxlength="${CHAT_MAX}" placeholder="Say something to everyone…" autocomplete="off" enterkeyhint="send"><button>Send</button></form></div>`);
+      document.body.appendChild(box);
+      const f = box.querySelector('form'), inp = f.querySelector('input');
+      for (const ev of ['keydown', 'keyup', 'keypress']) inp.addEventListener(ev, e => {   // typing isn't playing: keep the keys off the map (N would start a new map)
+        e.stopPropagation();
+        if (ev === 'keydown' && e.key === 'Escape') toggleChat(false);
+      });
+      inp.addEventListener('blur', () => setTimeout(() => { if (chatOpen && !inp.value && document.activeElement !== inp) toggleChat(false); }, 150));
+      f.addEventListener('submit', e => { e.preventDefault(); sendChat(inp.value); inp.value = ''; if (matchMedia('(pointer: fine)').matches) toggleChat(false); });
+    }
+    box.classList.toggle('open', chatOpen);
+    const now = performance.now(), list = chatOpen ? chatLog.slice(-8) : chatLog.filter(c => now - c.at < CHAT_SHOW).slice(-4);
+    const lines = box.querySelector('.mp-cl');
+    lines.replaceChildren(...list.map(c => { const d = chatLine(c); if (!chatOpen && now - c.at > CHAT_SHOW - 1000) d.classList.add('fade'); return d; }));
+    clearTimeout(chatTimer);
+    if (!chatOpen && list.length) chatTimer = setTimeout(renderChat, 500);
+  }
+  function toggleChat(on = !chatOpen) {
+    if (on && S.role !== 'host' && !welcomed) return;
+    chatOpen = on;
+    renderChat();
+    const inp = document.querySelector('#mp-chat input');
+    if (on) inp.focus(); else inp.blur();
+  }
+  // Enter opens the chat (except while flying a rocket, where Enter docks at a station)
+  addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || chatOpen || e.repeat || !S.role || (typeof game !== 'undefined' && game.flying)) return;
+    if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(document.activeElement && document.activeElement.tagName)) return;
+    e.preventDefault();
+    toggleChat(true);
+  });
+
   // ---------------------------------------------------------------- boot (called by game.js once the world is made)
   function boot() {
     addLeaveButton();
@@ -443,7 +536,14 @@ const NET = (() => {
     #mp-inv .mp-card{width:min(330px,calc(100vw - 24px));padding:14px 16px}
     .mp-link{display:flex;gap:6px}.mp-link input{font-size:12px}.mp-link button{padding:0 12px;border:0;border-radius:8px;background:#f2c14e;font-weight:700;cursor:pointer}
     #mp-list{position:fixed;top:66px;left:50%;transform:translateX(-50%);z-index:3;display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px;max-width:calc(100vw - 420px);font:600 12px 'Segoe UI',Arial,sans-serif;color:#e8edf5;background:rgba(10,14,22,0.7);border-radius:9px;padding:5px 12px;pointer-events:none}
-    #mp-list div{display:flex;align-items:center;gap:6px;margin:2px 0}@media (max-width:760px){#mp-list{display:none}}#mp-list i{width:10px;height:10px;border-radius:50%;display:inline-block}`;
+    #mp-list div{display:flex;align-items:center;gap:6px;margin:2px 0}@media (max-width:760px){#mp-list{display:none}}#mp-list i{width:10px;height:10px;border-radius:50%;display:inline-block}
+    #mp-chat{position:fixed;top:24vh;left:50%;transform:translateX(-50%);z-index:35;width:min(520px,calc(100vw - 24px));display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;font-family:'Segoe UI',Arial,sans-serif}
+    .mp-cl{display:flex;flex-direction:column;align-items:center;gap:5px;max-width:100%}
+    .mp-cm{background:rgba(10,14,22,0.82);color:#f2f5fa;font-size:16px;line-height:1.35;padding:7px 14px;border-radius:12px;max-width:100%;overflow-wrap:anywhere;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,0.35);transition:opacity 1s}
+    .mp-cm.fade{opacity:0}.mp-cm b{font-weight:700}
+    .mp-cf{display:none;gap:6px;width:100%;pointer-events:auto}#mp-chat.open .mp-cf{display:flex}
+    .mp-cf input{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.25);background:rgba(16,22,34,0.95);color:#fff;font-size:16px}
+    .mp-cf button{padding:0 16px;border:0;border-radius:10px;background:#f2c14e;color:#1a1408;font-weight:700;font-size:15px;cursor:pointer}`;
   function style() { if (!document.getElementById('mp-css')) { const s = document.createElement('style'); s.id = 'mp-css'; s.textContent = css; document.head.appendChild(s); } }
   const rgb = c => `rgb(${c.join(',')})`;
   // Joining goes straight in with the name you gave on the home page; the host picks your colour (one per player,
@@ -471,6 +571,19 @@ const NET = (() => {
       location.href = '../';                       // (the game saves itself as the page closes)
     };
     const bar = document.getElementById('hudbtns'), home = document.querySelector('#tbar [data-act="home"]');
+    if (bar) {                                     // Chat (also Enter), then Leave game
+      const c = document.createElement('button');
+      c.className = 'hudbtn'; c.id = 'mp-chat-btn'; c.title = 'Send a message everyone in this world can read (Enter)';
+      c.textContent = 'Chat';
+      c.addEventListener('click', () => toggleChat());
+      bar.appendChild(c);
+    }
+    if (home) {
+      const c = document.createElement('button');
+      c.textContent = 'Chat'; c.dataset.act = 'chat';   // (tablets; phones have it in the Players tab)
+      c.addEventListener('click', e => { e.stopPropagation(); toggleChat(); });
+      home.after(c);
+    }
     if (bar) {
       const b = document.createElement('button');
       b.className = 'hudbtn'; b.id = 'mp-btn'; b.title = 'Leave the game and go back to the home screen (your game is saved)';
@@ -535,8 +648,12 @@ const NET = (() => {
     if (n) n.textContent = rows.length;
     if (pane) {
       const ph = rows.map(r => `<div class="mt-p"><i style="background:${r.col}"></i>${r.name}${r.away ? ' <span>away</span>' : ''}</div>`).join('')
-        + (S.role === 'host' ? '<button id="mt-invite">Invite a friend</button>' : '');
-      if (pane.dataset.html !== ph) { pane.dataset.html = ph; pane.innerHTML = ph; const b = document.getElementById('mt-invite'); if (b) b.onclick = showInvite; }
+        + (S.chat ? '<button id="mt-chat">Chat</button>' : '') + (S.role === 'host' ? '<button id="mt-invite">Invite a friend</button>' : '');
+      if (pane.dataset.html !== ph) {
+        pane.dataset.html = ph; pane.innerHTML = ph;
+        const b = document.getElementById('mt-invite'); if (b) b.onclick = showInvite;
+        const c = document.getElementById('mt-chat'); if (c) c.onclick = () => S.chat(true);
+      }
     }
   }
 
