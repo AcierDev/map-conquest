@@ -155,19 +155,20 @@ const CFG = {
                desc: 'Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: a settlement it hits loses a fifth of its people and stops growing for a while. Uses 3 MW; short on power, it reloads slower.' },
     nuke:    { cat: 'Military', name: 'Nuclear silo', cap: 0, unlock: 2500, cost: { stone: 400, iron: 200 }, use: 15, weapon: 'nuke',
                desc: 'Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 50 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too. Air defense can\'t stop it. Reloads for 90 seconds. Uses 15 MW; short on power, it reloads slower.' },
-    // space: ice drills turn polar ice into rocket fuel, launch pads store it (and, next, launch rockets)
-    drill:   { cat: 'Resources', name: 'Ice drill', cap: 0, unlock: 800, cost: { stone: 20, iron: 25 }, use: 6, fuel: 0.5,
-               desc: 'Only on polar ice, or the Moon\'s ice. Drills ice and splits it into rocket fuel: 0.5 fuel/s on full power, and it draws 6 MW. A pipe lays itself to your nearest launch pad in the same country; with no pad, it waits.' },
+    // space: ice drills turn polar ice into rocket fuel and pipe it to the launch pads, whose rockets hold it
+    drill:   { cat: 'Resources', name: 'Ice drill', cap: 0, unlock: 800, cost: { stone: 20, iron: 25 }, use: 100, fuel: 0.5, reach: 30,
+               desc: 'Only on polar ice, or the Moon\'s ice. Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.' },
     // helium-3: a few glittering deposits on the Moon, worked only by this, and only with a lot of power: the dust is
     // baked at furnace heat to drive the gas out, so one extractor takes a whole nuclear plant's output
     extractor: { cat: 'Resources', name: 'Helium-3 extractor', cap: 0, unlock: 1500, moon: true, cost: { stone: 200, iron: 150 }, use: 2400, on: ['helium'],
                desc: 'Build it on a helium-3 deposit (only on the Moon): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant\'s worth. No power, no output.' },
     pad:     { cat: 'Transport', name: 'Launch pad', cap: 0, unlock: 800, cost: { stone: 80, iron: 60 }, store: { stone: 100, iron: 150 },
-               desc: 'Has its own depot (100 stone, 150 iron). Builds a rocket at once, for 100 iron, whenever it has none and you have the iron. Then your ice drills in the same country pump fuel straight into the rocket, 0.5/s for each drill, so more drills fuel it faster. Click a pad to pause or resume it.' },
+               desc: 'Has its own depot (100 stone, 150 iron). Builds a rocket at once, for 100 iron, whenever it has none and you have the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad to pause or resume it.' },
   },
   // Rockets: a launch pad with no rocket builds one at once for `iron`, as soon as the country has that much on top of
-  // `ironReserve` (kept back so your mortars keep firing). Then the country's ice drills pump fuel straight into its `tank`:
-  // drill.fuel a second each on full power, shared by the pads fuelling at once. With no rocket to fuel, the drills wait.
+  // `ironReserve` (kept back so your mortars keep firing). Then the ice drills on the pad's pipe network pump fuel into its
+  // `tank`: drill.fuel a second each on full power, shared by the network's pads filling at once. Fuel is never a country
+  // stock: it's only ever in a rocket. With no rocket to fill on its network, a drill waits.
   // Space stations: a rocket in orbit can become one (Enter). It houses `cap` people per level and stores goods.
   // The pad that launched it then keeps it supplied: each rocket it builds and fuels flies up by itself (a `trip`
   // of so many seconds) with up to `people` settlers and `each` of wood, stone and iron, from what home can spare.
@@ -2080,9 +2081,10 @@ function newCountry({ people = 0, res = {}, player = PID } = {}) {
   const id = game.countries.length;
   const c = { id, player, ...countryName(id), people, cap: 0, growth: 0, tier: 0, geo: { coast: 0, mtn: 0, desert: 0, port: 0, ice: 0 }, sx: 0, sy: 0,
     box: [Infinity, Infinity, -Infinity, -Infinity],
-    res: { wood: 0, stone: 0, iron: 0, fuel: 0, uranium: 0, helium: 0, ...res }, rates: { wood: 0, stone: 0, iron: 0, fuel: 0, uranium: 0, helium: 0 },
+    res: { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, ...res }, rates: { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 },
     ownedDep: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }, tiles: 0, lx: 0, ly: 0, alive: true, mergedInto: -1,
     capBase: 0, capPow: 0, sat: 1, pw: newPower(), mw: { gen: 0, max: 0, need: 0, burn: 0 } };
+  delete c.res.fuel;                               // (old saves: fuel was a country stock; it's only ever in the pads' rockets, saved with them)
   game.countries.push(c);
   return c;
 }
@@ -2263,12 +2265,8 @@ function drawRoads(z) {
 const rocketState = b => !b.rocket ? 'none' : b.rocket.iron < CFG.rocket.iron ? 'building' : b.rocket.fuel < CFG.rocket.tank - 0.01 ? 'fuelling' : 'ready';
 function stepRockets(c, dt) {
   const R = CFG.rocket;
-  let ironUse = 0, fuelUse = 0;
-  // the ice drills pump straight into the rockets being fuelled, as fast as their power lets them: more drills,
-  // faster fuelling. Several rockets fuelling at once share it. No rocket to fuel: the drills wait.
-  const fuelling = c.pw.padList.filter(b => !b.paused && b.rocket && b.rocket.iron >= R.iron && b.rocket.fuel < R.tank).length;
-  const pumping = fuelling ? c.pw.drills * CFG.buildings.drill.fuel * (c.sat ?? 1) : 0;
-  const perPad = fuelling ? pumping / fuelling : 0;
+  let ironUse = 0;
+  const ready = b => floatText(b.i % W + 0.5, ((b.i / W) | 0) - 1.5, b.supply ? 'Supply rocket ready' : 'Rocket ready', '#f2c14e');
   for (const b of c.pw.padList) {
     b.useIron = 0; b.useFuel = 0;                  // what it's taking right now, for its card
     if (b.paused) continue;
@@ -2278,24 +2276,34 @@ function stepRockets(c, dt) {
       b.rocket = { iron: R.iron, fuel: 0 };
       floatText(b.i % W + 0.5, ((b.i / W) | 0) - 1.5, `Rocket built: -${R.iron} iron`, '#f2c14e');
     }
-    const k = b.rocket;
-    if (k.iron < R.iron) k.iron = R.iron;          // a half-built rocket from an older save: finish it
-    if (k.fuel < R.tank) {                         // built: the drills fill it
-      const take = Math.max(0, Math.min(perPad * dt, R.tank - k.fuel));
-      k.fuel += take; fuelUse += take; b.useFuel = dt > 0 ? take / dt : 0;
-      if (k.fuel >= R.tank - 1e-6) { k.fuel = R.tank; floatText(b.i % W + 0.5, ((b.i / W) | 0) - 1.5, b.supply ? 'Supply rocket ready' : 'Rocket ready', '#f2c14e'); }
+    if (b.rocket.iron < R.iron) b.rocket.iron = R.iron;   // a half-built rocket from an older save: finish it
+  }
+  // fuel: the ice drills on each pipe network pump into the rockets filling on that network's pads, as fast as their
+  // power lets them: more drills, faster fuelling. Pads filling at once share it evenly (a pad that's nearly full
+  // passes what it can't take on to the others). No rocket to fill on the network: its drills wait.
+  if (pipesDirty) buildPipes();
+  for (const net of pipeNets) {
+    if (net.c !== c) continue;
+    const pump = net.drills.length * CFG.buildings.drill.fuel * (c.sat ?? 1) * dt;
+    let left = pump, want = net.pads.filter(b => !b.paused && b.rocket && b.rocket.fuel < R.tank);
+    while (left > 1e-9 && want.length) {
+      const share = left / want.length, still = [];
+      for (const b of want) {
+        const k = b.rocket, take = Math.min(share, R.tank - k.fuel);
+        k.fuel += take; left -= take; b.useFuel += dt > 0 ? take / dt : 0;
+        if (k.fuel >= R.tank - 1e-6) { k.fuel = R.tank; ready(b); } else still.push(b);
+      }
+      want = still;
     }
-    if (b.supply && k.fuel >= R.tank - 1e-6) {     // supplying a station: up it goes, by itself
+    net.flow = dt > 0 ? (pump - left) / dt : 0;     // fuel moving in this network's pipes right now (its drills pound)
+  }
+  for (const b of c.pw.padList) {
+    if (!b.paused && b.supply && b.rocket && b.rocket.fuel >= R.tank - 1e-6) {   // supplying a station: up it goes, by itself
       const st = stationByN(b.supply);
       if (!st) b.supply = null; else launchSupply(b, c, st);
     }
   }
   c.rocketIron = ironUse;                         // (paid in one go, so it isn't a rate for the top bar)
-  // the top bar's FUEL: what's in the rockets on the pads, out of what they hold, and how fast it's going in
-  c.store.fuel = c.pw.pads * R.tank;
-  c.res.fuel = c.pw.padList.reduce((a, b) => a + (b.rocket ? b.rocket.fuel : 0), 0);
-  c.rates.fuel = dt > 0 ? fuelUse / dt : 0;
-  c.fuelFlow = fuelUse > 0;                        // fuel moving in the pipes right now (the drills pound, the pipes flow)
 }
 // ---------- rocket flight: real thrust, mass, gravity and air ----------
 // Launch from a ready pad. The rocket starts pointing straight out from the middle of the world, and lifts off
@@ -3241,55 +3249,136 @@ function drawRockets(z, x0, y0, x1, y1) {
   }
 }
 
-// ---------- pipes: every ice drill pipes its fuel to the nearest launch pad in its country ----------
-let pipes = [], pipesDirty = true;
+// ---------- pipes: a country's ice drills join up into pipe networks that carry the fuel to its launch pads ----------
+// Each network is a tree, grown the way you'd lay it: start at a launch pad, then over and over join the drill or pad
+// nearest to the pipe already laid onto it (straight, or with one bend), if that's within the drill's `reach` tiles.
+// So a block of drills merges into one trunk to the pad, and another pad close by gets a branch of the same network.
+// What's still out of reach starts a network of its own from its own pad; drills with no pad in reach wait.
+// This only reads the buildings and who owns the land, in a fixed order, so every player gets the same networks.
+let pipes = [], pipeNets = [], pipesDirty = true;
+const pipeEdge = new Map();                       // a drill's or pad's tile -> its piece of the network
 function buildPipes() {
-  pipes = [];
-  const pads = game.buildings.filter(b => b.type === 'pad' && owner[b.i]);
-  for (const d of game.buildings) {
-    if (d.type !== 'drill' || !owner[d.i]) continue;
-    const C = countryAt(d.i), dx = d.i % W, dy = (d.i / W) | 0;
-    let best = null, bd = Infinity;
-    for (const p of pads) {
-      if (countryAt(p.i) !== C) continue;
-      const q = Math.hypot(p.i % W - dx, ((p.i / W) | 0) - dy);
-      if (q < bd) { bd = q; best = p; }
+  pipes = []; pipeNets = []; pipeEdge.clear();
+  const reach = CFG.buildings.drill.reach, byC = new Map();
+  for (const b of game.buildings) {
+    if ((b.type !== 'drill' && b.type !== 'pad') || !owner[b.i]) continue;
+    const C = countryAt(b.i);
+    if (!C) continue;
+    if (!byC.has(C)) byC.set(C, []);
+    byC.get(C).push({ b, x: b.i % W, y: (b.i / W) | 0, pad: b.type === 'pad', d: Infinity, px: 0, py: 0, to: null, done: false });
+  }
+  for (const [C, nodes] of byC) {
+    // lay a straight piece of pipe, and let every node not yet joined see if it's now its nearest bit of pipe
+    const lay = (x0, y0, x1, y1, e) => {
+      const ax = Math.min(x0, x1), bx = Math.max(x0, x1), ay = Math.min(y0, y1), by = Math.max(y0, y1);
+      for (const n of nodes) {
+        if (n.done) continue;
+        const qx = clamp(n.x, ax, bx), qy = clamp(n.y, ay, by), d = Math.abs(n.x - qx) + Math.abs(n.y - qy);
+        if (d < n.d) { n.d = d; n.px = qx; n.py = qy; n.to = e; }
+      }
+    };
+    for (;;) {
+      let best = null;
+      for (const n of nodes) if (!n.done && n.d <= reach && (!best || n.d < best.d)) best = n;
+      let e;
+      if (best) {                                  // join it to the network: across, then along, onto the pipe
+        const up = best.to, pts = [[best.x, best.y], [best.px, best.y], [best.px, best.py]]
+          .filter((q, k, a) => k === 0 || q[0] !== a[k - 1][0] || q[1] !== a[k - 1][1]);
+        e = { net: up.net, b: best.b, pts, up, kids: [], n: 0, q: 0 };
+        up.kids.push(e);
+      } else {                                     // nothing in reach: a pad left over starts a new network
+        best = nodes.find(n => !n.done && n.pad);
+        if (!best) break;
+        const net = { c: C, pads: [], drills: [], edges: [], flow: 0 };
+        pipeNets.push(net);
+        e = { net, b: best.b, pts: [[best.x, best.y]], up: null, kids: [], n: 0, q: 0 };
+      }
+      best.done = true;
+      e.at = [0];
+      for (let k = 1; k < e.pts.length; k++) e.at.push(e.at[k - 1] + Math.abs(e.pts[k][0] - e.pts[k - 1][0]) + Math.abs(e.pts[k][1] - e.pts[k - 1][1]));
+      e.len = e.at[e.at.length - 1];
+      e.net.edges.push(e); (best.pad ? e.net.pads : e.net.drills).push(best.b);
+      pipeEdge.set(best.b.i, e);
+      if (e.len) pipes.push(e);
+      if (e.pts.length === 1) lay(best.x, best.y, best.x, best.y, e);
+      for (let k = 1; k < e.pts.length; k++) lay(e.pts[k - 1][0], e.pts[k - 1][1], e.pts[k][0], e.pts[k][1], e);
     }
-    if (!best) continue;
-    const px = best.i % W, py = (best.i / W) | 0;
-    // along the grid like a road where it can stay on the country's own land, else a plain L across whatever is there
-    const pts = roadPath(dx, dy, px, py, sideOf(d.i)) || [[dx, dy], [px, dy], [px, py]].filter((q, k, a) => k === 0 || q[0] !== a[k - 1][0] || q[1] !== a[k - 1][1]);
-    const at = [0];
-    for (let k = 1; k < pts.length; k++) at.push(at[k - 1] + Math.abs(pts[k][0] - pts[k - 1][0]) + Math.abs(pts[k][1] - pts[k - 1][1]));
-    pipes.push({ pts, at, len: at[at.length - 1], c: C, drill: d.i, pad: best.i });
+  }
+  // how many drills feed through each piece (a piece is laid after the one it joins, so count back from the end)
+  for (const net of pipeNets) for (let k = net.edges.length - 1; k >= 0; k--) {
+    const e = net.edges[k];
+    e.n += e.b.type === 'drill' ? 1 : 0;
+    if (e.up) e.up.n += e.n;
   }
   pipesDirty = false;
 }
-const pipeOf = i => pipes.find(p => p.drill === i);
+const pipeNetOf = i => { if (pipesDirty) buildPipes(); const e = pipeEdge.get(i); return e ? e.net : null; };
+// what one drill is pumping right now: its share of its network's flow
+const drillRate = i => { const net = pipeNetOf(i); return net && net.drills.length ? net.flow / net.drills.length : 0; };
+// Cryogenic pipes: a frosted pale-blue line in a dark casing, thicker the more drills feed through it, with frosty
+// collars where pipes meet. The icy fuel rides along it as glowing blue drops, from the drills to the pads filling.
 function drawPipes(z) {
   if (pipesDirty) buildPipes();
   if (!pipes.length || z < 0.6) return;
-  const w = Math.max(1.4, z * 0.3);
+  // which way the fuel goes along each piece: what its drills pump, less what its pads take (>0: towards the pad end)
+  for (const net of pipeNets) {
+    const per = net.drills.length ? net.flow / net.drills.length : 0;
+    for (let k = net.edges.length - 1; k >= 0; k--) { const e = net.edges[k]; e.q = e.b.type === 'drill' ? per : -(e.b.useFuel || 0); }
+    for (let k = net.edges.length - 1; k >= 0; k--) { const e = net.edges[k]; for (const c of e.kids) e.q += c.q; }
+  }
+  const wOf = e => Math.max(1.4, z * (0.22 + 0.06 * Math.min(4, Math.sqrt(e.n))));
+  const path = e => { ctx.beginPath(); e.pts.forEach((q, k) => { const [sx, sy] = toScreen(q[0] + 0.5, q[1] + 0.5); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); };
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (const pass of [0, 1]) {                    // a dark casing, then the steel pipe on top
-    ctx.beginPath();
-    for (const p of pipes) p.pts.forEach((q, k) => { const [sx, sy] = toScreen(q[0] + 0.5, q[1] + 0.5); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
-    ctx.strokeStyle = pass ? '#b9c6cf' : 'rgba(30,40,52,0.75)'; ctx.lineWidth = pass ? w : w + 2; ctx.stroke();
+  for (const pass of [0, 1, 2]) {                 // dark casing, the frosted pipe, a cold shine down its middle
+    for (const e of pipes) {
+      const w = wOf(e);
+      path(e);
+      ctx.strokeStyle = pass === 0 ? 'rgba(16,36,58,0.9)' : pass === 1 ? '#a6d6ec' : 'rgba(246,252,255,0.9)';
+      ctx.lineWidth = pass === 0 ? w + 2 : pass === 1 ? w : Math.max(0.6, w * 0.3);
+      ctx.stroke();
+    }
   }
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+  if (z >= 8) {                                    // frost rings around the pipe, every tile and a half
+    ctx.strokeStyle = '#5f9ab8';
+    for (const e of pipes) {
+      const h = wOf(e) * 0.5 + 0.5;
+      ctx.lineWidth = Math.max(1, z * 0.07); ctx.beginPath();
+      for (let k = 1; k < e.pts.length; k++) {
+        const [x0, y0] = e.pts[k - 1], [x1, y1] = e.pts[k], L = Math.abs(x1 - x0) + Math.abs(y1 - y0);
+        const [ax, ay] = toScreen(x0 + 0.5, y0 + 0.5), [bx, by] = toScreen(x1 + 0.5, y1 + 0.5), m = Math.hypot(bx - ax, by - ay) || 1;
+        const nx = -(by - ay) / m * h, ny = (bx - ax) / m * h;     // across the pipe, on screen (the map may be turned)
+        for (let d = 0.75; d < L; d += 1.5) {
+          const sx = lerp(ax, bx, d / L), sy = lerp(ay, by, d / L);
+          if (sx < -10 || sy < -10 || sx > cw + 10 || sy > ch + 10) continue;
+          ctx.moveTo(sx - nx, sy - ny); ctx.lineTo(sx + nx, sy + ny);
+        }
+      }
+      ctx.stroke();
+    }
+  }
+  if (z >= 1.2) {                                  // frosty collars where a pipe joins another
+    for (const e of pipes) {
+      const [x, y] = e.pts[e.pts.length - 1], [sx, sy] = toScreen(x + 0.5, y + 0.5), r = wOf(e.up || e) * 0.5 + 1.5;
+      ctx.fillStyle = 'rgba(18,34,52,0.85)'; ctx.fillRect(sx - r - 1, sy - r - 1, 2 * r + 2, 2 * r + 2);
+      ctx.fillStyle = '#e9f6fc'; ctx.fillRect(sx - r, sy - r, 2 * r, 2 * r);
+    }
+  }
   if (z < 2) return;
-  // fuel flowing from the drill to the pad: blue blobs riding the pipe while the drill is filling the tanks
-  const gap = 2.5, speed = 3, r = Math.max(1.2, z * 0.13);
-  ctx.fillStyle = '#7fd8ff';
-  for (const p of pipes) {
-    if (!p.c || !p.c.fuelFlow || p.len < 1) continue;
-    for (let d = (game.time * speed) % gap; d < p.len; d += gap) {
+  const gap = 2.5, speed = 3;
+  for (const e of pipes) {
+    if (Math.abs(e.q) < 1e-6 || e.len < 1) continue;
+    const r = Math.max(1, wOf(e) * 0.32), dir = e.q > 0 ? 1 : -1;
+    for (let s = (game.time * speed) % gap; s < e.len; s += gap) {
+      const d = dir > 0 ? s : e.len - s;
       let q = 1;
-      while (q < p.at.length - 1 && p.at[q] < d) q++;
-      const [x0, y0] = p.pts[q - 1], [x1, y1] = p.pts[q], f = (d - p.at[q - 1]) / Math.max(1e-6, p.at[q] - p.at[q - 1]);
+      while (q < e.at.length - 1 && e.at[q] < d) q++;
+      const [x0, y0] = e.pts[q - 1], [x1, y1] = e.pts[q], f = (d - e.at[q - 1]) / Math.max(1e-6, e.at[q] - e.at[q - 1]);
       const [sx, sy] = toScreen(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5);
       if (sx < -10 || sy < -10 || sx > cw + 10 || sy > ch + 10) continue;
-      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(95,210,255,0.35)'; ctx.beginPath(); ctx.arc(sx, sy, r * 1.9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#7fe6ff'; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - r * 0.35, sy - r * 0.35, r * 0.7, r * 0.7);
     }
   }
 }
@@ -4945,7 +5034,7 @@ function saveGame() {
       v: SAVE_V, lv: 1, mv: game.moonV, seed: SEED, savedAt: Date.now(), time: game.time, active: game.active, peakPop: game.peakPop,
       sendPct: game.sendPct, unlocked: [...game.unlocked], hotbar: game.hotbar, barUsed: game.barUsed, useTick: game.useTick, seenTech: [...game.seenTech],
       countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, alive: c.alive, mergedInto: c.mergedInto,
-        people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, fuel: c.res.fuel || 0, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
+        people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
       nations: game.nations.map(n => ({ people: n.people, alive: n.alive, hostile: !!n.hostile, iron: n.iron ?? CFG.iron.aiStart, hitBy: n.hitBy || null })),
       truces: game.truces, truceCool: game.truceCool, truceBroken: game.truceBroken,
       buildings: game.buildings.map(b => { const x = keptState(b); return x ? [b.i, b.type, b.ready || 0, x] : [b.i, b.type, b.ready || 0]; }),
@@ -8556,8 +8645,9 @@ const DRILL_ANIM = {
 const CHIP = { forest: ['#a0683e', '#d9a066'], stone: ['#9aa1a8', '#d6dade'], iron: ['#b4613d', '#ef9a6a'], ice: ['#d8eef8', '#ffffff'] };
 function drillEffort(b) {
   if (b.type === 'rig') return effortOf(b);
-  const c = owner[b.i] ? game.countries[countryOf[b.i]] : null;   // an ice drill runs while fuel flows to a pad
-  return !c ? 1 : c.fuelFlow ? (c.sat ?? 1) : 0;
+  const c = owner[b.i] ? game.countries[countryOf[b.i]] : null;   // an ice drill runs while its network fills a pad
+  const net = c && pipeNetOf(b.i);
+  return !c ? 1 : net && net.flow > 0 ? (c.sat ?? 1) : 0;
 }
 // where the hammer is in its stroke: 0..1 up the derrick, and how far past the blow we are (-1: not just after one)
 function drillStroke(b) {
@@ -9307,20 +9397,24 @@ function cardBuilding(b, ui) {
       break;
     }
     case 'drill': {
-      if (pipesDirty) buildPipes();
-      const pp = pipeOf(b.i), rate = pp && c.fuelFlow ? def.fuel * c.sat : 0;
-      hero('Makes', `+${rate.toFixed(2)} fuel / sec`, rate > 0 ? 'g' : 'r');
-      if (!pp) warn(`Waiting: no launch pad in ${c.short} to pipe it to`);
-      else if (!c.fuelFlow) note('Waiting: no rocket is being fuelled right now');
+      const net = pipeNetOf(b.i), rate = drillRate(b.i);
+      hero('Pumps', `+${rate.toFixed(2)} fuel / sec`, rate > 0 ? 'g' : 'r');
+      if (!net) warn(`Waiting: no launch pad or pipe within ${def.reach} tiles to join`);
+      else {
+        row('Pipe network', `${net.drills.length} drill${net.drills.length === 1 ? '' : 's'} · ${net.pads.length} pad${net.pads.length === 1 ? '' : 's'}`);
+        if (!(net.flow > 0)) note('Waiting: no rocket on its network is being fuelled');
+      }
       powerWarn();
       break;
     }
     case 'pad': {
-      const R = CFG.rocket, st = rocketState(b), k = b.rocket, drills = c.pw.drills, fuel = k ? k.fuel : 0, on = !b.paused;
+      const R = CFG.rocket, st = rocketState(b), k = b.rocket, net = pipeNetOf(b.i), drills = net ? net.drills.length : 0, fuel = k ? k.fuel : 0, on = !b.paused;
       hero('Rocket', !on ? 'Paused' : { none: 'Waiting for iron', building: 'Fuelling', fuelling: `Fuelling · ${Math.floor(fuel / R.tank * 100)}%`, ready: 'Ready to launch' }[st],
         st === 'ready' ? 'g' : !on || st === 'none' ? 'r' : 'p');
       bar(fuel / R.tank, st === 'ready' ? '' : 'power');
-      if (on && st === 'fuelling' && !(b.useFuel > 0)) warn(drills ? `${c.short}'s ice drills have no power` : `No ice drills in ${c.short}: build some on polar ice`);
+      row('Fuel', `${fmtNum(Math.floor(fuel))} / ${R.tank}${b.useFuel > 0 ? ` · +${b.useFuel.toFixed(2)}/s` : ''}`, b.useFuel > 0 ? 'g' : '');
+      row('Pipe network', `${drills} ice drill${drills === 1 ? '' : 's'}${net && net.pads.length > 1 ? ` · shared by ${net.pads.length} pads` : ''}`);
+      if (on && st === 'fuelling' && !(b.useFuel > 0)) warn(drills ? 'Its ice drills have no power' : `No ice drills on its pipes: build some on polar ice within ${CFG.buildings.drill.reach} tiles`);
       else if (on && st === 'none') warn(`Needs ${R.iron + R.ironReserve} iron to build a rocket: ${c.short} has ${fmtNum(c.res.iron)}`);
       else if (st === 'ready') note(b.supply ? 'Loading the supply rocket' : `${say('Click', 'Tap')} the pad to launch`);
       if (b.supply && stationByN(b.supply)) { row('Supplying', `Space Station ${b.supply}`, 'g'); button('Stop supplying: fly the rockets myself', 'unsupply'); }
@@ -9520,11 +9614,10 @@ function compactCard(o) {
       }
       case 'airdef': reload(); stat('rocket', `${b.stops || 0} stopped`); lowPower(); break;
       case 'drill': {
-        if (pipesDirty) buildPipes();
-        const pp = pipeOf(b.i), rate = pp && c.fuelFlow ? def.fuel * c.sat : 0;
+        const net = pipeNetOf(b.i), rate = drillRate(b.i);
         stat('fuel', `+${rate.toFixed(2)} / sec`, rate > 0 ? 'g' : 'r');
-        if (!pp) stat('warn', 'No launch pad', 'r');
-        else if (!c.fuelFlow) stat('clock', 'Idle', 'd');
+        if (!net) stat('warn', 'No pad in reach', 'r');
+        else if (!(net.flow > 0)) stat('clock', 'Idle', 'd');
         lowPower();
         break;
       }
@@ -9534,7 +9627,8 @@ function compactCard(o) {
         else if (st === 'none') { stat('rocket', 'Needs iron', 'r'); stat('iron', `${fmtNum(c.res.iron || 0)} / ${R.iron + R.ironReserve}`, 'r'); }
         else if (st === 'ready') stat('rocket', b.supply ? `Supplying Station ${b.supply}` : 'Rocket ready', 'g');
         else stat('rocket', st === 'fuelling' ? `Fuelling ${Math.floor(fuel / R.tank * 100)}%` : 'Fuelling', 'p');
-        if (on && st === 'fuelling' && !(b.useFuel > 0)) stat('warn', c.pw.drills ? 'Drills unpowered' : 'No ice drills', 'r');
+        if (k) stat('fuel', `${fmtNum(Math.floor(fuel))} / ${R.tank}`, st === 'ready' ? 'g' : 'p');
+        if (on && st === 'fuelling' && !(b.useFuel > 0)) stat('warn', pipeNetOf(b.i) && pipeNetOf(b.i).drills.length ? 'Drills unpowered' : 'No ice drills', 'r');
         if (mine && on && st === 'ready' && !b.supply) button('Launch rocket', 'pad', 'gold');
         break;
       }
@@ -11093,21 +11187,6 @@ function updateHud() {
     el.classList.toggle('zero', rate === 0);
     el.classList.toggle('neg', rate < 0);
   }
-  {                                                 // fuel shows up once this country has a drill or a pad
-    const show = !!(C.pw.pads || C.pw.drills || C.res.fuel > 0), cap = C.store ? C.store.fuel || 0 : 0;
-    $('res-fuel').style.display = show ? '' : 'none';
-    if (show) {
-      const f = cap ? clamp(C.res.fuel / cap, 0, 1) : 0;
-      $('val-fuel').style.whiteSpace = 'nowrap';
-      $('val-fuel').innerHTML = `${fmtNum(C.res.fuel)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(cap)}</span>
-        <div title="Fuel in the rockets on your launch pads (each holds ${CFG.rocket.tank})" style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
-        <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : '#5fc4f0'};border-radius:2px"></div></div>`;
-      const el = $('rate-fuel'), rate = C.rates.fuel || 0;
-      el.textContent = !C.pw.pads && C.pw.drills ? 'NO PAD' : `${rate < 0 ? '' : '+'}${rate.toFixed(2)}/s`;
-      el.classList.toggle('zero', rate === 0 && !!C.pw.pads);
-      el.classList.toggle('neg', !C.pw.pads && !!C.pw.drills);
-    }
-  }
   {                                                 // helium-3 shows up once this country has some or mines it
     const u = C.res.helium || 0, rate = (C.rates || {}).helium || 0, show = u >= 0.01 || (C.prod && C.prod.helium > 0) || C.pw.rigDep.helium > 0 || C.pw.fusions > 0;
     $('res-helium').style.display = show ? '' : 'none';
@@ -11250,14 +11329,14 @@ function updateHoverTip() {
       if (HARVESTS[hb.type] && hb.work) info += ` · works ${DEP_TYPES.filter(k => hb.work[k]).map(k => `${hb.work[k]} ${k} tiles`).join(', ') || 'nothing in reach'}`;
       const hc = owner[t.i] ? countryAt(t.i) : null;
       if (hb.type === 'drill' && hc) {
-        const pp = pipeOf(t.i);
-        info += pp ? (hc.fuelFlow ? ` · pumping ${(CFG.buildings.drill.fuel * hc.sat).toFixed(2)} fuel/s into the rocket${hc.sat < 0.999 ? ` (${Math.round(hc.sat * 100)}% powered)` : ''}` : ' · waiting for a rocket to fuel') + ` · piped ${Math.round(pp.len)} tiles to a launch pad`
-          : ' · no launch pad in this country: build one and the pipe lays itself';
+        const net = pipeNetOf(t.i), rate = drillRate(t.i);
+        info += net ? (rate > 0 ? ` · pumping ${rate.toFixed(2)} fuel/s${hc.sat < 0.999 ? ` (${Math.round(hc.sat * 100)}% powered)` : ''}` : ' · waiting for a rocket to fuel') + ` · on a pipe network of ${net.drills.length} drills and ${net.pads.length} pad${net.pads.length === 1 ? '' : 's'}`
+          : ` · no launch pad or pipe within ${CFG.buildings.drill.reach} tiles: build one and the pipe lays itself`;
       }
       if (hb.type === 'pad' && hc) {
         const R = CFG.rocket, st = rocketState(hb), k = hb.rocket;
         info += st === 'none' ? ` · waiting for iron: a rocket costs ${R.iron} (it keeps ${R.ironReserve} back)`
-          : st === 'fuelling' || st === 'building' ? ` · fuelling: ${Math.floor(k.fuel / R.tank * 100)}% (${Math.floor(k.fuel)} / ${R.tank}) at ${(hb.useFuel || 0).toFixed(2)} fuel/s from ${hc.pw.drills} ice drill${hc.pw.drills === 1 ? '' : 's'}`
+          : st === 'fuelling' || st === 'building' ? ` · fuelling: ${Math.floor(k.fuel / R.tank * 100)}% (${Math.floor(k.fuel)} / ${R.tank}) at ${(hb.useFuel || 0).toFixed(2)} fuel/s from its pipe network`
           : st === 'ready' ? ` · rocket ready: ${say('click', 'tap')} the pad to launch` : '';
         if (st !== 'ready') info += hb.paused ? ` · paused: ${say('click', 'tap')} to resume` : ` · ${say('click', 'tap')} to pause`;
       }
@@ -11383,10 +11462,10 @@ function updateHoverTip() {
     html += `<div class="d">Each shot costs ${Object.entries(Wp.cost).map(([r, n]) => `${n} ${r}`).join(' and ')}${bdef.use ? ` · uses ${bdef.use} MW` : ''}. ${bdef.weapon === 'missile' ? say('Press F to aim.', 'Tap Fire to aim.') : bdef.weapon === 'nuke' ? say('Press K to aim.', 'Tap Nuke to aim.') : 'Fires by itself at nations you are at war with.'}</div>`;
   } else if (type === 'drill') {
     html += `<div class="g">+${bdef.fuel} fuel/s on full power · uses ${bdef.use} MW</div>`;
-    html += `<div class="d">${TC && TC.pw.pads ? 'Lays a pipe to your nearest launch pad by itself' : 'No launch pad in this country yet: the fuel needs one to go to'}</div>`;
+    html += `<div class="d">${TC && TC.pw.pads ? `Joins the nearest pipe or launch pad within ${bdef.reach} tiles by itself` : 'No launch pad in this country yet: the fuel needs one to go to'}</div>`;
   } else if (type === 'pad') {
     html += `<div class="g">Holds ${CFG.rocket.tank} rocket fuel and builds rockets</div>`;
-    html += `<div class="d">Ice drills in this country pipe their fuel here by themselves. Each rocket takes ${CFG.rocket.iron} iron, then ${CFG.rocket.tank} fuel.</div>`;
+    html += `<div class="d">Ice drills within ${CFG.buildings.drill.reach} tiles of its pipes join its network and pump fuel here. Each rocket takes ${CFG.rocket.iron} iron, then ${CFG.rocket.tank} fuel.</div>`;
   } else if (type === 'port') html += `<div class="d">Must be on the coast. Launch boats from it.</div>`;
   else html += `<div class="d">Links to your nearest station by rail.</div>`;
   html += `<div class="d">Cost: ${costTxt}${bdef.people ? ` · ${bdef.people} people` : ''}${plan && plan.extra ? ' (incl. track)' : ''}${TC ? ', paid by ' + TC.short : ''}</div>`;
