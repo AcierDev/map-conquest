@@ -7283,7 +7283,7 @@ function drawMoonNuclear(b, z, k) {
 // and brightening once a second or so, harder the more it makes), flares lick off its rim, the lasers pulse each on
 // its own beat, lights chase round the ring, and its light spills onto the pad. Idle, the sun shrinks to a dull
 // ember and the lasers go dark. Same body canvas and pixel size as the nuclear plant. Drawing only.
-const FUS = { cy: -40, rOut: 33, rIn: 25, emit: [-90, 30, 150] };   // the ring's centre (body pixels), radii, laser spots (degrees)
+const FUS = { cy: -40, rOut: 33, rIn: 25, tip: 20, emit: [-90, 30, 150] };   // tip: how near the middle the emitters' nozzles reach   // the ring's centre (body pixels), radii, laser spots (degrees)
 let fusionBody = null;
 function paintFusionBody() {
   const c = document.createElement('canvas'); c.width = NUKE.W; c.height = NUKE.H;
@@ -7312,12 +7312,28 @@ function paintFusionBody() {
     const k = light > 0.55 ? 0 : light > -0.1 ? 1 : light > -0.6 ? 2 : 3;
     R(x, cy + y, 1, 1, rim ? '#2b3038' : (seg ? ['#d9dde2', '#b3bac2', '#7f8892', '#5a626c'] : ['#eef1f4', '#c9cfd5', '#929ba4', '#6b747d'])[k]);
   }
-  // the three laser units clamped on it
+  // the three laser emitters: sleek graphite pods set through the ring, pointing at the middle. Finned heat sinks out
+  // the back, a gold clamp collar where they pass the ring, panel seams, and a dark focusing nozzle at the tip
+  // (its lens, charge ring and status light are drawn live in drawFusion)
   for (const deg of FUS.emit) {
-    const a = deg * Math.PI / 180, ex = Math.cos(a) * (rOut + 1), ey = cy + Math.sin(a) * (rOut + 1);
-    R(ex - 4, ey - 4, 9, 9, '#2b3038'); R(ex - 3, ey - 3, 7, 7, '#4c5560'); R(ex - 3, ey - 3, 7, 1, '#6b7480');
-    const lx = Math.cos(a) * (rIn - 1), ly = cy + Math.sin(a) * (rIn - 1);
-    R(lx - 2, ly - 2, 4, 4, '#2b3038');
+    const a = deg * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a);
+    const lightSide = Math.sign(dy - dx) || 1;     // which flank faces the light (top left)
+    const r0 = FUS.tip, r1 = rOut + 9;
+    for (let py = -rOut - 12; py <= rOut + 12; py++) for (let px = -rOut - 12; px <= rOut + 12; px++) {
+      const r = px * dx + py * dy, w = -px * dy + py * dx;   // along the pod (out from the middle) and across it
+      if (r < r0 || r > r1) continue;
+      const hw = r < rIn + 1 ? 1.1 + (r - r0) * 0.45 : r <= rOut + 4 ? 3.3 : 4.4;
+      if (Math.abs(w) > hw) continue;
+      let col;
+      if (Math.abs(w) > hw - 0.9) col = '#1d2228';                                   // its outline
+      else if (r < rIn - 1) col = '#2b3038';                                           // the nozzle
+      else if (r > rOut + 4) col = Math.floor(r) % 2 ? '#3a4450' : '#7c8796';         // heat-sink fins
+      else if (r >= rOut - 0.5 && r <= rOut + 1.5) col = w * lightSide < 0 ? '#f2c14e' : '#c98f2a';   // clamp collar
+      else if (Math.abs(w) < 0.6) col = '#6a1c1c';                                     // the energy channel down its spine
+      else if (Math.abs(r - (rIn + 5)) < 0.5 || Math.abs(r - (rOut - 3)) < 0.5) col = '#8a95a3';      // panel seams
+      else col = w * lightSide < -1 ? '#6b7684' : w * lightSide > 1 ? '#2a3039' : '#454e5b';       // graphite armour
+      R(px, cy + py, 1, 1, col);
+    }
   }
   return c;
 }
@@ -7368,10 +7384,35 @@ function drawFusion(b, z, k) {
   }
   // the lasers: a red beam with a white-hot middle, each pulsing on its own beat
   FUS.emit.forEach((deg, j) => {
-    const a = deg * Math.PI / 180, lx = Math.cos(a) * (FUS.rIn - 1), ly = cy + Math.sin(a) * (FUS.rIn - 1);
-    const fire = on && Math.sin(t * 9 + j * 2.1 + v * 4) > -0.3, pw = fire ? 0.95 : on ? 0.25 : 0;
+    const a = deg * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), lx = dx * (FUS.tip - 0.5), ly = cy + dy * (FUS.tip - 0.5);
+    const beat = Math.sin(t * 9 + j * 2.1 + v * 4), fire = on && beat > -0.3, pw = fire ? 0.95 : on ? 0.25 : 0;
     ctx.globalCompositeOperation = 'source-over';
-    R(lx - 1, ly - 1, 2, 2, fire ? '#ff786e' : on ? '#962828' : '#4a1a1a');
+    // status light on the heat sink: blue while it runs, slow red blink when idle
+    const sx = dx * (FUS.rOut + 6), sy = cy + dy * (FUS.rOut + 6);
+    R(Math.round(sx) - 0.5, Math.round(sy) - 0.5, 1, 1, on ? ((t * 2 + j) % 1 < 0.7 ? '#7fe3ff' : '#2a6f96') : ((t * 0.8 + j) % 1 < 0.3 ? '#ff4a3a' : '#5a1a14'));
+    // the energy channel down the pod's spine: pulses of red light running in toward the nozzle
+    if (on) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (let r = FUS.tip + 1; r <= FUS.rOut + 4; r++) {
+        const f = ((FUS.rOut + 4 - r) / 14 - t * 2.2 - j * 0.33) % 1, a2 = (0.25 + 0.75 * Math.pow(1 - ((f + 1) % 1), 3)) * (fire ? 1 : 0.5);
+        ctx.fillStyle = `rgba(255,70,50,${a2})`;
+        ctx.fillRect(Math.round(dx * r) - 0.5 + 0.5, Math.round(cy + dy * r) - 0.5 + 0.5, 1, 1);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    // the lens: dull red at rest, white-hot while it fires
+    R(lx - 1, ly - 1, 2, 2, fire ? '#fff0ea' : on ? '#ff5a4a' : '#4a1a1a');
+    if (on) {                                      // charge ring: red sparks circling the nozzle, closing in before each shot
+      ctx.globalCompositeOperation = 'lighter';
+      const charge = (beat + 1) / 2;
+      for (let q = 0; q < 6; q++) {
+        const b2 = q / 6 * Math.PI * 2 + t * 7, rr = 3.2 - charge * 1.6;
+        const across = Math.cos(b2) * rr, along = 1.5 + Math.sin(b2) * 0.9;      // a ring round the nozzle's axis
+        const px = lx + dx * along - dy * across, py = ly + dy * along + dx * across;
+        ctx.fillStyle = `rgba(255,90,70,${0.35 + 0.55 * charge})`; ctx.fillRect(px - 0.5, py - 0.5, 1, 1);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
     if (!pw) return;
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
