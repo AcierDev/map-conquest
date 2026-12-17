@@ -5626,6 +5626,16 @@ let cw = 0, ch = 0, dpr = 1;
 // offX/offY = where you're looking, in the moon's own coordinates; rot = camera rotation (radians)
 const cam = { x: 0, y: 0, zoom: CFG.startZoom, follow: null, offX: 0, offY: 0, rot: 0, cos: 1, sin: 0, a0: 0 };
 function setCamRot(r) { cam.rot = r; cam.cos = Math.cos(r); cam.sin = Math.sin(r); }
+// Phones draw 30 frames a second, except while the screen is being touched (see frame()): fingers down right now,
+// and when a finger last touched or moved, so a drag, a pinch, aiming or a button press stays smooth.
+const PHONE_FPS = 30, BUSY_AFTER_TOUCH = 500;   // (ms of full speed after the last touch)
+const touchesDown = new Set();
+let lastTouchAt = -1e9, drawnFrames = 0;
+addEventListener('pointerdown', e => { touchesDown.add(e.pointerId); lastTouchAt = performance.now(); }, { capture: true, passive: true });
+addEventListener('pointermove', () => { if (touchesDown.size) lastTouchAt = performance.now(); }, { capture: true, passive: true });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { touchesDown.delete(e.pointerId); lastTouchAt = performance.now(); }, { capture: true, passive: true });
+addEventListener('blur', () => touchesDown.clear());
+const screenBusy = now => touchesDown.size > 0 || now - lastTouchAt < BUSY_AFTER_TOUCH || !!cam.anim || !!zoomGoal || !!barDrag;
 let savedView = null;
 
 function resize() {
@@ -5751,7 +5761,18 @@ function makeStars() {
   starPattern = ctx.createPattern(starCanvas, 'repeat');
 }
 
+// every corner of the screen (and a 40 px margin: a nuke shakes the picture that far) is on your world's ground,
+// which is solid all the way to the ice wall: the stars and the rim glow under it would only be painted over
+function groundCoversScreen() {
+  const m = 40, r = DISK.R - 2;
+  for (const [sx, sy] of [[-m, -m], [cw + m, -m], [-m, ch + m], [cw + m, ch + m]]) {
+    const [wx, wy] = toWorldRaw(sx, sy);
+    if (Math.hypot(wx - DISK.cx, wy - DISK.cy) > r) return false;
+  }
+  return true;
+}
 function drawSpace(z) {
+  if (groundCoversScreen()) return;
   const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
   // stars drift slowly as you pan (parallax), so they feel far away.
   // Locked onto the moon, they hold still: you're standing in the moon's frame,
@@ -11596,10 +11617,16 @@ function start() {
   NET.boot();                                      // a shared world (?host= / ?join=): connect (mp.js)
   if (perfOn()) startPerfMeter();
   const step = 1 / CFG.tickHz;
-  let last = performance.now(), acc = 0, hudT = 0;
+  let last = performance.now(), acc = 0, hudT = 0, lastDraw = -1e9;
   function frame(now) {
     // ask for the next frame first: a bug in one frame must never stop the game for good
     requestAnimationFrame(frame);
+    // phones: 30 frames a second (half the drawing on a 60 Hz screen, a quarter on 120 Hz: less heat and battery),
+    // but every frame while a finger is on the screen, just after, or while the camera glides or zooms on its own.
+    // The world's steps don't care: the next frame simply runs the steps it is owed.
+    if (TOUCH && now - lastDraw < 1000 / PHONE_FPS - 4 && !screenBusy(now)) return;
+    lastDraw = now;
+    drawnFrames++;
     try { frameBody(now); } catch (err) { reportError(err); }
   }
   function frameBody(now) {
@@ -11661,9 +11688,11 @@ function startPerfMeter() {
   const box = document.createElement('div');
   box.style.cssText = 'position:fixed;left:6px;top:50%;z-index:99;pointer-events:none;background:rgba(0,0,0,0.78);color:#9dff7a;font:11px/1.35 monospace;padding:6px 8px;border-radius:6px;white-space:pre';
   document.body.appendChild(box);
-  let frames = 0, worst = 0, slow = 0, prev = performance.now(), from = prev;
+  let frames = 0, worst = 0, slow = 0, prev = performance.now(), from = prev, seen = drawnFrames;
   (function tickMeter(now) {
     requestAnimationFrame(tickMeter);
+    if (drawnFrames === seen) return;              // count the frames the game drew (a phone skips some: see frame())
+    seen = drawnFrames;
     const gap = now - prev; prev = now; frames++;
     if (gap > worst) worst = gap;
     if (gap > 50) slow++;
