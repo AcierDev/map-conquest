@@ -2539,6 +2539,8 @@ function predictPath(f) {
     t += h;
     if (s.over === FLY_MOON && was !== FLY_MOON && !grid) ghost = moonAt(t);
     if (grid && s.over !== FLY_MOON) return { pts, end: 'away', grid };       // flies off the Moon's edge
+    // from space, the path stops where it comes back down over your world's rim: re-entry (what follows is over the map)
+    if (!f.over && !was && s.over === FLY_HOME) { pts.push([s.x, s.y]); return { pts, end: 'entry', grid, ghost, t: t - game.time }; }
     if (k % 3 === 0) put();
     if (ev === 'touch') { put(); return { pts, end: 'land', kind: touchKind(s), grid, ghost, t: t - game.time }; }
     if (!s.over) {
@@ -2802,13 +2804,13 @@ function drawFlights(z) {
     }
     if (!f.landed && (mine || f.orbit)) {          // where it is going: a dotted line
       const P = predictPath(f), at = P.grid ? (x, y) => toScreen(...moonToWorld(x, y)) : toScreen;
-      const land = P.end === 'land', good = land && P.kind === 'ok';
+      const land = P.end === 'land', good = land && P.kind === 'ok', entry = P.end === 'entry';
       if (P.ghost && mine) {                        // the Moon where it will be when you get there
         const [gx, gy] = toScreen(P.ghost.x, P.ghost.y);
         ctx.setLineDash([6, 6]); ctx.strokeStyle = 'rgba(207,214,224,0.55)'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(gx, gy, MOON.r * z, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
       }
-      ctx.fillStyle = land && !good ? 'rgba(255,122,107,0.85)' : mine ? 'rgba(200,230,255,0.85)' : 'rgba(200,230,255,0.35)';
+      ctx.fillStyle = land && !good ? 'rgba(255,122,107,0.85)' : entry ? (mine ? 'rgba(255,190,120,0.9)' : 'rgba(255,190,120,0.4)') : mine ? 'rgba(200,230,255,0.85)' : 'rgba(200,230,255,0.35)';
       const dot = mine ? 2 : 1.4, col = ctx.fillStyle, over = f.over || P.ghost || land;   // (over the ground: dark-rimmed, to show on land)
       for (let k = 0; k < P.pts.length; k += 2) {
         const [sx, sy] = at(P.pts[k][0], P.pts[k][1]);
@@ -2828,10 +2830,23 @@ function drawFlights(z) {
           ctx.fillStyle = good ? '#7be08a' : '#ff9a8a'; ctx.fillText(txt, cx + q + 5, cy);
         }
       }
+      if (entry && P.pts.length) {                  // where it comes back down into the air over your world: a glowing ring
+        const [cx, cy] = at(...P.pts[P.pts.length - 1]), q = mine ? 7 : 4.5;
+        ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(4,6,12,0.8)'; ctx.beginPath(); ctx.arc(cx, cy, q, 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffa64d'; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,220,150,0.9)'; ctx.beginPath(); ctx.arc(cx, cy, q * 0.35, 0, Math.PI * 2); ctx.fill();
+        if (mine) {
+          const out = Math.atan2(cy - toScreen(DISK.cx, DISK.cy)[1], cx - toScreen(DISK.cx, DISK.cy)[0]), lx = cx + Math.cos(out) * (q + 8), ly = cy + Math.sin(out) * (q + 8);
+          ctx.font = "600 11px 'Segoe UI', Arial, sans-serif"; ctx.textAlign = Math.cos(out) < -0.3 ? 'right' : Math.cos(out) > 0.3 ? 'left' : 'center'; ctx.textBaseline = 'middle';
+          const txt = `Re-entry in ${Math.ceil(P.t)} s`;
+          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText(txt, lx, ly);
+          ctx.fillStyle = '#ffc07a'; ctx.fillText(txt, lx, ly);
+        }
+      }
       const o = orbitOf(f.x, f.y, f.vx, f.vy);
       if (mine && !f.over && o.e > 0.02 && Math.hypot(f.x - DISK.cx, f.y - DISK.cy) > DISK.R) {   // mark the high and low points
         const ux = o.ex / o.e, uy = o.ey / o.e;
-        const marks = [['Pe', o.pe, 1]];
+        const marks = o.pe > DISK.R ? [['Pe', o.pe, 1]] : [];   // (a low point under the rim: it comes down first, shown by re-entry)
         if (!o.escape) marks.push(['Ap', o.ap, -1]);
         for (const [lbl, d, sgn] of marks) {
           const [mx, my] = toScreen(DISK.cx + ux * d * sgn, DISK.cy + uy * d * sgn);
