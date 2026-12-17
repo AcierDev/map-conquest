@@ -129,10 +129,10 @@ const CFG = {
                desc: 'Click a logger\'s cabin or miner\'s camp to upgrade it: 3x the output and frees its workers, but runs on 4 MW. No power, no output. On the Moon, build it straight on the rock.' },
     solar:   { cat: 'Energy', name: 'Solar panel', cap: 0, unlock: 700, cost: { stone: 10, iron: 5 }, gen: 1.5,
                desc: '1.5 MW, free, forever. Each panel takes a tile you can\'t use for anything else. Cover land with them.' },
-    // a nuclear plant: huge power from a little uranium, but it needs the sea to cool it. 8,000 MW: a Megalopolis
-    // needs (10,000 - 300) / 12.5 = 776 MW to fill, so one plant powers 10 of them with a little to spare.
-    nuclear: { cat: 'Energy', name: 'Nuclear plant', cap: 0, unlock: 1500, cost: { stone: 400, iron: 250 }, gen: 8000, coast: true,
-               desc: 'Makes 8,000 MW from uranium, enough to fill 10 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on the Moon it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant.' },
+    // a nuclear plant: huge power from a little uranium, but it needs the sea to cool it. 2,400 MW: a Megalopolis
+    // needs (10,000 - 300) / 12.5 = 776 MW to fill, so one plant powers 3 of them with a little to spare (fusion is the step up).
+    nuclear: { cat: 'Energy', name: 'Nuclear plant', cap: 0, unlock: 1500, cost: { stone: 400, iron: 250 }, gen: 2400, coast: true,
+               desc: 'Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on the Moon it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant.' },
     // collectors: a deposit only produces once something works it. Early on that's people.
     cabin:   { cat: 'Resources', name: "Logger's cabin", cap: 0, unlock: 0, cost: { wood: 5, stone: 10 }, workers: 5, on: ['forest'],
                desc: 'Build it in a forest: it cuts the trees within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. It can\'t go within 4 tiles of another cabin.' },
