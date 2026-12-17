@@ -691,27 +691,27 @@ body.dead #topbar,body.dead #bottom,body.dead #tbar,body.dead #inspect,body.dead
 :is(#inspect .iact button, #inspect .ibtn):disabled { opacity: 0.45; filter: grayscale(0.6); transform: none; cursor: default; }
 
 /* the Upgrade button: gold slab */
-#inspect .iact button[data-act="upgrade"], #inspect .upg-go[data-act="upgrade"] {
+#inspect .iact button[data-act="upgrade"], #inspect .upg-go[data-act="upgrade"], #inspect .upg.ready .upg-go[data-act="upgrade"] {
   --ol: #2a1c08; --face: #fdb813; --top: #ffd04a; --lip: #e39a00; --glow: rgba(255, 184, 19, 0.32);
-  overflow: visible; border: 2px solid var(--ol); border-radius: 8px; color: #fff;
+  overflow: visible; border: 2px solid var(--ol); border-radius: 8px; color: #fff; animation: none; line-height: 1.25;
   font-family: 'Rubik', 'Arial Black', 'Segoe UI', sans-serif; font-weight: 900; letter-spacing: 0.2px;
   background: linear-gradient(180deg, var(--top) 0 3px, var(--face) 3px calc(100% - 6px), var(--lip) calc(100% - 6px) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 0 0 var(--ol), 0 0 14px 1px var(--glow), 0 7px 9px rgba(0, 0, 0, 0.35);
-  -webkit-text-stroke: 4px var(--ol); paint-order: stroke fill; text-shadow: 0 2px 0 var(--ol), 0 3px 0 var(--ol); margin-bottom: 3px;
+  -webkit-text-stroke: 0; text-shadow: -2px -2px 0 var(--ol), 0px -2px 0 var(--ol), 2px -2px 0 var(--ol), 2px 0px 0 var(--ol), 2px 2px 0 var(--ol), 0px 2px 0 var(--ol), -2px 2px 0 var(--ol), -2px 0px 0 var(--ol), 0 3px 0 var(--ol), 0 4px 0 var(--ol); margin-bottom: 3px;
 }
-#inspect .upg:not(.ready) .upg-go[data-act="upgrade"] { --face: #6b7896; --top: #8d9ab8; --lip: #4f5b78; --glow: transparent; }
+#inspect .upg:not(.ready) .upg-go[data-act="upgrade"] { font-size: 12px; letter-spacing: 0; padding: 8px 6px; --face: #6b7896; --top: #8d9ab8; --lip: #4f5b78; --glow: transparent; }
 :is(#inspect .iact button, #inspect .upg-go)[data-act="upgrade"]::before {
   content: ''; position: absolute; left: 4px; top: 3px; width: 6px; height: 6px; border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle at 40% 40%, #fff 0 45%, rgba(255, 255, 255, 0) 70%); box-shadow: 7px 0 0 -1.5px rgba(255, 255, 255, 0.85);
 }
 #inspect .iact button[data-act="upgrade"] { height: 44px; font-size: 18px; }
 #inspect .iact button[data-act="upgrade"] b { overflow: visible; padding: 2px 0 3px; }
-#inspect .iact button[data-act="upgrade"] .cost { -webkit-text-stroke: 3px var(--ol); font-family: 'Segoe UI', Inter, Arial, sans-serif; font-weight: 800; }
+#inspect .iact button[data-act="upgrade"] .cost { -webkit-text-stroke: 0; text-shadow: -1.5px -1.5px 0 var(--ol), 0px -1.5px 0 var(--ol), 1.5px -1.5px 0 var(--ol), 1.5px 0px 0 var(--ol), 1.5px 1.5px 0 var(--ol), 0px 1.5px 0 var(--ol), -1.5px 1.5px 0 var(--ol), -1.5px 0px 0 var(--ol), 0 2.5px 0 var(--ol); font-family: 'Segoe UI', Inter, Arial, sans-serif; font-weight: 800; }
 #inspect .iact button[data-act="upgrade"] .cost span, #inspect .iact button[data-act="upgrade"] .cost .ok { color: #fff; }
 #inspect .iact button[data-act="upgrade"] .cost .no { color: #ffb0a3; }
 #inspect .iact button[data-act="upgrade"] .cost svg { filter: drop-shadow(0 1.5px 0 var(--ol)); }
-#inspect .upg-go[data-act="upgrade"] { font-size: 14px; }
-:is(#inspect .iact button, #inspect .upg-go)[data-act="upgrade"]:is(:active, .hit) {
+#inspect .upg-go[data-act="upgrade"], #inspect .upg.ready .upg-go[data-act="upgrade"] { font-size: 15px; letter-spacing: 0.4px; text-shadow: -1.5px -1.5px 0 var(--ol), 0px -1.5px 0 var(--ol), 1.5px -1.5px 0 var(--ol), 1.5px 0px 0 var(--ol), 1.5px 1.5px 0 var(--ol), 0px 1.5px 0 var(--ol), -1.5px 1.5px 0 var(--ol), -1.5px 0px 0 var(--ol), 0 2.5px 0 var(--ol), 0 3px 0 var(--ol); }
+:is(#inspect .iact button, #inspect .upg-go, #inspect .upg.ready .upg-go)[data-act="upgrade"]:is(:active, .hit) {
   transform: translateY(2px); filter: brightness(0.96);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 0 0 var(--ol), 0 0 10px 1px var(--glow), 0 3px 5px rgba(0, 0, 0, 0.35);
 }
