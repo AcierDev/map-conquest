@@ -1133,13 +1133,14 @@ function generateMoon() {
     biome[i] = MOUNTAIN; landmass[i] = MOON_LM; moonTiles.push(i);
   }
   moonTileList = moonTiles;
-  moonOres(MOON_ORES);
+  moonOres(MOON_V);
   game.landTiles += moonTiles.length;
 }
 // What lies in the Moon's ground. v1: iron mostly on the dark basalt plains and uranium anywhere. v2: uranium only on
-// the basalt plains, iron only on the highlands, so where you land decides what you mine. A world keeps the version it
-// was made with (in its save, and in what the host sends a joining player), so no old Moon colony finds its ground changed.
-const MOON_ORES = 2;
+// the basalt plains, iron only on the highlands, so where you land decides what you mine. v3: the same, on a Moon whose
+// plains are one great sea in the middle. A world keeps the version it was made with (in its save, and in what the host
+// sends a joining player), so no old Moon colony finds its ground changed.
+const MOON_V = 3;                                  // v3: also the look: one dark sea in the middle (see computeMoon)
 let moonTileList = [], moonDep0 = 0;
 function moonOres(v) {
   const S = MOON_S, R = MOON.r, r = mulberry32(SEED + 6161), M = CFG.moon, moonTiles = moonTileList;
@@ -1179,6 +1180,7 @@ function moonOres(v) {
 function matchMoon(v) {
   v = v || 1;
   if (game.moonV === v) return;
+  if ((v >= 3) !== (game.moonV >= 3)) computeMoon(v);   // (the Moon's ground itself is laid out differently)
   for (let k = moonDep0; k < deposits.length; k++) for (const t of deposits[k].tiles) depositOf[t] = -1;
   deposits.length = moonDep0;
   moonOres(v);
@@ -5587,7 +5589,7 @@ const MOON_BIOME_NAME = ['Basalt plains', 'Highlands'];
 // The moon is generated from the same seed as the disk, so a seed always gives the same pair.
 // It's built as a height map (biomes + mountains + crater bowls and rims) and then lit from
 // the upper left, so ridges, crater walls and rims get real light and shadow.
-function computeMoon() {
+function computeMoon(v = MOON_V) {
   const S = MOON.size, c0 = S / 2, R = MOON.r, d = moonRGB;
   const rnd = mulberry32(SEED + 4242), s = SEED + 300;
   const N2 = S * S;
@@ -5607,6 +5609,13 @@ function computeMoon() {
     const i = y * S + x;
     if (Math.hypot(x + 0.5 - c0, y + 0.5 - c0) > R) { moonBiome[i] = 255; continue; }
     moonBiome[i] = 0;
+    if (v >= 3) {                                  // v3: one great dark sea in the middle, its shore ragged, highlands all round it
+      const a = Math.atan2(y + 0.5 - c0, x + 0.5 - c0);
+      bio[i] = Math.hypot(x + 0.5 - c0, y + 0.5 - c0) / R + (fbm(Math.cos(a) * 1.6 + 3, Math.sin(a) * 1.6 + 3, s + 11, 3) - 0.5) * 0.34
+        + (fbm(x / 22, y / 22, s + 12, 3) - 0.5) * 0.16;
+      vals.push(bio[i]);
+      continue;
+    }
     const wx = x + (fbm(x / 40, y / 40, s + 7, 3) - 0.5) * 34;
     const wy = y + (fbm(x / 40, y / 40, s + 8, 3) - 0.5) * 34;
     let basin = 0;
@@ -5658,7 +5667,8 @@ function computeMoon() {
   }
   // 4) colour it: flat tones like your world's, dark and dramatic. Dark slate plains, grey-brown highlands; crater
   //    floors a step darker, walls facing the light (upper left) a step lighter, the far walls a step darker.
-  const PLAINS = [78, 82, 96], HIGH = [128, 124, 122];
+  // v3: a darker sea and brighter highlands, so the two grounds are told apart at a glance, with a pale line on the shore
+  const PLAINS = v >= 3 ? [52, 56, 74] : [78, 82, 96], HIGH = v >= 3 ? [168, 161, 150] : [128, 124, 122];
   const hAt = (x, y) => { const k = clamp(y, 0, S - 1) * S + clamp(x, 0, S - 1); return inside(k) ? hgt[k] : null; };
   for (let i = 0; i < N2; i++) {
     const o = i * 4;
@@ -5669,7 +5679,9 @@ function computeMoon() {
     const a = hAt(x - 1, y - 1) ?? h, b = hAt(x + 1, y + 1) ?? h, slope = a - b;
     if (slope > 0.012) k *= 1.22; else if (slope < -0.012) k *= 0.78;
     k *= clamp(1 + slope * 8, 0.85, 1.15);                       // and a little soft relief
-    const col = high[i] > 0.5 ? HIGH : PLAINS, j = (hash2(x, y, s + 3) - 0.5) * 6;
+    let col = high[i] > 0.5 ? HIGH : PLAINS;
+    const j = (hash2(x, y, s + 3) - 0.5) * 6;
+    if (v >= 3 && Math.abs(bio[i] - level - 0.005) < 0.009) col = mix(col, [212, 216, 222], 0.6);   // the sea's pale shore
     d[o] = clamp(col[0] * k + j, 0, 255); d[o + 1] = clamp(col[1] * k + j, 0, 255); d[o + 2] = clamp(col[2] * k + j, 0, 255); d[o + 3] = 255;
   }
 }
