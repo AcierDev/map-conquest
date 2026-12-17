@@ -7289,19 +7289,37 @@ function paintFusionBody() {
   const c = document.createElement('canvas'); c.width = NUKE.W; c.height = NUKE.H;
   const g = c.getContext('2d');
   const R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x) + NUKE.ox, Math.round(y) + NUKE.oy, Math.round(w), Math.round(h)); };
-  // the pad, with painted lines along its front
-  for (let y = -12; y < 8; y++) { const hw = 52 + (y + 12) * 0.25; R(-hw, y, hw * 2, 1, y >= 5 ? '#454b52' : y === -12 ? '#a3aab1' : '#7c838a'); }
-  for (let x = -48; x < 50; x += 9) R(x, 3, 4, 1, '#c9a43a');
-  g.fillStyle = 'rgba(16,20,26,0.32)'; g.beginPath(); g.ellipse(NUKE.ox + 3, NUKE.oy + 5, 40, 3, 0, 0, Math.PI * 2); g.fill();
-  // the cradle: two splayed legs up to the ring's lower sides
-  for (const side of [-1, 1]) for (let i = 0; i < 30; i++) {
-    const f = i / 30, x = side * (34 - f * 14), y = 2 - f * 22;
-    R(x - 3, y, 7, 2, '#3a4450'); R(x - 2, y, 5, 2, side < 0 ? '#7d8b9a' : '#64717f');
+  // the platform: a broad graphite base, a white plinth stepped up on it, cyan light strips along their fronts
+  g.fillStyle = 'rgba(16,20,26,0.32)'; g.beginPath(); g.ellipse(NUKE.ox + 3, NUKE.oy + 6, 52, 3, 0, 0, Math.PI * 2); g.fill();
+  for (let y = -14; y < 8; y++) { const hw = 54 + (y + 14) * 0.15; R(-hw, y, hw * 2, 1, y >= 5 ? '#262c35' : y === -14 ? '#6b7684' : '#3e4652'); }
+  R(-54, 4, 108, 1, '#2a6f96');
+  for (let y = -12; y < 3; y++) { const hw = 40 + (y + 12) * 0.1; R(-hw, y, hw * 2, 1, y >= 0 ? '#9aa4ad' : y === -12 ? '#ffffff' : '#d9dde2'); }
+  R(-40, 0, 80, 1, '#2a6f96');
+  for (let x = -36; x < 38; x += 12) R(x, -11, 1, 11, '#b3bac2');                 // plinth panel seams
+  // the wings: white modular halls either side, a dark glass band of windows, capacitor banks on their roofs
+  for (const side of [-1, 1]) {
+    const x0 = side < 0 ? -52 : 30, x1 = x0 + 22;
+    R(x0, -24, 22, 14, '#1d2228'); R(x0 + 1, -23, 20, 13, '#e2e7eb'); R(x0 + 1, -23, 20, 1, '#ffffff');
+    R(side < 0 ? x0 + 1 : x1 - 4, -23, 3, 13, '#aab3bb');                           // its shaded end
+    R(x0 + 2, -19, 18, 4, '#173848'); for (let x = x0 + 3; x < x1 - 2; x += 3) R(x, -19, 1, 4, '#2b4f63');
+    R(x0 + 2, -19, 18, 1, '#3f7f9c');
+    for (let k = 0; k < 3; k++) {                                                    // capacitor drums
+      const cx = x0 + 4 + k * 6;
+      R(cx - 1, -33, 5, 9, '#1d2228'); R(cx, -32, 3, 8, '#c9d0d6'); R(cx, -32, 1, 8, '#eef1f4');
+      R(cx, -30, 3, 1, '#2a6f96'); R(cx, -27, 3, 1, '#2a6f96');
+    }
   }
-  // the control hall between them
-  R(-16, -10, 32, 14, '#2b3038'); R(-15, -9, 30, 13, '#8f9ca8'); R(-15, -9, 30, 2, '#a9b6c2'); R(11, -9, 4, 13, '#6b7784');
-  for (let x = -12; x < 10; x += 4) R(x, -5, 2, 2, '#ffd977');
-  R(-3, -2, 6, 6, '#353c44');
+  // the cradle: two sleek graphite arms rising from the plinth to hold the ring's lower flanks, a cyan seam in each
+  for (const side of [-1, 1]) for (let i = 0; i <= 26; i++) {
+    const f = i / 26, x = side * (30 - f * 9 - Math.sin(f * Math.PI) * 3), y = -11 - f * 16, w = 5 - f * 1.5;
+    R(x - w / 2, y, w, 2, '#1d2228'); R(x - w / 2 + 1, y, w - 2, 2, side < 0 ? '#6b7684' : '#454e5b');
+    R(Math.round(x), y, 1, 2, '#2a6f96');
+  }
+  // the pedestal under the ring: a tapered column with the power conduit running up its face into the ring
+  for (let y = -12; y < 0; y++) { const hw = 7 - (y + 12) * -0.12; R(-hw, y, hw * 2 + 1, 1, '#1d2228'); R(-hw + 1, y, hw * 2 - 1, 1, y < -10 ? '#ffffff' : '#c9cfd5'); }
+  R(0, -12, 1, 12, '#2a6f96');
+  // the entrance: glass doors in the plinth's face, lit
+  R(-5, -6, 4, 6, '#1d2228'); R(-4, -5, 2, 5, '#7fd3ee'); R(2, -6, 4, 6, '#1d2228'); R(3, -5, 2, 5, '#7fd3ee');
   // the ring: a magnet ring. A glowing containment track round its inner face (lit live), white armour panels
   // lit from the top left with dark seams between them, twelve gold superconducting coils wrapped round it, and a
   // graphite outer rim with vents
@@ -7466,8 +7484,29 @@ function drawFusion(b, z, k) {
   } else {                                         // idle: a dull ember held in the ring
     disc(0, cy, 3, '#7a3a1a'); disc(0, cy, 1.5, '#b85a2a');
   }
-  for (const [lx, ph] of [[-46, 0], [47, 0.5]]) {  // warning lamps on the pad's corners
-    R(lx - 1, -3, 2, 2, (t * 0.9 + v + ph) % 1 < 0.5 ? '#ff4a3a' : '#5a1a14');
+  // the facility: light strips run along the platform, power climbs the conduit into the ring, the capacitor
+  // drums charge in turn, and beacons blink on the corners
+  ctx.globalCompositeOperation = 'lighter';
+  if (on) {
+    for (const [y, hw] of [[4, 54], [0, 40]]) for (let x = -hw; x < hw; x += 2) {
+      const f = ((x + hw) / (hw * 2) - t * 0.5) % 1, a = 0.25 + 0.6 * Math.pow(1 - ((f + 1) % 1), 6);
+      ctx.fillStyle = `rgba(90,220,255,${a})`; ctx.fillRect(x, y, 2, 1);
+    }
+    for (let y = -12; y < 0; y++) {
+      const f = ((-y) / 12 + t * 1.6) % 1;
+      ctx.fillStyle = `rgba(120,235,255,${0.3 + 0.7 * Math.pow(f, 4)})`; ctx.fillRect(0, y, 1, 1);
+    }
+    for (const x0 of [-52, 30]) for (let k = 0; k < 3; k++) {
+      const lvl = (t * 0.7 + k * 0.33 + (x0 < 0 ? 0 : 0.5)) % 1;
+      ctx.fillStyle = `rgba(90,220,255,${0.35 + 0.5 * lvl})`;
+      ctx.fillRect(x0 + 4 + k * 6, -30, 3, 1); if (lvl > 0.5) ctx.fillRect(x0 + 4 + k * 6, -27, 3, 1);
+    }
+    ctx.fillStyle = 'rgba(90,200,240,0.18)'; ctx.fillRect(-50, -19, 18, 4); ctx.fillRect(32, -19, 18, 4);   // lit windows
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  for (const [lx, ph] of [[-52, 0], [53, 0.5]]) {  // beacons on the platform's corners
+    const lit = (t * 0.9 + v + ph) % 1 < 0.5;
+    R(lx - 1, -16, 2, 2, lit ? (on ? '#7fe3ff' : '#ff4a3a') : (on ? '#1d4f66' : '#5a1a14'));
   }
   ctx.restore();
 }
