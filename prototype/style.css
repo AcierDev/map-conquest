@@ -515,10 +515,14 @@ canvas#game.building { cursor: copy; }
   #build { overflow-x: auto; scrollbar-width: none; }
   #build::-webkit-scrollbar { display: none; }
   /* the build bar: just the icons (names and costs are in the All menu); a building you can't afford yet is dimmed */
-  .bbtn { flex: 1 1 0; min-width: 0; width: auto; height: 50px; padding: 0; justify-content: center; background: #1b2231; border-color: #2c3650; border-radius: 10px; }
-  .bbtn .tile { width: 40px; height: 38px; }
-  .bbtn .tile svg { width: 34px; height: 34px; }
-  .bbtn .name, .bbtn .cost { display: none; }
+  .bbtn { flex: 1 1 0; min-width: 0; width: auto; height: auto; min-height: 50px; padding: 4px 1px 3px; justify-content: center; background: #1b2231; border-color: #2c3650; border-radius: 10px; }
+  .bbtn .tile { width: 36px; height: 32px; }
+  .bbtn .tile svg { width: 30px; height: 30px; }
+  .bbtn .name { display: none; }
+  /* the price under the icon, small; a resource you're short of is red */
+  .bbtn .cost { flex-wrap: wrap; justify-content: center; gap: 0 3px; margin-top: 2px; font-size: 9.5px; line-height: 12px; letter-spacing: -0.2px; }
+  .bbtn .cost span { gap: 1px; }
+  .bbtn .cost svg { width: 10px; height: 10px; }
   .bbtn:has(.cost .no) .tile { opacity: 0.45; }
   .bbtn .key { display: none; }
 
