@@ -9058,7 +9058,7 @@ function compactCard(o) {
           if (peakOf(PID) < nx.unlock) stat('clock', `${nx.name} at ${fmtNum(nx.unlock)} people`, 'd');
           else {
             const miss = missingFor(nx.cost, c);
-            button(miss ? `Ask for ${fmtNum(Math.ceil(nx.cost[miss] - (c.res[miss] || 0)))} ${miss}` : `Upgrade to ${nx.name}`, 'upgrade', miss ? 'ask' : 'gold', costChips(nx.cost, c));
+            button(miss ? `Ask for ${fmtNum(Math.ceil(nx.cost[miss] - (c.res[miss] || 0)))} ${miss}` : `Upgrade to ${nx.name.replace(' turret', '')}`, 'upgrade', miss ? 'ask' : 'gold', costChips(nx.cost, c));
           }
         }
         break;
