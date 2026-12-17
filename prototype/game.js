@@ -10574,6 +10574,7 @@ function drawMissiles(z) {
     const [tx, ty] = toScreen(m.x1, m.y1), rr = Math.max(7, Wp.radius * z), foe = m.ai >= 0;
     const blink = mt > 0.8 && Math.floor(game.time * 8) % 2 === 0;
     if (nuke) drawNukeWarning(m, mt, tx, ty, z);   // a nuke: hazard ring, quickening pulse, countdown
+    else if (m.w === 'missile' && !foe && owner[idx(Math.floor(m.x0), Math.floor(m.y0))] === ME + 1) {}   // yours: drawMyTargets marks it
     else {
       ctx.lineWidth = blink ? 2.5 : 1.5; ctx.strokeStyle = foe ? 'rgba(255,90,70,0.95)' : 'rgba(255,122,107,0.7)';
       ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(tx, ty, rr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
