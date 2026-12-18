@@ -31,6 +31,14 @@
   if (grow > 0) CFG.ai.maxTiles = grow;
   // ---- no player: your country goes, and the screen stays a spectator's
   for (const c of game.countries) if (c.alive && c.player === ME && c.tiles) { eliminate(null, ME, true); break; }
+  // AI players (aiplayer.js), started as small as you: &bots=1,3,5 gives their skills (default one of each, 1 to 5;
+  // &bots=0 for none)
+  const botSkills = P.has('bots') ? P.get('bots').split(',').map(Number).filter(k => k >= 1 && k <= 5) : [1, 2, 3, 4, 5];
+  // (spread round the world, as far apart as the nations: the game's own start picker puts newcomers near the others)
+  botSkills.forEach((k, j) => {
+    const a = (j + simRand() * 0.5) / botSkills.length * Math.PI * 2, r = DISK.R * (0.35 + simRand() * 0.4);
+    if (addBot(k, { x: Math.round(DISK.cx + Math.cos(a) * r), y: Math.round(DISK.cy + Math.sin(a) * r) }) < 0) addBot(k);
+  });
   game.over = true; game.driving = null; game.tool = null;
   document.body.classList.add('dead', 'arena');
   const died = document.getElementById('died'); if (died) died.remove();
@@ -54,7 +62,7 @@
   function sample() {
     const m = Math.floor(game.time / 60);
     if (samples.length && samples[samples.length - 1].m >= m) return;
-    samples.push({ m, nations: game.nations.map(stats) });
+    samples.push({ m, nations: game.nations.map(stats), bots: (game.bots || []).map(botStats) });
   }
   const sideLabel = s => s[0] === 'n' ? (game.nations[+s.slice(1)].short || game.nations[+s.slice(1)].full) : playerName(+s.slice(1));
   function report() {
@@ -67,6 +75,7 @@
         refused: count(/turns down/), wipedOut: game.nations.filter(n => !n.alive).length,
       },
       nations: game.nations.map(stats),
+      players: (game.bots || []).map(botStats).map(b => ({ ...b, firstIron: b.firstIron == null ? null : fmt(b.firstIron) })),
       timeline: samples.map(s => ({ m: s.m, people: s.nations.map(n => n.people), tiles: s.nations.map(n => n.tiles) })),
       events: aiFeed.map(e => `${fmt(e.t)} ${e.text}`),
     };
@@ -112,8 +121,8 @@
     #arena td,#arena th{padding:2px 4px;text-align:right;white-space:nowrap}
     #arena th{color:#9aa6b8;font-weight:500}
     #arena td:first-child,#arena th:first-child{text-align:left}
-    #arena tr.n{cursor:pointer}
-    #arena tr.n:hover{background:rgba(255,255,255,.06)}
+    #arena tr.n,#arena tr.b{cursor:pointer}
+    #arena tr.n:hover,#arena tr.b:hover{background:rgba(255,255,255,.06)}
     #arena tr.dead{opacity:.4}
     #arena .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
     #arena .st{color:#ffb4a8;white-space:normal;text-align:left;max-width:120px}
@@ -131,6 +140,7 @@
     <button id="ar-pause">❚❚</button>${SPEEDS.map(s => `<button data-s="${s}">${s}×</button>`).join('')}
     <button id="ar-rep" title="Copy a report of this world so far">Report</button><button id="ar-min" title="Hide or show">–</button></h3>
     <div class="body"><table><thead><tr><th>Nation</th><th>People</th><th>Land</th><th>Cities</th><th>Arms</th><th>Iron</th><th>War</th></tr></thead><tbody id="ar-rows"></tbody></table>
+    <table><thead><tr><th>AI player</th><th>Skill</th><th>People</th><th>Land</th><th>Cities</th><th>Arms</th><th title="Iron coming in per second">Iron/s</th><th title="When it first mined iron">1st iron</th></tr></thead><tbody id="ar-bots"></tbody></table>
     <div class="feed" id="ar-feed"></div></div>`;
   const fly = at => { if (at && typeof flyToSpot === 'function') flyToSpot(at); };
   box.querySelector('#ar-pause').onclick = () => { paused = !paused; draw(); };
@@ -147,6 +157,15 @@
     box.querySelector('#ar-t').textContent = fmt(game.time) + (paused ? ' · paused' : '');
     box.querySelector('#ar-pause').classList.toggle('on', paused);
     for (const b of box.querySelectorAll('[data-s]')) b.classList.toggle('on', !paused && +b.dataset.s === speed);
+    const meter = k => '▮'.repeat(k) + '<span style="opacity:.25">' + '▮'.repeat(5 - k) + '</span>';
+    box.querySelector('#ar-bots').innerHTML = (game.bots || []).map(botStats).sort((a, b) => b.people - a.people).map(s => {
+      const col = (game.players[s.pid] || {}).col || [200, 200, 200];
+      const at = myCountries(s.pid)[0];
+      return `<tr class="b${s.alive ? '' : ' dead'}" data-p="${s.pid}"><td><span class="sw" style="background:rgb(${col.join(',')})"></span>${s.name.replace(/^AI /, '')}</td>
+        <td>${meter(s.skill)}</td><td>${s.alive ? big(s.people) : '–'}</td><td>${big(s.tiles)}</td><td>${s.cities}</td><td>${s.arms}</td>
+        <td>${s.ironRate}</td><td>${s.firstIron == null ? '–' : fmt(s.firstIron)}</td></tr>`;
+    }).join('');
+    for (const tr of box.querySelectorAll('tr[data-p]')) tr.onclick = () => { const c = myCountries(+tr.dataset.p)[0]; if (c) fly([c.lx, c.ly]); };
     const rows = game.nations.map(stats).sort((a, b) => (b.alive - a.alive) || b.strength - a.strength);
     box.querySelector('#ar-rows').innerHTML = rows.map(s => {
       const n = game.nations[s.id];

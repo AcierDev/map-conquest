@@ -6402,6 +6402,7 @@ function tick(dt) {
     for (const b of game.buildings) if (b.dmg) b.dmg = Math.max(0, b.dmg - 0.5 / CFG.hp.repairSec);   // damage mends slowly
   }
   if (aiTimer > CFG.ai.think) { aiTimer = 0; for (const n of game.nations) aiThink(n); }
+  if (game.bots && game.bots.length) botsStep(dt);  // AI players (aiplayer.js): they play countries like you do
   stepTruces();
   // AI nations mine iron (the tiles their camps work, plus a trickle) into the same kind of capped store as yours
   for (const n of game.nations) {
@@ -14607,7 +14608,7 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=1';
+    sc.src = 'arena.js?v=2';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
