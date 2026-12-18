@@ -209,7 +209,16 @@ const CFG = {
   // and is worth ve x ln(4/3) = 1150 tiles/s: the Moon to Earth orbit, down and back up, with fuel to spare.
   // Its hull takes a harder landing than a rocket's (`land`), and it can set down on water.
   warship: { dockR: 3, build: 600, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 0.5, size: 8.5,
-    flight: { dry: 3, wet: 1, ve: 4000, thrust: 24, turn: 1.5, land: { v: 4, vh: 4 } } },
+    flight: { dry: 3, wet: 1, ve: 4000, thrust: 24, turn: 1.5, land: { v: 4, vh: 4 } },
+    // The laser. It reaches the ground from low orbit (`alt` tiles above the rim at most) or flying over the world.
+    // Held on, its spot sweeps after your aim at `sweep` tiles a second, burning a trench R tiles either side (the
+    // Shock Furrow): a blast every `step` tiles it moves (or every `every` s standing still) that wipes out what it
+    // hits, cities too, and leaves scorched land no one owns. It burns `fuel` helium-3 a second, heats up over `heatUp`
+    // seconds of firing and cools in `cool`; overheated, it shuts off until the heat is down to `reset`.
+    // A missile that hits the ship takes `missileHp` of its hull; a nuke destroys it. They hit within `hitR` tiles.
+    laser: { alt: 320, sweep: 14, R: 4, step: 2, every: 0.5, fuel: 1.2, heatUp: 12, cool: 7, reset: 0.35, flush: 0.5,
+      missileHp: 0.34, hitR: { missile: 4, nuke: 9 } },
+    blastR: 40 },   // a fusion blast: a warship's reactor (or a nuked fusion plant) going off. A nuke's is 16.
   power: { burnerWood: 0.25, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 },   // uranium a nuclear plant burns a second at full output
   // AI nations. Their land costs the same to claim as anyone's; their cities defend the land in their zones (CFG.settlement).
   // Their cities count as fully powered. A nation that is nearly full upgrades one of its cities, up to `maxLevel`
@@ -256,6 +265,8 @@ const CFG = {
     // a nuclear bomb: `wipe` destroys every building in the blast, cities included, and kills everyone living there;
     // `noIntercept`: air defense can't touch it
     nuke:    { name: 'Nuclear bomb', range: 220, reload: 90, radius: 16, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { iron: 200, uranium: 50 } },
+    // not a weapon you fire: what a warship's reactor or a nuked fusion plant does. `noBlame`: no one started a war by it
+    fusion:  { name: 'Fusion blast', radius: 40, wipe: true, noIntercept: true, noBlame: true },
   },
 
   // Bridges: tile k of water a bridge crosses costs `stone` + `grow` x (k - 1) stone, so a bridge of L tiles costs
@@ -878,6 +889,9 @@ const bridgeEnd = new Uint8Array(N);         // land tiles a bridge lands on (on
 // 1 = nuked wasteland: land a nuclear bomb burned, for good. It belongs to no one after the blast, its deposits are
 // gone, and it's as hard to claim (and to lay track or drive across) as mountains. Kept as game.nuked (see scarLand).
 const nuked = new Uint8Array(N);
+// 1 = a sea a fusion blast boiled away: scorched, cracked seabed. Kept as game.boiled (see boilSea). How it looks only:
+// it is still water to boats and bridges.
+const boiled = new Uint8Array(N);
 const landKey = i => (nuked[i] ? 'mountain' : BIOME_KEY[biome[i]]);   // which CFG costs a land tile uses
 const onBridge = i => bridgeAt[i] > 0 && biome[i] === OCEAN;
 const railable = i => isLand(i) || bridgeAt[i] > 0;
@@ -2733,6 +2747,382 @@ function toggleDock(b) {
   b.paused = !b.paused;
   tell(PID, b.paused ? 'Star dock paused: it takes no more goods or helium-3' : 'Star dock resumed');
 }
+
+// ---------- the warship's laser: the Shock Furrow ----------
+// Its spot sweeps after where its pilot aims (a 'laser' command each time the aim moves), burning a trench as it goes.
+// All of it is sim, through commands, so every screen burns the same tiles. The pilot's own aiming (laserMode,
+// laserHeld, the pointer) stays on their screen.
+let laserMode = false, laserHeld = false, laserAt = null, laserSent = null;
+const LZ = () => CFG.warship.laser;
+// why the laser can't fire at (x, y) now, or '' if it can
+function laserBlock(f, x, y) {
+  const L = LZ();
+  if (f.over === FLY_MOON) return 'Over the Moon the laser is out of range: fly to Earth';
+  if (!f.over && Math.hypot(f.x - DISK.cx, f.y - DISK.cy) - DISK.R > L.alt) return `Out of range: come down to low orbit (under ${L.alt} tiles above the rim)`;
+  if (f.hot) return 'The laser is overheated: it fires again once it cools';
+  if (f.fuel <= 0) return 'No helium-3 left to fire the laser';
+  const tx = Math.floor(x), ty = Math.floor(y);
+  if (!inb(tx, ty) || onMoon(idx(tx, ty)) || biome[idx(tx, ty)] >= WALL || Math.hypot(x - DISK.cx, y - DISK.cy) > DISK.R - 3) return 'Aim the laser at the world';
+  return '';
+}
+function laserCmd(cmd) {
+  const f = game.flights.find(q => q.n === cmd.id && q.ship && !q.done);
+  if (!f || (f.player ?? 0) !== PID) return;
+  if (!cmd.on) { if (f.las) f.las.on = false; return; }
+  const x = +cmd.x, y = +cmd.y;
+  if (!isFinite(x) || !isFinite(y)) return;
+  const why = laserBlock(f, x, y);
+  if (why) {
+    if (f.las) f.las.on = false;
+    if (game.time - (f.lasMsg ?? -9) > 3) { f.lasMsg = game.time; tell(PID, why); }
+    return;
+  }
+  if (f.las && f.las.on) { f.las.tx = x; f.las.ty = y; return; }
+  f.las = { on: true, x, y, tx: x, ty: y, lb: null, lt: -9 };     // a fresh beam starts right where it's aimed
+}
+function stepLasers(dt) {
+  const L = LZ();
+  for (const f of game.flights) {
+    if (!f.ship || f.done) continue;
+    const on = !!(f.las && f.las.on);
+    if (on) {
+      const why = laserBlock(f, f.las.tx, f.las.ty);
+      if (why) { f.las.on = false; tell(f.player ?? 0, why); continue; }
+      f.heat = Math.min(1, (f.heat || 0) + dt / L.heatUp);
+      f.fuel = Math.max(0, f.fuel - L.fuel * dt);
+      const B = f.las, dx = B.tx - B.x, dy = B.ty - B.y, d = Math.hypot(dx, dy), mv = L.sweep * dt;
+      if (d <= mv) { B.x = B.tx; B.y = B.ty; } else { B.x += dx / d * mv; B.y += dy / d * mv; }
+      if (!B.lb || Math.hypot(B.x - B.lb[0], B.y - B.lb[1]) >= L.step || game.time - B.lt >= L.every) {
+        laserBurn(f, B.x, B.y); B.lb = [B.x, B.y]; B.lt = game.time;
+      }
+      if (f.heat >= 1) {
+        f.hot = true; B.on = false;
+        tell(f.player ?? 0, `Warship ${f.sn}'s laser overheated: it shuts off until it cools.`, { alert: true });
+      }
+    } else if (f.heat) {
+      f.heat = Math.max(0, f.heat - dt / L.cool);
+      if (f.hot && f.heat <= L.reset) { f.hot = false; tell(f.player ?? 0, `Warship ${f.sn}'s laser has cooled: ready to fire.`); }
+    }
+  }
+  const Z = game.lz;
+  if (Z && (game.time - Z.at >= L.flush || !game.flights.some(f => f.ship && f.las && f.las.on))) flushLaser();
+}
+// One blast of the furrow at (x, y): everything in it is gone, cities and their people too, and the land is burned,
+// no one's, like a nuke's (it hits anyone: no war needed, truces don't stop it). The map's borders, networks and
+// nations catch up a moment later, all at once (flushLaser), so a long sweep stays quick.
+function laserBurn(f, x, y) {
+  const L = LZ(), R = L.R, cx = Math.floor(x), cy = Math.floor(y), pid = f.player ?? 0;
+  const Z = game.lz || (game.lz = { at: game.time, before: everyone(), tiles: [], spots: [], lost: 0, cities: 0, wrecked: 0, hit: new Set(), x, y, pid });
+  Z.x = x; Z.y = y;
+  (game.nuked || (game.nuked = [])).push([cx, cy, R]);
+  Z.spots.push([cx, cy, R]);
+  const reach = blastReach(R);
+  let water = 0;
+  for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
+    if (!inBlast(cx, cy, R, dx, dy) || !inb(cx + dx, cy + dy)) continue;
+    const i = idx(cx + dx, cy + dy);
+    if (onMoon(i)) continue;
+    if (building[i]) {
+      const b = buildingAt(i);
+      if (b.type === 'settlement') { hurtCity(b, b.pop || 0); Z.cities++; } else Z.wrecked++;
+      removeBuilding(i);
+    }
+    const who = nationAt(i) || countryAt(i);
+    if (who) Z.hit.add(who);
+    if (biome[i] === OCEAN) water++;
+  }
+  for (const i of scarLand(cx, cy, R).tiles) {
+    if (owner[i]) { owner[i] = 0; countryOf[i] = -1; game.ownedCount--; }
+    if (aiOf[i]) aiOf[i] = 0;
+    Z.tiles.push(i);
+  }
+  for (const e of game.expeditions) {              // anyone in its way
+    if (e.done || !inBlast(cx, cy, R, Math.floor(e.x) - cx, Math.floor(e.y) - cy)) continue;
+    e.done = true; Z.lost += Math.floor(e.n);
+    if (game.driving === e) game.driving = null;
+    tell(e.player ?? 0, 'Your expedition was burned up by a warship\'s laser.', { alert: true, at: [e.x, e.y] });
+  }
+  for (const w of [...game.raids, ...game.pushes]) {
+    if (w.done || w.lx == null || !inBlast(cx, cy, R, Math.floor(w.lx) - cx, Math.floor(w.ly) - cy)) continue;
+    Z.lost += Math.floor(w.budget || 0); w.budget = 0; w.done = true;
+  }
+  // drawing: the bulldozer of explosions rolling along the trench, and steam where it cuts through water
+  const sd = (cx * 31 + cy * 17 + Math.floor(game.time * 10)) | 0;
+  for (let j = 0; j < 3; j++) {
+    const a = hash2(sd, j, 3) * 6.283, r = hash2(sd, j, 4) * R * 0.8;
+    game.blasts.push({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, t: 0, R: 1.6 + hash2(sd, j, 5) * 2.2, life: 0.7 + hash2(sd, j, 6) * 0.5, big: j === 0, seed: sd + j, debris: j === 0 });
+  }
+  game.scorch.push({ x, y, R: R * 0.9, t: 0 });
+  if (game.smoke.length < 700) for (let j = 0; j < (water ? 4 : 2); j++) {
+    const a = hash2(sd, j, 7) * 6.283;
+    addSmoke(x + Math.cos(a) * R * 0.6, y + Math.sin(a) * R * 0.4, 0, 0, true, { life: 2.4, size: water ? 2.2 : 1.6, rise: 8, dark: water ? 0 : 1, vx: Math.cos(a) * 0.3, vy: Math.sin(a) * 0.2 });
+  }
+}
+function flushLaser() {
+  const Z = game.lz;
+  if (!Z) return;
+  game.lz = null;
+  recomputeBuildings();
+  rebuildFrontiers();
+  for (const i of Z.tiles) {
+    const x = i % W, y = (i / W) | 0;
+    paintTerr(i);
+    for (const [dx, dy] of DIRS4) {
+      if (!inb(x + dx, y + dy)) continue;
+      const n = idx(x + dx, y + dy);
+      if (owner[n] || aiOf[n]) paintTerr(n);
+    }
+  }
+  scanNationTiles(); buildFronts(); recomputeNations();
+  recomputeNetwork();
+  game.landDirty = game.bldDirty = true;
+  for (const [cx, cy, R] of Z.spots) paintCrater(cx, cy, R);
+  for (const who of Z.hit) {
+    if (who.col) provoke(who, Z.pid);              // a nation it burned turns on whoever fired
+    else if (who.player != null && who.player !== Z.pid && game.time - (who.lasWarn ?? -99) > 15) {
+      who.lasWarn = game.time;
+      tell(who.player, `${who.short} is being burned by a warship's laser!`, { alert: true, at: [Z.x, Z.y] });
+    }
+  }
+  const killed = Math.round(Z.before - everyone()) + Z.lost, parts = [];
+  if (killed > 0) parts.push(`${fmtNum(killed)} killed`);
+  if (Z.cities) parts.push(`${Z.cities} cit${Z.cities === 1 ? 'y' : 'ies'} wiped out`);
+  if (Z.wrecked) parts.push(`${Z.wrecked} building${Z.wrecked === 1 ? '' : 's'} destroyed`);
+  if (parts.length) floatText(Z.x, Z.y - 6, parts.join(' · '), '#ff8a7a');
+}
+// ---------- the warship hit, and destroyed ----------
+function shipHit(f, w) {
+  if (f.done) return;
+  if (w === 'nuke') return later(() => shipDies(f, 'was hit by a nuclear bomb'));
+  f.hp = Math.max(0, (f.hp ?? 1) - LZ().missileHp);
+  floatSpace(f.x, f.y - 5, f.hp > 0 ? `HULL ${Math.round(f.hp * 100)}%` : 'HULL BREACHED', '#ff7a6b');
+  if (f.hp <= 0) return later(() => shipDies(f, 'was shot down by missiles'));
+  tell(f.player ?? 0, `Warship ${f.sn} was hit by a missile: hull at ${Math.round(f.hp * 100)}%. Change orbit to dodge the next one.`, { alert: true });
+}
+// Its reactor goes: over the world (landed or flying low) that's a fusion blast; out in space, or over the Moon, a flash.
+function shipDies(f, why) {
+  if (f.done) return;
+  endFlight(f);
+  const x = f.x, y = f.y;
+  if (f.over === FLY_HOME) {
+    asPlayer(SYS, () => toast(`Warship ${f.sn} ${why}: its reactor went up in a FUSION BLAST!`, { alert: true, at: [x, y] }));
+    return fusionBlast(x, y);
+  }
+  game.blasts.push({ x, y, t: 0, R: 16, life: 2.2, big: true, air: true, seed: (x * 31 + y * 17) | 0 });
+  game.blasts.push({ x, y, t: 0, R: 7, life: 1.2, big: true, air: true, seed: (x * 13 + y * 7) | 0 });
+  game.flash = Math.max(game.flash || 0, 0.55);
+  floatSpace(x, y - 8, 'WARSHIP DESTROYED', '#ffd36b');
+  asPlayer(SYS, () => toast(`Warship ${f.sn} ${why}: its reactor flashed out ${f.over === FLY_MOON ? 'over the Moon' : 'in space'}.`, { alert: true }));
+}
+// A fusion blast: a nuke's blast and crater but far bigger, and the sea in it boiled off down to scorched seabed.
+function fusionBlast(x, y) {
+  const R = CFG.warship.blastR;
+  CFG.weapons.fusion.radius = R;
+  const k = DISK.R - 2, r = Math.hypot(x - DISK.cx, y - DISK.cy);   // (from just off the rim: on the rim)
+  if (r > k) { x = DISK.cx + (x - DISK.cx) * k / r; y = DISK.cy + (y - DISK.cy) * k / r; }
+  explode(x, y, { w: 'fusion', x0: x, y0: y, x1: x, y1: y, ai: -1 });
+  const cx = Math.floor(x), cy = Math.floor(y);
+  (game.boiled || (game.boiled = [])).push([cx, cy, R]);
+  boilSea(cx, cy, R);
+  game.flash = Math.max(game.flash || 0, 1);
+}
+const seabedCol = (x, y) => (hash2(x, y, SEED + 31) < 0.08 ? [196, 200, 188]       // salt
+  : mix([92, 70, 52], [128, 104, 78], hash2(x, y, SEED + 32)));
+function boilSea(cx, cy, R, quiet) {
+  const reach = blastReach(R), x0 = Math.max(0, cx - reach), y0 = Math.max(0, cy - reach), x1 = Math.min(W - 1, cx + reach), y1 = Math.min(H - 1, cy + reach);
+  let n = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = idx(x, y);
+    if (biome[i] !== OCEAN || onMoon(i) || !inBlast(cx, cy, R, x - cx, y - cy)) continue;
+    boiled[i] = 1; n++;
+  }
+  if (!n || !terrainCanvas.width || x1 < x0 || y1 < y0) return n;
+  const g = terrainCanvas.getContext('2d'), w = x1 - x0 + 1, img = g.getImageData(x0, y0, w, y1 - y0 + 1), d = img.data;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (!boiled[idx(x, y)]) continue;
+    const c = seabedCol(x, y), j = (hash2(x, y, SEED + 33) - 0.5) * 12, o = ((y - y0) * w + (x - x0)) * 4;
+    d[o] = c[0] + j; d[o + 1] = c[1] + j; d[o + 2] = c[2] + j; d[o + 3] = 255;
+  }
+  g.putImageData(img, x0, y0);
+  if (!quiet) for (let j = 0; j < 30 && game.smoke.length < 800; j++) {     // a wall of steam over it
+    const a = hash2(cx, cy, j) * 6.283, d2 = (0.3 + hash2(cy, cx, j) * 0.8) * R;
+    addSmoke(cx + Math.cos(a) * d2, cy + Math.sin(a) * d2, 0, 0, true, { life: 6, size: 3.5, rise: 10, vx: Math.cos(a) * 0.6, vy: Math.sin(a) * 0.4 });
+  }
+  return n;
+}
+// ---------- missiles and nukes at a warship ----------
+// Aimed by clicking (tapping) the ship while aiming a silo. The shot leads it: it flies to where the ship will be when
+// it gets there if it keeps coasting as it is. Only a silo that reaches that spot can fire. Air defense can't touch it.
+function shipAhead(f, dur) {
+  if (f.landed) return { x: f.x, y: f.y };
+  const s = { x: f.x, y: f.y, vx: f.vx, vy: f.vy, over: f.over || 0, h: f.h || 0, vh: f.vh || 0, gx: f.gx, gy: f.gy, gvx: f.gvx, gvy: f.gvy, landed: false, m: rocketMass(f), ship: true };
+  let t = 0;
+  while (t < dur) {
+    const h = Math.min(0.1, dur - t);
+    if (flyStep(s, h, game.time + t, 0, 0, 0) === 'touch') break;
+    t += h;
+    if (s.over === FLY_MOON) break;
+  }
+  return { x: s.x, y: s.y };
+}
+function fireAtShip(n, kind) {
+  const f = game.flights.find(q => q.n === n && q.ship && !q.done);
+  if (!f) return toast('That warship is gone');
+  if ((f.player ?? 0) === PID) return toast('That is your own warship');
+  if (f.over === FLY_MOON) return toast('It is over the Moon: no silo of yours can reach it there');
+  const silos = silosOf(kind);
+  if (!silos.length) return toast(`Build a ${CFG.buildings[AIMED[kind]].name.toLowerCase()} first`);
+  const Wp0 = CFG.weapons[kind];
+  // the ready silo whose lead point is closest to it (within its reach)
+  let best = null;
+  for (const b of silos) {
+    if ((b.ready || 0) > game.time) continue;
+    const Wp = weaponOf(b), [sx, sy] = tileCenter(b.i);
+    let p = { x: f.x, y: f.y };
+    for (let k = 0; k < 3; k++) p = shipAhead(f, Math.max(Wp.minDur || 0.6, Math.hypot(p.x - sx, p.y - sy) / Wp.speed));
+    const d = Math.hypot(p.x - sx, p.y - sy);
+    if (d <= Wp.range && (!best || d < best.d)) best = { b, Wp, p, d };
+  }
+  if (!best) {
+    const wait = silos.filter(b => (b.ready || 0) > game.time);
+    if (wait.length === silos.length) return toast(`Reloading: ${Math.ceil(Math.min(...wait.map(b => b.ready)) - game.time)}s`);
+    return toast(`Out of range: where Warship ${f.sn} will be is beyond your ${CFG.buildings[AIMED[kind]].name.toLowerCase()}s' ${Wp0.range} tiles. Wait for its orbit to bring it closer`);
+  }
+  const s = best.b, C = countryAt(s.i), price = shotCost(best.Wp, s.i), miss = missingFor(price, C);
+  if (miss) return askFor(C, price, best.Wp.name.toLowerCase(), tileCenter(s.i));
+  for (const [r, k] of Object.entries(price)) C.res[r] -= k;
+  s.rd = best.Wp.reload / (CFG.buildings[s.type].use ? Math.max(0.25, C.sat) : 1);
+  s.ready = game.time + s.rd; s.shots = (s.shots || 0) + 1;
+  launchShot(s, best.p.x, best.p.y, CFG.buildings[s.type].weapon);
+  const m = game.missiles[game.missiles.length - 1];
+  m.ship = f.n;
+  toast(`${best.Wp.name} fired at Warship ${f.sn}: it hits if the ship keeps its course`, { at: [best.p.x, best.p.y] });
+  tell(f.player ?? 0, `A ${best.Wp.name.toLowerCase()} is flying at Warship ${f.sn}! Change your orbit to dodge it.`, { alert: true });
+}
+// A shot at a warship reaching its spot. Over the world, it's an ordinary blast there (and catches the ship if it's
+// still there: see explode). Out in space: a hit if the ship is within reach of the burst, else a miss in empty sky.
+function shotInSpace(m) {
+  if (Math.hypot(m.x1 - DISK.cx, m.y1 - DISK.cy) < DISK.R - 1) return false;
+  const f = game.flights.find(q => q.n === m.ship && !q.done), reach = LZ().hitR[m.w] || 4;
+  const hit = f && f.over !== FLY_MOON && Math.hypot(f.x - m.x1, f.y - m.y1) <= reach;
+  game.blasts.push({ x: m.x1, y: m.y1, t: 0, R: m.w === 'nuke' ? 9 : 3, life: m.w === 'nuke' ? 2 : 1.1, big: true, air: true, seed: (m.x1 * 31 + m.y1 * 17) | 0 });
+  const shooter = owner[idx(Math.floor(m.x0), Math.floor(m.y0))] - 1;
+  if (hit) {
+    const was = boomQ; boomQ = [];
+    try { shipHit(f, m.w); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
+  } else {
+    floatSpace(m.x1, m.y1 - 4, 'MISSED', '#97a3b6');
+    if (shooter >= 0) tell(shooter, `Your ${CFG.weapons[m.w].name.toLowerCase()} missed: the warship wasn't where it was heading.`);
+  }
+  return true;
+}
+// ---------- the pilot's side: aiming and holding the laser ----------
+function toggleLaser() {
+  const f = game.flying;
+  if (!f || !f.ship) return;
+  laserMode = !laserMode;
+  if (!laserMode) { laserHeld = false; return; }
+  toast(say('Laser: point at the ground and hold the left mouse button to fire · sweep to cut a trench · L to stop',
+    'Laser: touch and hold the ground to fire, drag to sweep it · two fingers zoom · Laser again to stop'));
+}
+// where the pilot is pointing, in world tiles (the mouse, or the finger holding the laser)
+function laserAim() {
+  const p = TOUCH && laserAt ? laserAt : [mouse.x, mouse.y];
+  const [x, y] = toWorld(p[0], p[1]);
+  return [x, y];
+}
+// before each sim step: send the laser's aim while it's held (each time it moves), and let go when it isn't
+function feedLaser() {
+  const f = game.flying;
+  if (!f || !f.ship) { laserMode = false; laserHeld = false; }
+  const want = !!(laserMode && laserHeld && f && f.ship);
+  if (!want) {
+    if (laserSent) { const g = game.flights.find(q => q.n === laserSent.id && !q.done); if (g) act({ t: 'laser', id: laserSent.id, on: false }); laserSent = null; }
+    return;
+  }
+  const [x, y] = laserAim(), now = performance.now();
+  if (laserSent && laserSent.id === f.n && Math.hypot(x - laserSent.x, y - laserSent.y) < 0.6) return;
+  if (laserSent && laserSent.id === f.n && now - laserSent.at < 90) return;
+  laserSent = { id: f.n, x, y, at: now };
+  act({ t: 'laser', id: f.n, on: true, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
+}
+// the laser head's swivel: toward its beam (or, for your own ship with the laser ready, toward your aim)
+function shipAim(f, sx, sy) {
+  let p = f.las && f.las.on ? [f.las.x, f.las.y] : f === game.flying && laserMode ? laserAim() : null;
+  if (!p) return 0;
+  const [tx, ty] = toScreen(p[0], p[1]);
+  let a = Math.atan2(ty - sy, tx - sx) - (f.a + (cam.rot || 0));
+  while (a > Math.PI) a -= 2 * Math.PI;
+  while (a < -Math.PI) a += 2 * Math.PI;
+  return clamp(a, -1.4, 1.4);
+}
+// an enemy warship under a screen point (to shoot at while aiming a silo)
+function shipAt(x, y, grow = 1) {
+  const z = cam.zoom;
+  for (const f of game.flights) {
+    if (!f.ship || f.done || (f.player ?? 0) === ME || f.over === FLY_MOON) continue;
+    const [sx, sy] = toScreen(...shownFlight(f));
+    if (Math.hypot(sx - x, sy - y) < Math.max(shipUnit(z) * 50, 26) * grow) return f;
+  }
+  return null;
+}
+// the beams (everyone's), your laser's aim, and a lock ring on a warship you're pointing a silo at
+function drawLasers(z) {
+  const t = game.time;
+  for (const f of game.flights) {
+    if (!f.ship || f.done) continue;
+    const [sx, sy] = toScreen(...shownFlight(f)), hgt = f.over ? clamp(f.h || 0, 0, 90) : 0;
+    const u = shipUnit(z) * (1 + hgt / 90), ang = f.a + (cam.rot || 0), aim = shipAim(f, sx, sy);
+    // the emitter: on the head, 35 units out front, swung by its aim
+    const hx = sx + Math.cos(ang) * 35 * u + Math.cos(ang + aim) * 9 * u, hy = sy + Math.sin(ang) * 35 * u + Math.sin(ang + aim) * 9 * u;
+    if (f.las && f.las.on) {
+      const [ex, ey] = toScreen(f.las.x, f.las.y), fl = 0.85 + 0.15 * Math.sin(t * 47) * Math.sin(t * 31);
+      const w = Math.max(9, z * 3.2) * fl;
+      ctx.save(); ctx.lineCap = 'round'; ctx.globalCompositeOperation = 'lighter';
+      for (const [lw, col] of [[w * 2.6, 'rgba(255,30,20,0.16)'], [w * 1.5, 'rgba(255,40,25,0.35)'], [w, 'rgba(255,50,30,0.85)'], [w * 0.42, 'rgba(255,210,200,0.95)']]) {
+        ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
+      }
+      const gr = Math.max(26, z * LZ().R * 2.2) * fl, gl = ctx.createRadialGradient(ex, ey, 0, ex, ey, gr);
+      gl.addColorStop(0, 'rgba(255,255,240,0.95)'); gl.addColorStop(0.25, 'rgba(255,150,80,0.8)'); gl.addColorStop(0.6, 'rgba(255,50,20,0.35)'); gl.addColorStop(1, 'rgba(255,0,0,0)');
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(ex, ey, gr, 0, Math.PI * 2); ctx.fill();
+      const hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, w * 2);
+      hg.addColorStop(0, 'rgba(255,240,230,0.95)'); hg.addColorStop(1, 'rgba(255,40,20,0)');
+      ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(hx, hy, w * 2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    } else if (f === game.flying && laserMode) {   // aiming: a thin line and a target, red if it can fire there
+      const [ax, ay] = laserAim(), why = laserBlock(f, ax, ay), [ex, ey] = toScreen(ax, ay), col = why ? 'rgba(170,180,195,0.8)' : 'rgba(255,70,50,0.9)';
+      ctx.save(); ctx.setLineDash([6, 6]); ctx.lineWidth = 1.5; ctx.strokeStyle = col;
+      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke(); ctx.setLineDash([]);
+      const r = Math.max(12, z * LZ().R);
+      ctx.beginPath(); ctx.arc(ex, ey, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ex - r - 6, ey); ctx.lineTo(ex - r * 0.4, ey); ctx.moveTo(ex + r * 0.4, ey); ctx.lineTo(ex + r + 6, ey);
+      ctx.moveTo(ex, ey - r - 6); ctx.lineTo(ex, ey - r * 0.4); ctx.moveTo(ex, ey + r * 0.4); ctx.lineTo(ex, ey + r + 6); ctx.stroke();
+      if (why) { ctx.font = '600 12px system-ui, sans-serif'; ctx.fillStyle = 'rgba(230,235,245,0.95)'; ctx.textAlign = 'center'; ctx.fillText(why, ex, ey + r + 20); }
+      ctx.restore();
+    }
+  }
+  if (game.aiming) {                               // a silo aimed at a warship: lock on to it
+    const p = centreAim() ? aimScreen() : [mouse.x, mouse.y], f = shipAt(p[0], p[1], centreAim() ? 1.6 : 1);
+    if (f) {
+      const [sx, sy] = toScreen(...shownFlight(f)), r = Math.max(shipUnit(z) * 60, 30), a = t * 2;
+      ctx.save(); ctx.strokeStyle = 'rgba(255,80,60,0.95)'; ctx.lineWidth = 2;
+      for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(sx, sy, r, a + k * Math.PI / 2, a + k * Math.PI / 2 + 0.9); ctx.stroke(); }
+      ctx.font = '700 12px system-ui, sans-serif'; ctx.fillStyle = '#ff8a7a'; ctx.textAlign = 'center';
+      ctx.fillText(`WARSHIP ${f.sn} · ${say('click', 'tap')} to fire`, sx, sy - r - 8);
+      ctx.restore();
+    }
+  }
+}
+// the warship's part of the flight panel: the laser, its heat and the hull, and the Laser button
+function laserHud(f, bar, btn) {
+  const L = LZ(), why = laserBlock(f, DISK.cx, DISK.cy).replace(/^Aim the laser.*/, '');
+  const st = f.las && f.las.on ? ['FIRING', '#ff5a4a'] : f.hot ? ['OVERHEATED', '#ff9a3c'] : why ? ['OUT OF RANGE', '#97a3b6'] : ['READY', '#7be08a'];
+  const hp = f.hp ?? 1;
+  return `<div style="margin-top:4px;display:flex;justify-content:space-between"><span>LASER <b style="color:${st[1]}">${st[0]}</b></span><span style="opacity:0.75">heat ${Math.round((f.heat || 0) * 100)}%</span></div>${bar(f.heat || 0, f.hot ? '#ff9a3c' : '#ff5a4a')}
+    <div style="display:flex;justify-content:space-between;opacity:0.75"><span>HULL</span><span>${Math.round(hp * 100)}%</span></div>${bar(hp, hp > 0.5 ? '#7be08a' : '#ff7a6b')}
+    ${why && !f.hot ? `<div style="opacity:0.6;font-size:11px">${f.over === FLY_MOON ? 'Fly to Earth to use the laser' : `Laser reaches the ground from under ${L.alt} tiles up`}</div>` : ''}
+    <div style="display:flex;gap:6px;margin-top:4px">${btn('laser', laserMode ? say('Laser on (L)', 'Laser on') : say('Laser (L)', 'Laser'), laserMode)}</div>`;
+}
 // ---------- rocket flight: real thrust, mass, gravity and air ----------
 // Launch from a ready pad. The rocket starts pointing straight out from the middle of the world, and lifts off
 // once the engine pushes harder than gravity pulls. Coming back down inside the rim, falling, is a crash.
@@ -3358,7 +3748,8 @@ function drawFlights(z) {
     }
     if (f.ship) {                                    // the warship: its engines and steering jets lit by its pilot's keys
       const k = f.in || 0, img = WARSHIP.paint({ t: game.time, thrust: f.burning ? Math.max(0.15, f.throttle) : 0, lit: true,
-        turn: (k & IN.right ? 1 : 0) - (k & IN.left ? 1 : 0), heat: f.burning ? 0.3 : 0.1, aim: 0 });
+        turn: (k & IN.right ? 1 : 0) - (k & IN.left ? 1 : 0), heat: Math.max(f.burning ? 0.3 : 0.1, f.heat || 0),
+        aim: shipAim(f, sx, sy), fire: !!(f.las && f.las.on) });
       WARSHIP.stamp(img, sx, sy, f.a + (cam.rot || 0), shipUnit(z) * (1 + hgt / 90));
     } else {
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(rot);
@@ -3611,6 +4002,7 @@ function flightHud() {
       if (!b || !game.flying) return;
       e.preventDefault(); e.stopPropagation();
       if (b.dataset.act === 'park') parkRocket();
+      if (b.dataset.act === 'laser') toggleLaser();
       if (b.dataset.act === 'more') { hudMore = !hudMore; try { localStorage.setItem('mc.flightMore', hudMore ? '1' : '0'); } catch (err) { /* private mode */ } el.dataset.k = ''; }
     });
   }
@@ -3637,6 +4029,7 @@ function flightHud() {
   const html = `<div style="font-size:${small ? 12 : 13}px;letter-spacing:0.04em">${vName(f).toUpperCase()} · <span style="color:${stCol}">${st.toUpperCase()}</span></div>
     <div style="margin-top:3px;display:flex;justify-content:space-between"><span>ENGINE <b style="color:${f.engine ? (f.fuel > 0 ? '#ff9a3c' : '#ff7a6b') : '#97a3b6'}">${f.engine ? (f.fuel > 0 ? 'ON' : 'NO FUEL') : 'OFF'}</b></span><span style="opacity:0.75">${Math.round(f.throttle * 100)}%</span></div>${bar(f.throttle, f.engine ? '#ff9a3c' : 'rgba(255,154,60,0.35)')}
     <div style="display:flex;justify-content:space-between;opacity:0.75"><span>${f.ship ? 'HELIUM-3' : 'FUEL'}</span><span>${Math.round(f.fuel / tankOf(f) * 100)}%</span></div>${bar(f.fuel / tankOf(f), f.ship ? '#c9d0e0' : '#5fc4f0')}${landMeters(f)}
+${f.ship ? laserHud(f, bar, btn) : ''}
     <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Park (Esc)', 'Park'), true)}${btn('more', hudMore ? 'Less ▴' : 'More ▾')}</div>${more}`;
   if (el.dataset.k !== html) { el.innerHTML = html; el.dataset.k = html; }   // (unchanged: leave the buttons alone, so a press lands)
 }
@@ -5352,10 +5745,10 @@ function tick(dt) {
       const f = flight(m, Math.min(1, t0 + (m.t - t0) * (1 - m.puff / Math.max(dt, 1e-6))));
       addSmoke(f.x, f.y, f.s, f.H, big, { hot: big ? 1 : 0.4 });
     }
-    if (m.t >= 1) { m.done = true; explode(m.x1, m.y1, m); continue; }
+    if (m.t >= 1) { m.done = true; if (m.ship != null && shotInSpace(m)) continue; explode(m.x1, m.y1, m); continue; }
     // air defense gets its chance in the back half of the flight, once the shot is coming down near its target
     const f = flight(m, m.t);
-    if (m.t > 0.45 && Math.hypot(f.x - m.x1, f.y - m.y1) <= CFG.airDefense.range * 1.5) tryIntercept(m);
+    if (m.t > 0.45 && m.ship == null && Math.hypot(f.x - m.x1, f.y - m.y1) <= CFG.airDefense.range * 1.5) tryIntercept(m);
   }
   for (const p of game.smoke) { p.t += dt / p.life; p.x += p.vx * dt; p.y += p.vy * dt; }
   game.smoke = game.smoke.filter(p => p.t < 1);
@@ -5413,6 +5806,7 @@ function tick(dt) {
   }
   stepDemand(dt);
   for (const f of game.flights) stepFlight(f, dt);
+  stepLasers(dt);                                  // warships' lasers: the Shock Furrow
   for (const st of game.orbitals) stepOrbit(st, dt);
   stepSupplyRuns(dt);
   if (game.flights.some(f => f.done)) game.flights = game.flights.filter(f => !f.done);
@@ -5560,11 +5954,11 @@ function saveGame() {
       rockets: game.buildings.filter(b => b.type === 'pad' && (b.rocket || b.paused)).map(b => [b.i, b.rocket ? b.rocket.iron : -1, b.rocket ? b.rocket.fuel : 0, b.paused ? 1 : 0]),
       flights: game.flights.filter(f => !f.done).map(f => [f.x, f.y, f.vx, f.vy, f.a, f.fuel, f.landed ? 1 : 0, f.everOrbit ? 1 : 0, f.n, f.throttle, f.pad ?? null, f.home ?? null,
         f.over || 0, f.h || 0, f.vh || 0, f.gx ?? null, f.gy ?? null, f.gvx || 0, f.gvy || 0, f.left ? 1 : 0, f.crew || 0, f.kit || null,
-        f.ship ? [f.sn, f.hp ?? 1, f.dock ?? null] : null]),
+        f.ship ? [f.sn, f.hp ?? 1, f.dock ?? null, +(f.heat || 0).toFixed(3)] : null]),
       orbitals: game.orbitals.map(st => [st.n, st.x, st.y, st.vx, st.vy, st.home, st.pad, st.people, st.level, st.res.wood, st.res.stone, st.res.iron, st.runs]),
       supplyRuns: game.supplyRuns.map(r => [r.st, r.t, r.T, r.fx, r.fy, r.cargo.people, r.cargo.wood, r.cargo.stone, r.cargo.iron]),
       runs, cam: { x: cam.x, y: cam.y, zoom: cam.zoom },
-      players: game.players || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null, moonIn: game.moonIn || null, shipN: game.shipN || 0,   // a shared world's players
+      players: game.players || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null, boiled: game.boiled || null, moonIn: game.moonIn || null, shipN: game.shipN || 0,   // a shared world's players
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     game.savedAt = game.time;
@@ -5615,7 +6009,7 @@ function loadGame(sv) {
     if (over == null) { over = inside ? FLY_HOME : 0; h = landed ? 0 : inside ? 30 : 0; vh = 0; }   // (saved before rockets flew over the ground)
     return { x, y, vx, vy, a, fuel, throttle: throttle ?? 1, engine: false, pad, home, over, h, vh, gx, gy, gvx, gvy, crew: crew || 0, kit: kit || { wood: 0, stone: 0, iron: 0 },
       landed: !!landed, left: left != null ? !!left : !inside, orbit: false, everOrbit: !!everOrbit, t: 10, trail: [[x, y]], n: n || ++rocketCount,
-      player: liveCountry(home ?? -1)?.player ?? 0, ...(sh ? { ship: true, sn: sh[0], hp: sh[1], dock: sh[2] } : {}) };
+      player: liveCountry(home ?? -1)?.player ?? 0, ...(sh ? { ship: true, sn: sh[0], hp: sh[1], dock: sh[2], heat: sh[3] || 0 } : {}) };
   });
   rocketCount = Math.max(rocketCount, ...game.flights.map(f => f.n), 0);
   for (const [bi, iron, fuel, paused] of sv.rockets || []) {   // rockets being built or waiting on their pads
@@ -5653,6 +6047,7 @@ function loadGame(sv) {
   game.seenTech = new Set(sv.seenTech || sv.unlocked);   // from before NEW tags: nothing is new
   if (sv.cheaters) game.cheaters = sv.cheaters;
   game.nuked = Array.isArray(sv.nuked) ? sv.nuked : [];
+  game.boiled = Array.isArray(sv.boiled) ? sv.boiled : [];
   game.moonIn = Array.isArray(sv.moonIn) ? sv.moonIn : [];
   game.shipN = Math.max(sv.shipN || 0, ...game.buildings.map(b => (b.ship && b.ship.n) || 0));
   scarCraters();                                   // the nuked wasteland, and the deposits it took
@@ -5706,7 +6101,8 @@ function centreAim() { return TOUCH && game.aiming && (game.aimKind || 'missile'
 const aimScreen = () => [cw / 2, TOUCH ? ch * 0.4 : ch / 2];
 function aimCentre() { const [wx, wy] = toWorld(...aimScreen()); return { x: Math.floor(wx), y: Math.floor(wy) }; }
 function launchState() {
-  const c = aimCentre();
+  const c = aimCentre(), sh = shipAt(...aimScreen(), 1.6);
+  if (sh) return { c, ok: true, inR: true, msg: `Warship ${sh.sn} in the crosshair: Fire leads it`, btn: 'Fire', ship: sh };
   if (!inb(c.x, c.y)) return { c, ok: false, inR: false, msg: 'Off the map', btn: 'Fire' };
   if (truceAt(idx(c.x, c.y), ME)) return { c, ok: false, inR: false, msg: `Truce with ${sideName(rivalAt(idx(c.x, c.y)))}: break it first to attack`, btn: 'Truce' };
   const { inR, ready } = pickWeapon(c.x, c.y, 'missile');
@@ -5722,6 +6118,7 @@ function launchAim() {
   const s = launchState(), b = $('launchbtn');
   b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit');
   if (!s.inR) return toast(s.msg);
+  if (s.ship) return act({ t: 'fire', ship: s.ship.n, w: 'missile' });
   act({ t: 'fire', x: s.c.x, y: s.c.y, w: 'missile' });     // the silo's own checks say why if it can't fire
 }
 function updateLaunchPad() {
@@ -5979,7 +6376,14 @@ function loseSettlement(i) {
   hurtCity(b, b.pop || 0);
   b.pop = 0; b.up = cityLevel(b);                  // it keeps its level
 }
+// What one blast sets off (a nuked fusion plant, a warship it destroys) goes off after it, in order: see later().
+let boomQ = null;
+const later = fn => (boomQ ? boomQ.push(fn) : fn());
 function explode(x, y, m) {
+  const was = boomQ; boomQ = [];
+  try { explodeOnce(x, y, m); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
+}
+function explodeOnce(x, y, m) {
   const Wp = CFG.weapons[m.w], R = Wp.radius, cx = Math.floor(x), cy = Math.floor(y), before = everyone();
   const foe = m.ai >= 0 ? game.nations[m.ai] : null;
   const hit = new Map();                           // nation or country -> tiles hit
@@ -5991,6 +6395,7 @@ function explode(x, y, m) {
     if (building[i] && Wp.wipe) {                  // a nuclear bomb: everything here is gone, cities and their people too
       const b = buildingAt(i);
       if (b.type === 'settlement') { hurtCity(b, b.pop || 0); citiesGone++; } else wrecked++;
+      if (b.type === 'fusion' && m.w === 'nuke') { const [fx, fy] = tileCenter(i); later(() => fusionBlast(fx, fy, 'A nuked fusion plant')); }
       removeBuilding(i);
     } else if (building[i]) {
       const b = buildingAt(i);
@@ -6004,7 +6409,13 @@ function explode(x, y, m) {
     const who = nationAt(i) || countryAt(i);
     if (who) hit.set(who, (hit.get(who) || 0) + 1);
   }
-  if (!foe) for (const who of hit.keys()) if (who.col) provoke(who, owner[idx(Math.floor(m.x0), Math.floor(m.y0))] - 1);   // you shelled a nation: that's war
+  if (!foe && !Wp.noBlame) for (const who of hit.keys()) if (who.col) provoke(who, owner[idx(Math.floor(m.x0), Math.floor(m.y0))] - 1);   // you shelled a nation: that's war
+  // a warship over the world (landed or flying low) caught in it: a nuke or fusion blast destroys it, a missile damages it
+  for (const f of game.flights) {
+    if (!f.ship || f.done || f.over !== FLY_HOME || Math.hypot(f.x - x, f.y - y) > R + 1) continue;
+    if (Wp.wipe) later(() => shipDies(f, m.w === 'fusion' ? 'was caught in a fusion blast' : 'was hit by a nuclear bomb'));
+    else if (m.w === 'missile') shipHit(f, 'missile');
+  }
   let lost = 0;                                    // expeditions caught in the blast are gone
   for (const e of game.expeditions) {
     if (e.done || (Wp.wipe ? !inBlast(cx, cy, R, Math.floor(e.x) - cx, Math.floor(e.y) - cy) : Math.hypot(e.x - x, e.y - y) > R + 0.8)) continue;
@@ -6029,7 +6440,8 @@ function explode(x, y, m) {
     if (waste.taken) parts.push(`${fmtNum(waste.taken)} tiles of land lost`);
     if (waste.deps) parts.push(`${waste.deps} resource tile${waste.deps === 1 ? '' : 's'} destroyed`);
     floatText(x, y - R - 2, parts.join(' · '), '#ffd36b');
-    toast(`Nuclear blast: ${parts.join(', ')}.`, { alert: true, at: [x, y] });
+    if (m.w === 'fusion') asPlayer(SYS, () => toast(`FUSION BLAST: ${parts.join(', ')}.`, { alert: true, at: [x, y] }));
+    else toast(`Nuclear blast: ${parts.join(', ')}.`, { alert: true, at: [x, y] });
     return;
   }
   const big = m.w === 'missile';
@@ -6162,6 +6574,7 @@ function scarCraters() {
   let fresh = 0;
   for (const [x, y, R] of game.nuked || []) fresh += scarLand(x, y, R).fresh;
   if (fresh) for (const [x, y, R] of game.nuked) paintCrater(x, y, R);
+  for (const [x, y, R] of game.boiled || []) boilSea(x, y, R, true);
 }
 
 // ---------- little effects: buildings popping up, rings, freshly claimed land glowing ----------
@@ -6453,6 +6866,7 @@ function paintTerrain() {
       else c = mix(IRON, [110, 66, 50], hash2(x, y, SEED + 3) * 0.5);
     }
     if (nuked[i]) c = wasteCol(x, y);              // nuked wasteland (see scarLand)
+    if (boiled[i]) c = seabedCol(x, y);            // a sea a fusion blast boiled dry (see boilSea)
     const j = onMoon(i) && dep < 0 ? 0 : (hash2(x, y, SEED + 9) - 0.5) * (b === OCEAN ? 4 : 10);
     const o = i * 4;
     d[o] = c[0] + j; d[o + 1] = c[1] + j; d[o + 2] = c[2] + j; d[o + 3] = 255;
@@ -8228,6 +8642,7 @@ function render() {
   drawPops(z);
   drawVehicles(z);
   drawFlights(z);
+  drawLasers(z);
   drawStations(z);
   if (z < CFG.cityZoom) drawSiloIcons(z);   // over the towns: an AI's silo stands right by its city
   drawBuildPreview(z);
@@ -10595,6 +11010,7 @@ canvas.addEventListener('mousedown', e => {
   mouse.offX = cam.offX; mouse.offY = cam.offY;
   if (e.button === 1) e.preventDefault();   // no browser autoscroll on middle-drag
   if (e.button === 2) startHold(e.clientX, e.clientY);
+  if (e.button === 0 && laserMode && game.flying && game.flying.ship) { laserHeld = true; mouse.down = -1; }   // firing, not dragging
 });
 window.addEventListener('mousemove', e => {
   mouse.x = e.clientX; mouse.y = e.clientY;
@@ -10611,6 +11027,7 @@ window.addEventListener('mousemove', e => {
   }
 });
 window.addEventListener('mouseup', e => {
+  if (e.button === 0 && laserHeld && !fingers.size) { laserHeld = false; return; }
   const wasDrag = mouse.dragged, wasSel = mouse.selecting, btn = mouse.down;
   mouse.down = -1; mouse.dragged = false; mouse.selecting = false; canvas.classList.remove('dragging');
   cancelHold();
@@ -10644,7 +11061,8 @@ function applyAs(pid, cmd) {
       case 'push': return startPush(cmd.x, cmd.y, clamp(+cmd.pct || 25, 1, 100));
       case 'halt': return haltPushes();
       case 'cheat': return cheatAs(PID, cmd);
-      case 'fire': return fireMissile(cmd.x, cmd.y, cmd.w === 'nuke' ? 'nuke' : 'missile');
+      case 'fire': return cmd.ship != null ? fireAtShip(+cmd.ship, cmd.w === 'nuke' ? 'nuke' : 'missile') : fireMissile(cmd.x, cmd.y, cmd.w === 'nuke' ? 'nuke' : 'missile');
+      case 'laser': return laserCmd(cmd);
       case 'paste': return pasteAt(cmd.x, cmd.y, cmd.items);
       case 'upgrade': return own && b.type === 'settlement' ? upgradeCity(b) : own && b.type === 'turret' ? upgradeTurret(b) : undefined;
       case 'pad': return own && b.type === 'pad' ? padClick(b) : undefined;
@@ -10711,6 +11129,7 @@ function clickAt(btn, x, y) {
   if (picking) { if (btn === 0) { const [wx, wy] = toWorld(x, y); setPickSpot(Math.floor(wx), Math.floor(wy)); } return; }   // choosing where to start
   // a plain click on any body (or your world from far out) locks onto it
   if (btn === 0 && centreAim()) return;           // aiming a missile: drag the map, press Fire
+  if (btn === 0 && game.aiming) { const sh = shipAt(x, y); if (sh) { act({ t: 'fire', ship: sh.n, w: game.aimKind || 'missile' }); return; } }
   if (btn === 0 && game.aiming) { const t = hoverTile(); if (t) act({ t: 'fire', x: t.x, y: t.y, w: game.aimKind || 'missile' }); return; }
   if (btn === 2 && game.aiming) { setAiming(false); return; }
   if (camRide && !game.flying && pickAt(x, y) !== camRide.o) camRide = null;   // a click anywhere else lets go of a station
@@ -10819,6 +11238,7 @@ window.addEventListener('keydown', e => {
   }
   if (k === ' ' && game.driving) { e.preventDefault(); if (!e.repeat) act({ t: 'settle', id: game.driving.id }); }
   if (k === 'x' && !e.repeat) nextVehicle();
+  if (k === 'l' && !e.repeat && game.flying && game.flying.ship) toggleLaser();
   if (k.startsWith('arrow') && (game.driving || game.flying)) e.preventDefault();
   if (k === ' ' && game.flying) { e.preventDefault(); if (!e.repeat) act({ t: 'engine', id: game.flying.n }); }
   if (k === 'f' && !e.repeat) toggleAim('missile');
@@ -10891,6 +11311,10 @@ canvas.addEventListener('pointerdown', e => {
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   cam.anim = null;
   clearTimeout(tch.timer);
+  if (fingers.size === 1 && laserMode && game.flying && game.flying.ship) {
+    laserHeld = true; laserAt = [e.clientX, e.clientY]; tch.drag = true; tch.long = true; return;
+  }
+  laserHeld = false;
   if (fingers.size === 1) {
     tch.drag = false; tch.long = false; tch.sx = e.clientX; tch.sy = e.clientY;
     tch.timer = setTimeout(() => {               // held still: a right-click (put the tool down)
@@ -10917,6 +11341,7 @@ canvas.addEventListener('pointermove', e => {
     nudgeScreen(-(mx1 - mx0) / cam.zoom, -(my1 - my0) / cam.zoom);
     return;
   }
+  if (laserHeld && fingers.size === 1) { laserAt = [e.clientX, e.clientY]; f.x = e.clientX; f.y = e.clientY; return; }
   if (!tch.drag && Math.hypot(e.clientX - tch.sx, e.clientY - tch.sy) > 10) { tch.drag = true; clearTimeout(tch.timer); cancelHold(); }
   if (tch.drag && !tch.long) { if (camRide && !game.flying && fingers.size < 2) camRide = null; nudgeScreen(-(e.clientX - f.x) / cam.zoom, -(e.clientY - f.y) / cam.zoom); }
   f.x = e.clientX; f.y = e.clientY;
@@ -10924,6 +11349,7 @@ canvas.addEventListener('pointermove', e => {
 function liftFinger(e, cancelled) {
   if (e.pointerType === 'mouse' || !fingers.delete(e.pointerId)) return;
   lastTouch = performance.now();
+  if (!fingers.size) laserHeld = false;
   cancelHold();
   clearTimeout(tch.timer);
   if (fingers.size || cancelled || tch.drag || tch.long) return;
@@ -10932,6 +11358,7 @@ function liftFinger(e, cancelled) {
 canvas.addEventListener('pointerup', e => liftFinger(e, false));
 canvas.addEventListener('pointercancel', e => liftFinger(e, true));
 function touchTap(x, y) {
+  if (game.aiming && !centreAim()) { const sh = shipAt(x, y); if (sh) { tch.pending = null; act({ t: 'fire', ship: sh.n, w: game.aimKind || 'missile' }); return; } }
   const [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy);
   if ((game.tool || (game.aiming && !centreAim())) && inb(tx, ty)) {
     const p = tch.pending;
@@ -13052,7 +13479,7 @@ function start() {
     // catch up at most 3 steps a frame: a slow phone that can't keep up runs the game a little slower,
     // instead of piling up more and more steps each frame until it freezes
     if (NET.on) acc = NET.frame(acc, step);         // a shared world: the host keeps time (mp.js)
-    else for (let n = 0; acc >= step && n < 3; n++) { acc -= step; feedSteer(); simTick(step); }
+    else for (let n = 0; acc >= step && n < 3; n++) { acc -= step; feedSteer(); feedLaser(); simTick(step); }
     if (acc > step) acc = step;
     // The sim steps 20 times a second, the screen 60+. Draw the world `lead` seconds past the last step
     // (game.time moved forward just for the drawing), so the sun, moon, planets, trucks and trains glide
@@ -13077,7 +13504,7 @@ function start() {
 }
 
 // handy for debugging/testing in the browser console
-window.__game = { RFX, shuttleAt, padWorld, launchRocket, predictPath, moonAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, FLY_MOON, moonColony: (x = moonGridX, y = moonGridY, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), moonGridX, moonGridY, MOON_X0, MOON_Y0, MOON_S, onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, makeStation, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, moonBiomeAt, moonBiome, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing };
+window.__game = { RFX, shuttleAt, padWorld, launchRocket, predictPath, moonAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, FLY_MOON, moonColony: (x = moonGridX, y = moonGridY, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), moonGridX, moonGridY, MOON_X0, MOON_Y0, MOON_S, onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, makeStation, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, moonBiomeAt, moonBiome, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing, feedLaser, toggleLaser, fusionBlast, laserState: () => ({ laserMode, laserHeld }) };
 init();
 
 // ?perf (remembered on this device until ?perf=0): a speed meter in the corner, to find out what makes a phone lag.
