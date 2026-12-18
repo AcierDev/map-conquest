@@ -208,7 +208,8 @@ const CFG = {
   // and a fusion drive that throws it out far faster, so a full tank lasts ve x wet / thrust = 167 s at full throttle
   // and is worth ve x ln(4/3) = 1150 tiles/s: the Moon to Earth orbit, down and back up, with fuel to spare.
   // Its hull takes a harder landing than a rocket's (`land`), and it can set down on water.
-  warship: { dockR: 3, build: 600, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 0.5, size: 8.5,
+  // heReserve: the helium-3 a dock leaves in its country for each fusion plant there: it refuels only from what's above that
+  warship: { dockR: 3, heReserve: 100, build: 600, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 0.5, size: 8.5,
     flight: { dry: 3, wet: 1, ve: 4000, thrust: 24, turn: 1.5, land: { v: 4, vh: 4 } },
     // The laser. It reaches the ground from low orbit (`alt` tiles above the rim at most) or flying over the world.
     // Held on, its spot sweeps after your aim at `sweep` tiles a second, burning a trench R tiles either side (the
@@ -2640,7 +2641,8 @@ function drawDock(b, z) {
   if (!owner[b.i]) return;
   const by = sy + dh / 2 + 4, w = dw * 0.55, h = Math.max(3, z * 0.16);
   const txt = b.paused ? 'Paused' : st === 'none' ? 'No warship' : st === 'building' ? (b.stall ? `Waiting for ${b.stall === 'power' ? 'power' : b.stall}` : `Building ${Math.floor(k.built * 100)}%`)
-    : st === 'fuelling' ? (b.stall === 'helium' ? 'Waiting for helium-3' : `Helium-3 ${Math.floor(k.fuel / S.tank * 100)}%`) : 'Warship ready';
+    : st === 'fuelling' ? (b.stall === 'helium' ? 'Waiting for helium-3' : b.stall === 'reserve' ? 'Saving helium-3 for power' : `Helium-3 ${Math.floor(k.fuel / S.tank * 100)}%`) : 'Warship ready';
+  if (z < CFG.detailZoom) return;                  // (further out, the base's name sits here: the card says what it's doing)
   if (k && st !== 'ready') {
     const f = st === 'building' ? k.built : k.fuel / S.tank;
     ctx.fillStyle = 'rgba(20,26,37,0.85)'; ctx.fillRect(sx - w / 2 - 1, by - 1, w + 2, h + 2);
@@ -2657,6 +2659,8 @@ function drawDock(b, z) {
 // takes, each moment, that moment's share of the whole cost; short of any of it, it waits (b.stall says what for).
 // Built, it takes helium-3 from the country into its tank. Every screen steps this the same way (lockstep).
 const DOCK_SPAN = { w: 5, h: 2 };                 // the open ground a dock needs round it, in tiles (its deck and the ship)
+// is tile (x, y) under a star dock's deck (where the warship lies)? Drawing only: rocks aren't drawn there
+const underDock = (x, y) => game.buildings.some(b => b.type === 'dock' && Math.abs(b.i % W - x) <= DOCK_SPAN.w && Math.abs(((b.i / W) | 0) - y) <= DOCK_SPAN.h);
 const shipState = b => !b.ship ? 'none' : b.ship.built < 1 ? 'building' : b.ship.fuel < CFG.warship.tank - 0.01 ? 'fuelling' : 'ready';
 function stepDocks(c, dt) {
   const S = CFG.warship;
@@ -2681,13 +2685,15 @@ function stepDocks(c, dt) {
       continue;
     }
     if (k.fuel < S.tank) {                         // on its dock: the tank fills from the country's helium-3
-      const take = Math.min(S.refuel * dt, S.tank - k.fuel, Math.max(0, c.res.helium || 0));
+      const keep = heKeep(c), take = Math.min(S.refuel * dt, S.tank - k.fuel, Math.max(0, (c.res.helium || 0) - keep));
       if (take > 0) { k.fuel += take; c.res.helium -= take; b.useHe = dt > 0 ? take / dt : 0; }
-      else b.stall = 'helium';
+      else b.stall = keep > 0 && (c.res.helium || 0) > 0.5 ? 'reserve' : 'helium';
       if (k.fuel >= S.tank - 1e-6) { k.fuel = S.tank; floatText(b.i % W + 0.5, ((b.i / W) | 0) - 3, `Warship ${k.n} fuelled`, '#ff8a2a'); }
     }
   }
 }
+// the helium-3 a dock must leave for the country's fusion plants
+const heKeep = c => CFG.warship.heReserve * ((c.pw && c.pw.fusions) || 0);
 // what a dock building a warship wants shipped in: about a minute's worth of what it still needs
 function dockNeed(C, r) {
   const S = CFG.warship;
@@ -2701,7 +2707,7 @@ function startShip(b) {
   game.shipN = (game.shipN || 0) + 1;
   b.ship = { n: game.shipN, built: 0, fuel: 0, hp: 1 };
   b.paused = false;
-  tell(PID, `Warship ${b.ship.n} is going up at the star dock: about ${Math.round(CFG.warship.build / 60)} minutes on full power, paid as it's built`);
+  tell(PID, `Warship ${b.ship.n} is going up at the star dock: about ${secs(CFG.warship.build)} on full power, paid as it's built`);
 }
 // Launch: the warship lifts off its dock with what's in its tank (Moon ground, so it starts in the Moon's frame)
 function launchShip(b) {
@@ -4804,7 +4810,7 @@ function askFor(C, cost, what, at) {
   if (!goods.length) return toast(`${C.short} doesn't have enough ${short.length ? short[0][0] : 'resources'}`);
   if (!C.ask) C.ask = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
   for (const [r, n] of goods) C.ask[r] = Math.min(Math.max(storeOf(C, r), n), C.ask[r] + n);
-  const lack = goods.map(([r, n]) => `${Math.ceil(n - C.res[r])} ${r}`).join(' and ');
+  const lack = goods.map(([r, n]) => `${Math.ceil(n - C.res[r])} ${resWord(r)}`).join(' and ');
   let soon = Infinity;
   for (const L of game.links) {
     if (!L.cargo || liveCountry(L.to) !== C || !goods.some(([r]) => L.cargo[r] >= 1)) continue;
@@ -5013,7 +5019,9 @@ function canBuild(i, type) {
     if (!onMoon(i)) return 'Star docks only go on the Moon';
     const x = i % W, y = (i / W) | 0, D = DOCK_SPAN;
     const near = game.buildings.find(b => Math.abs(b.i % W - x) <= D.w && Math.abs(((b.i / W) | 0) - y) <= D.h);
-    if (near) return `Needs open ground: the warship lies across the dock, so nothing else can stand within ${D.w} tiles across or ${D.h} up and down`;
+    if (near) return `Needs open ground: the warship lies across the dock, so nothing else can stand in the ${2 * D.w + 1} x ${2 * D.h + 1} tiles round it`;
+    for (let dy = -D.h; dy <= D.h; dy++) for (let dx = -D.w; dx <= D.w; dx++)
+      if (!inb(x + dx, y + dy) || owner[idx(x + dx, y + dy)] !== owner[i]) return `Needs a clear patch of your own land ${2 * D.w + 1} tiles across and ${2 * D.h + 1} deep: grow your Moon land first`;
     if (!game.buildings.some(b => b.type === 'fusion' && owner[b.i] === owner[i])) return 'Build a fusion plant first: a star dock runs on fusion';
   }
   if (type === 'port' && !isCoastal(i)) return 'Ports must be on the coast';
@@ -5080,6 +5088,7 @@ function tryBuild(i, type) {
   noteSpend(C, cost);
   const before = empireCap();
   placeBuilding(i, type);
+  if (type === 'dock') { depCache.clear(); depMem = 0; }   // (looks only: the rocks under its deck stop being drawn)
   if (settlers) {                                  // they leave their old homes and live here now
     const nb = buildingAt(i), from = allCities().filter(b => b !== nb && countryAt(b.i) === C);
     const had = from.reduce((a, b) => a + (b.pop || 0), 0);
@@ -6922,6 +6931,12 @@ const inMoonGrid = (x, y) => y >= MOON_Y0 - 1 && y <= H + 1 && x >= MOON_X0 - 1 
 function moonToWorld(gx, gy) {
   const F = moonFrame(), lx = gx - moonGridX, ly = gy - moonGridY;
   return [F.x + lx * F.c - ly * F.s, F.y + lx * F.s + ly * F.c];
+}
+// your building on the Moon at grid point (gx, gy), the tap's tile or (a star dock) anywhere on its deck
+function moonBuildingAt(gx, gy) {
+  const tx = Math.floor(gx), ty = Math.floor(gy);
+  return game.buildings.find(b => onMoon(b.i) && mineOf(b) && (b.type === 'dock'
+    ? Math.abs(b.i % W - tx) <= 3 && Math.abs(((b.i / W) | 0) - ty) <= 1 : b.i === idx(tx, ty))) || null;
 }
 function worldToMoon(wx, wy) {
   const F = moonFrame(), dx = wx - F.x, dy = wy - F.y;
@@ -8809,7 +8824,7 @@ function paintDeposits(g, x0, y0, x1, y1, s, devK, map) {
   };
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {     // row by row, so nearer rows overlap the ones behind
     const i = idx(x, y), dep = depositOf[i];
-    if (dep < 0 || building[i]) continue;
+    if (dep < 0 || building[i] || underDock(x, y)) continue;
     const t = deposits[dep].type;
     if (t === 'ice') continue;
     if (t === 'helium') {                          // glitter dust: no rocks, just sparkling grains (they twinkle in drawUraniumGlow)
@@ -10175,6 +10190,7 @@ function keepAboveCard(o) {
   const want = ($('topbar').offsetHeight + top) / 2;   // halfway between the top bar and the card
   flyCam(cam.x, cam.y + (sy - want) / cam.zoom, cam.zoom, 0.35);
 }
+const resWord = r => (r === 'helium' ? 'helium-3' : r);   // a resource as players read it
 const secs = s => s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${Math.ceil(s)}s`;
 const listRes = (o, keys = ['wood', 'stone', 'iron', 'people']) => keys.filter(r => (o[r] || 0) >= 1).map(r => `${Math.floor(o[r])} ${r}`).join(' · ');
 // The card: everything there is to know about the thing you clicked, refreshed ten times a second.
@@ -10451,7 +10467,7 @@ function cardBuilding(b, ui) {
       const S = CFG.warship, k = b.ship, st = shipState(b), on = !b.paused;
       if (st === 'none') {
         hero('Warship', 'None yet', 'd');
-        note(`A fusion warship takes ${fmtNum(S.cost.iron)} iron, ${fmtNum(S.cost.stone)} stone and ${fmtNum(S.cost.uranium)} uranium in all, paid a little at a time over about ${Math.round(S.build / 60)} minutes on full power. Shuttles and trains bring what ${c.short} is short of.`);
+        note(`A fusion warship takes ${fmtNum(S.cost.iron)} iron, ${fmtNum(S.cost.stone)} stone and ${fmtNum(S.cost.uranium)} uranium in all, paid a little at a time over about ${secs(S.build)} on full power. Shuttles and trains bring what ${c.short} is short of.`);
         button('Build a warship', 'dockbuild');
       } else if (st === 'building') {
         const left = (1 - k.built) * S.build / Math.max(0.05, c.sat ?? 1);
@@ -10467,6 +10483,7 @@ function cardBuilding(b, ui) {
         bar(k.fuel / S.tank, st === 'ready' ? '' : 'power');
         row('Helium-3', `${fmtNum(Math.floor(k.fuel))} / ${S.tank}${b.useHe > 0 ? ` · +${b.useHe.toFixed(2)}/s` : ''}`, b.useHe > 0 ? 'g' : '');
         if (on && st === 'fuelling' && b.stall === 'helium') warn(`No helium-3 in ${c.short}: mine it with a helium-3 extractor`);
+        if (on && st === 'fuelling' && b.stall === 'reserve') warn(`Keeping ${fmtNum(heKeep(c))} helium-3 for ${c.short}'s fusion power: it refuels from what's mined above that`);
         button(st === 'ready' ? 'Launch the warship' : `Launch with ${Math.round(k.fuel / S.tank * 100)}% fuel`, 'docklaunch', k.fuel >= 1);
         note('It flies like a rocket, on helium-3. Fly it to Earth and park it in low orbit. To refuel, land it back on an empty star dock of yours.');
       }
@@ -10704,11 +10721,14 @@ function compactCard(o) {
         } else if (st === 'building') {
           stat('clock', `Warship ${k.n} · ${pct(k.built)}`, b.stall ? 'r' : 'p');
           if (b.stall && !b.paused) stat('warn', b.stall === 'power' ? 'No power' : `Needs ${b.stall}`, 'r');
+          else if (!b.paused) stat('clock', `About ${secs((1 - k.built) * S.build / Math.max(0.05, c.sat ?? 1))} left`, 'p');
+          stat('iron', `To pay: ${Object.keys(S.cost).map(r => `${fmtNum(S.cost[r] * (1 - k.built))} ${r}`).join(' · ')}`, 'd');
           if (mine) button(b.paused ? 'Resume the dock' : 'Pause the dock', 'dockpause', '', '', k.built);
         } else {
           stat('rocket', st === 'ready' ? `Warship ${k.n} ready` : `Warship ${k.n} refuelling`, st === 'ready' ? 'g' : 'p');
           stat('helium', `${fmtNum(Math.floor(k.fuel))} / ${S.tank}`, st === 'ready' ? 'g' : 'p');
           if (b.stall === 'helium' && !b.paused) stat('warn', 'No helium-3', 'r');
+          if (b.stall === 'reserve' && !b.paused) stat('warn', 'Saving helium-3 for power', 'r');
           if (mine && k.fuel >= 1) button(st === 'ready' ? 'Launch the warship' : `Launch · ${pct(k.fuel / S.tank)} fuel`, 'docklaunch', 'gold');
         }
         lowPower();
@@ -11144,7 +11164,12 @@ function clickAt(btn, x, y) {
     if (kindOf(fl) === 'flight') { if (game.flying !== fl) { takeRocket(fl); toast(`Flying ${vName(fl).toLowerCase()}. Space: engine on / off · E / Q: throttle · A / D: turn`); } return; }
     const [wx, wy] = toWorld(x, y);
     const body = bodyUnder(wx, wy);
-    if (body && cam.follow !== body.id) { followBody(body.id); return; }
+    if (body && cam.follow !== body.id) {
+      const pb = body.id === 'moon' ? moonBuildingAt(...worldToMoon(wx, wy)) : null;   // (your building there: its card too, not just the lock)
+      followBody(body.id);
+      if (pb) inspect(pb);
+      return;
+    }
     if (!body && worldLockable() && overWorld(wx, wy)) { lockWorld(); return; }
   }
   // a rival's name on the map (or its shield): its card, to offer a truce or break one
@@ -11272,6 +11297,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) keys.
 
 // Esc: let go of whatever you're doing
 function cancelAll() {
+  if ((game.tool || game.aiming) && !menuOpen) { setTool(null); setAiming(false); return; }   // (the next Esc lets go of the view)
   if (game.flying && !game.tool && !menuOpen && !game.aiming) {
     parkRocket();
   }
@@ -12282,7 +12308,7 @@ const BUILD_TIPS = {
   nuke: () => `${say('Press K, then click', 'Tap Nuke, then tap')} a target. Wipes out everything nearby, yours too.`,
   drill: () => `Goes on polar ice or Moon ice. Makes rocket fuel for a launch pad.`,
   pad: () => `Builds rockets. Ice drills fuel them.`,
-  dock: () => `The late-game goal: builds fusion warships. Only on the Moon, on open ground, once you have a fusion plant.`,
+  dock: () => `The late-game goal: builds fusion warships. Only on the Moon, once you have a fusion plant, on a clear patch of your land ${2 * DOCK_SPAN.w + 1} tiles across and ${2 * DOCK_SPAN.h + 1} deep.`,
 };
 const tipTitle = s => typeof s.title === 'function' ? s.title() : s.title;
 function tipFinish(s, key) {
@@ -12715,7 +12741,7 @@ function updateHoverTip() {
   }
   if (!game.tool && blueprint) {
     const plan = pastePlan(t.x, t.y), n = blueprint.items.length;
-    const costTxt = Object.entries(plan.cost).map(([r, v]) => `${v} ${r}`).join(' · ') || 'nothing';
+    const costTxt = Object.entries(plan.cost).map(([r, v]) => `${v} ${resWord(r)}`).join(' · ') || 'nothing';
     const miss = missingFor(plan.cost, countryAt(t.i) || activeCountry());
     placeTip(`<div class="t">Paste ${n} building${n > 1 ? 's' : ''}: press C</div>
       <div class="${plan.fit === n ? 'g' : 'r'}">${plan.fit} of ${n} fit here</div>
@@ -12742,7 +12768,7 @@ function updateHoverTip() {
   const cost = totalCost(type, plan, t.i);
   const TC = countryAt(t.i);
   const miss = missingFor(cost, TC || activeCountry());
-  const costTxt = Object.entries(cost).map(([r, n]) => `${n} ${r}`).join(' · ');
+  const costTxt = Object.entries(cost).map(([r, n]) => `${n} ${resWord(r)}`).join(' · ');
   const have = !why && building[t.i] ? buildingAt(t.i).type : null;
   let html = `<div class="t">${bdef.vehicle ? `Launch a ${bdef.name.toLowerCase()}` : have ? `Upgrade ${CFG.buildings[have].name} → ${bdef.name}` : `Place ${bdef.name}`}</div>`;
   if (why) {                                       // can't go here: just say why, nothing about what it would have done
@@ -12804,9 +12830,10 @@ function updateHoverTip() {
     html += `<div class="g">Holds ${CFG.rocket.tank} rocket fuel and builds rockets</div>`;
     html += `<div class="d">Ice drills within ${CFG.buildings.drill.reach} tiles of its pipes join its network and pump fuel here. Each rocket takes ${CFG.rocket.iron} iron, then ${CFG.rocket.tank} fuel.</div>`;
   } else if (type === 'port') html += `<div class="d">Must be on the coast. Launch boats from it.</div>`;
-  else html += `<div class="d">Links to your nearest station by rail.</div>`;
+  else if (type === 'dock') html += `<div class="d">Builds fusion warships and refuels them with helium-3. Needs a clear patch of your own land ${2 * DOCK_SPAN.w + 1} tiles across and ${2 * DOCK_SPAN.h + 1} deep, and a fusion plant.</div>`;
+  else if (type === 'station') html += `<div class="d">Links to your nearest station by rail.</div>`;
   html += `<div class="d">Cost: ${costTxt}${bdef.people ? ` · ${bdef.people} people` : ''}${plan && plan.extra ? ' (incl. track)' : ''}${TC ? ', paid by ' + TC.short : ''}</div>`;
-  if (miss) html += `<div class="r">Not enough ${miss}</div>`;
+  if (miss) html += `<div class="r">Not enough ${resWord(miss)}</div>`;
   else if (bdef.people && TC && freePeople(TC) < bdef.people) html += `<div class="r">Needs ${bdef.people} free people</div>`;
   tip.innerHTML = html;
   tip.classList.toggle('bad', !!(why || miss));
@@ -13344,6 +13371,19 @@ function drawWorkedRange(type, kinds, z, { x0, y0, x1, y1 }) {
   const mine = game.buildings.filter(b => owner[b.i] === ME + 1 && HARVESTS[b.type] && HARVESTS[b.type].some(k => kinds.includes(k)));
   if (mine.length) unionRings(mine.map(b => ringAt(b.i, CFG.collectorReach, z)), { color: 'rgba(255,255,255,0.45)', dash: [3, 6] });
 }
+// placing a star dock: the whole patch it needs, each tile green if it's clear ground of yours, red if not
+function drawDockSpan(i, z) {
+  const D = DOCK_SPAN, x = i % W, y = (i / W) | 0;
+  for (let dy = -D.h; dy <= D.h; dy++) for (let dx = -D.w; dx <= D.w; dx++) {
+    if (!inb(x + dx, y + dy)) continue;
+    const t = idx(x + dx, y + dy), ok = owner[t] && owner[t] === owner[i] && !building[t];
+    const [sx, sy] = toScreen(x + dx, y + dy);
+    ctx.fillStyle = ok ? 'rgba(123,211,137,0.22)' : 'rgba(255,122,107,0.35)'; ctx.fillRect(sx, sy, z, z);
+  }
+  const [ax, ay] = toScreen(x - D.w, y - D.h);
+  ctx.strokeStyle = 'rgba(255,179,71,0.9)'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+  ctx.strokeRect(ax, ay, (2 * D.w + 1) * z, (2 * D.h + 1) * z); ctx.setLineDash([]);
+}
 function drawBuildPreview(z) {
   if (game.tool) drawWorkedTiles(game.tool, z);
   if (!game.tool || !mouse.in) return;
@@ -13372,6 +13412,7 @@ function drawBuildPreview(z) {
   if (HARVESTS[type]) drawHarvestPreview(t.i, type, z);
   if (type === 'mortar') reachRing(t.i, '#7bd389', z, [4, 5], CFG.weapons.shell.range);
   if (type === 'turret') reachRing(t.i, '#7bd389', z, [4, 5], CFG.turret.levels[0].range);
+  if (type === 'dock') drawDockSpan(t.i, z);
   if (CFG.buildings[type].defense) {              // what it would cover, and what your other air defenses already do
     unionRings(game.buildings.filter(b => b.type === 'airdef' && owner[b.i]).map(b => ringAt(b.i, CFG.airDefense.range, z)),
       { color: 'rgba(255,255,255,0.3)', dash: [3, 7] });
