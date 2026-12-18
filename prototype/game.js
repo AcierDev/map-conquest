@@ -63,7 +63,7 @@ const CFG = {
   // and at least this much if home has it: enough for a cabin and a camp.
   expeditionKit: { wood: 40, stone: 40 },
   // what one train / ship carries per trip. Goods and people ride the vehicle, so long routes deliver slower and later.
-  vehicles: { rail: { cargo: 30, people: 20 }, sea: { cargo: 80, people: 16 }, rocket: { cargo: 40, people: 15 } },   // a cargo ship holds most: slower than a train (9 vs 12 tiles/s), but carries well over twice as much
+  vehicles: { rail: { cargo: 30, people: 20 }, sea: { cargo: 80, people: 16 }, rocket: { cargo: 2500, people: 15 } },   // a cargo ship holds more than a train: slower (9 vs 12 tiles/s), but carries well over twice as much. A supply shuttle (rocket) carries far more again, a whole nuclear plant's iron and uranium in one run, but only as often as its pad fuels it
   // Smart shipments: each country wants `base` of each resource in stock (or `keep` x its storage, if that's more);
   // an ice colony (polar ice, drills or a launch pad) wants `ice` on top. Trains and ships carry goods from countries
   // with more than they want to the ones down the line that are short (see loadAt).
@@ -163,8 +163,8 @@ const CFG = {
     // baked at furnace heat to drive the gas out, so one extractor takes a whole nuclear plant's output
     extractor: { cat: 'Resources', name: 'Helium-3 extractor', cap: 0, unlock: 1500, moon: true, cost: { stone: 200, iron: 150 }, use: 2400, on: ['helium'],
                desc: 'Build it on a helium-3 deposit (only on the Moon): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant\'s worth. No power, no output.' },
-    pad:     { cat: 'Transport', name: 'Launch pad', cap: 0, unlock: 800, cost: { stone: 80, iron: 60 }, store: { stone: 100, iron: 150 },
-               desc: 'Has its own depot (100 stone, 150 iron). Builds a rocket at once, for 100 iron, whenever it has none and you have the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad to pause or resume it.' },
+    pad:     { cat: 'Transport', name: 'Launch pad', cap: 0, unlock: 800, cost: { stone: 80, iron: 60 }, store: { stone: 100, iron: 150 }, moonStore: { stone: 500, iron: 2500, uranium: 150 },
+               desc: 'Has its own depot (100 stone, 150 iron; on the Moon 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad to pause or resume it.' },
   },
   // Rockets: a launch pad with no rocket builds one at once for `iron`, as soon as the country has that much on top of
   // `ironReserve` (kept back so your mortars keep firing). Then the ice drills on the pad's pipe network pump fuel into its
@@ -3798,7 +3798,8 @@ function recomputeBuildings() {
       c.capBase += unpoweredHousing(lvl) * k + (b.garrison || 0); c.pw.capPow += poweredHousing(lvl) * k;   // (a garrison: the ?garrison cheat)
       c.pw.cities++; c.pw.cityStore += levelDef(lvl).store * k;
     }
-    if (def.store) for (const r in def.store) c.pw.depot[r] = (c.pw.depot[r] || 0) + def.store[r];
+    const dep = def.moonStore && onMoon(b.i) ? def.moonStore : def.store;   // (a Moon pad: a big depot for the shuttles' loads)
+    if (dep) for (const r in dep) c.pw.depot[r] = (c.pw.depot[r] || 0) + dep[r];
     if (def.use) c.pw.need += def.use;
     if (b.type === 'burner') c.pw.burners++;
     if (b.type === 'solar') c.pw.solar++;
