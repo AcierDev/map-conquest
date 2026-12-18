@@ -53,7 +53,7 @@ const CFG = {
   // People above a country's housing die off slowly (`shrink` = share of the excess per second).
   settlement: { reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, unpowered: 300, shellFloor: 0.1,
                 levels: [{ name: 'Village', housing: 120, zone: 5, store: 1 },
-                         { name: 'Town', housing: 300, zone: 6, store: 2, cost: { wood: 100, stone: 100 } },
+                         { name: 'Town', housing: 300, zone: 6, store: 2, cost: { wood: 100, stone: 100 }, moonCost: { stone: 100, iron: 100 } },
                          { name: 'City', housing: 700, zone: 8, store: 4, cost: { stone: 300, iron: 80 } },
                          { name: 'Metropolis', housing: 1600, zone: 10, store: 8, cost: { stone: 900, iron: 300 } },
                          { name: 'Megacity', housing: 4000, zone: 12, store: 16, cost: { stone: 2500, iron: 1000 } },
@@ -110,7 +110,7 @@ const CFG = {
     // the one housing building: every person lives in one. See CFG.settlement for levels, power, zones and storage.
     settlement: { cat: 'Housing', name: 'Settlement', unlock: 0, cost: { wood: 100, stone: 100 }, moonCost: { stone: 100, iron: 100 }, people: 20,
                desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them.' },
-    station: { cat: 'Transport', name: 'Station', cap: 0,  unlock: 0, cost: { wood: 50, stone: 50 },
+    station: { cat: 'Transport', name: 'Station', cap: 0,  unlock: 0, cost: { wood: 50, stone: 50 }, moonCost: { stone: 50, iron: 50 },
                desc: 'Launch trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.' },
     port:    { cat: 'Transport', name: 'Port',    cap: 0,  unlock: 0, cost: { wood: 60, stone: 60 },
                desc: 'On the coast. Launch boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.' },
@@ -120,7 +120,7 @@ const CFG = {
                desc: 'Click your own coast, then the land across the water. Costs stone for every tile of water it crosses, and each tile costs more than the last, so long bridges get expensive fast. Joins the land on both ends into one country; trucks drive over it and rail follows it. A bridge to free land claims the tile it lands on.' },
     // vehicles: not buildings, and not in the build menu. Launch on a station's (truck) or port's (boat) card: it rolls
     // out from there with settlers and a starter package, and you drive it to found a colony (see launchVehicle).
-    truck:   { cat: 'Vehicles', name: 'Truck', vehicle: 'station', unlock: 0, cost: { wood: 20, stone: 10 },
+    truck:   { cat: 'Vehicles', name: 'Truck', vehicle: 'station', unlock: 0, cost: { wood: 20, stone: 10 }, moonCost: { stone: 10, iron: 20 },
                desc: 'Launched from a station. Drive it to free land and settle: the colony gets its own station, with rail back along the road the truck took.' },
     boat:    { cat: 'Vehicles', name: 'Boat', vehicle: 'port', unlock: 0, cost: { wood: 30 },
                desc: 'Launched from a port. Sail it to free land and settle: the colony gets its own port, with a shipping lane back along the way the boat sailed.' },
@@ -232,7 +232,7 @@ const CFG = {
   mortarReserve: 20,           // your mortars fire by themselves, but not below this much iron
   weapons: {
     shell:   { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 0.05, speed: 9, minDur: 1.4, arc: 0.6, cost: { iron: 5 } },
-    missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 5, kill: 0.05, hpHit: 0.2, speed: 14, minDur: 3.5, arc: 0.35, cost: { wood: 10, iron: 60 } },
+    missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 5, kill: 0.05, hpHit: 0.2, speed: 14, minDur: 3.5, arc: 0.35, cost: { wood: 10, iron: 60 }, moonCost: { iron: 70 } },   // no wood on the Moon
     // a nuclear bomb: `wipe` destroys every building in the blast, cities included, and kills everyone living there;
     // `noIntercept`: air defense can't touch it
     nuke:    { name: 'Nuclear bomb', range: 220, reload: 90, radius: 16, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { iron: 200, uranium: 50 } },
@@ -1945,7 +1945,7 @@ function aiThink(n) {
   }
   // grow up: a nearly full nation upgrades its smallest city (paying the iron part of the cost)
   if (n.people >= n.cap * A.upgradeAt && towns.length) {
-    const low = towns.reduce((a, b) => (cityLevel(a) <= cityLevel(b) ? a : b)), step = upgradeStep(cityLevel(low));
+    const low = towns.reduce((a, b) => (cityLevel(a) <= cityLevel(b) ? a : b)), step = upgradeStep(cityLevel(low), low.i);
     const iron = step ? step.cost.iron || 0 : 0;
     if (step && cityLevel(low) < A.maxLevel && (n.iron || 0) >= iron) { n.iron -= iron; low.up = cityLevel(low) + 1; low.bump = game.time; game.bldDirty = true; }
   }
@@ -2063,7 +2063,7 @@ function aiFire() {
     if (!k || !def.weapon || (b.ready || 0) > game.time) continue;
     const n = game.nations[k - 1], Wp = CFG.weapons[def.weapon];
     if (!n.alive || (def.weapon === 'missile' && !n.hostile)) continue;
-    if ((n.iron || 0) < (Wp.cost.iron || 0)) continue;              // can't afford the shot: same price as yours
+    if ((n.iron || 0) < (shotCost(Wp, b.i).iron || 0)) continue;    // can't afford the shot: same price as yours
     const bx = b.i % W + 0.5, by = ((b.i / W) | 0) + 0.5;
     let tgt = null, bd = Wp.range;
     for (const e of game.expeditions) { const d = Math.hypot(e.x - bx, e.y - by); if (!e.done && d < bd && !truceNP(n.id, e.player ?? 0)) { bd = d; tgt = [e.x, e.y]; } }
@@ -2078,7 +2078,7 @@ function aiFire() {
     }
     if (!tgt) continue;
     launchShot(b, tgt[0], tgt[1], def.weapon, n);
-    n.iron -= Wp.cost.iron || 0;
+    n.iron -= shotCost(Wp, b.i).iron || 0;
     b.rd = Wp.reload * A.reloadMult[def.weapon]; b.ready = game.time + b.rd;
     if (!n.hostile) {                              // opening fire on you is war: from now on your mortars fire back
       n.hostile = true;
@@ -3639,10 +3639,11 @@ const unpoweredHousing = lvl => Math.min(levelDef(lvl).housing, CFG.settlement.u
 const poweredHousing = lvl => Math.max(0, levelDef(lvl).housing - CFG.settlement.unpowered);   // only fills with power
 const zoneOf = b => levelDef(cityLevel(b)).zone;
 // going from `lvl` to lvl + 1: { add: housing added, pow: how much of it runs on power, cost }, or null at the top
-function upgradeStep(lvl) {
+// (on tile i: a level with a moonCost has its own recipe on the Moon, where there's no wood)
+function upgradeStep(lvl, i = -1) {
   if (lvl >= CITY_MAX()) return null;
   const a = levelDef(lvl), b = levelDef(lvl + 1);
-  return { add: b.housing - a.housing, pow: poweredHousing(lvl + 1) - poweredHousing(lvl), cost: b.cost };
+  return { add: b.housing - a.housing, pow: poweredHousing(lvl + 1) - poweredHousing(lvl), cost: i >= 0 && onMoon(i) && b.moonCost || b.cost };
 }
 // how much of its powered housing a country can fill right now (0..1): its cities share the spare power evenly
 const poweredShare = c => c && c.pw && c.pw.capPow > 0 ? clamp((c.powCap || 0) / c.pw.capPow, 0, 1) : 0;
@@ -3703,7 +3704,7 @@ function crowdingCity(i) {
 function upgradeCity(b) {
   const c = countryAt(b.i);
   if (!c || b.type !== 'settlement') return;
-  const lvl = cityLevel(b), step = upgradeStep(lvl), S = CFG.settlement;
+  const lvl = cityLevel(b), step = upgradeStep(lvl, b.i), S = CFG.settlement;
   if (!step) return toast(`A ${levelName(lvl, b.i)} is as big as a city gets`);
   if (missingFor(step.cost, c)) return askFor(c, step.cost, `${levelName(lvl + 1, b.i)} upgrade`, tileCenter(b.i));   // the rest of the empire ships it in
   for (const [r, n] of Object.entries(step.cost)) c.res[r] -= n;
@@ -3892,7 +3893,7 @@ function recomputeBuildings() {
     if (b.type === 'solar') c.pw.solar++;
     if (b.type === 'nuclear') c.pw.nukes++;
     if (b.type === 'fusion') c.pw.fusions++;
-    if (AIMED_BY[b.type]) for (const [r, n] of Object.entries(CFG.weapons[AIMED_BY[b.type]].cost))   // a silo: keep a shot's worth in stock
+    if (AIMED_BY[b.type]) for (const [r, n] of Object.entries(shotCost(CFG.weapons[AIMED_BY[b.type]], b.i)))   // a silo: keep a shot's worth in stock
       c.pw.ammo[r] = Math.max(c.pw.ammo[r] || 0, n);
     if (b.type === 'drill') c.pw.drills++;
     if (b.type === 'pad') { c.pw.pads++; c.pw.padList.push(b); }
@@ -3938,7 +3939,9 @@ const crewOf = C => C.pw.workers + (isRocketCountry(C) ? CFG.supply.iceCrew : CF
 // its launch pads still need for the rockets they're assembling.
 function supplyWish(C) {
   const S = CFG.supply, w = { people: crewOf(C) };
+  const moon = moonCountry(C);
   for (const r of CARGO_RES) {
+    if (moon && r === 'wood') { w[r] = Math.min(roomFor(C, r), demandOf(C, r)); continue; }   // nothing up there needs wood: only what it asks for
     const store = storeOf(C, r);
     w[r] = Math.min(roomFor(C, r), Math.max(S.base[r], store * S.keep) + (isRocketCountry(C) ? S.ice[r] : 0) + (r === 'uranium' && C.pw.nukes ? S.nuke : 0) + (r === 'helium' && C.pw.fusions ? S.fusion : 0) + (C.pw.ammo[r] || 0) + demandOf(C, r));
   }
@@ -4232,6 +4235,7 @@ function canBuild(i, type) {
   const def = CFG.buildings[type];
   // The Moon has no camps or cabins: mining there starts with rigs, built straight on the rock
   if (onMoon(i) && (type === 'cabin' || type === 'camp')) return 'No camps on the Moon: build a mining rig on the rock';
+  if (onMoon(i) && type === 'burner') return 'No wood burners on the Moon: no trees, and no air to burn it in. Use solar or nuclear';
   if (type === 'rig' && !onMoon(i) && building[i]) {   // on a camp: upgrade it
     const have = buildingAt(i).type;
     if (have === 'rig') return 'Already a mining rig';
@@ -4267,9 +4271,12 @@ const costAt = (type, i) => { const d = CFG.buildings[type]; return i >= 0 && on
 function pricesOnMoon() {
   const t = mouse.in ? hoverTile() : null;
   if (t) return onMoon(t.i);
-  const C = activeCountry();
-  return !!C && C.tiles > 0 && C.box[1] >= MOON_Y0;
+  return moonCountry(activeCountry());
 }
+// a weapon's price per shot fired from tile i (the Moon has its own for some: no wood up there)
+const shotCost = (Wp, i) => i >= 0 && onMoon(i) && Wp.moonCost || Wp.cost;
+// is this country on the Moon? (a country is all on one world)
+const moonCountry = C => !!C && C.tiles > 0 && C.box[1] >= MOON_Y0;
 const shownCost = type => { const d = CFG.buildings[type]; return pricesOnMoon() && d.moonCost || d.cost; };
 // cost to put `type` on tile i: the ladder steps from whatever is there now, plus any track
 function totalCost(type, plan, i = -1) {
@@ -5335,7 +5342,7 @@ function launchState() {
   if (truceAt(idx(c.x, c.y), ME)) return { c, ok: false, inR: false, msg: `Truce with ${sideName(rivalAt(idx(c.x, c.y)))}: break it first to attack`, btn: 'Truce' };
   const { inR, ready } = pickWeapon(c.x, c.y, 'missile');
   if (!inR.length) return { c, ok: false, inR: false, msg: `Out of range: silos reach ${CFG.weapons.missile.range} tiles`, btn: 'Out of range' };
-  const o = ready || inR[0], C = countryAt(o.b.i), cost = Object.entries(o.Wp.cost);
+  const o = ready || inR[0], C = countryAt(o.b.i), cost = Object.entries(shotCost(o.Wp, o.b.i));
   const n = C ? Math.min(...cost.map(([r, k]) => Math.floor((C.res[r] || 0) / k))) : 0;
   if (!n) { const [r] = cost.find(([r, k]) => !C || (C.res[r] || 0) < k); return { c, ok: false, inR: true, msg: `Not enough ${r}: a missile costs ${cost.map(([r, k]) => k + ' ' + r).join(' + ')}`, btn: 'Fire' }; }
   if (!ready) return { c, ok: false, inR: true, msg: `Reloading: ${Math.ceil(Math.min(...inR.map(q => q.b.ready)) - game.time)} s`, btn: 'Reloading' };
@@ -5561,9 +5568,9 @@ function fireMissile(tx, ty, kind = 'missile') {
   const { inR, ready } = pickWeapon(tx, ty, kind);
   if (!inR.length) return toast(`Out of range: ${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles`);
   if (!ready) return toast(`Reloading: ${Math.ceil(Math.min(...inR.map(o => o.b.ready)) - game.time)}s`);
-  const s = ready.b, Wp = ready.Wp, C = countryAt(s.i), miss = missingFor(Wp.cost, C);
-  if (miss) return askFor(C, Wp.cost, Wp.name.toLowerCase(), tileCenter(s.i));   // trains and ships bring it in, storage room or not
-  for (const [r, n] of Object.entries(Wp.cost)) C.res[r] -= n;
+  const s = ready.b, Wp = ready.Wp, C = countryAt(s.i), price = shotCost(Wp, s.i), miss = missingFor(price, C);
+  if (miss) return askFor(C, price, Wp.name.toLowerCase(), tileCenter(s.i));   // trains and ships bring it in, storage room or not
+  for (const [r, n] of Object.entries(price)) C.res[r] -= n;
   // a powered weapon reloads slower when its country is short of power
   s.rd = Wp.reload / (CFG.buildings[s.type].use ? Math.max(0.25, C.sat) : 1);
   s.ready = game.time + s.rd; s.shots = (s.shots || 0) + 1;
@@ -7717,6 +7724,76 @@ function drawVehiclesFar(z) {
   ctx.fillStyle = '#f2c14e'; ctx.fill(crate);
 }
 
+// ---------- fronts: pushes (yours and other players') and raids (a nation's soldiers) ----------
+// Screen-only. The land a front took in the last moment glows along its outer rim, thicker and brighter the more
+// troops are still pushing there; pushes near each other on screen share one badge with their total (each click
+// is its own push, so a big player clicking a few times used to get a pile of overlapping badges).
+const FRONT_GLOW = 1.2;                            // seconds a tile's rim glows after it was taken
+const glowTiles = new Map();                       // tile -> { t, own, raid, f }: when it was taken, by whom, front
+const hitSeen = new WeakMap();                     // front -> the p.hit list already read (it's replaced each step)
+function drawFronts() {
+  const now = performance.now() / 1000, fronts = [];
+  const note = (f, ok, raid) => {
+    if (!f.hit || hitSeen.get(f) === f.hit) return;
+    hitSeen.set(f, f.hit);
+    for (const i of f.hit) if (ok(i) && !glowTiles.has(i)) glowTiles.set(i, { t: now, own: raid ? aiOf[i] : owner[i], raid, f });
+  };
+  for (const p of game.pushes) {
+    if (p.lx == null) { const [a, b] = nearestFrontier(p.tx, p.ty); p.lx = a; p.ly = b; }
+    if (p.mx == null) { p.mx = p.lx; p.my = p.ly; }
+    p.mx += (p.lx - p.mx) * 0.15; p.my += (p.ly - p.my) * 0.15;
+    const c = liveCountry(p.country), me1 = c ? c.player + 1 : -1;
+    note(p, i => owner[i] === me1, false);
+    fronts.push({ x: p.mx, y: p.my, n: p.budget, key: 'p' + me1 });
+  }
+  for (const r of game.raids) {
+    if (r.lx == null) continue;
+    if (r.mx == null) { r.mx = r.lx; r.my = r.ly; }
+    r.mx += (r.lx - r.mx) * 0.15; r.my += (r.ly - r.my) * 0.15;
+    note(r, i => aiOf[i] === r.n + 1, true);
+    fronts.push({ x: r.mx, y: r.my, n: r.budget, key: 'n' + r.n, nation: game.nations[r.n] });
+  }
+
+  // the glowing rim, drawn in map units (the map can be turned)
+  if (glowTiles.size) {
+    ctx.save();
+    ctx.translate(cw / 2, ch / 2); ctx.rotate(Math.atan2(cam.sin, cam.cos)); ctx.scale(cam.zoom, cam.zoom); ctx.translate(-cam.x, -cam.y);
+    for (const [i, g] of glowTiles) {
+      const age = now - g.t, cur = g.raid ? aiOf[i] : owner[i];
+      if (age > FRONT_GLOW || cur !== g.own) { glowTiles.delete(i); continue; }
+      const x = i % W, y = (i / W) | 0;
+      if (y >= MOON_Y0 - 1) continue;              // (Moon land is drawn on the turning Moon: no rim there)
+      const a = 1 - age / FRONT_GLOW, f = Math.min(1, Math.sqrt(Math.max(0, g.f.budget)) / 35);
+      const b = Math.max(0.2 + 0.35 * f, 1.5 / cam.zoom);
+      const hue = g.raid ? (game.nations[g.f.n]?.hex || '#e05050') : '#f2c14e', core = g.raid ? '#ffe2dc' : '#fff0be';
+      for (const [dx, dy] of DIRS4) {
+        const nx = x + dx, ny = y + dy;
+        if (inb(nx, ny) && (g.raid ? aiOf[idx(nx, ny)] : owner[idx(nx, ny)]) === g.own) continue;
+        const rx = dx === 1 ? x + 1 - b : x, ry = dy === 1 ? y + 1 - b : y, rw = dx ? b : 1, rh = dy ? b : 1;
+        ctx.globalAlpha = a * (0.3 + 0.2 * f); ctx.fillStyle = hue; ctx.fillRect(rx - b, ry - b, rw + 2 * b, rh + 2 * b);
+        ctx.globalAlpha = a; ctx.fillStyle = core; ctx.fillRect(rx, ry, rw, rh);
+      }
+    }
+    ctx.restore();
+  }
+
+  // one badge per front: pushes of the same player (or soldiers of the same nation) close together on screen merge
+  const groups = [], GAP = 220;
+  for (const f of fronts) {
+    const [sx, sy] = toScreen(f.x, f.y);
+    const g = groups.find(g => g.key === f.key && Math.abs(g.sx - sx) < GAP && Math.abs(g.sy - sy) < GAP * 0.6);
+    const n = Math.max(0, f.n), wt = n + 1;          // (troop-weighted middle)
+    if (g) { g.sx = (g.sx * g.wt + sx * wt) / (g.wt + wt); g.sy = (g.sy * g.wt + sy * wt) / (g.wt + wt); g.wt += wt; g.n += n; }
+    else groups.push({ key: f.key, sx, sy, n, wt, nation: f.nation });
+  }
+  for (const g of groups) {
+    const y = g.sy - 14, w = g.nation
+      ? pill(g.sx, y, `${Math.ceil(g.n)}`, { fg: '#fff', bg: 'rgba(60,16,16,0.92)', border: g.nation.hex, size: 13, bold: 800, dot: g.nation.hex })
+      : pill(g.sx, y, `${Math.ceil(g.n)}`, { fg: '#f2c14e', border: '#f2c14e', size: 13, bold: 800, dot: '#141a25' });
+    if (SPR.person.complete) ctx.drawImage(SPR.person, g.sx - w / 2 + 3, y - 9, 18, 18);
+  }
+}
+
 function render() {
   const z = cam.zoom;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -7788,26 +7865,8 @@ function render() {
   drawCountryLabels(z);
 
 
-  // pushes: gold number at the advancing edge
-  for (const p of game.pushes) {
-    if (p.lx == null) { const [a, b] = nearestFrontier(p.tx, p.ty); p.lx = a; p.ly = b; }
-    if (p.mx == null) { p.mx = p.lx; p.my = p.ly; }
-    p.mx += (p.lx - p.mx) * 0.15; p.my += (p.ly - p.my) * 0.15;
-    const [sx, sy] = toScreen(p.mx, p.my);
-    const label = `${Math.ceil(p.budget)}`;
-    const w = pill(sx, sy, label, { fg: '#f2c14e', border: '#f2c14e', size: 13, bold: 800, dot: '#141a25' });
-    if (SPR.person.complete) ctx.drawImage(SPR.person, sx - w / 2 + 3, sy - 9, 18, 18);
-  }
-
-  // a nation's soldiers pushing into your land: the number left, at the advancing edge
-  for (const r of game.raids) {
-    if (r.lx == null) continue;
-    if (r.mx == null) { r.mx = r.lx; r.my = r.ly; }
-    r.mx += (r.lx - r.mx) * 0.15; r.my += (r.ly - r.my) * 0.15;
-    const [sx, sy] = toScreen(r.mx, r.my), n = game.nations[r.n];
-    const w = pill(sx, sy, `${Math.ceil(r.budget)}`, { fg: '#fff', bg: 'rgba(60,16,16,0.92)', border: n.hex, size: 13, bold: 800, dot: n.hex });
-    if (SPR.person.complete) ctx.drawImage(SPR.person, sx - w / 2 + 3, sy - 9, 18, 18);
-  }
+  // pushes and raids: the land just taken glows along its outer rim, one badge per front (see drawFronts)
+  drawFronts();
 
   // expeditions
   for (const e of game.expeditions) {
@@ -9383,7 +9442,7 @@ function reloadRows(b, { row, bar }) {
 // A city's Upgrade panel: this level → the next, what it adds, the cost as chips (green: you have it, red: short)
 // and the button. Short of something, the button still works: it asks your other countries to ship it.
 function upgradePanel(b, c) {
-  const lvl = cityLevel(b), step = upgradeStep(lvl), S = CFG.settlement;
+  const lvl = cityLevel(b), step = upgradeStep(lvl, b.i), S = CFG.settlement;
   const ic = l => SVG[settleSprite(b, l - 1)] || '';
   if (!step) return `<div class="upg max"><div class="upg-lv">${ic(lvl)}<span>${levelName(lvl, b.i)}</span></div><div class="upg-maxt">As big as a city gets</div></div>`;
   const A = levelDef(lvl), B = levelDef(lvl + 1), miss = missingFor(step.cost, c);
@@ -9417,7 +9476,7 @@ function angIcon(name) {
 // Launch, on a station's or port's card, dressed like a city's Upgrade: from this depot to its vehicle, who goes and
 // what they take, the cost, and the big button
 function launchPanel(b, c) {
-  const veh = b.type === 'station' ? 'truck' : 'boat', V = CFG.buildings[veh], miss = missingFor(V.cost, c), crew = crewFor(c);
+  const veh = b.type === 'station' ? 'truck' : 'boat', V = { ...CFG.buildings[veh], cost: costAt(veh, b.i) }, miss = missingFor(V.cost, c), crew = crewFor(c);
   const chips = Object.entries(V.cost).filter(([, n]) => n > 0).map(([r, n]) => {
     const have = Math.floor(c.res[r] || 0);
     return `<span class="uc ${have >= n ? 'ok' : 'no'}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(Math.min(have, n))}</b><i>/ ${fmtNum(n)}</i></span>`;
@@ -9682,7 +9741,7 @@ function compactCard(o) {
       stat('bolt', `${fmtNum(powered / S2.perMW)} / ${fmtNum(maxPow / S2.perMW)} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');
       if (maxPow - powered > 0.5) stat('warn', `${fmtNum(Math.round(maxPow - powered))} homes dark`, 'r');
     }
-    const step = mine && upgradeStep(lvl);
+    const step = mine && upgradeStep(lvl, b.i);
     if (step) {
       const miss = missingFor(step.cost, c);
       button(miss ? `Ask for ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} ${miss}` : `Upgrade to ${levelName(lvl + 1, b.i)}`, 'upgrade', miss ? 'ask' : 'gold', costChips(step.cost, c));
@@ -9722,7 +9781,7 @@ function compactCard(o) {
         const asks = CARGO_RES.filter(r => pressing(c, r));
         if (asks.length) stat('warn', `Needs ${asks.join(', ')}`, 'r');
         if (mine) {
-          const V = CFG.buildings[veh], miss = missingFor(V.cost, c), crew = crewFor(c);
+          const V = { ...CFG.buildings[veh], cost: costAt(veh, b.i) }, miss = missingFor(V.cost, c), crew = crewFor(c);
           if (miss) button(`Ask for ${fmtNum(Math.ceil(V.cost[miss] - (c.res[miss] || 0)))} ${miss}`, 'launch', 'ask', costChips(V.cost, c));
           else if (crew < 2) button(`No free people for a ${veh}`, 'launch', 'wait');
           else button(`Launch ${veh}`, 'launch', 'gold', costChips(V.cost, c));
@@ -11568,7 +11627,7 @@ function updateHoverTip() {
   if (game.aiming) {
     const kind = game.aimKind || 'missile', nuke = kind === 'nuke';
     const { inR, ready } = pickWeapon(t.x, t.y, kind), o = ready || inR[0], foe = nationAt(t.i), mine = countryAt(t.i);
-    const cost = o ? Object.entries(o.Wp.cost).map(([r, n]) => `${n} ${r}`).join(' · ') : '';
+    const cost = o ? Object.entries(shotCost(o.Wp, o.b.i)).map(([r, n]) => `${n} ${r}`).join(' · ') : '';
     placeTip(`<div class="t">${o ? 'Fire a ' + o.Wp.name.toLowerCase() : 'Fire'}: click</div>
       <div class="${ready ? 'g' : 'r'}">${ready ? `${Math.round(o.d)} tiles from your ${CFG.buildings[o.b.type].name.toLowerCase()}` : o ? `Reloading: ${Math.ceil(o.b.ready - game.time)}s` : `Out of range (${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles)`}</div>
       ${nuke ? `<div class="r">Destroys everything within ${CFG.weapons.nuke.radius} tiles: cities, people, buildings. Air defense can't stop it.</div>` : ''}
@@ -11660,7 +11719,7 @@ function updateHoverTip() {
   } else if (bdef.weapon) {
     const Wp = CFG.weapons[bdef.weapon];
     html += `<div class="g">Reaches ${Wp.range} tiles · reloads in ${Wp.reload}s · blast radius ${Wp.radius}</div>`;
-    html += `<div class="d">Each shot costs ${Object.entries(Wp.cost).map(([r, n]) => `${n} ${r}`).join(' and ')}${bdef.use ? ` · uses ${bdef.use} MW` : ''}. ${bdef.weapon === 'missile' ? say('Press F to aim.', 'Tap Fire to aim.') : bdef.weapon === 'nuke' ? say('Press K to aim.', 'Tap Nuke to aim.') : 'Fires by itself at nations you are at war with.'}</div>`;
+    html += `<div class="d">Each shot costs ${Object.entries(shotCost(Wp, t.i)).map(([r, n]) => `${n} ${r}`).join(' and ')}${bdef.use ? ` · uses ${bdef.use} MW` : ''}. ${bdef.weapon === 'missile' ? say('Press F to aim.', 'Tap Fire to aim.') : bdef.weapon === 'nuke' ? say('Press K to aim.', 'Tap Nuke to aim.') : 'Fires by itself at nations you are at war with.'}</div>`;
   } else if (type === 'drill') {
     html += `<div class="g">+${bdef.fuel} fuel/s on full power · uses ${bdef.use} MW</div>`;
     html += `<div class="d">${TC && TC.pw.pads ? `Joins the nearest pipe or launch pad within ${bdef.reach} tiles by itself` : 'No launch pad in this country yet: the fuel needs one to go to'}</div>`;
