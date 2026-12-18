@@ -4472,8 +4472,9 @@ function stepPush(p, dt) {
   // so the border advances as a wide, slightly ragged front instead of a spike.
   let minD = Infinity;
   const mine = [], me1 = owner0.player + 1;
-  for (const i of pfront) if (!owner[i] || owner[i] === me1) pfront.delete(i);   // (stale: no longer another player's)
+  for (const i of pfront) if (!owner[i]) pfront.delete(i);   // (stale: no one's now. Our own border tiles stay: they're where the other player pushes into us)
   for (const i of [...frontier, ...pfront]) {
+    if (owner[i] === me1) continue;
     const x = i % W, y = (i / W) | 0;
     let on = 0, ours = false;
     for (const [dx, dy] of DIRS4) {
