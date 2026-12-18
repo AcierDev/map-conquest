@@ -452,7 +452,7 @@ canvas#game.building { cursor: copy; }
   /* the top bar: wood, stone and iron; the arrow at its end opens the rest (country, power, territory, fuel, uranium, time) */
   /* two lines: your country's name (beside the arrow and menu buttons), then wood, stone and iron as amount / storage */
   #topbar { height: auto; flex-wrap: wrap; gap: 0 2px; padding: env(safe-area-inset-top) 0 5px 6px; cursor: pointer; }
-  #topbar .res.country { flex: 1 1 100% !important; min-width: 0; height: 34px; margin-right: 84px; padding: 0 4px !important; gap: 7px; border-right: none; }
+  #topbar .res.country { flex: 1 1 100% !important; min-width: 0; max-width: none; height: 34px; margin-right: 84px; padding: 0 4px !important; gap: 7px; border-right: none; }
   #topbar .res.country .lbl { display: none !important; }
   #topbar .res.country .val { font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; }
   /* the bar's last two buttons: the arrow, and the menu (three lines) that opens more options */
