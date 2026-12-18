@@ -2102,6 +2102,7 @@ function stepRaid(r, dt) {
   for (const c of cands) if (c.cost < cheapest) cheapest = c.cost;
   const cities = allCities(), fought = new Set(), atk = -(n.id + 1), guns = turretsNow();
   r.hit = [];                                      // the front this step: what your turrets in reach shoot at
+  logFront(r, true);                               // (screen only: the glow along the land it takes)
   for (const c of cands) {
     const g = guardAt(c.f, atk, cities);           // your city's people defend the land in its zone, one for one
     if (g) {
@@ -5330,6 +5331,7 @@ function stepPush(p, dt) {
   let guarded = 0;
   const took = [];
   p.hit = [];                                      // the front this step: what turrets in reach shoot at
+  logFront(p, false);                              // (screen only: the glow along the land it takes)
   for (const c of cands) {
     if (owner[c.i] === me1) continue;             // (another player's land can be taken: that's war between you)
     if (truceAt(c.i, owner0.player)) continue;     // (but not the land of anyone you have a truce with)
@@ -8595,53 +8597,122 @@ function drawVehiclesFar(z) {
 // troops are still pushing there; pushes near each other on screen share one badge with their total (each click
 // is its own push, so a big player clicking a few times used to get a pile of overlapping badges).
 const FRONT_GLOW = 1.2;                            // seconds a tile's rim glows after it was taken
-const glowTiles = new Map();                       // tile -> { t, own, raid, f }: when it was taken, by whom, front
-const hitSeen = new WeakMap();                     // front -> the p.hit list already read (it's replaced each step)
+const GLOW_IN = 0.12, GLOW_COVER = 0.12;           // seconds a tile's rim takes to light up; and to fade once land beyond it is taken too
+const glowTiles = new Map();                       // tile -> { t, own, raid, f }: when its glow starts, whose it is, front
+// Every step's list of land a front took, for the glow (screen only: the steps never read it). A frame that ran
+// two or three steps used to see only the last one's land, so parts of the rim never lit up.
+const frontLog = [];
+function logFront(f, raid) { frontLog.push(f, f.hit, raid); if (frontLog.length > 6000) frontLog.splice(0, 3000); }
+const frontSeen = new WeakMap();                   // front -> when its last land came in (to spread the next over that time)
+const ease = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 function drawFronts() {
   const now = performance.now() / 1000, fronts = [];
-  const note = (f, ok, raid) => {
-    if (!f.hit || hitSeen.get(f) === f.hit) return;
-    hitSeen.set(f, f.hit);
-    for (const i of f.hit) if (ok(i) && !glowTiles.has(i)) glowTiles.set(i, { t: now, own: raid ? aiOf[i] : owner[i], raid, f });
-  };
+  // The land a step took lights up over the time until the next step, not all at once: the tiles in the order the
+  // troops took them (closest to the target first), spread over the gap since this front's last land came in
+  // (a step, 1/20 s; longer in a shared world, where steps come in bunches over the network).
+  if (frontLog.length) {
+    const batches = new Map();
+    for (let k = 0; k < frontLog.length; k += 3) {
+      const f = frontLog[k], hit = frontLog[k + 1];
+      if (!hit.length) continue;
+      if (!batches.has(f)) batches.set(f, { raid: frontLog[k + 2], list: [] });
+      batches.get(f).list.push(hit);
+    }
+    frontLog.length = 0;
+    for (const [f, { raid, list }] of batches) {
+      let me1 = 0;
+      if (!raid) { const c = liveCountry(f.country); me1 = c ? c.player + 1 : -1; }
+      const gap = clamp(now - (frontSeen.get(f) ?? now - 0.05), 0.05, 0.3);
+      frontSeen.set(f, now);
+      for (let j = 0; j < list.length; j++) {
+        const hit = list[j];
+        for (let k = 0; k < hit.length; k++) {
+          const i = hit[k], own = raid ? aiOf[i] : owner[i];
+          if ((raid ? own !== f.n + 1 : own !== me1) || glowTiles.has(i)) continue;
+          glowTiles.set(i, { t: now + gap * (j + k / hit.length) / list.length, own, raid, f });
+        }
+      }
+    }
+  }
   for (const p of game.pushes) {
     if (p.lx == null) { const [a, b] = nearestFrontier(p.tx, p.ty); p.lx = a; p.ly = b; }
     if (p.mx == null) { p.mx = p.lx; p.my = p.ly; }
     p.mx += (p.lx - p.mx) * 0.15; p.my += (p.ly - p.my) * 0.15;
     const c = liveCountry(p.country), me1 = c ? c.player + 1 : -1;
-    note(p, i => owner[i] === me1, false);
     fronts.push({ x: p.mx, y: p.my, n: p.budget, key: 'p' + me1 });
   }
   for (const r of game.raids) {
     if (r.lx == null) continue;
     if (r.mx == null) { r.mx = r.lx; r.my = r.ly; }
     r.mx += (r.lx - r.mx) * 0.15; r.my += (r.ly - r.my) * 0.15;
-    note(r, i => aiOf[i] === r.n + 1, true);
     fronts.push({ x: r.mx, y: r.my, n: r.budget, key: 'n' + r.n, nation: game.nations[r.n] });
   }
 
-  // the glowing rim, drawn in map units (the map can be turned); Moon land in the Moon's own units, as it turns
+  // The glowing rim, drawn in map units (the map can be turned); Moon land in the Moon's own units, as it turns.
+  // Each side of a lit tile that faces land not (yet) its owner's glows; when the land beyond is taken too, that side
+  // fades out as the new tile's rim fades in, so the rim slides outward instead of hopping a tile at a time.
+  // Thousands of tiles can glow in a big push: the rectangles are sorted by colour and brightness, so the drawing
+  // settings change a few dozen times a frame instead of four times per side, and tiles off screen are skipped.
   if (glowTiles.size) {
-    ctx.save();
     const base = ctx.getTransform(), deg = 180 / Math.PI;
     const earthM = base.translate(cw / 2, ch / 2).rotate(Math.atan2(cam.sin, cam.cos) * deg).scale(cam.zoom).translate(-cam.x, -cam.y);
     const F = moonFrame(), moonM = earthM.translate(F.x, F.y).rotate(Math.atan2(F.s, F.c) * deg).translate(-moonGridX, -moonGridY);
-    let on = null;
+    const PW = ctx.canvas.width, PH = ctx.canvas.height, pad = 3 * cam.zoom * Math.max(1, base.a) + 4;
+    const per = new Map();                         // front -> { f: how strong, b: rim width, hue, core, halo/cores: [rectangles per brightness, Earth then Moon] }
+    const add = (L, k, x, y, w, h) => { const R = L[k] || (L[k] = []); R.push(x, y, w, h); };
+    const bMin = 1.5 / cam.zoom;
+    let sides = 0;                                 // (past a few thousand sides a frame, the rest go without their soft halo)
     for (const [i, g] of glowTiles) {
       const age = now - g.t, cur = g.raid ? aiOf[i] : owner[i];
       if (age > FRONT_GLOW || cur !== g.own) { glowTiles.delete(i); continue; }
-      const x = i % W, y = (i / W) | 0;
-      const M = onMoon(i) ? moonM : earthM;
-      if (on !== M) { ctx.setTransform(M); on = M; }
-      const a = 1 - age / FRONT_GLOW, f = Math.min(1, Math.sqrt(Math.max(0, g.f.budget)) / 35);
-      const b = Math.max(0.2 + 0.35 * f, 1.5 / cam.zoom);
-      const hue = g.raid ? (game.nations[g.f.n]?.hex || '#e05050') : '#f2c14e', core = g.raid ? '#ffe2dc' : '#fff0be';
-      for (const [dx, dy] of DIRS4) {
-        const nx = x + dx, ny = y + dy;
-        if (inb(nx, ny) && (g.raid ? aiOf[idx(nx, ny)] : owner[idx(nx, ny)]) === g.own) continue;
+      if (age < 0) continue;                       // (its turn to light up hasn't come yet)
+      const x = i % W, y = (i / W) | 0, moon = onMoon(i), M = moon ? moonM : earthM;
+      const sx = M.a * (x + 0.5) + M.c * (y + 0.5) + M.e, sy = M.b * (x + 0.5) + M.d * (y + 0.5) + M.f;
+      if (sx < -pad || sy < -pad || sx > PW + pad || sy > PH + pad) continue;
+      let s = per.get(g.f);
+      if (!s) {
+        const f = Math.min(1, Math.sqrt(Math.max(0, g.f.budget)) / 35);
+        s = { f, b: Math.max(0.2 + 0.35 * f, bMin), hue: g.raid ? (game.nations[g.f.n]?.hex || '#e05050') : '#f2c14e', core: g.raid ? '#ffe2dc' : '#fff0be', halo: [], cores: [] };
+        per.set(g.f, s);
+      }
+      const { f, b } = s, a0 = ease(age / GLOW_IN) * (1 - age / FRONT_GLOW), mo = moon ? 25 : 0, O = g.raid ? aiOf : owner;
+      let open = 0;
+      for (let d = 0; d < 4; d++) {
+        const dx = d === 0 ? 1 : d === 1 ? -1 : 0, dy = d === 2 ? 1 : d === 3 ? -1 : 0, nx = x + dx, ny = y + dy;
+        let a = a0;
+        if (nx >= 0 && ny >= 0 && nx < W && ny < H) {
+          const n = i + dx + dy * W;
+          if (O[n] === g.own) {
+            const h = glowTiles.get(n);            // taken after this one, and its rim is lighting up: this side fades
+            if (!h || h.t <= g.t || now - h.t >= GLOW_COVER) continue;
+            a *= 1 - ease((now - h.t) / GLOW_COVER);
+          }
+        }
+        open++;
+        if (a < 0.03) continue;
         const rx = dx === 1 ? x + 1 - b : x, ry = dy === 1 ? y + 1 - b : y, rw = dx ? b : 1, rh = dy ? b : 1;
-        ctx.globalAlpha = a * (0.3 + 0.2 * f); ctx.fillStyle = hue; ctx.fillRect(rx - b, ry - b, rw + 2 * b, rh + 2 * b);
-        ctx.globalAlpha = a; ctx.fillStyle = core; ctx.fillRect(rx, ry, rw, rh);
+        const hb = Math.round(a * (0.3 + 0.2 * f) * 24);
+        if (hb && ++sides < 3000) add(s.halo, mo + hb, rx - b, ry - b, rw + 2 * b, rh + 2 * b);
+        add(s.cores, mo + Math.round(a * 24), rx, ry, rw, rh);
+      }
+      // land all round, and whatever lay beyond has stopped fading: nothing left to draw here (its neighbours'
+      // sides facing it are done fading too by now)
+      if (!open && age > GLOW_COVER) glowTiles.delete(i);
+    }
+    ctx.save();
+    let on = null;                                 // (setting the transform is slow: only when it changes)
+    for (const part of ['halo', 'cores']) {        // halos first, then the bright cores on top of them
+      for (const s of per.values()) {
+        const L = s[part];
+        ctx.fillStyle = part === 'halo' ? s.hue : s.core;
+        for (let k = 0; k < L.length; k++) {
+          if (!L[k]) continue;
+          const M = k < 25 ? earthM : moonM;
+          if (on !== M) { ctx.setTransform(M); on = M; }
+          ctx.globalAlpha = (k % 25) / 24;
+          const R = L[k];
+          for (let j = 0; j < R.length; j += 4) ctx.fillRect(R[j], R[j + 1], R[j + 2], R[j + 3]);
+        }
       }
     }
     ctx.restore();
