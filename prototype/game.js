@@ -104,10 +104,11 @@ const CFG = {
   iron: { aiStart: 30, aiTrickle: 0.15 },
   prodPerTile: { forest: 0.1, stone: 0.12, iron: 0.1, uranium: 0.02, helium: 0.005 },   // stone a bit richer: it's in almost everything   // per owned, connected deposit tile, per second
 
-  // unlock = how many people your whole empire must reach (at its peak) before you can build it
+  // unlock = how many people your whole empire must reach (at its peak) before you can build it.
+  // moonCost = its price on the Moon, where it differs (there are no trees up there, so no wood): see costAt
   buildings: {
     // the one housing building: every person lives in one. See CFG.settlement for levels, power, zones and storage.
-    settlement: { cat: 'Housing', name: 'Settlement', unlock: 0, cost: { wood: 100, stone: 100 }, people: 20,
+    settlement: { cat: 'Housing', name: 'Settlement', unlock: 0, cost: { wood: 100, stone: 100 }, moonCost: { stone: 100, iron: 100 }, people: 20,
                desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them.' },
     station: { cat: 'Transport', name: 'Station', cap: 0,  unlock: 0, cost: { wood: 50, stone: 50 },
                desc: 'Launch trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.' },
@@ -4171,12 +4172,23 @@ function canBuild(i, type) {
 function planFor(i, type) {
   return (type === 'station' || type === 'port') && !canBuild(i, type) ? linkPlan(i, type) : null;
 }
+// the price of one `type` on tile i: on the Moon a building with a moonCost has its own recipe
+const costAt = (type, i) => { const d = CFG.buildings[type]; return i >= 0 && onMoon(i) && d.moonCost || d.cost; };
+// the prices the build bar and menu show (looks only, never the sim): the Moon's while you point at the Moon; with no
+// tile under the pointer, the Moon's when the country you're running is up there
+function pricesOnMoon() {
+  const t = mouse.in ? hoverTile() : null;
+  if (t) return onMoon(t.i);
+  const C = activeCountry();
+  return !!C && C.tiles > 0 && C.box[1] >= MOON_Y0;
+}
+const shownCost = type => { const d = CFG.buildings[type]; return pricesOnMoon() && d.moonCost || d.cost; };
 // cost to put `type` on tile i: the ladder steps from whatever is there now, plus any track
 function totalCost(type, plan, i = -1) {
-  if (CFG.buildings[type].vehicle) return { ...CFG.buildings[type].cost };
+  if (CFG.buildings[type].vehicle) return { ...costAt(type, i) };
   const have = i >= 0 && building[i] ? buildingAt(i).type : null;
   let cost = {};
-  for (const t of ladderSteps(type, have) || [type]) cost = addCost(cost, CFG.buildings[t].cost);
+  for (const t of ladderSteps(type, have) || [type]) cost = addCost(cost, costAt(t, i));
   return addCost(cost, plan && plan.extra);
 }
 function missingFor(cost, C = activeCountry()) {
@@ -10412,7 +10424,7 @@ function dropBuilding(type, i) {
 }
 // a plain tap on a slot: what it is and what it costs
 function sayBarSlot(type) {
-  const b = CFG.buildings[type], cost = Object.entries(b.cost).filter(([, n]) => n > 0).map(([r, n]) => `${n} ${r}`).join(' · ');
+  const b = CFG.buildings[type], cost = Object.entries(shownCost(type)).filter(([, n]) => n > 0).map(([r, n]) => `${n} ${r}`).join(' · ');
   toast(`${b.name}${cost ? ': ' + cost : ''}. Drag it onto the map to build.`);
 }
 
@@ -10771,7 +10783,7 @@ function renderBuildBar() {
     }
     const b = CFG.buildings[type];
     el.className = 'bbtn' + (game.tool === type ? ' sel' : '') + (k >= 3 ? ' recent' : ''); el.dataset.type = type;
-    const cost = Object.entries(b.cost).map(([r, n]) =>
+    const cost = Object.entries(shownCost(type)).map(([r, n]) =>
       `<span data-r="${r}" data-n="${n}">${SVG[RES_ICON[r]]}${n}</span>`).join('');
     el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">${SVG[type]}</div>
       <div class="name">${b.name}</div><div class="cost">${cost}</div>`;
@@ -10884,7 +10896,7 @@ function renderBuildMenu() {
     const el = document.createElement('div');
     el.className = 'bm-card' + (open ? '' : ' locked') + (game.tool === type ? ' sel' : '') + (isNewTech(type) ? ' new' : '');
     el.dataset.type = type;
-    const cost = Object.entries(b.cost).map(([r, n]) =>
+    const cost = Object.entries(shownCost(type)).map(([r, n]) =>
       `<span data-r="${r}" data-n="${n}" class="${C && C.res[r] < n ? 'no' : ''}">${SVG[RES_ICON[r]]}${n}</span>`).join('');
     el.innerHTML = `<div class="tile">${SVG[type]}</div>
       <div class="bm-body"><div class="bm-name">${b.name}${isNewTech(type) ? ' <span class="tag-new">NEW</span>' : ''}${slot >= 0 ? ` <span class="bm-key" title="on your bar">${SLOT_KEYS[slot]}</span>` : ''}</div>
@@ -10942,7 +10954,7 @@ function renderTechTree() {
     if (types.includes(techSel)) {
       const b = B[techSel], d = document.createElement('div');
       d.className = 'tt-detail';
-      const cost = Object.entries(b.cost).map(([r, n]) => `<span>${SVG[RES_ICON[r]]}${n}</span>`).join('');
+      const cost = Object.entries(shownCost(techSel)).map(([r, n]) => `<span>${SVG[RES_ICON[r]]}${n}</span>`).join('');
       d.innerHTML = `<div class="tt-dhead"><b>${b.name}</b><span class="tt-tab">${tabOf(techSel).name} tab</span></div>
         <div>${TOUCH ? (b.desc || '').replace('Press F, then click', 'Tap Fire, then tap') : b.desc || ''}</div>
         <div class="tt-dfoot"><div class="cost">${cost}</div>${isUnlocked(techSel) ? '<button class="tt-go">Build it</button>' : ''}</div>`;
@@ -11216,9 +11228,12 @@ function showOnWay(C) {
     el.classList.toggle('on', !!text);
   }
 }
+let shownMoon = false;
 function updateHud() {
   const C = activeCountry();
   if (!C) return;                                  // game over: nothing left to show
+  const moonPrices = pricesOnMoon();               // Earth or Moon prices: redraw the bar (and menu) when that flips
+  if (moonPrices !== shownMoon) { shownMoon = moonPrices; renderBuildBar(); if (menuOpen) renderBuildMenu(); }
   if (menuOpen) updateBuildMenu();
   updateTips();
   const mine = myCountries(), alive = mine.length;
