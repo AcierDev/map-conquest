@@ -11523,7 +11523,7 @@ window.addEventListener('keydown', e => {
     if (t && isUnlocked(t)) setTool(game.tool === t ? null : t);
     else if (!t) toggleBuildMenu(true);
   }
-  if (k === 'escape') cancelAll();
+  if (k === 'escape') cancelAll(true);           // (Esc keeps the camera on the Moon or planet you're locked onto)
   if (k === ' ' && inspected && kindOf(inspected) === 'building' && inspected.type === 'pad' && isMine(inspected.i) && canFly(inspected) && !game.aiming && !game.driving && !game.flying) {
     e.preventDefault(); if (!e.repeat) act({ t: 'pad', i: inspected.i }); return;   // a ready pad's card open: Space flies its rocket (engine still off)
   }
@@ -11568,14 +11568,15 @@ window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur', () => keys.clear());
 document.addEventListener('visibilitychange', () => { if (document.hidden) keys.clear(); });
 
-// Esc: let go of whatever you're doing
-function cancelAll() {
-  if ((game.tool || game.aiming) && !menuOpen) { setTool(null); setAiming(false); return; }   // (the next Esc lets go of the view)
+// Esc: let go of whatever you're doing. keepLock (Esc on a computer): stay locked onto the Moon or planet you follow,
+// so a stray Esc never throws you off it (L, or a double-click on empty space, lets go). The phone's Cancel still lets go
+function cancelAll(keepLock) {
+  if ((game.tool || game.aiming) && !menuOpen) { setTool(null); setAiming(false); return; }
   if (game.flying && !game.tool && !menuOpen && !game.aiming) {
     parkRocket();
   }
   if (game.driving && !game.tool && !menuOpen && !game.aiming) { game.driving = null; toast(say('Parked. Press X to take the wheel again.', 'Parked. Tap Drive to take the wheel again.')); }
-  setTool(null); clearSelection(); stopFollow(); setAiming(false); if (menuOpen) toggleBuildMenu(false); if (techOpen) toggleTechTree(false); if (bookOpen) toggleTipBook(false);
+  setTool(null); clearSelection(); if (!keepLock) stopFollow(); setAiming(false); if (menuOpen) toggleBuildMenu(false); if (techOpen) toggleTechTree(false); if (bookOpen) toggleTipBook(false);
   inspect(null); camRide = null;
   if (logOpen) toggleLog(false);
 }
@@ -12066,7 +12067,7 @@ function followBody(id, { zoom, quiet, keepView } = {}) {
   cam.offX = 0; cam.offY = 30 / cam.zoom;              // nudge it up a little, clear of the bottom panels
   if (!keepView) { savedView = null; mapStage = 0; }
   applyFollow();
-  if (!quiet) toast(TOUCH ? `Locked onto ${e.name}. Tap Cancel to let go.` : `Locked onto ${e.name}. Press ${e.key ? e.key.toUpperCase() + ' or ' : ''}Esc to let go.`);
+  if (!quiet) toast(TOUCH ? `Locked onto ${e.name}. Tap Cancel to let go.` : (id === 'moon' ? `Locked onto ${e.name}. Press L to let go.` : `Locked onto ${e.name}. Double-click empty space to let go.`));
 }
 const followMoon = () => followBody('moon');
 const followVulcan = () => followBody('vulcan');
