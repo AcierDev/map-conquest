@@ -11694,8 +11694,21 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 // a key held while the window loses focus never sends its key-up: forget held keys, or the camera
 // (or the truck you drive) keeps going on its own when you come back
-window.addEventListener('blur', () => keys.clear());
-document.addEventListener('visibilitychange', () => { if (document.hidden) keys.clear(); });
+// (switching apps can swallow key-ups and pointer-ups too: never finish a hold, a drag-to-build or a laser burst
+// after the window has lost focus)
+function releaseInputs() {
+  keys.clear(); laserHeld = false;
+  cancelHold(); clearTimeout(tch.timer); fingers.clear(); tch.pending = null;
+  mouse.down = -1; mouse.dragged = false; mouse.selecting = false;
+  canvas.classList.remove('dragging');
+  if (barDrag && barDrag.moved) { setTool(null); mouse.in = false; }
+  barDrag = null;
+  for (const b of document.querySelectorAll('#dpad .on')) b.classList.remove('on');
+}
+window.addEventListener('blur', releaseInputs);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseInputs(); });
+// typing in the chat box swallows key releases: let go of held keys when it takes focus
+document.addEventListener('focusin', e => { if (e.target.matches('input, textarea')) keys.clear(); });
 
 // Esc: let go of whatever you're doing. keepLock (Esc on a computer): stay locked onto the Moon or planet you follow,
 // so a stray Esc never throws you off it (L, or a double-click on empty space, lets go). The phone's Cancel still lets go
@@ -11750,10 +11763,11 @@ canvas.addEventListener('pointerdown', e => {
       if (fingers.size !== 1 || tch.drag) return;
       tch.long = true; tch.pending = null;
       if (navigator.vibrate) navigator.vibrate(12);
+      // keep holding on one of your buildings: demolish it (not when this press just put a tool down on it)
+      if (!game.tool && !game.aiming && !blueprint) startHold(tch.sx, tch.sy);
       clickAt(2, tch.sx, tch.sy);
-      startHold(tch.sx, tch.sy);                   // keep holding on one of your buildings: demolish it
     }, 500);
-  } else tch.drag = true;                          // a second finger: a pinch, never a tap
+  } else { tch.drag = true; cancelHold(); }         // a second finger: a pinch, never a tap or a demolition
 });
 canvas.addEventListener('pointermove', e => {
   const f = e.pointerType !== 'mouse' && fingers.get(e.pointerId);
@@ -11786,6 +11800,7 @@ function liftFinger(e, cancelled) {
 }
 canvas.addEventListener('pointerup', e => liftFinger(e, false));
 canvas.addEventListener('pointercancel', e => liftFinger(e, true));
+canvas.addEventListener('lostpointercapture', e => liftFinger(e, true));   // (a finger the page lost track of)
 function touchTap(x, y) {
   if (game.aiming && !centreAim()) { const sh = shipAt(x, y); if (sh) { tch.pending = null; act({ t: 'fire', ship: sh.n, w: game.aimKind || 'missile' }); return; } }
   const [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy);
@@ -11862,6 +11877,8 @@ function bindBarDrag() {
   const end = cancelled => e => {
     const d = barDrag;
     if (!d || e.pointerId !== d.id) return;
+    // drop where the finger really let go, against where the bars are now (they can move, e.g. on rotation)
+    if (!cancelled && d.moved) { d.fx = e.clientX; d.fy = e.clientY; barDragAim(); }
     barDrag = null;
     if (!d.moved) { if (!cancelled) sayBarSlot(d.type); return; }
     const t = !cancelled && mouse.in ? hoverTile() : null;
