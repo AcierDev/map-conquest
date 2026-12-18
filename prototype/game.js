@@ -5029,7 +5029,9 @@ const storeOf = (C, r) => C.store ? C.store[r] : CFG.storage[r].base;
 // how much of a good a country can be supplied with: its storage, or more when it asked for more to build
 // something, or a weapon of its needs more per shot (goods shipped in don't need storage room)
 const roomFor = (C, r) => Math.max(storeOf(C, r), askOf(C, r), (C.pw && C.pw.ammo && C.pw.ammo[r]) || 0);
-const askOf = (C, r) => (C.ask ? C.ask[r] || 0 : 0);
+// (while a request is live, i.e. its ask hasn't faded out, it never counts for less than the build's whole cost, `cost`:
+// a fading ask would leave the wish a fraction under it, and a big build would wait forever for its last unit)
+const askOf = (C, r) => (C.ask ? Math.max(C.ask[r] || 0, (C.ask[r] > 0 && C.askCost ? C.askCost[r] || 0 : 0)) : 0);
 const usedOf = (C, r) => (C.used ? C.used[r] || 0 : 0);
 function padIronNeed(C) {
   let n = 0;
@@ -5047,7 +5049,10 @@ const spareOf = (C, r, press, wish = supplyWish(C)) => Math.max(0, C.res[r] - (p
 function noteSpend(C, cost) {
   if (!C.used) C.used = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
   if (!C.ask) C.ask = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
-  for (const r of CARGO_RES) if (cost[r] > 0) { C.used[r] = Math.min(storeOf(C, r), (C.used[r] || 0) + cost[r]); C.ask[r] = Math.max(0, (C.ask[r] || 0) - cost[r]); }
+  for (const r of CARGO_RES) if (cost[r] > 0) {
+    C.used[r] = Math.min(storeOf(C, r), (C.used[r] || 0) + cost[r]); C.ask[r] = Math.max(0, (C.ask[r] || 0) - cost[r]);
+    if (C.askCost && cost[r] >= (C.askCost[r] || 0)) C.askCost[r] = 0;   // the build it asked for (or a bigger one) is paid for
+  }
 }
 // asks and busy spending fade away when nothing renews them
 function stepDemand(dt) {
@@ -5056,6 +5061,7 @@ function stepDemand(dt) {
     if (!C.alive) continue;
     for (const r of CARGO_RES) {
       if (C.ask) C.ask[r] = (C.ask[r] || 0) * ka < 0.5 ? 0 : C.ask[r] * ka;
+      if (C.askCost && !(C.ask && C.ask[r] > 0)) C.askCost[r] = 0;   // the request has faded out
       if (C.used) C.used[r] = (C.used[r] || 0) * ku < 0.5 ? 0 : C.used[r] * ku;
     }
   }
@@ -5088,9 +5094,13 @@ function loadAt(L, src, dst) {
   for (const press of [true, false]) {             // goods someone down the line asked for first, then the rest
     const rs = CARGO_RES.filter(r => !!need.press[r] === press), want = {};
     let total = 0;
-    for (const r of rs) { want[r] = Math.min(need[r], spareOf(src, r, press, wish)); total += want[r]; }
+    // (a pressed good's need is rounded up to whole units: 99.3 of 100 still needs the 100th unit brought)
+    for (const r of rs) { want[r] = Math.min(press ? Math.ceil(need[r] - 1e-6) : need[r], spareOf(src, r, press, wish)); total += want[r]; }
     const k = total > room ? room / total : 1;     // a full hold is split across what's wanted
     for (const r of rs) { cargo[r] = Math.floor(want[r] * k); room -= cargo[r]; }
+    // whole units the floors left over go to the largest remainders (ties in CARGO_RES order), never past what's wanted
+    const left = rs.filter(r => cargo[r] + 1 <= want[r]).sort((a, b) => (want[b] * k - cargo[b]) - (want[a] * k - cargo[a]));
+    for (const r of left) { if (room < 1) break; cargo[r]++; room--; }
   }
   for (const r of CARGO_RES) src.res[r] -= cargo[r];
   // people: first to the countries down the line short of their crew, out of what this one has above its own crew
@@ -5129,7 +5139,8 @@ function askFor(C, cost, what, at) {
   const goods = short.filter(([r]) => CARGO_RES.includes(r));
   if (!goods.length) return toast(`${C.short} doesn't have enough ${short.length ? short[0][0] : 'resources'}`);
   if (!C.ask) C.ask = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
-  for (const [r, n] of goods) C.ask[r] = Math.min(Math.max(storeOf(C, r), n), C.ask[r] + n);
+  if (!C.askCost) C.askCost = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
+  for (const [r, n] of goods) { C.ask[r] = Math.min(Math.max(storeOf(C, r), n), C.ask[r] + n); C.askCost[r] = Math.max(C.askCost[r] || 0, Math.ceil(n)); }
   const lack = goods.map(([r, n]) => `${Math.ceil(n - C.res[r])} ${resWord(r)}`).join(' and ');
   let soon = Infinity;
   for (const L of game.links) {
@@ -6327,7 +6338,7 @@ function saveGame() {
     const data = {
       v: SAVE_V, lv: 1, mv: game.moonV, seed: SEED, savedAt: Date.now(), time: game.time, active: game.active, peakPop: game.peakPop,
       sendPct: game.sendPct, unlocked: [...game.unlocked], hotbar: game.hotbar, barUsed: game.barUsed, useTick: game.useTick, moonBar: game.moonBar, moonUsed: game.moonUsed, seenTech: [...game.seenTech],
-      countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, moon: c.moon, ask: c.ask, used: c.used, alive: c.alive, mergedInto: c.mergedInto,
+      countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, moon: c.moon, ask: c.ask, askCost: c.askCost, used: c.used, alive: c.alive, mergedInto: c.mergedInto,
         people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
       nations: game.nations.map(n => ({ people: n.people, alive: n.alive, hostile: !!n.hostile, iron: n.iron ?? CFG.iron.aiStart, hitBy: n.hitBy || null })),
       truces: game.truces, truceCool: game.truceCool, truceBroken: game.truceBroken, pwar: game.pwar,
@@ -6376,6 +6387,7 @@ function loadGame(sv) {
     Object.assign(c, { short: sc.short, full: sc.full, tier: sc.tier, moon: sc.moon, alive: sc.alive, mergedInto: sc.mergedInto });
     if (sc.ask) c.ask = sc.ask;                    // (supply requests and use tallies: saves from before them have none)
     if (sc.used) c.used = sc.used;
+    if (sc.askCost) c.askCost = sc.askCost;
   }
   game.nations.forEach((n, k) => { const sn = sv.nations[k]; if (sn) { n.people = sn.people; n.alive = sn.alive; n.hostile = !!sn.hostile; if (sn.iron != null) n.iron = sn.iron; if (sn.hitBy) n.hitBy = sn.hitBy; } });
   game.truces = Array.isArray(sv.truces) ? sv.truces : []; game.truceCool = sv.truceCool || {}; game.truceBroken = sv.truceBroken || {}; game.pwar = sv.pwar || {}; game.offers = [];   // (saves from before truces: none)
@@ -12916,10 +12928,10 @@ const tipFits = s => !s.phone || TOUCH;            // phone-only tips (how to dr
 // the opening, in order. info: just read it (closes by itself after a while, no "done!")
 const EARLY = [
   { id: 'land', icon: 'settlement', info: true, title: 'This is your land',
-    text: () => `The blue area is yours. Your town houses your people.`,
+    text: () => `Your town sits inside your territory. It houses your people.`,
     done: () => tipSec() > 10 || tips.pushed },
   { id: 'grow', icon: 'settlement', title: 'Grow your land',
-    text: () => `${say('Click', 'Tap')} just outside the blue border. Some of your people walk out and take the land.`,
+    text: () => `${say('Click', 'Tap')} just outside your border. Some of your people walk out and take the land.`,
     done: () => tips.pushed },
   { id: 'regrow', icon: 'settlement', info: true, title: 'People grow back',
     text: () => `Pushing uses people. They grow back at home: watch the People bar fill, then push again. (Stop advance calls back the ones still walking.)`,
