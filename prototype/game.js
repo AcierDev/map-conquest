@@ -248,7 +248,7 @@ const CFG = {
         // (`siegeFar` if the nation is `siegeRatio` times stronger) is marched on directly. `memDecay`: each think, a
         // nation's memory of a war (what it lost and took, see warStat) fades by this much (about a minute's half-life).
         attackAt: 0.6, raidShare: 0.25, raidEvery: 20, raidSpeed: 0.5, aggression: 0.02, bullyRatio: 1.5, boxedThinks: 8,
-        warnSec: 30, siegeDist: 10, siegeFar: 30, siegeRatio: 2, memDecay: 0.977 },
+        warnSec: 30, siegeDist: 10, siegeFar: 30, siegeRatio: 2, memDecay: 0.977, boxedRatio: 0.8, ironGreed: 0.1, ironReach: 12 },
   // weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground),
   // the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()).
   // A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land.
@@ -885,7 +885,10 @@ const SAVED = (() => {
   return null;
 })();
 const SEED = params.has('seed') ? (parseInt(params.get('seed'), 10) || 1) : SAVED ? SAVED.seed : ((Math.random() * 1e6) | 0);
-const RESUME = SAVED && SAVED.seed === SEED && !params.has('join') ? SAVED : null;   // (joining a friend's world: theirs, not yours)
+// ?arena: the AI test world (prototype/arena.js): a fresh world of AI nations only, to watch. Never saved, never shared.
+const ARENA = params.has('arena');
+let arenaHold = ARENA;                             // (arena.js: paused; and held still until arena.js has set the world up)
+const RESUME = SAVED && SAVED.seed === SEED && !params.has('join') && !ARENA ? SAVED : null;   // (joining a friend's world: theirs, not yours)
 // The map grid: your world's CFG.mapH rows, then a square of rows for the Moon's own tiles. A Moon tile keeps its
 // plain grid (x, y) like any other; it is drawn wherever the Moon is in its orbit (see moonToWorld).
 const MOON_S = CFG.moon.radius * 2 + 6;                            // the Moon's square of tiles, edge to edge
@@ -1865,7 +1868,7 @@ function eliminate(n, p, quiet = false) {
 const freeLand = i => isLand(i) && !owner[i] && !aiOf[i];
 // each nation's front: the free land touching its border (entries are re-checked when used, so stale ones are harmless)
 function buildFronts() {
-  for (const n of game.nations) { n.front = new Set(); n.warFront = new Set(); }   // warFront: your tiles touching its border
+  for (const n of game.nations) { n.front = new Set(); n.warFront = new Set(); n.nFront = new Set(); }   // nFront: other nations' tiles touching it   // warFront: your tiles touching its border
   for (let i = 0; i < N; i++) {
     if (!aiOf[i]) continue;
     const x = i % W, y = (i / W) | 0, f = game.nations[aiOf[i] - 1].front;
@@ -1873,6 +1876,7 @@ function buildFronts() {
       if (!inb(x + dx, y + dy)) continue;
       const nb = idx(x + dx, y + dy);
       if (freeLand(nb)) f.add(nb); else if (owner[nb]) game.nations[aiOf[i] - 1].warFront.add(nb);
+      else if (aiOf[nb] && aiOf[nb] !== aiOf[i]) game.nations[aiOf[i] - 1].nFront.add(nb);   // another nation's land
     }
   }
 }
@@ -1884,7 +1888,8 @@ function aiClaim(n, i) {
   for (const [dx, dy] of DIRS4) {
     if (!inb(x + dx, y + dy)) continue;
     const nb = idx(x + dx, y + dy);
-    if (aiOf[nb]) paintTerr(nb); else if (freeLand(nb)) n.front.add(nb); else if (owner[nb]) n.warFront.add(nb);
+    if (aiOf[nb]) { paintTerr(nb); if (aiOf[nb] !== n.id + 1) { nFrontOf(n).add(nb); nFrontOf(game.nations[aiOf[nb] - 1]).add(i); } }
+    else if (freeLand(nb)) n.front.add(nb); else if (owner[nb]) n.warFront.add(nb);
   }
   game.landDirty = true;
 }
@@ -1932,7 +1937,7 @@ function aiTake(n, i) {
     if (!inb(x + dx, y + dy)) continue;
     const nb = idx(x + dx, y + dy);
     if (owner[nb]) { paintTerr(nb); n.warFront.add(nb); frontier.add(i); }   // still next to your land: you can push back in
-    else if (aiOf[nb]) paintTerr(nb);
+    else if (aiOf[nb]) { paintTerr(nb); if (aiOf[nb] !== n.id + 1) { nFrontOf(n).add(nb); nFrontOf(game.nations[aiOf[nb] - 1]).add(i); } }
     else if (freeLand(nb)) n.front.add(nb);
   }
 }
@@ -1954,7 +1959,9 @@ function setWar(n, pid, on) {
   if (n.warn && n.warn.p === pid) n.warn = null;   // (a warning turns into war, or is called off by a truce)
   n.hostile = Object.keys(w).length > 0;
 }
-const atWar = (n, pid) => !!(n && n.war && n.war[pid]) && !truceNP(n.id, pid);
+// (a war's key: a player's id, or 'n' + the index of another nation; sideKey makes it a side, as truces name them)
+const sideKey = k => typeof k === 'string' ? k : 'p' + k;
+const atWar = (n, k) => !!(n && n.war && n.war[k]) && !inTruce('n' + n.id, sideKey(k));
 // what a nation remembers of its war with player pid, fading by CFG.ai.memDecay every think:
 // pain = what it lost (tiles, defenders, shell hits), took = your tiles it took, lost = its tiles you took
 function warStat(n, pid) {
@@ -1962,10 +1969,18 @@ function warStat(n, pid) {
   return W[pid] || (W[pid] = { pain: 0, took: 0, lost: 0 });
 }
 // nation n goes to war with player pid now (attacked: no warning), and says so
-function nationWar(n, pid, why) {
-  if (!n.alive || pid < 0 || pid >= SYS || atWar(n, pid) || truceNP(n.id, pid)) return;
-  setWar(n, pid, true);
-  tell(pid, `${Cap(n.full)} is at war with you${why ? ': ' + why : ''}`, { alert: true, at: [n.lx, n.ly] });
+// (or with another nation, k = 'n' + its index: then both are at war with each other, and everyone hears of it)
+function nationWar(n, k, why) {
+  const nat = typeof k === 'string', m = nat ? game.nations[+k.slice(1)] : null;
+  if (!n.alive || (nat ? !m || !m.alive || m === n : !(k >= 0 && k < SYS)) || n.war && n.war[k] || inTruce('n' + n.id, sideKey(k))) return;
+  setWar(n, k, true);
+  if (nat) {
+    setWar(m, 'n' + n.id, true);
+    aiNote(`⚔ ${Cap(n.full)} has gone to war with ${m.full}${why ? ': ' + why : ''}`, [n.lx, n.ly], true);
+  } else {
+    tell(k, `${Cap(n.full)} is at war with you${why ? ': ' + why : ''}`, { alert: true, at: [n.lx, n.ly] });
+    aiNote(`⚔ ${Cap(n.full)} is at war with ${playerName(k)}${why ? ': ' + why : ''}`, [n.lx, n.ly]);
+  }
 }
 // attacking a nation (taking its land, shelling it) puts it at war with you: from then on its weapons fire at you too.
 // `pain`: how much the attack hurt it (it makes the nation keener on a truce: see nationAnswer)
@@ -1984,7 +1999,7 @@ function provoke(n, pid = PID, pain = 0) {
 // while it is winning (`winRatio` times stronger and taking more of your land than it loses) or breaking into your city.
 // A war is hard for it once its pain (warStat) reaches `hardShare` of its land plus people (at least `hardMin`).
 CFG.truce = { fear: 1.25, crush: 3, perTile: 2, perArm: 300, answerSec: 20, coolSec: 60,
-              trustSec: 300, nukeSec: 120, winRatio: 2, hardShare: 0.03, hardMin: 15 };
+              trustSec: 300, nukeSec: 120, winRatio: 2, hardShare: 0.03, hardMin: 15, nationSec: 600 };
 const tkey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const inTruce = (a, b) => !!(game.truces && game.truces.includes(tkey(a, b)));
 const truceNP = (k, pid) => inTruce('n' + k, 'p' + pid);   // nation k and player pid
@@ -2013,24 +2028,26 @@ function strengthOf(s) {
   return people + T.perTile * tiles + T.perArm * arms;
 }
 // a nation's answer to player pid's offer: [yes, why]
+// (or to another nation's, pid = 'n' + its index: the same rule)
 function nationAnswer(n, pid) {
   const T = CFG.truce, N = Cap(n.full), ago = k => game.time - ((n[k] || {})[pid] ?? -1e9);
+  const nat = typeof pid === 'string', Y = nat ? sideName(pid) : 'you', Ys = nat ? sideName(pid) + "'s" : 'your';
   if (ago('brokeAt') < T.trustSec) return [false, `${N} doesn't trust you: you broke a truce with it ${secs(ago('brokeAt'))} ago`];
   if (ago('nukedAt') < T.nukeSec) return [false, `${N} won't talk peace so soon after your nuclear bomb`];
-  const r = strengthOf('p' + pid) / Math.max(1, strengthOf('n' + n.id));
+  const r = strengthOf(sideKey(pid)) / Math.max(1, strengthOf('n' + n.id));
   if (!atWar(n, pid)) {
-    if (r >= T.fear) return [true, `${N} fears your strength and accepts a truce`];
+    if (r >= T.fear) return [true, `${N} fears ${Ys} strength and accepts a truce`];
     // nations would much rather have peace: only one far stronger than you (crush times) turns you down
-    if (r <= 1 / T.crush) return [false, `${N} is far stronger than you, and refuses a truce`];
+    if (r <= 1 / T.crush) return [false, `${N} is far stronger than ${Y}, and refuses a truce`];
     return [true, `${N} would rather keep the peace, and accepts a truce`];
   }
   // at war: it wants out of a hard war, and holds out only while it's winning
   const s = warStat(n, pid);
   if (s.pain >= Math.max(T.hardMin, T.hardShare * (n.tiles + n.people))) return [true, `${N} has lost enough in this war, and accepts a truce`];
   if (game.raids.some(w => w.n === n.id && w.p === pid && !w.done && game.time - (w.fightAt ?? -99) < 3))
-    return [false, `${N} is breaking into your city and won't stop now`];
-  if (r <= 1 / T.winRatio && s.took > s.lost + 3) return [false, `${N} is winning this war, and refuses a truce. Try again when the fight turns.`];
-  if (r >= T.fear) return [true, `${N} fears your strength and accepts a truce`];
+    return [false, `${N} is breaking into ${Ys} city and won't stop now`];
+  if (r <= 1 / T.winRatio && s.took > s.lost + 3) return [false, `${N} is winning this war, and refuses a truce${nat ? '' : '. Try again when the fight turns.'}`];
+  if (r >= T.fear) return [true, `${N} fears ${Ys} strength and accepts a truce`];
   return [true, `${N} is tired of the war, and accepts a truce`];
 }
 function makeTruce(a, b) {
@@ -2038,7 +2055,9 @@ function makeTruce(a, b) {
   game.truces.push(tkey(a, b));
   delete game.truceBroken[tkey(a, b)]; delete game.pwar[tkey(a, b)];
   for (const [x, y] of [[a, b], [b, a]])           // a nation's war with that player is over (it won't pick it up again by itself after)
-    if (x[0] === 'n' && y[0] === 'p') { const n = game.nations[+x.slice(1)]; if (n) { setWar(n, +y.slice(1), false); if (n.ws) delete n.ws[+y.slice(1)]; } }
+    if (x[0] === 'n') { const n = game.nations[+x.slice(1)], k = y[0] === 'p' ? +y.slice(1) : y; if (n) { setWar(n, k, false); if (n.ws) delete n.ws[k]; if (n.want && n.want.k === k) n.want = null; } }
+  if (a[0] === 'n' && b[0] === 'n') game.truceCool['end:' + tkey(a, b)] = game.time + CFG.truce.nationSec;
+  aiNote(`Truce: ${sideName(a)} and ${sideName(b)}`, null);
   game.offers = game.offers.filter(o => !(tkey('p' + o.from, 'p' + o.to) === tkey(a, b)));
   const at = s => s[0] === 'n' ? [game.nations[+s.slice(1)].lx, game.nations[+s.slice(1)].ly] : null;
   asPlayer(SYS, () => toast(`Truce: ${sideName(a)} and ${sideName(b)} won't attack each other`, { good: true, at: at(a) || at(b) }));
@@ -2096,6 +2115,15 @@ function stepTruces() {
   }
   if (game.offers.length) game.offers = game.offers.filter(o => o.until > game.time);
   if (game.truces.length) game.truces = game.truces.filter(k => k.split('|').every(sideAlive));
+  // a truce between two nations runs out after `nationSec` (one with a player holds until someone breaks it)
+  for (const k of game.truces) {
+    const until = game.truceCool['end:' + k];
+    if (until == null || until > game.time) continue;
+    game.truces = game.truces.filter(q => q !== k); delete game.truceCool['end:' + k];
+    const [a, b] = k.split('|');
+    aiNote(`The truce between ${sideName(a)} and ${sideName(b)} has run out`, null);
+    break;                                         // (one a step: the list just changed)
+  }
 }
 function aiThink(n) {
   if (!n.alive || !n.tiles) return;
@@ -2155,77 +2183,137 @@ function aiThink(n) {
     }
     n.people -= spent;
   } else if (!front.length) n.stuck = (n.stuck || 0) + 1;
-  // 4) war, with one player at a time. A neighbour it has a reason to fight (it's boxed in, or much stronger) gets a
-  // warning first, and war `warnSec` later. (Attacking it is war at once: see provoke.)
-  const borders = bordersOf(n);
+  // 4) war, with one neighbour at a time: a player, or another nation. It needs a reason: it's boxed in, it has no
+  // iron and the neighbour holds some near the border, or it's much stronger. The neighbour gets a warning first, and
+  // war comes `warnSec` later. (Attacking it is war at once: see provoke.)
+  const borders = bordersOf(n), me = 'n' + n.id;
   if (n.warn) {
-    const p = n.warn.p;
-    if (!borders.has(p) || truceNP(n.id, p) || atWar(n, p)) n.warn = null;   // gone, or a truce: called off
-    else if (game.time >= n.warn.at + A.warnSec) nationWar(n, p, n.warn.why === 'boxed' ? 'it needs your land' : 'it thinks you are weak');
+    const k = n.warn.p, s = sideKey(k);
+    if (!borders.has(k) || inTruce(me, s) || atWar(n, k) || !sideAlive(s)) n.warn = null;   // gone, or a truce: called off
+    else if (game.time >= n.warn.at + A.warnSec) {
+      if (n.warn.why === 'iron') n.want = { k, i: n.warn.dep };   // (its waves head for that iron)
+      nationWar(n, k, warWhy(n.warn.why, k));
+    }
   } else {
-    const boxed = (n.stuck || 0) >= A.boxedThinks;
-    for (const p of borders.keys()) {
-      if (atWar(n, p)) continue;
-      const weak = !boxed && strengthOf('n' + n.id) >= A.bullyRatio * strengthOf('p' + p) && simRand() < A.aggression;
-      if (!boxed && !weak) continue;
-      n.warn = { p, at: game.time, why: boxed ? 'boxed' : 'weak' };
-      tell(p, `${Cap(n.full)} is massing troops on your border${boxed ? ': it has no room left to grow' : ''}. Offer it a truce, or get ready.`, { alert: true, at: [n.lx, n.ly] });
-      break;
+    const boxed = (n.stuck || 0) >= A.boxedThinks, hasFe = hasIron(n), myS = strengthOf(me);
+    let pick = null;
+    for (const k of borders.keys()) {
+      if (atWar(n, k)) continue;
+      const nat = typeof k === 'string', r = myS / Math.max(1, strengthOf(sideKey(k)));
+      let why = null, dep = -1;
+      if (boxed && r >= (nat ? A.boxedRatio : 0)) why = 'boxed';
+      else if (!hasFe && r >= 1 && simRand() < A.ironGreed && (dep = ironNear(n, k)) >= 0) why = 'iron';
+      else if (r >= A.bullyRatio && simRand() < A.aggression) why = 'weak';
+      if (why && (!pick || r > pick.r)) pick = { k, why, r, dep };
+    }
+    if (pick) {
+      const { k, why } = pick;
+      n.warn = { p: k, at: game.time, why, dep: pick.dep };
+      if (typeof k === 'number') tell(k, `${Cap(n.full)} is massing troops on your border${why === 'boxed' ? ': it has no room left to grow' : why === 'iron' ? ': it wants your iron' : ''}. Offer it a truce, or get ready.`, { alert: true, at: [n.lx, n.ly] });
+      aiNote(`${Cap(n.full)} is massing troops on the border of ${sideName(sideKey(k), playerName(k))} (${warWhy(why, 'n')})`, [n.lx, n.ly]);
     }
   }
-  // at war: send a wave of soldiers into the land of a player it's at war with (see raidTarget)
+  // at war with another nation: the side that's hurting asks for a truce now and then, and the other decides by the
+  // same rule it uses for a player's offer (see nationAnswer)
+  for (const k in n.war || {}) {
+    if (k[0] !== 'n') continue;
+    const m = game.nations[+k.slice(1)];
+    if (!m || !m.alive) { setWar(n, k, false); continue; }
+    if (!atWar(n, k)) continue;
+    const T = CFG.truce, s = warStat(n, k), ck = me + '>' + k;
+    if ((game.truceCool[ck] || 0) > game.time) continue;
+    if (s.pain < Math.max(T.hardMin, T.hardShare * (n.tiles + n.people)) && s.lost <= s.took + 3) continue;
+    game.truceCool[ck] = game.time + T.coolSec;
+    const [yes, why] = nationAnswer(m, me);
+    if (yes) makeTruce(me, k);
+    else aiNote(`${Cap(n.full)} asks for a truce, but ${why.replace(Cap(m.full), m.full)}`, [m.lx, m.ly]);
+  }
+  // at war: send a wave of soldiers into the land of someone it's at war with (see raidTarget)
   if (n.people >= n.cap * A.attackAt && game.time - (n.lastRaid ?? -99) >= A.raidEvery && !game.raids.some(r => r.n === n.id)) {
-    const foes = [...borders.keys()].filter(p => atWar(n, p));
+    const foes = [...borders.keys()].filter(k => atWar(n, k));
     if (foes.length) {
-      const p = foes[(simRand() * foes.length) | 0], budget = n.people * A.raidShare, t = raidTarget(n, p, budget);
+      const k = foes[(simRand() * foes.length) | 0], budget = n.people * A.raidShare, t = raidTarget(n, k, budget);
       if (t) {
         n.people -= budget; n.lastRaid = game.time;
-        game.raids.push({ n: n.id, p, budget, start: budget, work: 0, tx: t.x, ty: t.y, city: t.city, lx: null, ly: null });
-        tell(p, t.city >= 0 ? `${Cap(n.full)} is marching on your city with ${Math.round(budget)} soldiers! Push back, or shell them.`
+        game.raids.push({ n: n.id, p: k, budget, start: budget, work: 0, tx: t.x, ty: t.y, city: t.city, lx: null, ly: null });
+        if (typeof k === 'number') tell(k, t.city >= 0 ? `${Cap(n.full)} is marching on your city with ${Math.round(budget)} soldiers! Push back, or shell them.`
           : `${Cap(n.full)} is attacking your border with ${Math.round(budget)} soldiers! Push back to retake your land.`, { alert: true, at: [t.x, t.y] });
+        aiNote(`${Cap(n.full)} sends ${Math.round(budget)} soldiers ${t.city >= 0 ? 'against a city of' : t.iron ? 'for the iron of' : 'into the land of'} ${sideName(sideKey(k), playerName(k))}`, [t.x, t.y]);
       }
     }
   }
 }
-// the players whose land touches this nation right now (not those at truce with it): player -> tiles touching.
-// (drops stale entries from its front as it looks)
-function bordersOf(n) {
-  const out = new Map(), me = n.id + 1;
-  for (const f of n.warFront) {
+// the reason a nation gives for its war (k: who it's against; 'n' for a nation, a player id for you)
+const warWhy = (why, k) => why === 'boxed' ? (typeof k === 'number' ? 'it needs your land' : 'it needs land')
+  : why === 'iron' ? (typeof k === 'number' ? 'it wants your iron' : 'it wants iron') : (typeof k === 'number' ? 'it thinks you are weak' : 'it thinks its neighbour is weak');
+// does this nation hold any iron?
+const hasIron = n => deposits.some(d => d.type === 'iron' && d.tiles.some(t => aiOf[t] === n.id + 1));
+// tiles of side k's land (a player id, or 'n' + a nation's index)
+const foeTile = k => typeof k === 'string' ? (i => aiOf[i] === +k.slice(1) + 1) : (i => owner[i] === k + 1);
+// this nation's border with other nations: their tiles touching it (stale entries are dropped as it looks)
+const nFrontOf = n => n.nFront || (n.nFront = new Set());
+// a tile of an iron deposit that side k holds within `ironReach` tiles of this nation's border with it (or -1)
+function ironNear(n, k) {
+  const A = CFG.ai, isFoe = foeTile(k), contact = contactWith(n, k);
+  if (!contact.length) return -1;
+  for (const d of deposits) {
+    if (d.type !== 'iron') continue;
+    const t = d.tiles.find(isFoe);
+    if (t === undefined) continue;
+    const tx = t % W, ty = (t / W) | 0;
+    for (const f of contact) if ((f % W - tx) ** 2 + (((f / W) | 0) - ty) ** 2 <= A.ironReach * A.ironReach) return t;
+  }
+  return -1;
+}
+// side k's tiles touching this nation's land
+function contactWith(n, k) {
+  const me = n.id + 1, isFoe = foeTile(k), out = [];
+  for (const f of typeof k === 'string' ? nFrontOf(n) : n.warFront) {
+    if (!isFoe(f)) continue;
     const x = f % W, y = (f / W) | 0;
-    let touching = false;
-    if (owner[f]) for (const [dx, dy] of DIRS4) if (inb(x + dx, y + dy) && aiOf[idx(x + dx, y + dy)] === me) { touching = true; break; }
-    if (!touching) { n.warFront.delete(f); continue; }
-    const p = owner[f] - 1;
-    if (!truceNP(n.id, p)) out.set(p, (out.get(p) || 0) + 1);
+    for (const [dx, dy] of DIRS4) if (inb(x + dx, y + dy) && aiOf[idx(x + dx, y + dy)] === me) { out.push(f); break; }
   }
   return out;
 }
-// where a wave against player p aims, like a player picking a stretch of the front: a point a few tiles into p's land,
-// straight on from a stretch of border picked at random. Only a city of p's close to the border (siegeDist tiles, or
-// siegeFar if the nation is siegeRatio times stronger) is marched on directly. { x, y, city: its tile or -1 } or null.
-function raidTarget(n, p, budget) {
-  const A = CFG.ai, me = n.id + 1, contact = [];
+// who this nation's land touches right now (not those at truce with it): player id, or 'n' + a nation's index ->
+// tiles touching. (drops stale entries from its fronts as it looks)
+function bordersOf(n) {
+  const out = new Map(), me = n.id + 1, nf = nFrontOf(n);
+  const touches = f => { const x = f % W, y = (f / W) | 0; for (const [dx, dy] of DIRS4) if (inb(x + dx, y + dy) && aiOf[idx(x + dx, y + dy)] === me) return true; return false; };
   for (const f of n.warFront) {
-    if (owner[f] !== p + 1) continue;
-    const x = f % W, y = (f / W) | 0;
-    for (const [dx, dy] of DIRS4) if (inb(x + dx, y + dy) && aiOf[idx(x + dx, y + dy)] === me) { contact.push(f); break; }
+    if (!owner[f] || !touches(f)) { n.warFront.delete(f); continue; }
+    const p = owner[f] - 1;
+    if (!truceNP(n.id, p)) out.set(p, (out.get(p) || 0) + 1);
   }
+  for (const f of nf) {
+    if (!aiOf[f] || aiOf[f] === me || !touches(f)) { nf.delete(f); continue; }
+    const k = 'n' + (aiOf[f] - 1);
+    if (!inTruce('n' + n.id, k) && game.nations[aiOf[f] - 1].alive) out.set(k, (out.get(k) || 0) + 1);
+  }
+  return out;
+}
+// where a wave against side k aims, like a player picking a stretch of the front: a point a few tiles into k's land,
+// straight on from a stretch of border picked at random; or the iron it went to war for. Only a city of k's close to
+// the border (siegeDist tiles, or siegeFar if the nation is siegeRatio times stronger) is marched on directly.
+// { x, y, city: its tile or -1, iron } or null.
+function raidTarget(n, k, budget) {
+  const A = CFG.ai, contact = contactWith(n, k), isFoe = foeTile(k);
   if (!contact.length) return null;
-  const reach = strengthOf('n' + n.id) >= A.siegeRatio * strengthOf('p' + p) ? A.siegeFar : A.siegeDist;
+  const reach = strengthOf('n' + n.id) >= A.siegeRatio * strengthOf(sideKey(k)) ? A.siegeFar : A.siegeDist;
   let city = -1, cd = reach * reach;
   for (const b of game.buildings) {
-    if (b.type !== 'settlement' || owner[b.i] !== p + 1 || (b.pop || 0) < 0.5) continue;
+    if (b.type !== 'settlement' || !isFoe(b.i) || (b.pop || 0) < 0.5) continue;
     const bx = b.i % W, by = (b.i / W) | 0;
     for (const f of contact) { const d = (f % W - bx) ** 2 + (((f / W) | 0) - by) ** 2; if (d < cd) { cd = d; city = b.i; } }
   }
   if (city >= 0) return { x: city % W + 0.5, y: ((city / W) | 0) + 0.5, city };
+  if (n.want && n.want.k === k && isFoe(n.want.i)) return { x: n.want.i % W + 0.5, y: ((n.want.i / W) | 0) + 0.5, city: -1, iron: true };
   const f = contact[(simRand() * contact.length) | 0], fx = f % W + 0.5, fy = ((f / W) | 0) + 0.5;
   const dx = fx - n.lx, dy = fy - n.ly, d = Math.sqrt(dx * dx + dy * dy) || 1, go = 6 + Math.sqrt(budget);
   return { x: fx + dx / d * go, y: fy + dy / d * go, city: -1 };
 }
-// one wave of a nation's soldiers against player r.p, by the same rules as your own pushes (stepPush): the front is
-// p's tiles on its border within a band of the one closest to the target, taken a few at a time, preferring tiles its
+// one wave of a nation's soldiers against side r.p, by the same rules as your own pushes (stepPush): the front is
+// k's tiles on its border within a band of the one closest to the target, taken a few at a time, preferring tiles its
 // land already hugs, so the border moves forward as a wide, ragged front. Cities' people fight it one for one.
 // What's left over goes home.
 function stepRaid(r, dt) {
@@ -2234,14 +2322,15 @@ function stepRaid(r, dt) {
   if (r.p == null || !atWar(n, r.p)) { r.done = true; n.people += Math.max(0, r.budget); return; }   // (a truce since: they go home)
   r.work += CFG.pushWorkPerSec(r.budget) * A.raidSpeed * dt;
   if (r.work < 1) return;
-  const me = n.id + 1, foe = r.p + 1, mine = [];
+  const nat = typeof r.p === 'string', foeN = nat ? game.nations[+r.p.slice(1)] : null, isFoe = foeTile(r.p);
+  const me = n.id + 1, mine = [], src = nat ? nFrontOf(n) : n.warFront;
   let minD = Infinity;
-  for (const f of n.warFront) {
+  for (const f of src) {
+    if (!isFoe(f)) continue;
     const x = f % W, y = (f / W) | 0;
     let on = 0;
-    if (owner[f]) for (const [dx, dy] of DIRS4) if (inb(x + dx, y + dy) && aiOf[idx(x + dx, y + dy)] === me) on++;
-    if (!on) { n.warFront.delete(f); continue; }
-    if (owner[f] !== foe) continue;
+    for (const [dx, dy] of DIRS4) if (inb(x + dx, y + dy) && aiOf[idx(x + dx, y + dy)] === me) on++;
+    if (!on) continue;
     const ex = x + 0.5 - r.tx, ey = y + 0.5 - r.ty, d = Math.sqrt(ex * ex + ey * ey);
     mine.push({ f, d, on });
     if (d < minD) minD = d;
@@ -2252,17 +2341,18 @@ function stepRaid(r, dt) {
   if (r.lx == null && cands.length) { r.lx = cands[0].f % W + 0.5; r.ly = ((cands[0].f / W) | 0) + 0.5; }
   let cheapest = Infinity, guarded = 0;
   for (const c of cands) if (c.cost < cheapest) cheapest = c.cost;
-  const cities = allCities(), fought = new Set(), atk = -(n.id + 1), guns = turretsNow();
-  r.hit = [];                                      // the front this step: what your turrets in reach shoot at
+  const cities = allCities(), fought = new Set(), atk = -(n.id + 1), guns = turretsNow(), key = 'n' + n.id;
+  r.hit = [];                                      // the front this step: what turrets in reach shoot at
   logFront(r, true);                               // (screen only: the glow along the land it takes)
   for (const c of cands) {
-    const g = guardAt(c.f, atk, cities);           // your city's people defend the land in its zone, one for one
+    const g = guardAt(c.f, atk, cities);           // a city's people defend the land in its zone, one for one
     if (g) {
       guarded++;
       if (fought.has(g)) continue;
       fought.add(g);
-      const fell = fightCity(g, Math.min(r.budget, r.work), true);
+      const fell = fightCity(g, Math.min(r.budget, r.work), r.p === ME);
       r.work -= fell; r.budget -= fell; r.hit.push(c.f); r.fightAt = game.time;
+      if (foeN && foeN.alive) warStat(foeN, key).pain += fell;
       r.lx = c.f % W + 0.5; r.ly = ((c.f / W) | 0) + 0.5;
       if (r.work < 1 || r.budget < 0.5) break;
       continue;
@@ -2271,21 +2361,22 @@ function stepRaid(r, dt) {
     const work = c.cost / CFG.tileCost.grass * (guns.length && underGuns(c.f, guns) ? CFG.turret.slow : 1);
     if (work > r.work) break;
     r.work -= work; r.budget -= c.cost; r.hit.push(c.f);
-    aiTake(n, c.f);
+    if (nat) { aiCapture(n, c.f); if (foeN.alive) { const s = warStat(foeN, key); s.lost++; s.pain++; } }
+    else aiTake(n, c.f);
     warStat(n, r.p).took++;
     r.lx = c.f % W + 0.5; r.ly = ((c.f / W) | 0) + 0.5;
     if (r.work < 1) break;
   }
   if (!cands.length || r.budget < 0.5 || (!guarded && r.budget < cheapest)) { r.done = true; n.people += Math.max(0, r.budget); }   // nowhere left to go, or too few to take a tile
 }
-// their weapons hold fire at peace, as yours do. At war they fire only at the players they're at war with, and pick
-// like a player would: the nearest in range of the most pressing kind. First your weapons that can hit them, and the
-// defenses in front of their own wave; then your trucks and boats; your other defenses; the city their wave is marching
-// on; your other cities (shells only thin a city's people down to its floor); and, missiles only, the rest of your
-// buildings. They pay for every shot in iron, as you do.
+// their weapons hold fire at peace, as yours do. At war they fire only at those they're at war with (players or other
+// nations), and pick like a player would: the nearest in range of the most pressing kind. First weapons that can hit
+// them, and the defenses in front of their own wave; then players' trucks and boats; other defenses; the city their
+// wave is marching on; other cities (shells only thin a city's people down to its floor); and, missiles only, the
+// rest of the buildings. They pay for every shot in iron, as you do.
 function aiFire() {
   const A = CFG.ai;
-  let yours = null;
+  let others = null;
   for (const b of game.buildings) {
     const k = aiOf[b.i], def = CFG.buildings[b.type];
     // nations stock only iron and run only the weapons in reloadMult: a captured nuclear silo stays silent
@@ -2305,9 +2396,10 @@ function aiFire() {
       best = s; tgt = [x, y];
     };
     for (const e of game.expeditions) if (!e.done && atWar(n, e.player ?? 0)) consider(e.x, e.y, 1);
-    yours = yours || game.buildings.filter(q => owner[q.i]);
-    for (const q of yours) {
-      const p = owner[q.i] - 1, qd = CFG.buildings[q.type];
+    others = others || game.buildings.filter(q => owner[q.i] || aiOf[q.i]);
+    for (const q of others) {
+      if (aiOf[q.i] === k) continue;
+      const p = owner[q.i] ? owner[q.i] - 1 : 'n' + (aiOf[q.i] - 1), qd = CFG.buildings[q.type];
       if (!atWar(n, p)) continue;
       const [x, y] = tileCenter(q.i);
       let tier;
@@ -2323,6 +2415,31 @@ function aiFire() {
     n.iron -= shotCost(Wp, b.i).iron || 0;
     b.rd = Wp.reload * A.reloadMult[def.weapon]; b.ready = game.time + b.rd;
   }
+}
+// a nation takes another nation's tile (with anything built on it; a city's people there are gone)
+function aiCapture(n, i) {
+  const x = i % W, y = (i / W) | 0, from = game.nations[aiOf[i] - 1];
+  from.tiles--; from.sx -= x; from.sy -= y;
+  if (from.tiles) { from.lx = from.sx / from.tiles + 0.5; from.ly = from.sy / from.tiles + 0.5; }
+  loseSettlement(i);
+  aiOf[i] = n.id + 1; n.tiles++; n.sx += x; n.sy += y;
+  nFrontOf(n).delete(i);
+  paintTerr(i);
+  for (const [dx, dy] of DIRS4) {
+    if (!inb(x + dx, y + dy)) continue;
+    const nb = idx(x + dx, y + dy);
+    if (aiOf[nb]) { paintTerr(nb); if (aiOf[nb] !== n.id + 1) { nFrontOf(n).add(nb); nFrontOf(game.nations[aiOf[nb] - 1]).add(i); } }
+    else if (owner[nb]) { paintTerr(nb); n.warFront.add(nb); }
+    else if (freeLand(nb)) n.front.add(nb);
+  }
+  game.landDirty = game.bldDirty = true;
+}
+// ---------- what the nations do, for watching (the AI test world, ?arena): screen-only, never part of the world ----------
+const aiFeed = [];
+function aiNote(text, at, loud = false) {
+  aiFeed.push({ t: game.time, text, at });
+  if (aiFeed.length > 500) aiFeed.splice(0, 100);
+  if (loud && !ARENA) asPlayer(SYS, () => toast(text, { at }));
 }
 // the people defending a nation's tile: those of the city whose zone covers it (0 if none: then it's just land)
 const defenseAt = i => { const g = aiOf[i] ? guardAt(i, 1, allCities()) : null; return g ? g.pop : 0; };
@@ -6452,7 +6569,7 @@ function saveGame() {
       countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, moon: c.moon, ask: c.ask, askCost: c.askCost, used: c.used, alive: c.alive, mergedInto: c.mergedInto,
         people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
       nations: game.nations.map(n => ({ people: n.people, alive: n.alive, hostile: !!n.hostile, war: n.war || {}, ws: n.ws || null, warn: n.warn || null,
-        brokeAt: n.brokeAt || null, nukedAt: n.nukedAt || null, iron: n.iron ?? CFG.iron.aiStart, hitBy: n.hitBy || null })),
+        brokeAt: n.brokeAt || null, nukedAt: n.nukedAt || null, want: n.want || null, iron: n.iron ?? CFG.iron.aiStart, hitBy: n.hitBy || null })),
       truces: game.truces, truceCool: game.truceCool, truceBroken: game.truceBroken, pwar: game.pwar,
       buildings: game.buildings.map(b => { const x = keptState(b); return x ? [b.i, b.type, b.ready || 0, x] : [b.i, b.type, b.ready || 0]; }),
       links: game.links.map(L => ({ kind: L.kind, a: L.a, b: L.b, path: L.path, t: L.t, dir: L.dir, cargo: L.cargo || null, to: L.to ?? -1, out: L.out || null, wait: L.wait })),
@@ -6504,7 +6621,7 @@ function loadGame(sv) {
   game.nations.forEach((n, k) => { const sn = sv.nations[k]; if (sn) { n.people = sn.people; n.alive = sn.alive; n.hostile = !!sn.hostile;
     // (a save from before wars were per player: a hostile nation is at war with every player, as it was then)
     n.war = sn.war || (sn.hostile ? Object.fromEntries(game.countries.filter(c => c.alive).map(c => [c.player, 1])) : {});
-    n.ws = sn.ws || {}; n.warn = sn.warn || null; n.brokeAt = sn.brokeAt || {}; n.nukedAt = sn.nukedAt || {};
+    n.ws = sn.ws || {}; n.warn = sn.warn || null; n.want = sn.want || null; n.brokeAt = sn.brokeAt || {}; n.nukedAt = sn.nukedAt || {};
     if (sn.iron != null) n.iron = sn.iron; if (sn.hitBy) n.hitBy = sn.hitBy; } });
   game.truces = Array.isArray(sv.truces) ? sv.truces : []; game.truceCool = sv.truceCool || {}; game.truceBroken = sv.truceBroken || {}; game.pwar = sv.pwar || {}; game.offers = [];   // (saves from before truces: none)
   let i = 0;
@@ -6809,8 +6926,8 @@ function gunStep(dt) {
     const P = owner[b.i] ? owner[b.i] - 1 : null, k = aiOf[b.i] ? aiOf[b.i] - 1 : null;
     if (P == null && k == null) continue;
     let tgt = null;
-    if (P != null) for (const w of game.raids) {
-      if (w.done || w.budget <= 0 || truceNP(w.n, P)) continue;
+    for (const w of game.raids) {                  // a nation's wave against this turret's side
+      if (w.done || w.budget <= 0 || w.n === k || (P != null ? w.p !== P || truceNP(w.n, P) : w.p !== 'n' + k)) continue;
       if (frontNear(w, bx, by, L.range)) { tgt = w; break; }
     }
     if (!tgt) for (const w of game.pushes) {
@@ -6999,6 +7116,7 @@ function explodeOnce(x, y, m) {
     const who = nationAt(i) || countryAt(i);
     if (who) hit.set(who, (hit.get(who) || 0) + 1);
   }
+  if (foe) for (const [who, k] of hit) if (who.col && who !== foe && who.alive && atWar(who, 'n' + foe.id)) warStat(who, 'n' + foe.id).pain += k;   // a nation shelling its enemy
   if (!foe && !Wp.noBlame) for (const [who, k] of hit) if (who.col) {   // you shelled a nation: that's war
     const pid = shotPlayer(m);
     if (Wp.wipe && pid >= 0) (who.nukedAt || (who.nukedAt = {}))[pid] = game.time;   // (it won't talk peace for a while)
@@ -11986,7 +12104,7 @@ function clickAt(btn, x, y) {
   const t = hoverTile();
   let pb = null;
   if (!t) return;
-  if (game.over) { const d = $('died'); if (d) d.classList.remove('min'); else youDied(); return; }
+  if (game.over) { if (ARENA) return; const d = $('died'); if (d) d.classList.remove('min'); else youDied(); return; }
   if (btn === 0) {
     if (game.tool === 'bridge') bridgeClick(t.i);
     else if (game.tool) act({ t: 'build', i: t.i, type: game.tool });
@@ -14385,6 +14503,12 @@ function start() {
   renderNewBadges();
   // autosave every 10 s, in a moment the browser has nothing else to do (not in the middle of a frame)
   setInterval(() => (window.requestIdleCallback ? requestIdleCallback(saveGame, { timeout: 2000 }) : saveGame()), 10000);
+  if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
+    noSave = true;
+    const sc = document.createElement('script');
+    sc.src = 'arena.js?v=1';
+    document.body.appendChild(sc);
+  }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
     sc.src = 'bot.js?v=3';
@@ -14420,6 +14544,7 @@ function start() {
     // catch up at most 3 steps a frame: a slow phone that can't keep up runs the game a little slower,
     // instead of piling up more and more steps each frame until it freezes
     if (NET.on) acc = NET.frame(acc, step);         // a shared world: the host keeps time (mp.js)
+    else if (arenaHold) acc = 0;                     // the AI test world, paused (arena.js)
     else for (let n = 0; acc >= step && n < 3; n++) { acc -= step; feedSteer(); feedLaser(); simTick(step); }
     if (acc > step) acc = step;
     // The sim steps 20 times a second, the screen 60+. Draw the world `lead` seconds past the last step

@@ -653,6 +653,7 @@ const NET = (() => {
   function boot() {
     addLeaveButton();
     if (JOIN) { noSave = true; if (showJoin()) backgroundTicker(); return; }
+    if (Q.has('arena')) return;                    // the AI test world (arena.js): nobody else's, never listed
     // Every game is hosted, so every game is listed under Join a game on the home page. A link with no room (an old
     // ?seed= link, or N for a new map) gets one: the same room as last time when it's the same world, so friends who
     // played in it before come back as themselves.
