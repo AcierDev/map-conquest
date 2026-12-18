@@ -223,7 +223,10 @@ const CFG = {
     // seconds of firing and cools in `cool`; overheated, it shuts off until the heat is down to `reset`.
     // A missile that hits the ship takes `missileHp` of its hull; a nuke destroys it. They hit within `hitR` tiles.
     laser: { alt: 320, sweep: 14, R: 4, step: 2, every: 0.5, fuel: 1.2, heatUp: 12, cool: 7, reset: 0.35, flush: 0.5,
-      missileHp: 0.34, hitR: { missile: 4, nuke: 9 } },
+      missileHp: 0.34, hitR: { missile: 4, nuke: 9 },
+      // ship against ship: the laser locks on to another player's warship up to `range` tiles away (not a truce
+      // partner's) and burns `dps` of its hull a second: about 4 s from a whole hull, while heat builds as usual
+      vsShip: { range: 180, dps: 0.25 } },
     blastR: 40 },   // a fusion blast: a warship's reactor (or a nuked fusion plant) going off. A nuke's is 16.
   power: { burnerWood: 0.25, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 },   // uranium a nuclear plant burns a second at full output
   // AI nations. Their land costs the same to claim as anyone's; their cities defend the land in their zones (CFG.settlement).
@@ -2842,10 +2845,35 @@ function laserBlock(f, x, y) {
   if (!inb(tx, ty) || onMoon(idx(tx, ty)) || biome[idx(tx, ty)] >= WALL || Math.hypot(x - DISK.cx, y - DISK.cy) > DISK.R - 3) return 'Aim the laser at the world';
   return '';
 }
+// why warship f's laser can't fire on warship g now, or '' if it can
+function shipLaserBlock(f, g) {
+  const S = LZ().vsShip;
+  if (!g || g.done || !g.ship || (g.hp ?? 1) <= 0) return 'That warship is gone';
+  const a = f.player ?? 0, b = g.player ?? 0;
+  if (a === b) return 'That warship is yours';
+  if (inTruce('p' + a, 'p' + b)) return `A truce with ${playerName(b)}: their warships are off limits`;
+  if (f.hot) return 'The laser is overheated: it fires again once it cools';
+  if (f.fuel <= 0) return 'No helium-3 left to fire the laser';
+  const d = Math.hypot(g.x - f.x, g.y - f.y);
+  if (d > S.range) return `Out of range: ${Math.round(d)} tiles off (the laser reaches warships ${S.range} away)`;
+  return '';
+}
+const shipByN = n => game.flights.find(q => q.n === n && q.ship && !q.done);
 function laserCmd(cmd) {
   const f = game.flights.find(q => q.n === cmd.id && q.ship && !q.done);
   if (!f || (f.player ?? 0) !== PID) return;
   if (!cmd.on) { if (f.las) f.las.on = false; return; }
+  if (cmd.ship != null) {                          // locked on to another warship: the beam follows it
+    const g = shipByN(+cmd.ship), why = shipLaserBlock(f, g);
+    if (why) {
+      if (f.las) f.las.on = false;
+      if (game.time - (f.lasMsg ?? -9) > 3) { f.lasMsg = game.time; tell(PID, why); }
+      return;
+    }
+    if (f.las && f.las.on && f.las.ship === g.n) return;
+    f.las = { on: true, x: g.x, y: g.y, tx: g.x, ty: g.y, lb: null, lt: -9, ship: g.n };
+    return;
+  }
   const x = +cmd.x, y = +cmd.y;
   if (!isFinite(x) || !isFinite(y)) return;
   const why = laserBlock(f, x, y);
@@ -2854,14 +2882,38 @@ function laserCmd(cmd) {
     if (game.time - (f.lasMsg ?? -9) > 3) { f.lasMsg = game.time; tell(PID, why); }
     return;
   }
-  if (f.las && f.las.on) { f.las.tx = x; f.las.ty = y; return; }
-  f.las = { on: true, x, y, tx: x, ty: y, lb: null, lt: -9 };     // a fresh beam starts right where it's aimed
+  if (f.las && f.las.on && f.las.ship == null) { f.las.tx = x; f.las.ty = y; return; }
+  f.las = { on: true, x, y, tx: x, ty: y, lb: null, lt: -9, ship: null };     // a fresh beam starts right where it's aimed
 }
 function stepLasers(dt) {
   const L = LZ();
+  let dead = null;                                 // warships shot down this step: they go after the loop
   for (const f of game.flights) {
     if (!f.ship || f.done) continue;
     const on = !!(f.las && f.las.on);
+    if (on && f.las.ship != null) {               // on another warship: its hull burns down
+      const g = shipByN(f.las.ship), why = shipLaserBlock(f, g);
+      if (why) { f.las.on = false; if (g && !g.done && (g.hp ?? 1) > 0) tell(f.player ?? 0, why); continue; }
+      f.heat = Math.min(1, (f.heat || 0) + dt / L.heatUp);
+      f.fuel = Math.max(0, f.fuel - L.fuel * dt);
+      f.las.x = f.las.tx = g.x; f.las.y = f.las.ty = g.y;
+      g.hp = Math.max(0, (g.hp ?? 1) - L.vsShip.dps * dt);
+      g.burnAt = game.time;
+      if (game.time - (g.burnMsg ?? -9) > 4 && g.hp > 0) {
+        g.burnMsg = game.time;
+        tell(g.player ?? 0, `Warship ${g.sn} is under laser fire from ${playerName(f.player ?? 0)}'s Warship ${f.sn}: hull at ${Math.round(g.hp * 100)}%. Fire back, or fly more than ${L.vsShip.range} tiles away.`, { alert: true });
+      }
+      if (g.hp <= 0) {
+        f.las.on = false;
+        // (everyone is told, the two owners too, by shipDies' one message)
+        const by = `${playerName(f.player ?? 0)}'s Warship ${f.sn}`;
+        (dead || (dead = [])).push(() => shipDies(g, `(${playerName(g.player ?? 0)}'s) was shot down by ${by}'s laser`));
+      } else if (f.heat >= 1) {
+        f.hot = true; f.las.on = false;
+        tell(f.player ?? 0, `Warship ${f.sn}'s laser overheated: it shuts off until it cools.`, { alert: true });
+      }
+      continue;
+    }
     if (on) {
       const why = laserBlock(f, f.las.tx, f.las.ty);
       if (why) { f.las.on = false; tell(f.player ?? 0, why); continue; }
@@ -2881,6 +2933,7 @@ function stepLasers(dt) {
       if (f.hot && f.heat <= L.reset) { f.hot = false; tell(f.player ?? 0, `Warship ${f.sn}'s laser has cooled: ready to fire.`); }
     }
   }
+  if (dead) for (const fn of dead) later(fn);
   const Z = game.lz;
   if (Z && (game.time - Z.at >= L.flush || !game.flights.some(f => f.ship && f.las && f.las.on))) flushLaser();
 }
@@ -3107,12 +3160,20 @@ function toggleLaser() {
     const half = Math.min(innerWidth, innerHeight) * (TOUCH || innerWidth < 700 ? 0.22 : 0.4);   // (a phone: its buttons cover the bottom)
     if (gap * cam.zoom > half) cam.zoom = clamp(half / gap, CFG.zoomMin, cam.zoom);
   }
-  toast(say('Laser: point at the ground and hold the left mouse button to fire · sweep to cut a trench · L to stop',
-    'Laser: touch and hold the ground to fire, drag to sweep it · two fingers zoom · Laser again to stop'));
+  toast(say('Laser: point at the ground and hold the left mouse button to fire · sweep to cut a trench · point at another warship to lock on and burn its hull · L to stop',
+    'Laser: touch and hold the ground to fire, drag to sweep it · hold on another warship to burn its hull · two fingers zoom · Laser again to stop'));
 }
 // where the pilot is pointing, in world tiles (the mouse, or the finger holding the laser)
+const laserScreen = () => (TOUCH && laserAt ? laserAt : [mouse.x, mouse.y]);
+// another player's warship the pilot is pointing at (to lock the laser on to), or null
+function laserTarget() {
+  const f = game.flying;
+  if (!f || !f.ship || !laserMode || (TOUCH && !laserAt)) return null;
+  const [x, y] = laserScreen(), g = shipAt(x, y, 1.3);
+  return g && g !== f ? g : null;
+}
 function laserAim() {
-  const p = TOUCH && laserAt ? laserAt : [mouse.x, mouse.y];
+  const p = laserScreen();
   const [x, y] = toWorld(p[0], p[1]);
   return [x, y];
 }
@@ -3125,15 +3186,22 @@ function feedLaser() {
     if (laserSent) { const g = game.flights.find(q => q.n === laserSent.id && !q.done); if (g) act({ t: 'laser', id: laserSent.id, on: false }); laserSent = null; }
     return;
   }
-  const [x, y] = laserAim(), now = performance.now();
-  if (laserSent && laserSent.id === f.n && Math.hypot(x - laserSent.x, y - laserSent.y) < 0.6) return;
-  if (laserSent && laserSent.id === f.n && now - laserSent.at < 90) return;
-  laserSent = { id: f.n, x, y, at: now };
+  const [x, y] = laserAim(), now = performance.now(), tg = laserTarget();
+  if (tg) {                                        // locked on to a warship: one command, the sim keeps the beam on it
+    if (laserSent && laserSent.id === f.n && laserSent.ship === tg.n && now - laserSent.at < 1500) return;
+    laserSent = { id: f.n, x, y, at: now, ship: tg.n };
+    act({ t: 'laser', id: f.n, on: true, ship: tg.n });
+    return;
+  }
+  if (laserSent && laserSent.id === f.n && laserSent.ship == null && Math.hypot(x - laserSent.x, y - laserSent.y) < 0.6) return;
+  if (laserSent && laserSent.id === f.n && laserSent.ship == null && now - laserSent.at < 90) return;
+  laserSent = { id: f.n, x, y, at: now, ship: null };
   act({ t: 'laser', id: f.n, on: true, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
 }
 // the laser head's swivel: toward its beam (or, for your own ship with the laser ready, toward your aim)
 function shipAim(f, sx, sy) {
-  let p = f.las && f.las.on ? [f.las.x, f.las.y] : f === game.flying && laserMode ? laserAim() : null;
+  const tg = f.las && f.las.on && f.las.ship != null ? shipByN(f.las.ship) : null;
+  let p = tg ? shownFlight(tg) : f.las && f.las.on ? [f.las.x, f.las.y] : f === game.flying && laserMode ? laserAim() : null;
   if (!p) return 0;
   const [tx, ty] = toScreen(p[0], p[1]);
   let a = Math.atan2(ty - sy, tx - sx) - (f.a + (cam.rot || 0));
@@ -3160,8 +3228,9 @@ function drawLasers(z) {
     const u = shipUnit(z) * (1 + hgt / 90), ang = f.a + (cam.rot || 0), aim = shipAim(f, sx, sy);
     // the emitter: on the head, 35 units out front, swung by its aim
     const hx = sx + Math.cos(ang) * 35 * u + Math.cos(ang + aim) * 9 * u, hy = sy + Math.sin(ang) * 35 * u + Math.sin(ang + aim) * 9 * u;
+    const tg = f.las && f.las.on && f.las.ship != null ? shipByN(f.las.ship) : null;
     if (f.las && f.las.on) {
-      const [ex, ey] = toScreen(f.las.x, f.las.y), fl = 0.85 + 0.15 * Math.sin(t * 47) * Math.sin(t * 31);
+      const [ex, ey] = tg ? toScreen(...shownFlight(tg)) : toScreen(f.las.x, f.las.y), fl = 0.85 + 0.15 * Math.sin(t * 47) * Math.sin(t * 31);
       const w = Math.max(9, z * 3.2) * fl;
       ctx.save(); ctx.lineCap = 'round'; ctx.globalCompositeOperation = 'lighter';
       for (const [lw, col] of [[w * 2.6, 'rgba(255,30,20,0.16)'], [w * 1.5, 'rgba(255,40,25,0.35)'], [w, 'rgba(255,50,30,0.85)'], [w * 0.42, 'rgba(255,210,200,0.95)']]) {
@@ -3174,6 +3243,10 @@ function drawLasers(z) {
       hg.addColorStop(0, 'rgba(255,240,230,0.95)'); hg.addColorStop(1, 'rgba(255,40,20,0)');
       ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(hx, hy, w * 2, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
+      if (tg && f === game.flying) drawShipLock(tg, '', true, z);
+    } else if (f === game.flying && laserTarget()) {   // pointing at another warship: lock on to it
+      const g = laserTarget();
+      drawShipLock(g, shipLaserBlock(f, g).replace(/^The laser is overheated.*/, 'Laser overheated'), false, z);
     } else if (f === game.flying && laserMode && (!TOUCH || laserAt)) {   // aiming: a thin line and a target, red if it can fire there
       const [ax, ay] = laserAim(), why = laserBlock(f, ax, ay), [ex, ey] = toScreen(ax, ay), col = why ? 'rgba(170,180,195,0.8)' : 'rgba(255,70,50,0.9)';
       ctx.save(); ctx.setLineDash([6, 6]); ctx.lineWidth = 1.5; ctx.strokeStyle = col;
@@ -3192,14 +3265,32 @@ function drawLasers(z) {
       const [sx, sy] = toScreen(...shownFlight(f)), r = Math.max(shipUnit(z) * 60, 30), a = t * 2;
       ctx.save(); ctx.strokeStyle = 'rgba(255,80,60,0.95)'; ctx.lineWidth = 2;
       for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(sx, sy, r, a + k * Math.PI / 2, a + k * Math.PI / 2 + 0.9); ctx.stroke(); }
-      ctx.font = '700 12px system-ui, sans-serif'; ctx.fillStyle = '#ff8a7a'; ctx.textAlign = 'center';
-      const hud = document.getElementById('flight-hud'), hr = hud && hud.style.display !== 'none' ? hud.getBoundingClientRect() : null;
-      const under = hr && sx + 90 > hr.left && sy - r - 22 < hr.bottom && sy - r > hr.top - 20;
-      ctx.textBaseline = under ? 'top' : 'alphabetic';
-      ctx.fillText(`WARSHIP ${f.sn} · ${say('click', 'tap')} to fire`, sx, under ? sy + r + 8 : sy - r - 8);
+      lockLabel(sx, sy, r, `WARSHIP ${f.sn} · ${say('click', 'tap')} to fire`, '#ff8a7a');
       ctx.restore();
     }
   }
+}
+// a label over a lock ring at (sx, sy), radius r; below it instead if it would sit under the flight panel
+function lockLabel(sx, sy, r, text, col, sub) {
+  ctx.font = '700 12px system-ui, sans-serif'; ctx.fillStyle = col; ctx.textAlign = 'center';
+  const hud = document.getElementById('flight-hud'), hr = hud && hud.style.display !== 'none' ? hud.getBoundingClientRect() : null;
+  const under = hr && sx + 90 > hr.left && sy - r - 40 < hr.bottom && sy - r > hr.top - 20;
+  ctx.textBaseline = under ? 'top' : 'alphabetic';
+  const y = under ? sy + r + 16 : sy - r - (sub ? 22 : 8);
+  ctx.fillText(text, sx, y);
+  if (sub) { ctx.font = '600 11px system-ui, sans-serif'; ctx.fillStyle = 'rgba(230,235,245,0.95)'; ctx.fillText(sub, sx, y + 15); }
+}
+// the laser locked on to another warship: a ring, its name and hull, and why it can't fire if it can't
+function drawShipLock(g, why, firing, z) {
+  const [sx, sy] = toScreen(...shownFlight(g)), r = Math.max(shipUnit(z) * 60, 30), a = game.time * (firing ? 4 : 2), hp = g.hp ?? 1;
+  ctx.save(); ctx.strokeStyle = why ? 'rgba(170,180,195,0.9)' : 'rgba(255,80,60,0.95)'; ctx.lineWidth = 2;
+  for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(sx, sy, r, a + k * Math.PI / 2, a + k * Math.PI / 2 + 0.9); ctx.stroke(); }
+  const bw = Math.max(44, r * 1.3), by = sy + r + 6;        // its hull, under the ring
+  ctx.fillStyle = 'rgba(14,18,26,0.85)'; ctx.fillRect(sx - bw / 2 - 1, by - 1, bw + 2, 7);
+  ctx.fillStyle = hp > 0.5 ? '#7be08a' : hp > 0.25 ? '#ffb347' : '#ff5a4a'; ctx.fillRect(sx - bw / 2, by, bw * hp, 5);
+  const name = `${playerName(g.player ?? 0).toUpperCase()}'S WARSHIP ${g.sn} · HULL ${Math.round(hp * 100)}%`;
+  lockLabel(sx, sy, r, name, why ? '#c9d1dc' : '#ff8a7a', why || (firing ? 'FIRING' : say('hold the mouse to fire', 'hold to fire')));
+  ctx.restore();
 }
 // the warship's part of the flight panel: the laser, its heat and the hull, and the Laser button
 function laserHud(f, bar, btn) {
