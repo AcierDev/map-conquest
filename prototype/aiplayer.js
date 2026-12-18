@@ -25,16 +25,18 @@ const BOT = {
   names: ['Novice', 'Learner', 'Player', 'Veteran', 'Expert'],
 };
 
-// a new AI player in this world, at a free start of its own. Returns its player id, or -1.
+// a new AI player in this world, at a free start of its own. Returns its player id, or -1. It takes one of the
+// world's 8 seats (a seat anyone ever played in stays theirs, so it comes back to them).
+const BOT_SEATS = 8;
 function addBot(skill = 3, at) {
   skill = clamp(Math.round(skill), 1, 5);
   const used = new Set((game.players || []).map((p, k) => p ? k : -1));
   for (const c of game.countries) used.add(c.player);
   let pid = 1;
-  while (used.has(pid) && pid < SYS - 1) pid++;
-  if (pid >= SYS - 1) return -1;
+  while (used.has(pid) && pid < BOT_SEATS) pid++;
+  if (pid >= BOT_SEATS) { asPlayer(SYS, () => toast('This world is full: no seat left for another player')); return -1; }
   const c = joinPlayer(pid, { name: `AI ${BOT.names[skill - 1]} ${pid}` }, at);
-  if (!c) return -1;
+  if (!c) { if (game.players && game.players[pid] && !myCountries(pid).length) game.players[pid] = null; return -1; }
   (game.bots || (game.bots = [])).push({ pid, skill, next: game.time + simRand() * 2, firstIron: null, iron: 0, stats: {} });
   return pid;
 }
