@@ -151,7 +151,7 @@ const CFG = {
     mortar:  { cat: 'Military', name: 'Mortar', cap: 0, unlock: 300, cost: { iron: 100 }, weapon: 'shell',
                desc: 'Fires by itself at the weapons and defenses of any nation you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell kills a few of the people defending it. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.' },
     turret:  { cat: 'Military', name: 'Gun turret', cap: 0, unlock: 400, cost: { iron: 100 }, gun: true,
-               desc: 'Guns down enemy soldiers pushing into your land within 9 tiles of it, by itself: 6 a second, for a little iron. Enough of them stop a wave dead.' },
+               desc: 'Guns down enemy soldiers pushing into your land within 10 tiles of it, by itself: 50 a second, for a little iron. Enough of them stop a wave dead.' },
     airdef:  { cat: 'Military', name: 'Air defense', cap: 0, unlock: 500, cost: { iron: 500 }, use: 2, defense: true,
                desc: 'Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 8 iron, then it reloads for 3 seconds. Uses 2 MW; short on power, it reloads slower.' },
     silo:    { cat: 'Military', name: 'Missile silo', cap: 0, unlock: 600, cost: { iron: 500 }, use: 3, weapon: 'missile',
@@ -1815,7 +1815,7 @@ function abandonCountry(c) {
   }
   buildFronts();
   const p = c.player;
-  asPlayer(SYS, () => toast(p === ME ? `${c.full} lost its last settlement: its ${fmtNum(lost)} people had nowhere to live, and its land is free again`
+  asPlayer(SYS, () => toast(p === ME ? `${c.full} lost its last settlement: its ${fmtNum(lost)} ${lost === 1 ? 'person' : 'people'} had nowhere to live, and its land is free again`
     : `${Cap(playerName(p))}'s ${c.full} lost its last settlement and is gone: its land is free for the taking`, p === ME ? { alert: true, at } : { good: true, at }));
   recomputeNetwork();
   game.landDirty = game.bldDirty = true;
@@ -3796,6 +3796,8 @@ function settleRocket(f, moon) {
   arriveAs({ tx: x + 0.5, ty: y + 0.5, x: x + 0.5, y: y + 0.5, n: f.crew, kit: f.kit, player: f.player ?? 0, kind: 'rocket', home, rocket: true });
   endFlight(f);                                    // (the rocket stays as its pad's first shuttle)
   if (moon && (f.player ?? 0) === ME && countryAt(i)) viewMoonAt(x + 0.5, y + 0.5);
+  // (the one who landed: the HUD, menus and build bar switch to the colony just founded, as a boat's or truck's does)
+  if ((f.player ?? 0) === ME) { const c = countryAt(i); if (c && c.player === ME) game.active = c.id; }
 }
 // (screen only, for the one who landed) lock the view onto the Moon, centred on a spot of its ground (grid tiles)
 function viewMoonAt(gx, gy) {
@@ -4580,6 +4582,8 @@ function settleNote(f) {
 // A pad that founded a colony by rocket (the home end of a shuttle link) supplies it: each time its rocket is fuelled,
 // the shuttle takes that fuel and flies up with goods and people. Switched to Launch (`b.launch`), it builds rockets
 // for you to fly again, and the shuttle waits at home.
+// a supply shuttle sitting on its home pad, waiting for a full tank (or for the pad to be switched back to Supply)
+const shuttleGrounded = L => L.kind === 'rocket' && L.t <= 0 && L.dir > 0;
 const shuttleOf = b => game.links.find(L => L.kind === 'rocket' && L.a === b.i) || null;
 const ferrying = b => !b.launch && !b.supply && !!shuttleOf(b);
 // the colonies a pad's shuttles fly to, by name ("Plato and Tycho"), or `none` if it has none left
@@ -4626,7 +4630,7 @@ function drawRockets(z, x0, y0, x1, y1) {
     const by = sy + size * 0.5 + 3;                // under the deck
     if (!b.rocket) {                               // waiting for the iron to build one
       if (z >= CFG.cityZoom && owner[b.i] && !(b.launchAt != null && game.time - b.launchAt < 4)) {
-        const txt = b.paused ? 'Paused' : `Needs ${R.iron} iron`;
+        const txt = b.paused ? 'Paused' : `Needs ${R.iron + R.ironReserve} iron`;   // (a rocket costs R.iron, and R.ironReserve stays back: the card says the same)
         ctx.font = `700 ${Math.round(clamp(z * 0.42, 9, 13))}px 'Segoe UI', Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText(txt, sx, by);
         ctx.fillStyle = b.paused ? '#c4cad2' : '#e8a77f'; ctx.fillText(txt, sx, by);
@@ -5449,6 +5453,7 @@ const peakOf = pid => (game.peaks ? game.peaks[pid] || 0 : game.peakPop);
 // player has had land on the Moon; set in the step from the countries, so every screen agrees (and old saves catch up)
 const landedMoon = pid => !!(game.moonIn && game.moonIn[pid]);
 const isUnlocked = (type, pid = PID) => { const b = CFG.buildings[type]; return isCheater(pid) || (b.moon ? landedMoon(pid) && peakOf(pid) >= (b.peak || 0) : peakOf(pid) >= (b.unlock || 0)); };
+// (the menus and the tech tree ask for this screen's player, ME: they are also redrawn from inside the step, where PID is the world)
 const lockedWhy = b => b.peak ? `${b.name}: land on the Moon and grow your empire to ${fmtNum(b.peak)} people to unlock it` : b.moon ? `${b.name}: land on the Moon to unlock it` : `${b.name} unlocks when your empire reaches ${fmtNum(b.unlock)} people`;
 // No pop-up: what's new shows in the build menu (a NEW tag on the card, a count on its tab and on Build / All)
 function checkUnlocks(quiet = false) {
@@ -6778,6 +6783,9 @@ const tileDist = (i, x, y) => Math.hypot(i % W - x, ((i / W) | 0) - y);
 const isRocketShot = w => w === 'missile' || w === 'nuke';   // climbs out of a silo and dives (see flight)
 function setAiming(on, kind = 'missile') {
   const bld = AIMED[kind], def = CFG.buildings[bld];
+  // one thing at a time: while you fly a rocket or warship (or drive), Space and the clicks steer it, so a silo
+  // can't be aimed as well (its Space-to-fire would start the engine). Stop flying first.
+  if (on && (game.flying || game.driving)) return toast(game.flying ? say('Your silos can\'t be aimed while you fly: Esc to stop flying first', 'Your silos can\'t be aimed while you fly: press Stop flying first') : say('Your silos can\'t be aimed while you drive: Esc to park first', 'Your silos can\'t be aimed while you drive: press Park first'));
   if (on && !silosOf(kind).length) {
     if (kind === 'nuke') return toast(isUnlocked('nuke') ? 'Build a nuclear silo first (Military tab), then press K to aim a nuclear bomb' : `Nuclear silos unlock at ${fmtNum(def.unlock)} people.`);
     return toast(isUnlocked('silo') ? 'Build a missile silo first: silos are the weapon you aim (mortars and turrets fire by themselves)' : `You aim missile silos, which unlock at ${def.unlock} people. Mortars and turrets fire by themselves.`);
@@ -9159,7 +9167,7 @@ function drawShuttle(L, z) {
   ctx.setLineDash([4, 7]); ctx.strokeStyle = 'rgba(200,230,255,0.22)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
   if (sx < -size * 3 || sy < -size * 3 || sx > cw + size * 3 || sy > ch + size * 3) return;
   const leaving = q.p < 0.18, landing = q.p > 0.82, homeAir = !onMoon(q.from);
-  if (leaving && homeAir && q.p < 0.08 && RFX.dt) {   // lifting off at home: smoke out of the pad
+  if (leaving && homeAir && q.p < 0.08 && RFX.dt && !shuttleGrounded(L)) {   // lifting off at home: smoke out of the pad
     const sc = size / (4 * z), [gx, gy] = tileCenter(q.from);
     for (let k = 0; k < 2; k++) if (Math.random() < RFX.dt * 30) {
       const side = Math.random() < 0.5 ? -1 : 1;
@@ -11022,7 +11030,8 @@ function pickAt(x, y) {
   for (const st of game.orbitals) if (near(shownOrbit(st), stationSize(st, z) * 0.6, toScreenRaw)) return st;
   for (const f of game.flights) if (!f.done && near(shownFlight(f), Math.max(rocketSize(z) * 0.6, (f.player ?? 0) === ME ? 24 : 0), toScreenRaw)) return f;
   for (const e of game.expeditions) if (!e.auto && !e.done && near(shownPos(e), expSize() * 0.55)) return e;
-  if (z >= 1) for (const L of game.links) if (near(vehiclePos(L), Math.max(10, z * 1.1))) return L;
+  // (a supply shuttle waiting on its home pad isn't picked: the pad under it is, whose card has the shuttle's controls)
+  if (z >= 1) for (const L of game.links) if (!shuttleGrounded(L) && near(vehiclePos(L), Math.max(10, z * 1.1))) return L;
   // a station: its hall as drawn (beside the track), not the track tile it stands on
   const halls = z >= CFG.detailZoom && !!RAS.stationHouse;
   if (halls) for (const b of game.buildings) if (b.type === 'station' && onStationHall(b, z, x, y)) return b;
@@ -11532,8 +11541,18 @@ function cardLink(L, ui) {
   const { row, hero } = ui;
   const A = countryAt(L.a), B = countryAt(L.b), to = L.dir > 0 ? B : A, end = L.dir > 0 ? L.path.length - 1 : 0;
   const speed = linkSpeed(L);
-  hero('Heading to', to ? to.short : '?', '', `in ${secs(Math.abs(end - L.t) / speed)}`);
-  row('Carrying', L.cargo ? listRes(L.cargo) || 'nothing' : 'nothing', L.cargo && listRes(L.cargo) ? 'g' : 'd');
+  const all = ['wood', 'stone', 'iron', 'uranium', 'helium', 'people'];
+  if (shuttleGrounded(L)) {                        // on its home pad: say what it waits for, not a trip it isn't making
+    const p = buildingAt(L.a), k = p && p.rocket;
+    hero('Waiting at', A ? A.short : '?', '', B ? `for ${B.short}` : '');
+    const why = !p || p.type !== 'pad' ? 'Its launch pad is gone' : p.paused ? 'Its launch pad is paused: open the pad and press Resume'
+      : !ferrying(p) ? 'Its launch pad is set to launch rockets: open the pad and press Supply'
+      : `Leaves on a full tank: fuelling ${Math.floor((k ? k.fuel : 0) / CFG.rocket.tank * 100)}%`;
+    row('Status', why, p && ferrying(p) && !p.paused ? 'g' : 'r');
+  } else {
+    hero('Heading to', to ? to.short : '?', '', `in ${secs(Math.abs(end - L.t) / speed)}`);
+    row('Carrying', L.cargo ? listRes(L.cargo, all) || 'nothing' : 'nothing', L.cargo && listRes(L.cargo, all) ? 'g' : 'd');
+  }
   return [L.kind === 'rail' ? 'Train' : L.kind === 'rocket' ? 'Supply shuttle' : 'Cargo ship', L.kind === 'rail' ? 'engine' : L.kind === 'rocket' ? 'rocket' : 'ship', `${A ? A.short : '?'} ⇄ ${B ? B.short : '?'}`];
 }
 function cardBridge(br, { row, hero }) {
@@ -12249,7 +12268,7 @@ window.addEventListener('keydown', e => {
   const slot = SLOT_KEYS.indexOf(k);
   if (slot >= 0 && !e.repeat) {
     const t = shownBar().slots[slot];               // the bar on show: the Moon's while it shows Moon prices
-    if (t && isUnlocked(t)) setTool(game.tool === t ? null : t);
+    if (t && isUnlocked(t, ME)) setTool(game.tool === t ? null : t);
     else if (!t) toggleBuildMenu(true);
   }
   if (k === 'escape') cancelAll(true);           // (Esc keeps the camera on the Moon or planet you're locked onto)
@@ -12458,7 +12477,7 @@ function bindBarDrag() {
   const bar = $('build');
   bar.addEventListener('pointerdown', e => {
     const el = e.target.closest('.bbtn[data-type]');
-    if (!el || !touchPick(e) || !isUnlocked(el.dataset.type) || barDrag) return;
+    if (!el || !touchPick(e) || !isUnlocked(el.dataset.type, ME) || barDrag) return;
     e.preventDefault();
     try { bar.setPointerCapture(e.pointerId); } catch (_) {}   // (the bar can be redrawn mid-drag: hold on to the finger here, not on the slot)
     barDrag = { id: e.pointerId, type: el.dataset.type, sx: e.clientX, sy: e.clientY, fx: e.clientX, fy: e.clientY, moved: false, out: false };
@@ -12510,7 +12529,7 @@ function stepBarDrag(dt) {
   const [top, bot] = mapBand(), E = 44, gy = d.fy - DRAG_LIFT;
   const push = (gap) => gap < E ? (1 - Math.max(0, gap) / E) : 0;
   const vx = push(cw - d.fx) - push(d.fx), vy = push(gy - top) * -1 + (d.out ? push(bot - d.fy) : 0);
-  if ((vx || vy) && mouse.in) { const sp = 520 * dt / cam.zoom; nudgeScreen(vx * sp, vy * sp); camRide = null; stopFollow(); }
+  if ((vx || vy) && mouse.in) { const sp = 520 * dt / cam.zoom; nudgeScreen(vx * sp, vy * sp); camRide = null; }   // (a Moon lock stays: the scroll moves the view across the Moon, which keeps following it)
   barDragAim();
 }
 // let go on the map: build it there, or say why not
@@ -12943,7 +12962,7 @@ const tabOf = type => BUILD_TABS.find(t => t.cats.includes(CFG.buildings[type].c
 const tabTypes = tab => Object.keys(CFG.buildings).filter(t => tab.cats.includes(CFG.buildings[t].cat))
   .sort((a, b) => (CFG.buildings[a].unlock || 0) - (CFG.buildings[b].unlock || 0) || tab.cats.indexOf(CFG.buildings[a].cat) - tab.cats.indexOf(CFG.buildings[b].cat));
 // NEW: unlocked by your population, and not looked at in the E menu yet (the starting buildings never are)
-const isNewTech = type => isUnlocked(type) && (CFG.buildings[type].unlock || 0) > 0 && !game.seenTech.has(type);
+const isNewTech = type => isUnlocked(type, ME) && (CFG.buildings[type].unlock || 0) > 0 && !game.seenTech.has(type);
 const newCount = types => types.filter(isNewTech).length;
 // something was just built from `type`: unless it has its own slot, it goes on one of the two recent slots
 // (on the bar of the world it went up on: a Moon build on the Moon's bar, a home build on home's)
@@ -12987,7 +13006,7 @@ function renderBuildBar() {
       `<span data-r="${r}" data-n="${n}">${SVG[RES_ICON[r]]}${n}</span>`).join('');
     el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">${cardIcon(type, moon)}</div>
       <div class="name">${b.name}</div><div class="sname">${barShort(type)}</div>${off ? '<div class="cost off">Not on Moon</div>' : `<div class="cost">${cost}</div>`}`;
-    el.addEventListener('click', e => { if (!touchPick(e) || !isUnlocked(type)) setTool(game.tool === type ? null : type); });
+    el.addEventListener('click', e => { if (!touchPick(e) || !isUnlocked(type, ME)) setTool(game.tool === type ? null : type); });
     wrap.appendChild(el);
   });
 }
@@ -13034,7 +13053,7 @@ function buildMenu() {
   });
 }
 function setTool(t) {
-  if (t && !isUnlocked(t)) return toast(lockedWhy(CFG.buildings[t]));
+  if (t && !isUnlocked(t, ME)) return toast(lockedWhy(CFG.buildings[t]));
   game.tool = t;
   game.bridgeStart = null;
   if (t) game.aiming = false;
@@ -13064,7 +13083,7 @@ function toggleBuildMenu(force) {
 function markTabSeen() {
   const tab = BUILD_TABS.find(t => t.id === menuTab);
   if (!tab) return;
-  for (const t of tabTypes(tab)) if (isUnlocked(t)) game.seenTech.add(t);
+  for (const t of tabTypes(tab)) if (isUnlocked(t, ME)) game.seenTech.add(t);
   renderNewBadges();
 }
 // the count of NEW buildings on the Build buttons
@@ -13073,7 +13092,7 @@ function renderNewBadges() {
   for (const el of document.querySelectorAll('.newn')) el.textContent = !n ? '' : el.closest('#tbar, #mt-all') ? String(n) : `${n} new`;   // the phone's buttons are tight
 }
 const bmSub = C => `Your empire: ${fmtNum(game.population)} people (peak ${fmtNum(game.peakPop)}) · building in ${C ? C.short : '-'}`;
-const bmToGo = b => b.moon ? '🔒 Land on the Moon to unlock' : `🔒 at ${fmtNum(b.unlock)} people · ${fmtNum(Math.max(1, Math.ceil((b.unlock || 0) - game.peakPop)))} to go`;
+const bmToGo = b => b.moon ? (landedMoon(ME) ? `🔒 at ${fmtNum(b.peak || 0)} people · ${fmtNum(Math.max(1, Math.ceil((b.peak || 0) - game.peakPop)))} to go` : '🔒 Land on the Moon to unlock') : `🔒 at ${fmtNum(b.unlock)} people · ${fmtNum(Math.max(1, Math.ceil((b.unlock || 0) - game.peakPop)))} to go`;
 // the open menu's live numbers, changed in place (no rebuild, so hover and clicks aren't disturbed)
 function updateBuildMenu() {
   const C = activeCountry(), sub = $('bm-sub'), t = bmSub(C);
@@ -13107,7 +13126,7 @@ function renderBuildMenu() {
   sub.className = 'bm-catgrid';
   grid.appendChild(sub);
   for (const type of tabTypes(BUILD_TABS.find(t => t.id === menuTab) || BUILD_TABS[0])) {
-    const b = CFG.buildings[type], open = isUnlocked(type), slot = barOf(moon).slots.indexOf(type);
+    const b = CFG.buildings[type], open = isUnlocked(type, ME), slot = barOf(moon).slots.indexOf(type);
     const el = document.createElement('div');
     const off = offMoon(type, moon);
     el.className = 'bm-card' + (open ? '' : ' locked') + (off ? ' nomoon' : '') + (game.tool === type ? ' sel' : '') + (isNewTech(type) ? ' new' : '');
@@ -13140,11 +13159,11 @@ function scrollTechToNext() {
   const next = $('tt-list').querySelector('.tt-row.next'), box = $('techtree');
   if (next) box.scrollTop = Math.max(0, next.offsetTop - box.clientHeight / 2);
 }
+const ttSub = () => { const B = Object.keys(CFG.buildings); return `Peak population ${fmtNum(game.peakPop)} · ${B.filter(t => isUnlocked(t, ME)).length} of ${B.length} buildings unlocked`; };
 function renderTechTree() {
   const peak = game.peakPop, B = CFG.buildings;
   const tiers = [...new Set(Object.values(B).map(b => b.unlock || 0))].sort((a, b) => a - b);
-  const total = Object.keys(B).length, have = Object.keys(B).filter(isUnlocked).length;
-  $('tt-sub').textContent = `Peak population ${fmtNum(peak)} · ${have} of ${total} buildings unlocked`;
+  $('tt-sub').textContent = ttSub();
   const list = $('tt-list');
   list.innerHTML = '';
   tiers.forEach((u, j) => {
@@ -13163,7 +13182,7 @@ function renderTechTree() {
     const items = row.querySelector('.tt-items');
     for (const t of types) {
       const el = document.createElement('button');
-      el.className = 'tt-item' + (isUnlocked(t) ? '' : ' locked') + (techSel === t ? ' on' : '');
+      el.className = 'tt-item' + (isUnlocked(t, ME) ? '' : ' locked') + (techSel === t ? ' on' : '');
       el.innerHTML = `<span class="tile">${SVG[t]}</span>${B[t].name}${isNewTech(t) ? ' <span class="tag-new">NEW</span>' : ''}`;
       el.addEventListener('click', () => { techSel = techSel === t ? null : t; renderTechTree(); });
       items.appendChild(el);
@@ -13174,7 +13193,7 @@ function renderTechTree() {
       const cost = Object.entries(shownCost(techSel)).map(([r, n]) => `<span>${SVG[RES_ICON[r]]}${n}</span>`).join('');
       d.innerHTML = `<div class="tt-dhead"><b>${b.name}</b><span class="tt-tab">${tabOf(techSel).name} tab</span></div>
         <div>${TOUCH ? (b.desc || '').replace('Press F, then click', 'Tap Fire, then tap') : b.desc || ''}</div>
-        <div class="tt-dfoot"><div class="cost">${cost}</div>${isUnlocked(techSel) ? '<button class="tt-go">Build it</button>' : ''}</div>`;
+        <div class="tt-dfoot"><div class="cost">${cost}</div>${isUnlocked(techSel, ME) ? '<button class="tt-go">Build it</button>' : ''}</div>`;
       const go = d.querySelector('.tt-go');
       if (go) go.addEventListener('click', () => { const t = techSel; toggleTechTree(false); setTool(t); });
       row.querySelector('.tt-main').appendChild(d);
@@ -13459,7 +13478,7 @@ function renderTipBook() {
       html += row(state, { done: '✓ done', now: 'now', later: 'later' }[state], (s.book && s.book.title) || tipTitle(s), ((s.book && s.book.text) || s.text)());
     }
   }
-  const types = Object.keys(BUILD_TIPS).filter(t => CFG.buildings[t] && isUnlocked(t));
+  const types = Object.keys(BUILD_TIPS).filter(t => CFG.buildings[t] && isUnlocked(t, ME));
   html += `<div class="tb-sec">How to build</div>` + types.map(t => row('', '', CFG.buildings[t].name, BUILD_TIPS[t]())).join('');
   html += `<div class="tt-note" style="margin:10px 0 8px">More buildings join this list as they unlock: see the Tech tree.</div>`;
   $('tb-list').innerHTML = html;
@@ -13582,6 +13601,7 @@ function updateHud() {
   const moonPrices = pricesOnMoon();               // Earth or Moon prices: redraw the bar (and menu) when that flips
   if (moonPrices !== shownMoon) { shownMoon = moonPrices; renderBuildBar(); if (menuOpen) renderBuildMenu(); }
   if (menuOpen) updateBuildMenu();
+  if (techOpen) { const t = ttSub(); if ($('tt-sub').textContent !== t) $('tt-sub').textContent = t; }   // the open tree's peak keeps up
   updateTips();
   const mine = myCountries(), alive = mine.length;
   setHudText($('val-country'), C.full);
@@ -13780,11 +13800,17 @@ function updateHoverTip() {
   if (game.aiming) {
     const kind = game.aimKind || 'missile', nuke = kind === 'nuke';
     const { inR, ready } = pickWeapon(t.x, t.y, kind), o = ready || inR[0], foe = nationAt(t.i), mine = countryAt(t.i);
+    // your own cities anywhere in the blast, not just under the aim point (a target next to one still hits it)
+    const R = CFG.weapons[kind].radius, [ax, ay] = tileCenter(t.i), hit = [];
+    for (const b of game.buildings) if (b.type === 'settlement' && isMine(b.i)) { const [bx, by] = tileCenter(b.i); if ((bx - ax) ** 2 + (by - ay) ** 2 <= R * R) hit.push(b); }
+    const hc = [...new Set(hit.map(b => countryAt(b.i)).filter(Boolean))];
+    const ownBlast = !hit.length ? '' : hit.length === 1 ? `city in ${hc.length ? hc[0].short : 'your land'} is` : `${hit.length} cities${hc.length === 1 ? ' in ' + hc[0].short : ''} are`;
     const cost = o ? Object.entries(shotCost(o.Wp, o.b.i)).map(([r, n]) => `${n} ${r}`).join(' · ') : '';
     placeTip(`<div class="t">${o ? 'Fire a ' + o.Wp.name.toLowerCase() : 'Fire'}: click</div>
       <div class="${ready ? 'g' : 'r'}">${ready ? `${Math.round(o.d)} tiles from your ${CFG.buildings[o.b.type].name.toLowerCase()}` : o ? `Reloading: ${Math.ceil(o.b.ready - game.time)}s` : `Out of range (${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles)`}</div>
       ${nuke ? `<div class="r">Destroys everything within ${CFG.weapons.nuke.radius} tiles: cities, people, buildings. Air defense can't stop it.</div>` : ''}
       ${foe ? `<div class="d">Target: ${foe.full} · ${fmtNum(foe.people)} people${atWar(foe, ME) ? '' : ' · not at war with you yet'}</div>` : mine ? `<div class="r">That's your own land!</div>` : ''}
+      ${ownBlast ? `<div class="r">Your own ${ownBlast} inside the blast!</div>` : ''}
       ${o ? `<div class="d">Cost: ${cost} · blast radius ${o.Wp.radius}</div>` : ''}
       <div class="d">${nuke ? 'K' : 'F'} or Esc to stop aiming${!nuke && silosOf('nuke').length ? ' · K for a nuclear bomb' : ''}</div>`, !ready);
     return;
