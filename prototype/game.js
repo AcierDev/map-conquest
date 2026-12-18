@@ -7962,7 +7962,7 @@ function drawMoon(z) {
   // its ground is tiles, so its rim would be a staircase: cut it to a true circle (drawn smooth), just inside the
   // outermost tiles so no gap shows
   const rc = (MOON.r - 0.75) * z;
-  ctx.save(); ctx.beginPath(); ctx.arc(sx, sy, rc, 0, Math.PI * 2); ctx.clip();
+  clipMoon();
   drawMoonImage(terrainCanvas);
   flushLayer(fillLayer); flushLayer(borderLayer);
   drawMoonImage(fillLayer.c);
@@ -7990,6 +7990,13 @@ function drawDiskLabel(z) {
   const [dx, dy] = toScreen(DISK.cx, DISK.cy);
   if (DISK.R * z < 3) { ctx.fillStyle = '#6fa3d6'; ctx.beginPath(); ctx.arc(dx, dy, 3, 0, Math.PI * 2); ctx.fill(); }
   pill(dx, dy + Math.max(DISK.R * z, 4) + 28, 'Your world', { fg: '#cfe0ff', size: 12 });   // clear of the ring round it
+}
+
+// Cut what's drawn next to the Moon's round edge (the same circle its ground is cut to), so its square tiles'
+// borders and glows don't stick out into space. Undo with ctx.restore().
+function clipMoon() {
+  const F = moonFrame(), [sx, sy] = toScreenRaw(F.x, F.y);
+  ctx.save(); ctx.beginPath(); ctx.arc(sx, sy, Math.max(0, MOON.r - 0.75) * cam.zoom, 0, Math.PI * 2); ctx.clip();
 }
 
 function overMoon(wx, wy) {
@@ -9120,23 +9127,23 @@ function drawFronts() {
       // sides facing it are done fading too by now)
       if (!open && age > GLOW_COVER) glowTiles.delete(i);
     }
-    ctx.save();
-    let on = null;                                 // (setting the transform is slow: only when it changes)
-    for (const part of ['halo', 'cores']) {        // halos first, then the bright cores on top of them
-      for (const s of per.values()) {
-        const L = s[part];
-        ctx.fillStyle = part === 'halo' ? s.hue : s.core;
-        for (let k = 0; k < L.length; k++) {
-          if (!L[k]) continue;
-          const M = k < 25 ? earthM : moonM;
-          if (on !== M) { ctx.setTransform(M); on = M; }
-          ctx.globalAlpha = (k % 25) / 24;
-          const R = L[k];
-          for (let j = 0; j < R.length; j += 4) ctx.fillRect(R[j], R[j + 1], R[j + 2], R[j + 3]);
+    for (const moon of [false, true]) {             // your world's glow, then the Moon's, cut to its round edge
+      if (moon) clipMoon(); else ctx.save();
+      ctx.setTransform(moon ? moonM : earthM);    // (setting the transform is slow: once per world)
+      for (const part of ['halo', 'cores']) {      // halos first, then the bright cores on top of them
+        for (const s of per.values()) {
+          const L = s[part];
+          ctx.fillStyle = part === 'halo' ? s.hue : s.core;
+          for (let k = moon ? 25 : 0; k < (moon ? L.length : Math.min(25, L.length)); k++) {
+            if (!L[k]) continue;
+            ctx.globalAlpha = (k % 25) / 24;
+            const R = L[k];
+            for (let j = 0; j < R.length; j += 4) ctx.fillRect(R[j], R[j + 1], R[j + 2], R[j + 3]);
+          }
         }
       }
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   // one badge per front: pushes of the same player (or soldiers of the same nation) close together on screen merge
@@ -9191,8 +9198,12 @@ function render() {
 
   // the tiles on screen: a range on your world, and one on the Moon if it's in view
   const ranges = viewRanges();
-  if (z >= PIXEL_BORDER_BELOW) for (const V of ranges) drawBorderLines(V, z);
-  for (const V of ranges) drawClaimFlash(z, V.x0, V.y0, V.x1, V.y1);
+  for (const V of ranges) {
+    if (V.moon) clipMoon();          // (the Moon's border lines and flashes stop at its round edge)
+    if (z >= PIXEL_BORDER_BELOW) drawBorderLines(V, z);
+    drawClaimFlash(z, V.x0, V.y0, V.x1, V.y1);
+    if (V.moon) ctx.restore();
+  }
 
   drawBridges(z);
   drawRoads(z, ranges);
@@ -9302,8 +9313,30 @@ function drawBorderLines(V, z) {
     const o = owner[i], p = o === 1 ? paths.blue : paths['p' + o] || (paths['p' + o] = new Path2D());   // each player's border in their colour
     edges(p, x, y, x === 0 || owner[i - 1] !== o, x === W - 1 || owner[i + 1] !== o, y === 0 || owner[i - W] !== o, y === H - 1 || owner[i + W] !== o);
   }
+  const lw = Math.min(4, 1.5 + z * 0.12);
+  // On the Moon the tiles' outer edges are cut off at its round rim (see clipMoon): where land reaches the rim, its
+  // border runs along the curve instead, so it still closes. Walk round the rim, a step per half tile.
+  if (V.moon) {
+    const F = moonFrame(), [cx, cy] = toScreenRaw(F.x, F.y), rs = (MOON.r - 0.75) * z - lw / 2, rg = MOON.r - 0.8;
+    const N = Math.ceil(MOON.r * 4 * Math.PI), m = rs + 8;
+    let run = null;
+    for (let k = 0; k <= N; k++) {
+      const t = (k / N) * Math.PI * 2, gx = moonGridX + Math.cos(t) * rg, gy = moonGridY + Math.sin(t) * rg;
+      const [px, py] = toScreen(gx, gy), dx = px - cx, dy = py - cy, d = Math.hypot(dx, dy) || 1;
+      const qx = cx + dx / d * rs, qy = cy + dy / d * rs;
+      let key = null;
+      if (qx > -m && qy > -m && qx < cw + m && qy < ch + m) {
+        const i = idx(Math.floor(gx), Math.floor(gy)), o = owner[i];
+        key = o ? (o === 1 ? 'blue' : 'p' + o) : aiOf[i] ? 'n' + aiOf[i] : null;
+      }
+      if (key !== run) {
+        if (key) { const q = paths[key] || (paths[key] = new Path2D()); q.moveTo(qx, qy); }
+        run = key;
+      } else if (key) paths[key].lineTo(qx, qy);
+    }
+  }
   ctx.lineCap = 'square';
-  ctx.lineWidth = Math.min(4, 1.5 + z * 0.12);
+  ctx.lineWidth = lw;
   ctx.strokeStyle = '#1c62d6'; ctx.stroke(paths.blue);
   for (const key in paths) if (key[0] === 'p') { const c = playerCol(+key.slice(1) - 1); ctx.strokeStyle = `rgb(${c.map(v => Math.round(v * 0.8)).join(',')})`; ctx.stroke(paths[key]); }
   for (const key in paths) if (key[0] === 'n') { ctx.strokeStyle = game.nations[+key.slice(1) - 1].hex; ctx.stroke(paths[key]); }
