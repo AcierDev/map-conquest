@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>TEST · Map Conquest</title>
+  <meta name="description" content="Grow a settlement, build an empire and conquer the map. Free in your browser, solo or with friends.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Map Conquest">
+  <meta property="og:title" content="Map Conquest">
+  <meta property="og:description" content="Grow a settlement, build an empire and conquer the map. Free in your browser, solo or with friends.">
+  <meta property="og:url" content="https://yclen.github.io/map-conquest/">
+  <meta property="og:image" content="https://yclen.github.io/map-conquest/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Map Conquest: a pixel-art village at sunset under the game's title">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
+  <script>
+    // Old links (?seed=42, ?join=ROOM, ?host=ROOM, cheat links) still go straight into the game.
+    if (/[?&](seed|join|host|cheat|garrison|fresh|name|nation|perf)=?/.test(location.search)) location.replace('prototype/' + location.search);
+  </script>
+  <link rel="stylesheet" href="home/home.css?v=7">
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <main id="ui">
+    <h1 class="logo"><span>MAP</span> <span>CONQUEST</span></h1>
+    <p class="tag">Grow a settlement. Build an empire. Conquer the map.</p>
+
+    <div class="card">
+      <label class="namerow">Your name
+        <input id="name" maxlength="24" placeholder="Type your name" autocomplete="nickname">
+      </label>
+      <p class="namehint">Type your name to start or join a game.</p>
+
+      <button class="big start" id="start"><span class="em">▶</span> Start a game</button>
+      <div id="startform" class="drawer" hidden>
+        <label>Game name <input id="gname" maxlength="32" placeholder="My world"></label>
+        <div class="choice">
+          <button class="mid" id="start-saved">Continue my world</button>
+          <button class="mid" id="start-new">New map</button>
+        </div>
+        <p class="note">Every game is public: anyone can find it under Join a game and play in it with you, up to 8 players, while your game is open.</p>
+      </div>
+
+      <h2>Join a game <span id="live-n"></span></h2>
+      <div id="games"><div class="empty" id="empty">Looking for games…</div></div>
+    </div>
+  </main>
+
+  <script src="home/home.js?v=12"></script>
+<div id="test-version" style="position:fixed;left:50%;transform:translateX(-50%);top:0;z-index:99999;background:#ffe600;color:#111;font:700 12px/1 system-ui,sans-serif;padding:4px 10px;border-radius:0 0 6px 6px;pointer-events:none;opacity:.9">TEST VERSION</div>
+</body>
+</html>

@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#04050b">
+  <title>TEST · Map Conquest</title>
+  <meta name="description" content="Grow a settlement, build an empire and conquer the map. Free in your browser, solo or with friends.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Map Conquest">
+  <meta property="og:title" content="Map Conquest">
+  <meta property="og:description" content="Grow a settlement, build an empire and conquer the map. Free in your browser, solo or with friends.">
+  <meta property="og:url" content="https://yclen.github.io/map-conquest/prototype/">
+  <meta property="og:image" content="https://yclen.github.io/map-conquest/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Map Conquest: a pixel-art village at sunset under the game's title">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@900&display=swap">
+  <link rel="stylesheet" href="style.css?v=79">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- top bar: resources, territory, view, time -->
+  <div id="topbar">
+    <div class="res country"><span class="flag"></span>
+      <div><div class="lbl">COUNTRY <span class="rate zero" id="country-count"></span></div><div class="val small" id="val-country">-</div></div>
+      <button id="country-pick" aria-label="All your countries" title="All your countries">&#9662;</button></div>
+    <div class="res main"><span class="ic" data-icon="log"></span>
+      <div><div class="lbl">WOOD <span class="rate" id="rate-wood"></span></div><div class="val" id="val-wood">0</div><div class="onway" id="way-wood"></div></div></div>
+    <div class="res main"><span class="ic" data-icon="rock"></span>
+      <div><div class="lbl">STONE <span class="rate" id="rate-stone"></span></div><div class="val" id="val-stone">0</div><div class="onway" id="way-stone"></div></div></div>
+    <div class="res main"><span class="ic" data-icon="ore"></span>
+      <div><div class="lbl">IRON <span class="rate" id="rate-iron"></span></div><div class="val" id="val-iron">0</div><div class="onway" id="way-iron"></div></div></div>
+    <div class="res" id="res-uranium" style="display:none"><span class="ic" data-icon="uranium"></span>
+      <div><div class="lbl">URANIUM <span class="rate" id="rate-uranium"></span></div><div class="val" id="val-uranium">0</div><div class="onway" id="way-uranium"></div></div></div>
+    <div class="res" id="res-helium" style="display:none"><span class="ic" data-icon="helium"></span>
+      <div><div class="lbl" style="white-space:nowrap">HELIUM-3 <span class="rate" id="rate-helium"></span></div><div class="val" id="val-helium">0</div><div class="onway" id="way-helium"></div></div></div>
+    <div class="res"><span class="ic" data-icon="bolt"></span>
+      <div><div class="lbl" style="white-space:nowrap">POWER <span class="rate zero" id="rate-power"></span></div><div class="val small" id="val-power">-</div></div></div>
+    <div class="res"><span class="terr-swatch"></span>
+      <div><div class="lbl">TERRITORY</div><div class="val" id="val-terr">0%</div></div></div>
+    <div class="spacer"></div>
+    <div class="res"><div><div class="lbl">VIEW</div><div class="val small" id="val-view">Detail</div></div></div>
+    <div class="res"><div><div class="lbl">TIME <span class="rate" id="save-note"></span></div><div class="val" id="val-time">00:00</div></div></div>
+  </div>
+
+  <!-- touch screens: buttons for the keys (shown or hidden as they make sense) -->
+  <div id="tbar">
+    <button data-act="build">Build <span class="newn"></span></button><button data-act="fire">Fire</button><button data-act="nuke" hidden>Nuke</button><button data-act="drive" hidden>Drive</button>
+    <button data-act="next" hidden>Next country</button><button data-act="home">Home</button>
+    <button data-act="cancel" hidden>Cancel</button>
+  </div>
+  <!-- aiming a missile: the crosshair sits in the middle of the screen; this button fires at it -->
+  <div id="launchpad" hidden>
+    <span class="note"></span>
+    <div class="row"><button id="launchbtn">Fire</button><button id="launchdone">Done</button></div>
+  </div>
+  <!-- touch screens: steering while you drive an expedition -->
+  <div id="dpad">
+    <div class="dp-side"><button data-key="arrowleft" aria-label="Steer left">◀</button><button data-key="arrowright" aria-label="Steer right">▶</button></div>
+    <div class="dp-mid"><button id="dp-settle">Settle</button><button id="dp-park">Park</button></div>
+    <div class="dp-side dp-col"><button data-key="arrowup" aria-label="Forward">▲</button><button data-key="arrowdown" aria-label="Reverse">▼</button></div>
+  </div>
+
+  <!-- bottom row -->
+  <div id="bottom">
+    <div id="build"></div>
+
+    <div id="people" class="panel">
+      <div id="tip" class="panel" hidden></div>
+      <div class="people-top">
+        <span class="ic big" data-icon="person"></span>
+        <div>
+          <div class="lbl" id="people-lbl">PEOPLE</div>
+          <div class="val big" id="val-people">0 / 0</div>
+        </div>
+        <div class="bar-wrap">
+          <div class="bar"><div class="fill" id="people-fill"></div><div class="mid"></div></div>
+          <div class="bar-note" id="bar-note">regrows fastest at half full</div>
+        </div>
+        <div class="rate" id="people-rate"></div>
+        <button id="haltbtn" title="Stop your advance: the people not used up yet go back home" hidden>Stop advance</button>
+      </div>
+    </div>
+
+    <!-- phones: the bottom sheet's tabs (Build shows the build bar; Players and Menu their own panes) -->
+    <button id="mt-all">All <span class="newn"></span></button>
+    <div id="mt-players" class="mt-pane"></div>
+    <div id="mt-menu" class="mt-pane"><button data-act="home">Home</button><button data-act="tips">Tips</button><button data-act="next" hidden>Next country</button></div>
+    <div id="mtabs"><button data-tab="build" class="on">Build</button><button data-tab="players">Players <span class="mt-n"></span></button><button data-tab="menu">Menu</button></div>
+
+    <div id="help" class="panel">
+      <div class="lbl">CONTROLS</div>
+      <div class="help-row"><b>Click</b> near your border: expand (into a nation: conquer) · <b>Click</b> a country: view it (zoomed out: fly to it) · <b>Click</b> anything of yours (building, city, vehicle, train, bridge): its stats</div>
+      <div class="help-row"><b>Click a station or port → Launch</b>: send a truck or boat · <b>Arrows / WASD</b> drive it · <b>Space</b> settle · <b>Esc</b> let go · <b>X</b> take the wheel</div>
+      <div class="help-row"><b>Drag</b> a box over solar panels or burners: select · <b>C</b> paste a copy at the cursor</div>
+      <div class="help-row"><b>E</b> build menu · <b>1–5</b> build bar (Settlement, cabin, camp, then your 2 latest builds) · <b>T</b> tech tree · <b>F</b> aim and fire weapons · <b>K</b> nuclear bomb · <b>Tab</b> next country · <b>Esc</b> cancel · <b>M</b> map / orbit · <b>⌫</b> latest alert · <b>N</b> new map</div>
+      <div class="help-row"><b>Scroll</b> zoom · <b>Right-drag</b> or <b>WASD</b> pan · <b>Click</b> any planet, moon or the Sun to lock on</div>
+      <div class="help-row">Rocket: <b>Space</b> engine on / off · <b>E / Q</b> throttle up / down · <b>A / D</b> turn · <b>Esc</b> park it · <b>Click</b> a parked rocket to fly it</div>
+      <div class="help-row"><b>L</b> follow the Moon (click any other world in space to follow it)</div>
+      <div class="hover" id="hover-info">&nbsp;</div>
+    </div>
+  </div>
+
+  <!-- build menu (E): everything you can build, and what your population still has to unlock -->
+  <div id="country-list" class="panel" hidden></div>
+  <div id="buildmenu" class="panel">
+    <div class="bm-head">
+      <div><div class="bm-title">Build</div><div class="bm-sub" id="bm-sub"></div></div>
+      <div class="bm-close">E or Esc to close · T tech tree<br>Your latest builds go on keys 4 and 5</div>
+      <button id="bm-tips">Tips</button><button id="bm-new">New map</button><button id="bm-x" aria-label="Close">&times;</button>
+    </div>
+    <div id="bm-tabs"></div>
+    <div id="bm-grid"></div>
+  </div>
+
+  <!-- tips book: every tip by topic, and tips on or off -->
+  <div id="tipbook" class="panel">
+    <div class="bm-head">
+      <div><div class="bm-title">Tips</div><div class="bm-sub" id="tb-sub"></div></div>
+      <button class="tt-x" aria-label="Close">&times;</button>
+    </div>
+    <div class="tb-ctl"><button id="tb-onoff"></button><button id="tb-again">Start the tips over</button></div>
+    <div id="tb-list"></div>
+  </div>
+
+  <!-- tech tree (T): every building by the population that unlocks it; nothing to research, it opens as you grow -->
+  <div id="techtree" class="panel">
+    <div class="bm-head">
+      <div><div class="bm-title">Tech tree</div><div class="bm-sub" id="tt-sub"></div></div>
+      <button class="tt-x" aria-label="Close">&times;</button>
+    </div>
+    <div class="tt-note">New buildings unlock by themselves as your empire's population grows, and stay unlocked even if it shrinks. They show up in the Build menu marked NEW.</div>
+    <div id="tt-list"></div>
+  </div>
+
+  <div id="loading"><div class="spin"></div>Generating world…</div>
+  <!-- the card of the building you clicked: live stats, Esc or x to close -->
+  <div id="inspect" class="panel">
+    <button class="ix" aria-label="Close">&times;</button>
+    <div class="ih"><span class="iicon"></span><div class="iname"><div class="it"></div><div class="isub"></div><div class="istats"></div></div><button class="iinfo" aria-label="Details">i</button></div>
+    <div class="iact"></div>
+    <div class="ibody"></div>
+    <button class="imore">Details</button>
+  </div>
+  <div id="tooltip"></div>
+  <div id="toast"></div>
+  <!-- the event log: wars, raids, conquests, lost countries; click one to fly there -->
+  <div id="hudbtns">
+    <button id="buildbtn" class="hudbtn" title="Build menu (E)">Build <span class="newn"></span></button>
+  </div>
+  <div id="loglist" class="panel"></div>
+  <!-- phones: at the end of the top bar, the arrow (more resources) and the menu button (more options) -->
+  <div id="mt-topbtns"><button id="mt-expand" aria-label="More resources"><svg viewBox="0 0 14 9" width="14" height="9"><path d="M1.5 1.5l5.5 5.5 5.5-5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="mt-more" aria-label="More options"><span></span><span></span><span></span></button></div>
+  <div id="mt-morepanel" class="panel"><button data-act="home">Home</button><button data-act="tech">Tech tree</button><button data-act="tips">Tips</button></div>
+
+  <script src="mp.js?v=32"></script>
+  <script src="game/config.js?v=240"></script>
+  <script src="game/sprites.js?v=240"></script>
+  <script src="game/world.js?v=240"></script>
+  <script src="game/countries.js?v=240"></script>
+  <script src="game/rockets.js?v=240"></script>
+  <script src="game/flight.js?v=240"></script>
+  <script src="game/economy.js?v=240"></script>
+  <script src="game/buildings.js?v=240"></script>
+  <script src="game/pushes.js?v=240"></script>
+  <script src="game/sim.js?v=240"></script>
+  <script src="game/combat.js?v=240"></script>
+  <script src="game/space.js?v=240"></script>
+  <script src="game/bodies.js?v=240"></script>
+  <script src="game/render.js?v=240"></script>
+  <script src="game/plants.js?v=240"></script>
+  <script src="game/cards.js?v=240"></script>
+  <script src="game/input.js?v=240"></script>
+  <script src="game/hud.js?v=240"></script>
+  <script src="game/missiles.js?v=240"></script>
+  <script src="game/main.js?v=240"></script>
+<div id="test-version" style="position:fixed;left:50%;transform:translateX(-50%);top:0;z-index:99999;background:#ffe600;color:#111;font:700 12px/1 system-ui,sans-serif;padding:4px 10px;border-radius:0 0 6px 6px;pointer-events:none;opacity:.9">TEST VERSION</div>
+</body>
+</html>
