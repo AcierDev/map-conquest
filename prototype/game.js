@@ -181,15 +181,16 @@ const CFG = {
     // toward the middle inside it (as inside a solid ball). A circular orbit just above the air takes about 100 s.
     // The air: full thickness over the disk, thinning out over `atm` tiles past the rim (scale height `scaleH`), none beyond.
     // Drag = drag x air x speed^2 / mass. The rocket: `dry` mass empty plus `wet` mass of fuel when the tank is full;
-    // the engine pushes with `thrust` and throws fuel out at `ve`: a full tank lasts ve x wet / thrust = 150 s at full
-    // throttle and is worth ve x ln(4) = 1,660 tiles/s of speed (ten times the old 120: the fuel lasts a long time).
+    // the engine pushes with `thrust` and throws fuel out at `ve`: a full tank lasts ve x wet / thrust = 37 s at full
+    // throttle and is worth ve x ln(4) = 415 tiles/s of speed: reaching orbit takes about a third of it, so a Moon trip is tight.
     // Space turns the engine on and off; E/Q (or W/S) set the throttle at `throttleRate` per second; A/D turn at `turn` radians a second.
-    flight: { mu: 1.08e6, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 1200, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40,
+    flight: { mu: 1.08e6, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40,
       // Over a world's map a rocket has a height: it crosses the rim `entryH` up and comes down at `homeG` over your
       // world, `moonG` over the Moon (also the Moon's pull at its surface). `lift`: the share of the engine's push that holds it up.
       // `sink`, `airBrake`: how hard the air slows a fall, and a glide across the ground, at home (strong: re-entry is hot, and the
-      // air takes most of the speed off a rocket coming in from space). Touching down faster than `land` is a crash.
-      homeG: 1.5, moonG: 0.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 8, vh: 8 } } },
+      // air takes most of the speed off a rocket coming in from space). Touching down faster than `land` is a crash: you have to
+      // all but stop. Up to `close` times that shows gold (still a crash, but nearly there), beyond it red.
+      homeG: 1.5, moonG: 0.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } },
   power: { burnerWood: 0.25, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 },   // uranium a nuclear plant burns a second at full output
   // AI nations. Their land costs the same to claim as anyone's; their cities defend the land in their zones (CFG.settlement).
   // Their cities count as fully powered. A nation that is nearly full upgrades one of its cities, up to `maxLevel`
@@ -2934,7 +2935,7 @@ function drawFlights(z) {
       const land = P.end === 'land', L = CFG.rocket.flight.land, E = P.entry;
       // how the touchdown goes: green gently, gold a little too fast, red too fast (or the ocean)
       const worst = land ? Math.max(P.across / L.v, P.down / L.vh) : 0;
-      const good = land && P.kind === 'ok', close = land && P.kind === 'fast' && worst <= 1.4;
+      const good = land && P.kind === 'ok', close = land && P.kind === 'fast' && worst <= L.close;
       const xCol = good ? '#7be08a' : close ? '#f2c14e' : '#ff7a6b';
       if (mine) flyPred = { P, f };
       if (P.ghost && mine) {                        // the Moon where it will be when you get there
@@ -2979,9 +2980,9 @@ function drawFlights(z) {
         ctx.beginPath(); ctx.moveTo(cx - q, cy - q); ctx.lineTo(cx + q, cy + q); ctx.moveTo(cx + q, cy - q); ctx.lineTo(cx - q, cy + q); ctx.stroke();
         ctx.strokeStyle = xCol; ctx.lineWidth = 2.5; ctx.stroke(); ctx.lineCap = 'butt';
         if (mine) {
-          const speeds = `across ${Math.round(P.across)} · falling ${Math.round(P.down)} (safe under ${L.v})`;
+          const speeds = `across ${P.across.toFixed(1)} · falling ${P.down.toFixed(1)} (safe under ${L.v})`;
           const head = P.kind === 'water' ? 'Ocean: it would sink' : good ? `Lands gently in ${Math.ceil(P.t)} s`
-            : `Too fast: ${Math.round(Math.max(P.across, P.down))}`;
+            : `${close ? 'Still too fast' : 'Way too fast'}: ${Math.max(P.across, P.down).toFixed(1)}`;
           const hud = document.getElementById('flight-hud'), edge = hud && hud.offsetParent !== null ? hud.getBoundingClientRect().left : cw, right = cx + q + 220 < edge;
           label([[head, P.kind === 'water' ? '#ff9a8a' : good ? '#7be08a' : close ? '#f2c14e' : '#ff9a8a'], [speeds, '#cfd6e0', true]],
             right ? cx + q + 6 : cx - q - 6, cy, right ? 'left' : 'right');
@@ -3249,12 +3250,12 @@ function landMeters(f) {
   if (!f.over || f.landed) return '';
   const L = CFG.rocket.flight.land, across = f.over === FLY_MOON ? Math.hypot(f.gvx, f.gvy) : Math.hypot(f.vx, f.vy), down = Math.max(0, -f.vh);
   const row = (name, v, lim) => {
-    const col = v <= lim ? '#7be08a' : v <= lim * 1.4 ? '#f2c14e' : '#ff7a6b', full = lim * 3;
+    const col = v <= lim ? '#7be08a' : v <= lim * L.close ? '#f2c14e' : '#ff7a6b', full = lim * 5;
     return `<div style="display:flex;justify-content:space-between"><span style="opacity:0.75">${name}</span><b style="color:${col}">${v.toFixed(1)}</b></div>
     <div style="position:relative;height:6px;background:rgba(255,255,255,0.12);border-radius:3px;margin:2px 0 5px"><div style="height:100%;width:${(clamp(v / full, 0, 1) * 100).toFixed(0)}%;background:${col};border-radius:3px"></div><div style="position:absolute;left:${(lim / full * 100).toFixed(0)}%;top:-2px;width:2px;height:10px;background:#fff;opacity:0.7"></div></div>`;
   };
   return `<div style="display:flex;justify-content:space-between;opacity:0.75;margin-top:2px"><span>HEIGHT</span><span>${Math.max(0, Math.round(f.h))}</span></div>` +
-    row('FALLING', down, L.vh) + row('ACROSS', across, L.v) + `<div style="opacity:0.55;font-size:10px;margin:-2px 0 3px">white mark: safe landing speed (${L.v})</div>`;
+    row('FALLING', down, L.vh) + row('ACROSS', across, L.v) + `<div style="opacity:0.55;font-size:10px;margin:-2px 0 3px">white mark: safe landing speed (${L.v}): slow almost to a stop</div>`;
 }
 function flightHud() {
   let el = document.getElementById('flight-hud');
