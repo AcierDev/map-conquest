@@ -19,7 +19,7 @@
   <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@900&display=swap">
-  <link rel="stylesheet" href="style.css?v=77">
+  <link rel="stylesheet" href="style.css?v=78">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -90,7 +90,7 @@
     <!-- phones: the bottom sheet's tabs (Build shows the build bar; Players and Menu their own panes) -->
     <button id="mt-all">All <span class="newn"></span></button>
     <div id="mt-players" class="mt-pane"></div>
-    <div id="mt-menu" class="mt-pane"><button data-act="home">Home</button><button data-act="next" hidden>Next country</button></div>
+    <div id="mt-menu" class="mt-pane"><button data-act="home">Home</button><button data-act="tips">Tips</button><button data-act="next" hidden>Next country</button></div>
     <div id="mtabs"><button data-tab="build" class="on">Build</button><button data-tab="players">Players <span class="mt-n"></span></button><button data-tab="menu">Menu</button></div>
 
     <div id="help" class="panel">
@@ -112,10 +112,20 @@
     <div class="bm-head">
       <div><div class="bm-title">Build</div><div class="bm-sub" id="bm-sub"></div></div>
       <div class="bm-close">E or Esc to close · T tech tree<br>Your latest builds go on keys 4 and 5</div>
-      <button id="bm-tips"></button><button id="bm-new">New map</button><button id="bm-x" aria-label="Close">&times;</button>
+      <button id="bm-tips">Tips</button><button id="bm-new">New map</button><button id="bm-x" aria-label="Close">&times;</button>
     </div>
     <div id="bm-tabs"></div>
     <div id="bm-grid"></div>
+  </div>
+
+  <!-- tips book: every tip by topic, and tips on or off -->
+  <div id="tipbook" class="panel">
+    <div class="bm-head">
+      <div><div class="bm-title">Tips</div><div class="bm-sub" id="tb-sub"></div></div>
+      <button class="tt-x" aria-label="Close">&times;</button>
+    </div>
+    <div class="tb-ctl"><button id="tb-onoff"></button><button id="tb-again">Start the tips over</button></div>
+    <div id="tb-list"></div>
   </div>
 
   <!-- tech tree (T): every building by the population that unlocks it; nothing to research, it opens as you grow -->
@@ -146,9 +156,9 @@
   <div id="loglist" class="panel"></div>
   <!-- phones: at the end of the top bar, the arrow (more resources) and the menu button (more options) -->
   <div id="mt-topbtns"><button id="mt-expand" aria-label="More resources"><svg viewBox="0 0 14 9" width="14" height="9"><path d="M1.5 1.5l5.5 5.5 5.5-5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="mt-more" aria-label="More options"><span></span><span></span><span></span></button></div>
-  <div id="mt-morepanel" class="panel"><button data-act="home">Home</button><button data-act="tech">Tech tree</button><button data-act="tips">Tips off</button></div>
+  <div id="mt-morepanel" class="panel"><button data-act="home">Home</button><button data-act="tech">Tech tree</button><button data-act="tips">Tips</button></div>
 
   <script src="mp.js?v=28"></script>
-  <script src="game.js?v=220"></script>
+  <script src="game.js?v=221"></script>
 </body>
 </html>

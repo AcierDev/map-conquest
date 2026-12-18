@@ -10416,7 +10416,7 @@ function cancelAll() {
     parkRocket();
   }
   if (game.driving && !game.tool && !menuOpen && !game.aiming) { game.driving = null; toast(say('Parked. Press X to take the wheel again.', 'Parked. Tap Drive to take the wheel again.')); }
-  setTool(null); clearSelection(); stopFollow(); setAiming(false); if (menuOpen) toggleBuildMenu(false); if (techOpen) toggleTechTree(false);
+  setTool(null); clearSelection(); stopFollow(); setAiming(false); if (menuOpen) toggleBuildMenu(false); if (techOpen) toggleTechTree(false); if (bookOpen) toggleTipBook(false);
   inspect(null); camRide = null;
   if (logOpen) toggleLog(false);
 }
@@ -10629,7 +10629,7 @@ function bindTouchButtons() {
     else if (what === 'cancel') cancelAll();
     else if (what === 'log') toggleLog();
     else if (what === 'tech') toggleTechTree();
-    else if (what === 'tips') toggleTips();
+    else if (what === 'tips') toggleTipBook();
   };
   bindBarDrag();
   $('tbar').addEventListener('click', onAct);
@@ -10673,7 +10673,10 @@ function bindTouchButtons() {
     if (e.target.closest('.tip-x')) closeTip(false);
     else if (e.target.closest('.tip-off')) closeTip(true);
   });
-  $('bm-tips').addEventListener('click', () => toggleTips());
+  $('bm-tips').addEventListener('click', () => toggleTipBook(true));
+  $('tb-onoff').addEventListener('click', () => toggleTips());
+  $('tb-again').addEventListener('click', () => restartTips());
+  document.querySelector('#tipbook .tt-x').addEventListener('click', () => toggleTipBook(false));
   $('bm-x').addEventListener('click', () => toggleBuildMenu(false));
   renderTipsButton();
   $('bm-new').addEventListener('click', () => { if (confirm('Start a new map? This deletes your saved game.')) newGame(); });
@@ -11110,6 +11113,7 @@ function toggleBuildMenu(force) {
   menuOpen = force === undefined ? !menuOpen : force;
   if (menuOpen && !was) {
     if (techOpen) toggleTechTree(false);
+    if (bookOpen) toggleTipBook(false);
     const fresh = BUILD_TABS.find(t => newCount(tabTypes(t)));   // open on the tab with something new in it
     if (fresh) menuTab = fresh.id;
   }
@@ -11188,6 +11192,7 @@ let techOpen = false, techSel = null;
 function toggleTechTree(force) {
   techOpen = force === undefined ? !techOpen : force;
   if (techOpen && menuOpen) toggleBuildMenu(false);
+  if (techOpen && bookOpen) toggleTipBook(false);
   $('techtree').classList.toggle('show', techOpen);
   for (const el of document.querySelectorAll('#tbar [data-act="tech"], #techbtn')) el.classList.toggle('on', techOpen);
   if (techOpen) { renderTechTree(); scrollTechToNext(); }
@@ -11353,12 +11358,12 @@ const EARLY = [
   { id: 'drag', icon: 'cabin', info: true, phone: true, title: 'How to build',
     text: () => `Press a building in the bar at the bottom, drag it up onto your land, and let go. To cancel, drag it back onto the bar.`,
     done: () => tips.dragged || tipSec() > 25 },
-  { id: 'wood', icon: 'cabin', hl: () => tipSpot('cabin') && 'cabin', title: () => tipSpot('cabin') ? 'More wood' : 'Grow toward the trees',
+  { id: 'wood', icon: 'cabin', book: { title: 'Get wood', text: () => `${say(`Click the Logger's cabin at the bottom, then click`, `Drag the Logger's cabin from the bar onto`)} a forest inside your land. No forest in your land yet? Push toward the dark green trees first.` }, hl: () => tipSpot('cabin') && 'cabin', title: () => tipSpot('cabin') ? 'More wood' : 'Grow toward the trees',
     text: () => tipSpot('cabin') ? say(`There's a forest in your land. Click the Logger's cabin at the bottom, then click the trees.`,
         `There's a forest in your land. Drag the Logger's cabin (lit up below) onto the trees and let go.`)
       : `You can only build on your own land. Push toward a forest (the dark green trees), then build a Logger's cabin there.`,
     start: () => { tips.had = myOfType('cabin').length; }, done: () => myOfType('cabin').length > tips.had },
-  { id: 'stone', icon: 'camp', hl: () => tipSpot('camp') && 'camp', title: () => tipSpot('camp') ? 'More stone' : 'Grow toward the rocks',
+  { id: 'stone', icon: 'camp', book: { title: 'Get stone', text: () => `${say(`Click the Miner's camp at the bottom, then click`, `Drag the Miner's camp from the bar onto`)} grey rocks inside your land. No rocks yet? Push toward them first.` }, hl: () => tipSpot('camp') && 'camp', title: () => tipSpot('camp') ? 'More stone' : 'Grow toward the rocks',
     text: () => tipSpot('camp') ? say(`There are rocks in your land. Click the Miner's camp at the bottom, then click the grey rocks.`,
         `There are rocks in your land. Drag the Miner's camp (lit up below) onto the grey rocks and let go.`)
       : `Push toward some grey rocks, then build a Miner's camp on them.`,
@@ -11373,6 +11378,7 @@ const EARLY = [
 // these come up by themselves when their moment arrives (after: which opening tip must be done first)
 const EVENT_TIPS = [
   { id: 'store', icon: 'camp', info: true, title: 'Your store is full', after: 'grow',
+    book: { text: () => `When wood or stone reaches its limit (the “/ 400” at the top), the rest is wasted. Spend it, or build a new Settlement: each one stores more.` },
     when: () => { const C = activeCountry(), full = C && ['wood', 'stone'].some(r => C.res[r] >= storeOf(C, r) - 0.5);
       if (!full) { tips.full = null; return false; } if (tips.full == null) tips.full = game.time; return game.time - tips.full > 10; },
     text: () => { const C = activeCountry(), r = C && C.res.wood >= storeOf(C, 'wood') - 0.5 ? 'wood' : 'stone';
@@ -11464,17 +11470,53 @@ function closeTip(all) {
   const key = $('tip').dataset.key || '';
   if (all) {
     tipStore.off = true; saveTips();
-    toast('Tips are off. Turn them back on in the Build menu.');
+    toast(`Tips are off. Turn them back on under ${say('Build menu', 'Menu')} → Tips.`);
   } else if (key[0] === 'e' || key[0] === 'v') { tipDone.add(key.slice(1)); saveTips(); }
   else if (key[0] === 'b') { tipSeen.add(key.slice(1)); saveTips(); }
   tips.shown = null; updateTips(); renderTipsButton();
 }
-function renderTipsButton() { for (const b of [$('bm-tips'), document.querySelector('#mt-morepanel [data-act="tips"]')]) b.textContent = tipStore.off ? 'Show tips' : 'Tips off'; }
+function renderTipsButton() { if (bookOpen) renderTipBook(); }
+// tips on or off: back on carries on from where you were
 function toggleTips() {
   tipStore.off = !tipStore.off;
-  if (!tipStore.off) { tipSeen.clear(); tipDone.clear(); tips.cur = null; tips.ev = {}; tips.pushed = false; tips.pushes = 0; }   // from the top again
-  saveTips(); renderTipsButton(); tips.shown = null; updateTips();
-  toast(tipStore.off ? 'Tips are off' : 'Tips are on: they start again from the first one');
+  saveTips(); tips.shown = null; updateTips(); renderTipsButton();
+}
+// every tip again, from the first one
+function restartTips() {
+  tipStore.off = false; tipSeen.clear(); tipDone.clear(); tips.cur = null; tips.ev = {}; tips.pushed = false; tips.pushes = 0;
+  saveTips(); tips.shown = null; updateTips(); renderTipsButton();
+  toast('Tips start again from the first one');
+}
+// ---------- the tips book: every tip by topic (done, showing now, or still to come), every building you can build, and the on/off switch ----------
+let bookOpen = false;
+const BOOK = [['First minutes', ['land', 'grow', 'regrow', 'goods', 'drag', 'wood', 'stone']], ['People and storage', ['house', 'grew', 'store', 'upgrade']], ['The sea', ['sea']]];
+function toggleTipBook(force) {
+  bookOpen = force === undefined ? !bookOpen : force;
+  if (bookOpen) { if (menuOpen) toggleBuildMenu(false); if (techOpen) toggleTechTree(false); $('mt-morepanel')?.classList.remove('show'); renderTipBook(); $('tipbook').scrollTop = 0; }
+  $('tipbook').classList.toggle('show', bookOpen);
+}
+function renderTipBook() {
+  const all = [...EARLY, ...EVENT_TIPS].filter(tipFits), done = all.filter(s => tipDone.has(s.id)).length;
+  $('tb-sub').textContent = `${done} of ${all.length} tips done`;
+  const sw = $('tb-onoff');
+  sw.textContent = tipStore.off ? 'Tips are off: turn on' : 'Tips are on: turn off';
+  sw.classList.toggle('on', !tipStore.off);
+  const row = (state, label, title, text) => `<div class="tb-tip ${state}"><div class="tb-t">${title}${label ? `<span>${label}</span>` : ''}</div><div class="tb-d">${text}</div></div>`;
+  let html = '';
+  for (const [name, ids] of BOOK) {
+    const list = ids.map(id => all.find(s => s.id === id)).filter(Boolean);
+    if (!list.length) continue;
+    html += `<div class="tb-sec">${name}</div>`;
+    for (const s of list) {
+      const now = !tipDone.has(s.id) && (tips.on === 'e' + s.id || tips.on === 'v' + s.id);
+      const state = tipDone.has(s.id) ? 'done' : now ? 'now' : 'later';
+      html += row(state, { done: '✓ done', now: 'now', later: 'later' }[state], (s.book && s.book.title) || tipTitle(s), ((s.book && s.book.text) || s.text)());
+    }
+  }
+  const types = Object.keys(BUILD_TIPS).filter(t => CFG.buildings[t] && isUnlocked(t));
+  html += `<div class="tb-sec">How to build</div>` + types.map(t => row('', '', CFG.buildings[t].name, BUILD_TIPS[t]())).join('');
+  html += `<div class="tt-note" style="margin:10px 0 8px">More buildings join this list as they unlock: see the Tech tree.</div>`;
+  $('tb-list').innerHTML = html;
 }
 // fly the camera to a spot on the disk, close enough to see what's happening there
 function flyToSpot([x, y]) {
