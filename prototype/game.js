@@ -199,7 +199,7 @@ const CFG = {
       // `sink`, `airBrake`: how hard the air slows a fall, and a glide across the ground, at home (strong: re-entry is hot, and the
       // air takes most of the speed off a rocket coming in from space). Touching down faster than `land` is a crash: you have to
       // all but stop. Up to `close` times that shows gold (still a crash, but nearly there), beyond it red.
-      homeG: 1.5, moonG: 0.5, moonHold: 0.9, holdH: 20, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } },
+      homeG: 1.5, moonG: 0.5, moonHold: 0.9, holdH: 20, moonLift: 4, moonPush: 0.15, moonTop: 150, moonBurn: 0.35, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } },
   // The fusion warship, built at a star dock (see stepDocks). `build`: seconds it takes on full power; `cost`: what it
   // takes in all, paid a slice at a time as it goes up (it waits while the dock's country is short of any of it).
   // `tank`: helium-3 it holds, filled from the country's stock at `refuel` a second, only while it sits on its dock.
@@ -3243,11 +3243,11 @@ function flyStep(s, h, t, tx, ty, tl) {
       else { [s.x, s.y] = gridToWorldAt(s.gx, s.gy, M); s.vx = M.vx; s.vy = M.vy; return null; }
     }
     // No air on the Moon to stop you sliding across it, and seen from above every push of the engine is partly sideways.
-    // So low down (under holdH) a burning engine's side jets hold it steady: most of its push lifts, and its speed
-    // across the ground bleeds away, the faster the harder it burns. Higher up it flies freely (to leave over the edge).
+    // So a burning engine's side jets hold it steady: its speed across the ground bleeds away, the faster the harder it
+    // burns, and low down (under holdH) most of its push lifts. Coasting, it keeps its speed. To leave, climb past moonTop.
     const low = s.h < F.holdH ? 0.2 + 0.8 * Math.max(0, s.h) / F.holdH : 1;
     const ax = (tx * M.c + ty * M.s) * low, ay = (-tx * M.s + ty * M.c) * low;   // the push, in the Moon's frame
-    if (tl > 0 && s.h < F.holdH) { const d = Math.exp(-F.moonHold * tl * h); s.gvx *= d; s.gvy *= d; }
+    if (tl > 0) { const d = Math.exp(-F.moonHold * tl * h); s.gvx *= d; s.gvy *= d; }
     s.gvx += ax * h; s.gvy += ay * h; s.gx += s.gvx * h; s.gy += s.gvy * h;
     s.vh += (tl - F.moonG) * h; s.h += s.vh * h;
     const lx = s.gx - moonGridX, ly = s.gy - moonGridY;
@@ -3255,7 +3255,12 @@ function flyStep(s, h, t, tx, ty, tl) {
     const ux = s.gvx - M.w * ly, uy = s.gvy + M.w * lx;                  // (the ground turns slowly with the Moon)
     s.vx = M.vx + ux * M.c - uy * M.s; s.vy = M.vy + ux * M.s + uy * M.c;
     if (s.h <= 0) return 'touch';
-    if (lx * lx + ly * ly > (MOON.r - 0.75) ** 2 && lx * s.gvx + ly * s.gvy > 0) s.over = 0;   // off its edge: space again
+    if (lx * lx + ly * ly > (MOON.r - 0.75) ** 2 && lx * s.gvx + ly * s.gvy > 0) { s.over = 0; return null; }   // off its edge: space again
+    if (s.h > F.moonTop && s.vh > 0) {                                  // climbed clear of the Moon: out into space just past its rim, flying away
+      const d = Math.hypot(lx, ly), wx = d > 1 ? lx / d : M.c, wy = d > 1 ? ly / d : M.s;   // (from its middle: out along the Moon's own x)
+      const ox = wx * M.c - wy * M.s, oy = wx * M.s + wy * M.c, up = Math.max(s.vh, 2);
+      s.x = M.x + ox * (MOON.r + 1); s.y = M.y + oy * (MOON.r + 1); s.vx += ox * up; s.vy += oy * up; s.over = 0;
+    }
     return null;
   }
   if (s.over === FLY_HOME) {
@@ -3357,11 +3362,15 @@ function stepFlight(f, dt) {
   for (let j = 0; j < n && !f.done; j++) {
     f.m = rocketMass(f);
     let thrust = f.fuel > 0 && f.engine ? F.thrust * f.throttle : 0;
-    const burn = thrust / F.ve / F.wet * tank * h;             // fuel thrown out: mass flow = thrust / exhaust speed
+    const burn = thrust / F.ve / F.wet * tank * h * (f.over === FLY_MOON ? F.moonBurn : 1);   // fuel thrown out: mass flow = thrust / exhaust speed (over the Moon the engine runs gentle)
     if (burn > f.fuel) { thrust *= f.fuel / burn; f.fuel = 0; } else f.fuel -= burn;
     f.burning = thrust > 0;
     const acc = thrust / f.m, was = f.over;
-    const ev = flyStep(f, h, game.time - dt + j * h, Math.cos(f.a) * acc, Math.sin(f.a) * acc, f.over ? acc * F.lift : 0);
+    // over the Moon the engine is throttled to its weak gravity: full throttle lifts at moonLift x its pull (a quarter
+    // hovers), and pushes across the ground at only moonPush of its strength. Else even a touch of throttle shot it up.
+    const moon = f.over === FLY_MOON, frac = thrust > 0 ? acc / (F.thrust / f.m) : 0;
+    const push = moon ? acc * F.moonPush : acc, lift = !f.over ? 0 : moon ? frac * F.moonLift * F.moonG : acc * F.lift;
+    const ev = flyStep(f, h, game.time - dt + j * h, Math.cos(f.a) * push, Math.sin(f.a) * push, lift);
     if (!f.landed) f.t += h;
     if (ev === 'touch') { touchDown(f); continue; }
     if (was && !f.over) f.left = true;
