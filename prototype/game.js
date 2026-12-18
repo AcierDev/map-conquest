@@ -867,6 +867,7 @@ const game = {
   truces: [],                      // 'a|b' for each pair of sides at truce (a side: 'p' + player id or 'n' + nation index)
   offers: [],                      // truces one player has offered another, waiting for an answer: { from, to, until }
   truceCool: {},                   // 'from>to': when `from` may offer `to` a truce again after a no
+  pwar: {},                        // 'a|b' for each pair of players who've pushed into each other's land: their mortars fire at each other
   truceBroken: {},                 // 'a|b': the side that broke their truce (shown as a broken red shield until a new truce)
   driving: null,                   // the expedition you're steering right now
   selection: [],   // tiles of selected buildings (box-select with left-drag)
@@ -1872,7 +1873,7 @@ function nationAnswer(n, pid) {
 function makeTruce(a, b) {
   if (inTruce(a, b)) return;
   game.truces.push(tkey(a, b));
-  delete game.truceBroken[tkey(a, b)];
+  delete game.truceBroken[tkey(a, b)]; delete game.pwar[tkey(a, b)];
   game.offers = game.offers.filter(o => !(tkey('p' + o.from, 'p' + o.to) === tkey(a, b)));
   const at = s => s[0] === 'n' ? [game.nations[+s.slice(1)].lx, game.nations[+s.slice(1)].ly] : null;
   asPlayer(SYS, () => toast(`Truce: ${sideName(a)} and ${sideName(b)} won't attack each other`, { good: true, at: at(a) || at(b) }));
@@ -4510,7 +4511,7 @@ function stepPush(p, dt) {
       const fell = fightCity(g, Math.min(p.budget, p.work), false);
       p.work -= fell; p.budget -= fell;
       p.hit.push(c.i);
-      if (owner[c.i] && owner[c.i] !== me1) { p.vs = p.vs || []; if (!p.vs.includes(owner[c.i] - 1)) p.vs.push(owner[c.i] - 1); }
+      if (owner[c.i] && owner[c.i] !== me1) { p.vs = p.vs || []; if (!p.vs.includes(owner[c.i] - 1)) p.vs.push(owner[c.i] - 1); game.pwar[tkey('p' + owner0.player, 'p' + (owner[c.i] - 1))] = 1; }
       const cx = c.i % W + 0.5, cy = ((c.i / W) | 0) + 0.5;
       p.lx = cx; p.ly = cy;
       if (p.work < 1 || p.budget < 0.5) break;
@@ -4521,7 +4522,7 @@ function stepPush(p, dt) {
     if (work > p.work) break;
     p.work -= work; p.budget -= cost;
     p.hit.push(c.i);
-    if (owner[c.i] && owner[c.i] !== me1) { p.vs = p.vs || []; if (!p.vs.includes(owner[c.i] - 1)) p.vs.push(owner[c.i] - 1); }
+    if (owner[c.i] && owner[c.i] !== me1) { p.vs = p.vs || []; if (!p.vs.includes(owner[c.i] - 1)) p.vs.push(owner[c.i] - 1); game.pwar[tkey('p' + owner0.player, 'p' + (owner[c.i] - 1))] = 1; }
     claim(c.i, cid, true);
     took.push(c.i);
     if (p.work < 1) break;
@@ -5177,7 +5178,7 @@ function saveGame() {
       countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, moon: c.moon, alive: c.alive, mergedInto: c.mergedInto,
         people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
       nations: game.nations.map(n => ({ people: n.people, alive: n.alive, hostile: !!n.hostile, iron: n.iron ?? CFG.iron.aiStart, hitBy: n.hitBy || null })),
-      truces: game.truces, truceCool: game.truceCool, truceBroken: game.truceBroken,
+      truces: game.truces, truceCool: game.truceCool, truceBroken: game.truceBroken, pwar: game.pwar,
       buildings: game.buildings.map(b => { const x = keptState(b); return x ? [b.i, b.type, b.ready || 0, x] : [b.i, b.type, b.ready || 0]; }),
       links: game.links.map(L => ({ kind: L.kind, a: L.a, b: L.b, path: L.path, t: L.t, dir: L.dir, cargo: L.cargo || null, to: L.to ?? -1, out: L.out || null })),
       routes: game.routes,
@@ -5209,7 +5210,7 @@ function loadGame(sv) {
     Object.assign(c, { short: sc.short, full: sc.full, tier: sc.tier, moon: sc.moon, alive: sc.alive, mergedInto: sc.mergedInto });
   }
   game.nations.forEach((n, k) => { const sn = sv.nations[k]; if (sn) { n.people = sn.people; n.alive = sn.alive; n.hostile = !!sn.hostile; if (sn.iron != null) n.iron = sn.iron; if (sn.hitBy) n.hitBy = sn.hitBy; } });
-  game.truces = Array.isArray(sv.truces) ? sv.truces : []; game.truceCool = sv.truceCool || {}; game.truceBroken = sv.truceBroken || {}; game.offers = [];   // (saves from before truces: none)
+  game.truces = Array.isArray(sv.truces) ? sv.truces : []; game.truceCool = sv.truceCool || {}; game.truceBroken = sv.truceBroken || {}; game.pwar = sv.pwar || {}; game.offers = [];   // (saves from before truces: none)
   let i = 0;
   for (let k = 0; k < sv.runs.length; k += 2) {
     const v = sv.runs[k], n = sv.runs[k + 1];
@@ -5423,8 +5424,9 @@ function tryIntercept(m) {
     return;
   }
 }
-// Your mortars pick their own targets: the nearest weapon or defense of a nation at war with you (never its
-// settlements or economy: aim a missile for those). They hold fire below the iron reserve.
+// Your mortars pick their own targets: the nearest weapon or defense of a nation at war with you, or of a player you're
+// at war with (either of you has pushed into the other's land, and no truce since), then its settlements.
+// They hold fire below the iron reserve.
 function yourMortars() {
   const Wp = CFG.weapons.shell;
   let theirs = null;
@@ -5432,11 +5434,11 @@ function yourMortars() {
     if (b.type !== 'mortar' || !owner[b.i] || (b.ready || 0) > game.time) continue;
     const C = countryAt(b.i);
     if (!C || C.res.iron < Wp.cost.iron + CFG.mortarReserve) continue;
-    theirs = theirs || game.buildings.filter(q => aiOf[q.i] && game.nations[aiOf[q.i] - 1].hostile && (isMilitary(q) || q.type === 'settlement'));
+    theirs = theirs || game.buildings.filter(q => (isMilitary(q) || q.type === 'settlement') && (aiOf[q.i] ? game.nations[aiOf[q.i] - 1].hostile : !!owner[q.i]));
     const bx = b.i % W, by = (b.i / W) | 0;
     let tgt = null, best = Wp.range, city = null, bestC = Wp.range;
     for (const q of theirs) {
-      if (truceNP(aiOf[q.i] - 1, C.player)) continue;   // a nation at truce with you: hold fire
+      if (aiOf[q.i] ? truceNP(aiOf[q.i] - 1, C.player) : owner[q.i] - 1 === C.player || !game.pwar[tkey('p' + C.player, 'p' + (owner[q.i] - 1))] || inTruce('p' + C.player, 'p' + (owner[q.i] - 1))) continue;   // a truce, or a player you're not at war with: hold fire
       const d = tileDist(q.i, bx, by);
       if (q.type === 'settlement') { if (d <= bestC && shellable(q)) { bestC = d; city = q; } }
       else if (d <= best) { best = d; tgt = q; }
