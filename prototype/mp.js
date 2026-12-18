@@ -53,7 +53,7 @@ const NET = (() => {
     welcomed = false; lostHost = true;
     style();
     hideOverlay();
-    document.body.appendChild(el(`<div id="mp-ov"><div class="mp-card"><h2>Waiting for the host</h2><p>The world runs on the host's screen, and it has stopped (their game was closed or lost its connection). This page rejoins by itself when they open the world again.</p><div class="mp-st" id="mp-st"></div></div></div>`));
+    document.body.appendChild(el(`<div id="mp-ov"><div class="mp-card"><h2>Waiting for the host</h2><p>The world runs on the host's screen, and it has stopped (their game was closed or lost its connection). This page rejoins by itself when they open the world again.</p><div class="mp-st" id="mp-st"></div><button class="mp-go mp-leave" onclick="location.href='../'">Leave world</button></div></div>`));
     if (room) for (const p of Object.keys(room.getPeers())) if (p !== hostPeer) sayHello(p);
   }
   const S = {
@@ -604,7 +604,7 @@ const NET = (() => {
     if (!localName()) { location.replace('../'); return false; }
     style();
     document.body.appendChild(el(`<div id="mp-ov"><div class="mp-card"><h2>Joining the world…</h2>
-      <p>You'll start an empire of your own somewhere on this map, and grow it alongside the others.</p><div class="mp-st" id="mp-st"></div></div></div>`));
+      <p>You'll start an empire of your own somewhere on this map, and grow it alongside the others.</p><div class="mp-st" id="mp-st"></div><button class="mp-go mp-leave" onclick="location.href='../'">Leave world</button></div></div>`));   // (stuck? Leave goes back to the home page)
     connect();
     return true;
   }
