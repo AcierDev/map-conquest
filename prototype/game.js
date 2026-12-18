@@ -11367,9 +11367,10 @@ window.addEventListener('keydown', e => {
     if (t) act({ t: 'paste', x: t.x, y: t.y, items: blueprint ? blueprint.items : null });
   }
   if (k === 'm') toggleMapView();
-  // lock-on keys: L Moon, V Vulcan, R Aries, Z Zeus, P Poseidon, U Sun (press again to let go)
+  // lock-on key: L for the Moon (press again to let go). The other worlds have no key any more (R, V, Z, P, G, U sent
+  // players flying off to far planets by accident): click one in space to follow it.
   if (!e.repeat) for (const en of LOCKABLE) {
-    if (en.key !== k || (k === 'l' && game.flying && game.flying.ship)) continue;   // (flying a warship, L is its laser)
+    if (en.id !== 'moon' || en.key !== k || (k === 'l' && game.flying && game.flying.ship)) continue;   // (flying a warship, L is its laser)
     if (cam.follow === en.id) { stopFollow(); toast(`Let go of ${en.name}`); } else followBody(en.id);
   }
   if (k === 'h') goHome();
@@ -13597,7 +13598,7 @@ function start() {
   const ld = $('loading');
   if (ld) ld.remove();
   if (RESUME && !noSave) toast(`Welcome back: game loaded (seed ${SEED}, ${fmtTime(game.time)} played). It autosaves every 10 s; ${say('N starts a new map', 'New map is in the Build menu')}.`);
-  else if (!newPlayer) toast(`Map seed ${SEED} · this seed's far planet: ${SEED_PLANET.name}, a ${SEED_PLANET.kind === 'gas' ? 'gas giant' : 'rocky world'}${say(' (press G to visit)', '')}`);
+  else if (!newPlayer) toast(`Map seed ${SEED} · this seed's far planet: ${SEED_PLANET.name}, a ${SEED_PLANET.kind === 'gas' ? 'gas giant' : 'rocky world'}${say(' (click it in space to visit)', '')}`);
 
   NET.boot();                                      // a shared world (?host= / ?join=): connect (mp.js)
   if (perfOn()) startPerfMeter();
