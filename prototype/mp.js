@@ -570,7 +570,7 @@ const NET = (() => {
     .mp-card input{width:100%;box-sizing:border-box;padding:9px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#fff;font-size:15px}
     .mp-cols{display:flex;gap:8px;margin:12px 0}.mp-cols b{width:28px;height:28px;border-radius:50%;cursor:pointer;border:3px solid transparent}.mp-cols b.on{border-color:#fff}
     .mp-go{width:100%;padding:10px;border:0;border-radius:9px;background:#f2c14e;color:#1a1408;font-weight:700;font-size:15px;cursor:pointer;margin-top:4px}
-    .mp-go:disabled{opacity:0.5;cursor:default}
+    .mp-go:disabled{opacity:0.5;cursor:default}.mp-go.mp-leave{background:rgba(255,255,255,0.1);color:#e8edf5;margin-top:8px}
     #mp-update{position:fixed;left:50%;top:104px;transform:translateX(-50%);z-index:60;width:min(340px,calc(100vw - 24px));padding:12px 14px;border-radius:12px;background:rgba(22,26,34,0.96);border:1px solid rgba(242,193,78,0.7);box-shadow:0 10px 30px rgba(0,0,0,0.45);color:#f7f3e8;font:14px 'Segoe UI',Arial,sans-serif}
     #mp-update b{display:block;font-size:15px}#mp-update p{margin:6px 0 10px;font-size:13px;opacity:0.85}
     #mp-update div{display:flex;gap:8px}#mp-update .mp-go{margin:0;flex:1}
@@ -605,7 +605,7 @@ const NET = (() => {
   function refuse(msg) {
     style();
     hideOverlay();
-    document.body.appendChild(el(`<div id="mp-ov"><div class="mp-card"><h2>Shared world</h2><p>${msg}</p><button class="mp-go" onclick="location.reload()">Reload</button></div></div>`));
+    document.body.appendChild(el(`<div id="mp-ov"><div class="mp-card"><h2>Shared world</h2><p>${msg}</p><button class="mp-go" onclick="location.reload()">Reload</button><button class="mp-go mp-leave" onclick="location.href='../'">Leave world</button></div></div>`));   // (Leave: back to the home page, e.g. to play alone)
   }
   function addLeaveButton() {                      // on the HUD (mouse), the touch bar (tablets) and the Menu tab (phones): back to the home screen
     const leave = () => {
