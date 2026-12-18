@@ -68,7 +68,6 @@ const NET = (() => {
   let queued = [], inbox = [], joins = [], resyncs = [], out = [];
   const members = new Map();                       // peerId -> pid (guests who've joined)
   let tokens = {};                                 // a guest's token -> their pid (so they get their empire back)
-  let nextPid = 0;                                 // (ids promised to guests whose join command hasn't run yet)
   // guest
   let hostPeer = null, inq = [], welcomed = false, snapT = -1, lastResync = -1e9, helloTimer = 0;
   let lastTickAt = 0, lostHost = false;            // (when the host's steps last came in; whether they've stopped)
@@ -90,14 +89,25 @@ const NET = (() => {
       if (out.length) { if (tx.ticks) tx.ticks.send(out); out = []; }
       return acc;
     }
-    if (welcomed && performance.now() - lastTickAt > 9000) loseHost();
-    if (!welcomed) return 0;
+    if (S.debug.joinedAt && !lostHost && performance.now() - lastTickAt > 9000) loseHost();
+    if (!welcomed) {
+      if (!lostHost && S.debug.joinedAt && performance.now() - lastResync > 9000) askResync();
+      return 0;
+    }
     feedSteer(); feedLaser();                      // (a warship's laser, held: its aim goes out as a command too)
-    // run the steps that have come in, at the game's own pace, catching up quickly when far behind
+    // A burst after a network stall can mean 80 simulation steps before the next paint. On phones, yield
+    // between ticks once catch-up has used 8 ms. Keep the remaining packets in order for the next frame.
+    const deadline = TOUCH && !document.hidden && inq.length > 6 ? performance.now() + 8 : 0;
     let n = 0;
     while (inq.length && n < 80 && ((acc >= step && n < 3) || inq.length > 6)) {
+      if (deadline && n && performance.now() >= deadline) break;
+      // A delayed batch can straddle a snapshot or overlap an earlier batch. Never replay commands or skip time.
+      const pkt = inq[0].p;
+      if (pkt.T <= S.T) { inq.shift(); continue; }
+      if (pkt.T !== S.T + 1) { askResync(); break; }
       acc = Math.max(0, acc - step);
-      guestStep(inq.shift().p, step);
+      inq.shift();
+      guestStep(pkt, step);
       n++;
       if (!welcomed) break;                        // a fresh copy was asked for: wait for it
     }
@@ -120,6 +130,8 @@ const NET = (() => {
       joins = []; resyncs = [];
       sendSnap(to);
     }
+    // A guest starts from a snapshot on the step it joins. Until then nobody needs ticks or the full map hash.
+    if (!members.size) return;
     if (S.T % HASH_EVERY === 0) pkt.h = worldHash();
     out.push(pkt);
   }
@@ -223,6 +235,26 @@ const NET = (() => {
     return walk(root);
   }
   function rle(a) {                                // [value, run, value, run, ...]
+    // Most tile maps are long runs of empty ground. Check a whole word first, only walking individual
+    // tiles when the run changes. The packed comparison works in both byte orders.
+    if ((a instanceof Uint8Array || a instanceof Int16Array) && a.length >= 4096 && !(a.byteOffset % 4) && !(a.byteLength % 4)) {
+      const words = new Uint32Array(a.buffer, a.byteOffset, a.byteLength / 4);
+      const stride = 4 / a.BYTES_PER_ELEMENT, repeat = stride === 4 ? 0x01010101 : 0x00010001;
+      const r = [];
+      let start = 0, prev = a[0], packed = Math.imul(prev & 0xffff, repeat) >>> 0;
+      for (let k = 0; k < words.length; k++) {
+        if (words[k] === packed) continue;
+        const end = (k + 1) * stride;
+        for (let i = end - stride; i < end; i++) {
+          if (a[i] === prev) continue;
+          r.push(prev, i - start);
+          prev = a[i]; start = i;
+        }
+        packed = Math.imul(prev & 0xffff, repeat) >>> 0;
+      }
+      r.push(prev, a.length - start);
+      return { n: a.length, r };
+    }
     const r = [];
     let prev = a[0], n = 0;
     for (let i = 0; i < a.length; i++) { if (a[i] === prev) { n++; continue; } r.push(prev, n); prev = a[i]; n = 1; }
@@ -252,17 +284,20 @@ const NET = (() => {
     if (!to.length) return;
     const T = S.T, text = snapshotText();
     gzip(text).then(body => {
-      for (const [peer, pid] of to) if (peer && pid != null) {
+      for (const [peer, pid] of to) if (peer && pid != null && members.get(peer) === pid) {
         tx.snap.send(pack({ T, pid, v: PROTO, build: build() }, body), { target: peer });
         if (chatLog.length) tx.chat.send({ old: 1, list: chatLog.slice(-CHAT_KEEP).map(c => ({ pid: c.pid, text: c.text })) }, { target: peer });   // (what was said before they came)
       }
       S.debug.lastSnap = { T, raw: text.length, gz: body.length };
     });
   }
-  async function takeSnap(bytes) {
+  async function takeSnap(bytes, peer) {
     const [head, body] = unpack(bytes);
     if (head.v !== PROTO || head.build !== build()) { const d = newer(head.build, build()); return refuse(d < 0 || !head.build ? HOST_OLD.replace(/ We've asked.*\(their world is saved\)\./, ' They need to reload their page.') : d > 0 ? ME_OLD : OTHER_BUILD); }   // (an older host sends no build at all)
-    const roots = decode(JSON.parse(await gunzip(body)));
+    const text = await gunzip(body);
+    // Decompression is asynchronous. A newer copy may already be playing, or the host may have left.
+    if (peer !== hostPeer || (snapT >= 0 && head.T < S.T)) return;
+    const roots = decode(JSON.parse(text));
     const first = !S.debug.joinedAt;
     ME = PID = head.pid;                            // this screen plays as its own player from now on
     applyRoots(roots);
@@ -274,18 +309,34 @@ const NET = (() => {
     hideOverlay();
     game.peakPop = peakOf(ME); game.unlocked = new Set(); checkUnlocks(true); renderNewBadges();
     const c = myCountries()[0];
-    if (c) { game.active = c.id; if (first) { flyCam(c.lx, c.ly, CFG.startZoom); toast(`Welcome to the shared world! This is your empire: ${c.full}. Grow it your own way.`, { good: true }); } }
-    else if (game.players[ME] && game.players[ME].pick) showPick('join');   // just joined: tap where to start
+    if (c) {
+      // The host may have accepted our spawn while we were disconnected.
+      hidePick(); hideDied();
+      game.active = c.id;
+      if (first) { flyCam(c.lx, c.ly, CFG.startZoom); toast(`Welcome to the shared world! This is your empire: ${c.full}. Grow it your own way.`, { good: true }); }
+    } else if (game.players[ME] && game.players[ME].pick) {
+      hideDied();
+      if (picking && picking.mode !== 'join') hidePick();
+      showPick('join');
+    }
     renderPlayers();
   }
 
   // ---------------------------------------------------------------- the world's fingerprint
   const f64 = new Float64Array(1), f32 = new Uint32Array(f64.buffer);
+  // Keep this million-word loop in signed 32-bit arithmetic with a local accumulator.
+  function hashTiles() {
+    let h = 2166136261 | 0;
+    for (const a of [owner, aiOf, building, countryOf]) {
+      const u = new Uint32Array(a.buffer, a.byteOffset, a.byteLength >> 2);
+      for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619);
+    }
+    return h;
+  }
   function worldHash() {
-    let h = 2166136261 >>> 0;
+    let h = hashTiles();
     const word = w => { h = Math.imul(h ^ w, 16777619); };
     const num = x => { f64[0] = +x || 0; word(f32[0]); word(f32[1]); };
-    for (const a of [owner, aiOf, building, countryOf]) { const u = new Uint32Array(a.buffer, a.byteOffset, a.byteLength >> 2); for (let i = 0; i < u.length; i++) word(u[i]); }
     num(game.time); num(game.rs); num(game.buildings.length);
     for (const c of game.countries) { num(c.alive ? 1 : 0); num(c.people); num(c.tiles); for (const r in c.res) num(c.res[r]); }
     for (const n of game.nations) { num(n.people); num(n.tiles); num(n.iron); num(n.hostile ? 1 : 0); }
@@ -317,7 +368,7 @@ const NET = (() => {
       game.players = [{ name: localName() || 'Host', col: PLAYER_COL[0] }];
       game.peaks = [game.peakPop];
       game.rs = (crypto.getRandomValues(new Uint32Array(1))[0] | 0) || 1;
-    } else if (game.players[0] && game.players[0].name === 'Host' && localName()) game.players[0].name = localName();   // (opened before you'd typed a name)
+    } else if (game.players[0] && localName()) game.players[0].name = localName();
     useSharedRandom();
     try { tokens = JSON.parse(localStorage.getItem('mf-mp-tokens-' + S.room)) || {}; } catch (e) { tokens = {}; }
     history.replaceState(null, '', `${location.pathname}?seed=${SEED}&host=${S.room}`);
@@ -340,17 +391,36 @@ const NET = (() => {
       acc = frame(acc + dt, 1 / CFG.tickHz);
     };
   }
+  function queueCopy(peer) {
+    if (members.has(peer) && !joins.some(j => j.peer === peer) && !resyncs.includes(peer)) resyncs.push(peer);
+  }
+  function freeSeat() {
+    const online = new Set(members.values());
+    for (let pid = 1; pid < MAX_PLAYERS; pid++) {
+      const p = game.players[pid];
+      // Someone who closed the tab before ever choosing a spot shouldn't use up a seat forever.
+      if (online.has(pid) || inbox.some(([p]) => p === pid)) continue;
+      if (!p || (p.pick && !peakOf(pid) && !myCountries(pid).length)) return pid;
+    }
+    return null;
+  }
   function onHello(msg, peer) {
     if (!msg || msg.v !== PROTO || msg.build !== build()) {
       if (msg && newer(msg.build, build()) > 0) askHostReload(msg.name);   // they have the newer game: this page should update
       return tx.nope.send({ why: 'version', build: build() }, { target: peer });
     }
+    // Connecting and enumerating existing peers can both trigger hello before the next simulation step.
+    if (members.has(peer)) return queueCopy(peer);
     let pid = typeof msg.token === 'string' ? tokens[msg.token] : undefined, isNew = false;
-    if (pid == null || !game.players[pid]) {
-      pid = Math.max(game.players.length, nextPid);
-      if (pid >= MAX_PLAYERS) return tx.nope.send({ why: 'full' }, { target: peer });
+    if (Number.isInteger(pid) && [...members.values()].includes(pid)) {
+      members.set(peer, pid);
+      return queueCopy(peer);
+    }
+    if (!Number.isInteger(pid) || !game.players[pid]) {
+      pid = freeSeat();
+      if (pid == null) return tx.nope.send({ why: 'full' }, { target: peer });
       isNew = true;
-      nextPid = pid + 1;
+      for (const key of Object.keys(tokens)) if (tokens[key] === pid) delete tokens[key];
       tokens[msg.token] = pid;
       try { localStorage.setItem('mf-mp-tokens-' + S.room, JSON.stringify(tokens)); } catch (e) { /* storage blocked */ }
     } else if (!myCountries(pid).length) isNew = true;   // came back with nothing left: a fresh start
@@ -360,13 +430,32 @@ const NET = (() => {
     if (!isNew) asPlayer(SYS, () => toast(`${playerName(pid)} is back`, { good: true }));
     renderPlayers();
   }
+  function guestLeft(peer) {
+    const pid = members.get(peer);
+    if (pid == null) return;
+    members.delete(peer);
+    resyncs = resyncs.filter(p => p !== peer);
+    if ([...members.values()].includes(pid)) return;   // another tab is still playing
+    joins = joins.filter(j => j.pid !== pid);
+    // A closed tab can't send key-up or mouse-up. Release held controls after any commands already in flight.
+    for (const e of game.expeditions) if (e.player === pid && !e.done) inbox.push([pid, { t: 'steer', v: 'e', id: e.id, k: 0 }]);
+    for (const f of game.flights) if (f.player === pid && !f.done) {
+      inbox.push([pid, { t: 'steer', v: 'f', id: f.n, k: 0 }]);
+      if (f.ship) inbox.push([pid, { t: 'laser', id: f.n, on: false }]);
+    }
+    if (game.players[pid] && myCountries(pid).length) asPlayer(SYS, () => toast(`${playerName(pid)} left (their empire stays)`));
+    renderPlayers();
+  }
 
   // ---------------------------------------------------------------- the connection
   let offlineSaid = false;
   async function connect() {
     status(S.role === 'host' ? 'Opening your world to friends…' : 'Connecting…');
     let lib;
-    try { lib = await import(LIB); }
+    try {
+      lib = await import(LIB);
+      room = lib.joinRoom({ appId: 'factory-conquest-shared-worlds' }, 'fc-' + S.room);
+    }
     catch (e) {
       // offline (or the library's CDN is down): a host just plays on, unlisted, and tries again in a while
       if (S.role === 'host') {
@@ -376,7 +465,6 @@ const NET = (() => {
       }
       return refuse('Could not load the multiplayer library. Check your connection and reload.');
     }
-    room = lib.joinRoom({ appId: 'factory-conquest-shared-worlds' }, 'fc-' + S.room);
     for (const a of ['hello', 'nope', 'ticks', 'cmd', 'snap', 'resync', 'who', 'chat']) tx[a] = room.makeAction(a);
     if (S.role === 'host') {
       tx.hello.onMessage = (m, { peerId }) => onHello(m, peerId);
@@ -386,13 +474,8 @@ const NET = (() => {
         if (pid == null || !cmd || typeof cmd !== 'object' || typeof cmd.t !== 'string' || cmd.t === 'join') return;
         inbox.push([pid, cmd]);
       };
-      tx.resync.onMessage = (m, { peerId }) => { if (members.has(peerId) && !resyncs.includes(peerId)) resyncs.push(peerId); };
-      room.onPeerLeave = peer => {
-        const pid = members.get(peer);
-        members.delete(peer);
-        if (pid != null && game.players[pid]) asPlayer(SYS, () => toast(`${playerName(pid)} left (their empire stays)`));
-        renderPlayers();
-      };
+      tx.resync.onMessage = (m, { peerId }) => queueCopy(peerId);
+      room.onPeerLeave = guestLeft;
       status('');
       if (offlineSaid) toast('Back online: your game is listed under Join a game now.', { good: true });
       lobbyAnnounce(lib);
@@ -405,7 +488,7 @@ const NET = (() => {
       tx.ticks.onMessage = (batch, { peerId }) => {
         if (!Array.isArray(batch) || !batch.length) return;
         if (welcomed && peerId !== hostPeer) return;
-        if (lostHost && peerId === hostPeer && batch[0].T <= S.T + 1) { welcomed = true; lostHost = false; hideOverlay(); }   // the same host, back
+        if (lostHost && peerId === hostPeer && snapT >= 0) { welcomed = true; lostHost = false; hideOverlay(); }   // the same host, back
         if (peerId === hostPeer) lastTickAt = performance.now();
         for (const p of batch) inq.push({ p, peer: peerId });   // (until the world arrives, from anyone: sorted out then)
         if (!welcomed && inq.length > 4000) inq.splice(0, inq.length - 4000);
@@ -417,9 +500,11 @@ const NET = (() => {
       };
       const earlyChat = {};                        // (what was said before you came can overtake the world on its way here)
       tx.snap.onMessage = (bytes, { peerId }) => {
+        if (hostPeer && peerId !== hostPeer && !lostHost) return;
+        if (hostPeer !== peerId) snapT = -1;
         hostPeer = peerId;
         if (earlyChat[peerId]) { takeChat(earlyChat[peerId]); delete earlyChat[peerId]; }
-        takeSnap(bytes).catch(e => { console.error(e); refuse('The world did not arrive whole. Reload to try again.'); });
+        takeSnap(bytes, peerId).catch(e => { console.error(e); refuse('The world did not arrive whole. Reload to try again.'); });
       };
       tx.who.onMessage = (m, { peerId }) => { if (peerId === hostPeer) { S.online = m; renderPlayers(); } };
       tx.chat.onMessage = (m, { peerId }) => {     // only the host's copies count: it puts the right name on each message
@@ -427,7 +512,12 @@ const NET = (() => {
         else if (m && m.old && !hostPeer) earlyChat[peerId] = m;
       };
       room.onPeerJoin = peer => { if (!welcomed) sayHello(peer); };
-      room.onPeerLeave = peer => { if (peer === hostPeer && welcomed) loseHost(); };
+      room.onPeerLeave = peer => {
+        if (peer !== hostPeer) return;
+        hostPeer = null;
+        inq = [];
+        loseHost();                               // also while waiting for a replacement snapshot
+      };
       for (const p of Object.keys(room.getPeers ? room.getPeers() : {})) sayHello(p);
       clearInterval(helloTimer);
       helloTimer = setInterval(() => { if (S.debug.joinedAt) return clearInterval(helloTimer); status('Still looking for the host… (their game has to be open)'); }, 15000);
@@ -450,15 +540,18 @@ const NET = (() => {
     };
     const card = () => ({
       v: 1, proto: PROTO, room: S.room, seed: SEED, name: gname(), host: (game.players && game.players[0] && game.players[0].name) || 'Host',
-      col: (game.players && game.players[0] && game.players[0].col) || PLAYER_COL[0], players: 1 + members.size, max: MAX_PLAYERS, since: S.debug.since || (S.debug.since = since), opened: Math.round(performance.timeOrigin),
+      col: (game.players && game.players[0] && game.players[0].col) || PLAYER_COL[0],
+      players: 1 + new Set(members.values()).size, max: MAX_PLAYERS, full: freeSeat() == null,
+      since: S.debug.since || (S.debug.since = since), opened: Math.round(performance.timeOrigin),
     });
     const send = target => { try { ad.send(card(), target ? { target } : undefined); } catch (e) { /* not connected yet */ } };
     lobby.onPeerJoin = peer => send(peer);         // someone opened the home page: show up right away
-    setInterval(() => send(), 4000);
+    const timer = setInterval(() => send(), 4000);
     // Leaving (or closing the tab): tell the home pages it's gone, drop out of the lobby (so they see us leave even if
     // that last message doesn't make it), and note it here so this device's own home page won't list it any more.
     S.lobbyClose = () => {
       if (S.lobbyClosed) return; S.lobbyClosed = 1;
+      clearInterval(timer);
       try { ad.send({ ...card(), closed: 1 }); } catch (e) { /* */ }
       try { localStorage.setItem('mf-mp-left', JSON.stringify({ room: S.room, opened: Math.round(performance.timeOrigin) })); } catch (e) { /* */ }
       setTimeout(() => { try { lobby.leave(); } catch (e) { /* */ } }, 150);
@@ -469,14 +562,17 @@ const NET = (() => {
   function sayHello(peer) {
     tx.hello.send({ v: PROTO, build: build(), token: myToken(), name: localName() || 'Friend', col: myCol }, { target: peer });
   }
+  let sessionToken, sessionName;
   const myToken = () => {
+    if (sessionToken) return sessionToken;
     const k = 'mf-mp-me-' + S.room;
     let t = null;
     try { t = localStorage.getItem(k); } catch (e) { /* storage blocked */ }
     if (!t) { t = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem(k, t); } catch (e) { /* */ } }
-    return t;
+    sessionToken = t;
+    return sessionToken;
   };
-  const localName = () => { try { return localStorage.getItem('mf-mp-name') || ''; } catch (e) { return ''; } };
+  const localName = () => { try { return sessionName || localStorage.getItem('mf-mp-name') || ''; } catch (e) { return ''; } };
 
   // ---------------------------------------------------------------- chat
   // Everyone in the world can read what anyone types. A guest's message goes to the host, which puts the sender's name
@@ -597,12 +693,27 @@ const NET = (() => {
     .mp-cf button{padding:0 16px;border:0;border-radius:10px;background:#f2c14e;color:#1a1408;font-weight:700;font-size:15px;cursor:pointer}`;
   function style() { if (!document.getElementById('mp-css')) { const s = document.createElement('style'); s.id = 'mp-css'; s.textContent = css; document.head.appendChild(s); } }
   const rgb = c => `rgb(${c.join(',')})`;
-  // Joining goes straight in with the name you gave on the home page; the host picks your colour (one per player,
-  // joinPlayer in game.js). No name yet (someone opened an invite link directly): the home page asks for it first,
-  // and the game is in its Join a game list.
+  // Ask first-time visitors here so an invite keeps its room and seed even if the lobby isn't available.
   function showJoin() {
-    if (!localName()) { location.replace('../'); return false; }
     style();
+    if (!localName()) {
+      const box = el(`<div id="mp-ov"><form class="mp-card"><h2>Join the world</h2>
+        <label>Your name<input required maxlength="24" autocomplete="nickname"></label>
+        <button class="mp-go">Join</button><button type="button" class="mp-go mp-leave" onclick="location.href='../'">Leave world</button></form></div>`);
+      const input = box.querySelector('input');
+      for (const ev of ['keydown', 'keyup']) input.addEventListener(ev, e => e.stopPropagation());
+      box.querySelector('form').onsubmit = e => {
+        e.preventDefault();
+        sessionName = input.value.trim();
+        if (!sessionName) return input.focus();
+        try { localStorage.setItem('mf-mp-name', sessionName); } catch (e) { /* storage blocked */ }
+        box.remove();
+        showJoin();
+      };
+      document.body.appendChild(box);
+      input.focus();
+      return true;
+    }
     document.body.appendChild(el(`<div id="mp-ov"><div class="mp-card"><h2>Joining the world…</h2>
       <p>You'll start an empire of your own somewhere on this map, and grow it alongside the others.</p><div class="mp-st" id="mp-st"></div><button class="mp-go mp-leave" onclick="location.href='../'">Leave world</button></div></div>`));   // (stuck? Leave goes back to the home page)
     connect();
