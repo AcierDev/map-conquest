@@ -2833,6 +2833,10 @@ function toggleDock(b) {
 // All of it is sim, through commands, so every screen burns the same tiles. The pilot's own aiming (laserMode,
 // laserHeld, the pointer) stays on their screen.
 let laserMode = false, laserHeld = false, laserAt = null, laserSent = null;
+// With the laser on, the view holds still on Earth (laserView 'earth') so the ground stays put under the beam, instead
+// of riding with the ship ('ship'). Only this screen's camera: nothing in the sim.
+let laserView = 'earth';
+const earthView = () => !!(laserMode && laserView === 'earth' && game.flying && game.flying.ship);
 const LZ = () => CFG.warship.laser;
 // why the laser can't fire at (x, y) now, or '' if it can
 function laserBlock(f, x, y) {
@@ -3154,14 +3158,33 @@ function toggleLaser() {
   const f = game.flying;
   if (!f || !f.ship) return;
   laserMode = !laserMode;
-  if (!laserMode) { laserHeld = false; return; }
-  if (f.over !== FLY_HOME) {                       // the ground under it on screen too: back out till the rim below it shows
-    const r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), gap = Math.max(0, r - DISK.R) + 40;
-    const half = Math.min(innerWidth, innerHeight) * (TOUCH || innerWidth < 700 ? 0.22 : 0.4);   // (a phone: its buttons cover the bottom)
-    if (gap * cam.zoom > half) cam.zoom = clamp(half / gap, CFG.zoomMin, cam.zoom);
-  }
-  toast(say('Laser: point at the ground and hold the left mouse button to fire · sweep to cut a trench · point at another warship to lock on and burn its hull · L to stop',
+  if (!laserMode) { laserHeld = false; return; }    // (off: the camera rides with the ship again, gliding back to it)
+  laserView = 'earth';
+  frameLaser(f);
+  toast(say('Laser: point at the ground and hold the left mouse button to fire · sweep to cut a trench · point at another warship to lock on and burn its hull · the view holds on Earth (V: ride with the ship) · L to stop',
     'Laser: touch and hold the ground to fire, drag to sweep it · hold on another warship to burn its hull · two fingers zoom · Laser again to stop'));
+}
+// Point the view for the laser: on Earth, the ship and the ground under it both in view, the ground nearer the middle;
+// riding with the ship, just back out till the rim below it shows.
+function frameLaser(f) {
+  const phone = TOUCH || innerWidth < 700, half = Math.min(innerWidth, innerHeight) * (phone ? 0.22 : 0.4);
+  const [sx, sy] = shownFlight(f), r = Math.hypot(sx - DISK.cx, sy - DISK.cy) || 1;
+  const gap = f.over ? 0 : Math.max(0, r - DISK.R) + 40;
+  if (gap * cam.zoom > half) cam.zoom = clamp(half / gap, CFG.zoomMin, cam.zoom);
+  if (laserView !== 'earth') { camRide = null; return; }
+  stopFollow(); camRide = null; cam.anim = null;
+  const k = f.over ? 1 : (DISK.R - 30) / r;          // the ground straight under it (flying low over the map: the ship itself)
+  const gx = DISK.cx + (sx - DISK.cx) * k, gy = DISK.cy + (sy - DISK.cy) * k;
+  cam.x = (sx + gx) / 2; cam.y = (sy + gy) / 2;
+  if (phone) cam.y += innerHeight * 0.075 / cam.zoom;
+}
+function toggleLaserView() {
+  const f = game.flying;
+  if (!f || !f.ship || !laserMode) return;
+  laserView = laserView === 'earth' ? 'ship' : 'earth';
+  frameLaser(f);
+  toast(laserView === 'earth' ? say('View held on Earth: the ground keeps still while you aim · V to ride with the ship', 'View held on Earth: the ground keeps still while you aim')
+    : say('View rides with the ship · V to hold it on Earth', 'View rides with the ship'));
 }
 // where the pilot is pointing, in world tiles (the mouse, or the finger holding the laser)
 const laserScreen = () => (TOUCH && laserAt ? laserAt : [mouse.x, mouse.y]);
@@ -3259,6 +3282,7 @@ function drawLasers(z) {
       ctx.restore();
     }
   }
+  if (earthView()) shipArrow(game.flying);
   if (game.aiming) {                               // a silo aimed at a warship: lock on to it
     const p = centreAim() ? aimScreen() : [mouse.x, mouse.y], f = shipAt(p[0], p[1], centreAim() ? 1.6 : 1);
     if (f) {
@@ -3269,6 +3293,21 @@ function drawLasers(z) {
       ctx.restore();
     }
   }
+}
+// The view held on Earth: your ship off screen gets an arrow at the edge pointing to it.
+function shipArrow(f) {
+  const [sx, sy] = toScreen(...shownFlight(f)), top = 80, bot = ch - ((TOUCH || innerWidth < 700) ? 240 : 190), m = 30;   // (clear of the top bar and the cards and buttons at the bottom)
+  if (sx > m && sx < cw - m && sy > top && sy < bot) return;
+  const cx = cw / 2, cy = (top + bot) / 2, dx = sx - cx, dy = sy - cy;
+  const k = Math.min((cw / 2 - m) / Math.abs(dx || 1e-6), ((bot - top) / 2) / Math.abs(dy || 1e-6));
+  const ax = cx + dx * k, ay = cy + dy * k, a = Math.atan2(dy, dx);
+  ctx.save(); ctx.translate(ax, ay); ctx.rotate(a);
+  ctx.fillStyle = 'rgba(255,90,70,0.95)'; ctx.strokeStyle = 'rgba(14,18,26,0.9)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-8, -9); ctx.lineTo(-4, 0); ctx.lineTo(-8, 9); ctx.closePath(); ctx.stroke(); ctx.fill();
+  ctx.restore();
+  ctx.save(); ctx.font = '700 11px system-ui, sans-serif'; ctx.fillStyle = '#ffb0a5'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(`WARSHIP ${f.sn}`, clamp(ax - Math.cos(a) * 46, 40, cw - 40), clamp(ay - Math.sin(a) * 22, top + 8, bot - 8));
+  ctx.restore();
 }
 // a label over a lock ring at (sx, sy), radius r; below it instead if it would sit under the flight panel
 function lockLabel(sx, sy, r, text, col, sub) {
@@ -3300,7 +3339,19 @@ function laserHud(f, bar, btn) {
   return `<div style="margin-top:4px;display:flex;justify-content:space-between"><span>LASER <b style="color:${st[1]}">${st[0]}</b></span><span style="opacity:0.75">heat ${Math.round((f.heat || 0) * 100)}%</span></div>${bar(f.heat || 0, f.hot ? '#ff9a3c' : '#ff5a4a')}
     <div style="display:flex;justify-content:space-between;opacity:0.75"><span>HULL</span><span>${Math.round(hp * 100)}%</span></div>${bar(hp, hp > 0.5 ? '#7be08a' : '#ff7a6b')}
     ${why && !f.hot ? `<div style="opacity:0.6;font-size:11px">${f.over === FLY_MOON ? 'Fly to Earth to use the laser' : `Laser reaches the ground from under ${L.alt} tiles up`}</div>` : ''}
-    <div style="display:flex;gap:6px;margin-top:4px">${btn('laser', laserMode ? say('Laser on (L)', 'Laser on') : say('Laser (L)', 'Laser'), laserMode)}</div>`;
+    <div style="display:flex;gap:6px;margin-top:4px">${laserBtn(f)}</div>
+    ${laserMode ? `<div style="display:flex;gap:6px;margin-top:4px">${btn('lview', `View: ${laserView === 'earth' ? 'Earth' : 'Ship'}${say(' (V)', '')}`, false)}</div>` : ''}`;
+}
+// The Laser button: red. Outlined while off, solid while on, pulsing bright while it fires; grey when it can't fire
+// (overheated, or out of helium-3).
+function laserBtn(f) {
+  const small = TOUCH || innerWidth < 700, firing = !!(f.las && f.las.on), dead = f.hot || f.fuel <= 0;
+  const txt = dead ? (f.hot ? 'Laser: overheated' : 'Laser: no helium-3') : firing ? 'FIRING' : laserMode ? say('Laser on (L)', 'Laser on') : say('Laser (L)', 'Laser');
+  const p = firing ? 0.55 + 0.35 * Math.sin(performance.now() / 110) : 0;
+  const [bd, bg, fg] = dead ? ['rgba(150,158,170,0.5)', 'rgba(120,128,140,0.18)', '#9aa3b0']
+    : firing ? ['#ff8a7a', `rgba(255,${Math.round(60 + 60 * p)},${Math.round(40 + 40 * p)},${(0.7 + 0.3 * p).toFixed(2)})`, '#fff']
+    : laserMode ? ['#ff6a5a', 'rgba(220,40,30,0.85)', '#fff'] : ['#ff5a4a', 'rgba(220,40,30,0.16)', '#ff8a7a'];
+  return `<button data-act="laser" style="pointer-events:auto;flex:1;padding:5px 4px;border:1px solid ${bd};border-radius:7px;background:${bg};color:${fg};font:800 ${small ? 11 : 12}px 'Segoe UI',Arial,sans-serif;cursor:pointer${firing ? `;box-shadow:0 0 ${Math.round(6 + 8 * p)}px rgba(255,60,40,0.8)` : ''}">${txt}</button>`;
 }
 // ---------- rocket flight: real thrust, mass, gravity and air ----------
 // Launch from a ready pad. The rocket starts pointing straight out from the middle of the world, and lifts off
@@ -4245,6 +4296,7 @@ function flightHud() {
       e.preventDefault(); e.stopPropagation();
       if (b.dataset.act === 'park') parkRocket();
       if (b.dataset.act === 'laser') toggleLaser();
+      if (b.dataset.act === 'lview') toggleLaserView();
       if (b.dataset.act === 'station') act({ t: 'station', id: game.flying.n });
       if (b.dataset.act === 'more') { hudMore = !hudMore; try { localStorage.setItem('mc.flightMore', hudMore ? '1' : '0'); } catch (err) { /* private mode */ } el.dataset.html = ''; }
     });
@@ -11851,6 +11903,7 @@ window.addEventListener('keydown', e => {
   if (k === ' ' && game.driving) { e.preventDefault(); if (!e.repeat) act({ t: 'settle', id: game.driving.id }); }
   if (k === 'x' && !e.repeat) nextVehicle();
   if (k === 'l' && !e.repeat && game.flying && game.flying.ship) toggleLaser();
+  if (k === 'v' && !e.repeat && game.flying && game.flying.ship && laserMode) toggleLaserView();
   if (k.startsWith('arrow') && (game.driving || game.flying)) e.preventDefault();
   if (k === ' ' && game.flying) { e.preventDefault(); if (!e.repeat) act(canMoonSettle(game.flying) ? { t: 'moonsettle', id: game.flying.n } : { t: 'engine', id: game.flying.n }); }
   if (k === 'enter' && game.flying && !game.flying.ship) { e.preventDefault(); if (!e.repeat) act({ t: 'station', id: game.flying.n }); }   // in orbit: make it a space station
@@ -11866,7 +11919,7 @@ window.addEventListener('keydown', e => {
   // lock-on key: L for the Moon (press again to let go). The other worlds have no key any more (R, V, Z, P, G, U sent
   // players flying off to far planets by accident): click one in space to follow it.
   if (!e.repeat) for (const en of LOCKABLE) {
-    if (en.id !== 'moon' || en.key !== k || (k === 'l' && game.flying && game.flying.ship)) continue;   // (flying a warship, L is its laser)
+    if (en.id !== 'moon' || en.key !== k || (k === 'l' && game.flying && game.flying.ship) || (k === 'v' && game.flying && game.flying.ship && laserMode)) continue;   // (flying a warship, L is its laser)
     if (cam.follow === en.id) { stopFollow(); toast(`Let go of ${en.name}`); } else followBody(en.id);
   }
   if (k === 'h') goHome();
@@ -12357,6 +12410,7 @@ function fitLanding(dt) {
   if (sx < m || sy < m + 60 || sx > cw - m || sy > ch - m - 60 || underCard) cam.zoom = Math.max(CFG.zoomMin, cam.zoom * Math.exp(-dt * 2));
 }
 function panKeys(dt) {
+  if (earthView()) { camRide = null; return; }      // laser on, view held on Earth: the camera stays put (wheel and pinch still zoom)
   if (game.flying && !cam.follow && (!camRide || camRide.o !== game.flying)) rideWith(game.flying);
   if (camRide && !cam.follow) {
     if (!rideOn(camRide.o)) camRide = null;
