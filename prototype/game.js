@@ -3175,12 +3175,14 @@ function laserBurn(f, x, y) {
   Z.spots.push([cx, cy, R]);
   const reach = blastReach(R);
   let water = 0;
+  const plants = [];                               // fusion plants it cuts through: they go up once this blast is done
   for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
     if (!inBlast(cx, cy, R, dx, dy) || !inb(cx + dx, cy + dy)) continue;
     const i = idx(cx + dx, cy + dy);
     if (onMoon(i)) continue;
     if (building[i]) {
       const b = buildingAt(i);
+      if (b.type === 'fusion') plants.push(tileCenter(i));
       if (b.type === 'settlement') { hurtCity(b, b.pop || 0); Z.cities++; } else Z.wrecked++;
       removeBuilding(i);
     }
@@ -3213,6 +3215,10 @@ function laserBurn(f, x, y) {
   if (game.smoke.length < 700) for (let j = 0; j < (water ? 4 : 2); j++) {
     const a = hash2(sd, j, 7) * 6.283;
     addSmoke(x + Math.cos(a) * R * 0.6, y + Math.sin(a) * R * 0.4, 0, 0, true, { life: 2.4, size: water ? 2.2 : 1.6, rise: 8, dark: water ? 0 : 1, vx: Math.cos(a) * 0.3, vy: Math.sin(a) * 0.2 });
+  }
+  if (plants.length) {                             // (the map catches up with the sweep first)
+    flushLaser();
+    for (const [px, py] of plants) fusionBlast(px, py, 'A warship\'s laser hit a fusion plant: it went up in a');
   }
 }
 function flushLaser() {
@@ -3269,6 +3275,13 @@ function shipDies(f, why) {
   asPlayer(SYS, () => toast(`Warship ${f.sn} ${why}: its reactor flashed out ${f.over === FLY_MOON ? 'over the Moon' : 'in space'}.`, { alert: true }));
 }
 // A fusion blast: a nuke's blast and crater but far bigger, and the sea in it boiled off down to scorched seabed.
+// A fusion plant that is destroyed, however it happens (a bomb, a missile, shelling, a warship's laser, another
+// fusion blast), goes up in a fusion blast of its own, after the blast that got it (see later()): so plants built
+// near each other set each other off. (Demolishing your own, or losing it with your land, just shuts it down.)
+function plantGoesUp(i, lead) {
+  const [fx, fy] = tileCenter(i);
+  later(() => fusionBlast(fx, fy, lead));
+}
 function fusionBlast(x, y, lead) {
   const R = CFG.warship.blastR;
   CFG.weapons.fusion.radius = R;
@@ -7098,19 +7111,21 @@ function explodeOnce(x, y, m) {
     if (building[i] && Wp.wipe) {                  // a nuclear bomb: everything here is gone, cities and their people too
       const b = buildingAt(i);
       if (b.type === 'settlement') { hurtCity(b, b.pop || 0); citiesGone++; } else wrecked++;
-      if (b.type === 'fusion' && m.w === 'nuke') { const [fx, fy] = tileCenter(i); later(() => fusionBlast(fx, fy, 'A nuked fusion plant went up in a')); }
+      if (b.type === 'fusion') plantGoesUp(i, m.w === 'fusion' ? 'Another fusion plant caught in it went up in a' : 'A nuked fusion plant went up in a');
       removeBuilding(i);
     } else if (building[i]) {
       const b = buildingAt(i);
       if (b.type === 'fusion' && m.w === 'missile') {   // a missile in a fusion plant's lasers: it goes up like a warship's reactor
-        const [fx, fy] = tileCenter(i);
-        later(() => fusionBlast(fx, fy, 'A missile hit a fusion plant: it went up in a'));
+        plantGoesUp(i, 'A missile hit a fusion plant: it went up in a');
         removeBuilding(i); wrecked++;
       } else if (b.type === 'settlement') damageCity(b, Wp.kill, Wp.hpHit || 0);   // never destroyed: it loses hit points and people
       else {
         b.dmg = (b.dmg || 0) + Wp.damage;
         b.hitFx = game.time;                       // it shudders where it stands
-        if (b.dmg >= hpOf(b)) { removeBuilding(i); wrecked++; } else damaged++;
+        if (b.dmg >= hpOf(b)) {
+          if (b.type === 'fusion') plantGoesUp(i, 'A fusion plant was shelled to pieces: it went up in a');
+          removeBuilding(i); wrecked++;
+        } else damaged++;
       }
     }
     const who = nationAt(i) || countryAt(i);
