@@ -434,8 +434,11 @@ function paintTile(w, i) {
 // Each changed chunk is copied into a small 64 x 64 image and uploaded on its own. (Uploading part of the big
 // overlay image directly costs as much as uploading all of it: the browser converts the whole image every call.)
 const CHUNK = new ImageData(64, 64);
-function flushOwnership(w) {
-  if (w.dirtyList.length > 40) {                  // changes all over: one upload of the box around them is cheaper
+function flushOwnership(w, left, top, z) {
+  // At close zoom, leave distant wars marked dirty until they come into view.
+  // Include one tile beyond the viewport for image smoothing at the edges.
+  const cropped = z * w.S > Math.max(cw, ch);
+  if (!cropped && w.dirtyList.length > 40) {       // changes all over: one upload of the box around them is cheaper
     let x0 = w.cs, y0 = w.cs, x1 = 0, y1 = 0;
     for (const c of w.dirtyList) { const cx = c % w.cs, cy = (c / w.cs) | 0; w.dirty[c] = 0; if (cx < x0) x0 = cx; if (cx > x1) x1 = cx; if (cy < y0) y0 = cy; if (cy > y1) y1 = cy; }
     w.ownCtx.putImageData(w.own, 0, 0, x0 * 64, y0 * 64, Math.min(w.S, (x1 + 1) * 64) - x0 * 64, Math.min(w.S, (y1 + 1) * 64) - y0 * 64);
@@ -443,13 +446,19 @@ function flushOwnership(w) {
     return;
   }
   const src = w.own.data, dst = CHUNK.data, S4 = w.S * 4;
+  const x0 = -left / z - 1, x1 = (cw - left) / z + 1, y0 = -top / z - 1, y1 = (ch - top) / z + 1;
+  let pending = 0;
   for (const c of w.dirtyList) {
     const x = (c % w.cs) * 64, y = ((c / w.cs) | 0) * 64, cw = Math.min(64, w.S - x), chh = Math.min(64, w.S - y);
+    if (cropped && (x + cw <= x0 || x >= x1 || y + chh <= y0 || y >= y1)) {
+      w.dirtyList[pending++] = c;
+      continue;
+    }
     for (let r = 0; r < chh; r++) { const o = (y + r) * S4 + x * 4; dst.set(src.subarray(o, o + cw * 4), r * 256); }
     w.ownCtx.putImageData(CHUNK, x, y, 0, 0, cw, chh);
     w.dirty[c] = 0;
   }
-  w.dirtyList.length = 0;
+  w.dirtyList.length = pending;
 }
 function repaintAround(w, b) {
   const S = w.S, R = CFG.fortRadius;
@@ -606,14 +615,16 @@ function stepAttack(a) {
     budget -= L.frac; a.troops -= L.loss;
     if (target) players[target].troops = Math.max(0, players[target].troops - L.dloss);
     setOwner(w, i, pid);
-    if (target && players[target].alive && players[target].tiles < CFG.conquerBelow) conquerPlayer(pid, target);
+    if (target) checkConquest(pid, target);
     if (a.done) return;
   }
   if (a.troops < 1) a.done = true;
 }
-// a nation too small to go on falls to whoever was attacking it: land, buildings and gold
-function conquerPlayer(pid, target) {
+// Apply the same surrender rule to a front, an enclosed pocket and a landing.
+// Even when setOwner took the very last tile, the attacker still gets the gold.
+function checkConquest(pid, target) {
   const t = players[target];
+  if (t.tiles >= CFG.conquerBelow) return;
   players[pid].gold += t.gold; t.gold = 0;
   for (const w of worlds) {
     const bb = t.bb[w.ix];
@@ -651,6 +662,7 @@ function pocketCheck(a) {
     }
     if (!closed) { misses++; continue; }
     for (let k = 0; k < tail; k++) setOwner(w, Q[k], pid);
+    checkConquest(pid, target);
     if (!players[target].alive) return;
   }
 }
@@ -665,14 +677,18 @@ function landing(pid, w, i, troops) {
   if (troops <= loss) { if (pid === ME) toast('The landing party was wiped out'); return; }
   if (o) players[o].troops = Math.max(0, players[o].troops - L.dloss);
   setOwner(w, i, pid);
+  if (o) {
+    checkConquest(pid, o);
+    if (!players[o].alive) { p.troops += troops - loss; return; }
+  }
   const S = w.S;
   aimAttack(launchAttack(pid, w, o, troops - loss, [i - 1, i + 1, i - S, i + S]), i, false);
 }
 
 // ---------- sea routes ----------
-function bfsBuffers(w) {
-  if (!w.queue) { w.prev = new Int32Array(w.N); w.queue = new Int32Array(w.N); }
-  w.prev.fill(-1);
+function bfsBuffers(w, buffers = w) {
+  if (!buffers.queue) { buffers.prev = new Int32Array(w.N); buffers.queue = new Int32Array(w.N); }
+  buffers.prev.fill(-1);
 }
 // does the region of same-owner land around tile i touch pid's territory?
 function regionTouches(w, i, pid) {
@@ -691,75 +707,45 @@ function regionTouches(w, i, pid) {
   }
   return false;
 }
-// a water path from pid's coast to the shore nearest `dest`; null if there is none
+// Explore the clicked region outward by land. At each shore, check the adjoining
+// water before trying farther shores. A lake with no friendly port of departure
+// must not hide the ocean, nor can the path end on an unrelated nation's land.
 function seaRoute(w, pid, dest) {
-  const S = w.S, own = w.owner, terr = w.terr, step = [-1, 1, -S, S];
-  let shore = -1, water = -1;
-  const seen = new Set([dest]), q = [dest];
-  for (let h = 0; h < q.length && h < 6000 && shore < 0; h++) {
-    for (const d of step) {
-      const n = q[h] + d;
-      if (terr[n] === WATER) { shore = q[h]; water = n; break; }
-      if (isLandT(terr[n]) && !seen.has(n)) { seen.add(n); q.push(n); }
-    }
-  }
-  if (shore < 0) return null;
-  bfsBuffers(w);
-  const prev = w.prev, Q = w.queue;
-  let head = 0, tail = 0;
-  Q[tail++] = water; prev[water] = water;
-  while (head < tail) {
-    const c = Q[head++];
+  return seaSearchStep(seaSearch(w, pid, dest, w), w.N);
+}
+// A player order runs immediately, reusing the region search buffers. A bot
+// searches across ticks, so give it separate buffers that orders cannot clear.
+function seaSearch(w, pid, dest, buffers = w.botSea || (w.botSea = {})) {
+  bfsBuffers(w, buffers);
+  buffers.prev[dest] = dest;
+  return { w, pid, dest, target: w.owner[dest], step: [-1, 1, -w.S, w.S],
+    land: [dest], next: 0, prev: buffers.prev, water: buffers.queue, head: 0, tail: 0 };
+}
+// Each tile is queued at most once. Return undefined only when more work remains.
+function seaSearchStep(s, budget) {
+  const { w, pid, step, target, land, prev, water } = s, own = w.owner, terr = w.terr;
+  if (own[s.dest] !== target) return null;
+  while (s.head < s.tail || s.next < land.length) {
+    if (budget-- <= 0) return undefined;
+    const atSea = s.head < s.tail;
+    const c = atSea ? water[s.head++] : land[s.next++];
+    if (!atSea && own[c] !== target) continue;
     for (let k = 0; k < 4; k++) {
       const n = c + step[k];
-      if (terr[n] === WATER) { if (prev[n] < 0) { prev[n] = c; Q[tail++] = n; } }
-      else if (own[n] === pid) {
+      if (atSea && own[n] === pid) {
         const path = [n];
-        for (let t = c; ; t = prev[t]) { path.push(t); if (t === water) break; }
-        path.push(shore);
+        let t = c;
+        while (terr[t] === WATER) { path.push(t); t = prev[t]; }
+        if (own[t] !== target) return null;  // the shore changed hands during a bot's search
+        path.push(t);
         return path;
       }
+      if (prev[n] !== -1) continue;
+      if (terr[n] === WATER) { prev[n] = c; water[s.tail++] = n; }
+      else if (!atSea && own[n] === target && isLandT(terr[n])) { prev[n] = c; land.push(n); }
     }
   }
   return null;
-}
-// The same search as seaRoute, a slice at a time: the bots use this, so a search across a whole ocean is
-// spread over a few ticks instead of freezing a frame. It has its own buffers (marked by a generation
-// number, so they never need clearing), since other searches run while it is in progress.
-function seaSearch(w, pid, dest) {
-  const S = w.S, terr = w.terr, step = [-1, 1, -S, S];
-  let shore = -1, water = -1;
-  const seen = new Set([dest]), q = [dest];
-  for (let h = 0; h < q.length && h < 6000 && shore < 0; h++) {
-    for (const d of step) {
-      const n = q[h] + d;
-      if (terr[n] === WATER) { shore = q[h]; water = n; break; }
-      if (isLandT(terr[n]) && !seen.has(n)) { seen.add(n); q.push(n); }
-    }
-  }
-  if (shore < 0) return null;
-  if (!w.sMark) { w.sMark = new Uint32Array(w.N); w.sPrev = new Int32Array(w.N); w.sQueue = new Int32Array(w.N); w.sGen = 0; }
-  const g = ++w.sGen;
-  w.sMark[water] = g; w.sPrev[water] = water; w.sQueue[0] = water;
-  return { w, pid, shore, water, g, head: 0, tail: 1, step };
-}
-// work on a sea search for up to `budget` tiles: returns the path, null if there is none, undefined if not done yet
-function seaSearchStep(s, budget) {
-  const { w, pid, step, g } = s, own = w.owner, terr = w.terr, mark = w.sMark, prev = w.sPrev, Q = w.sQueue;
-  while (s.head < s.tail && budget-- > 0) {
-    const c = Q[s.head++];
-    for (let k = 0; k < 4; k++) {
-      const n = c + step[k];
-      if (terr[n] === WATER) { if (mark[n] !== g) { mark[n] = g; prev[n] = c; Q[s.tail++] = n; } }
-      else if (own[n] === pid) {
-        const path = [n];
-        for (let t = c; ; t = prev[t]) { path.push(t); if (t === s.water) break; }
-        path.push(s.shore);
-        return path;
-      }
-    }
-  }
-  return s.head < s.tail ? undefined : null;
 }
 function sendBoat(pid, w, path, troops) {
   players[pid].troops -= troops;
@@ -873,7 +859,8 @@ function stepNukes() {
       const [px, py] = nukeTile(n);
       for (const b of w.sams) {
         if (b.pid === n.pid || b.ready > game.time || n.tried.has(b)) continue;
-        if ((b.x - tx) ** 2 + (b.y - ty) ** 2 > R2 || (b.x - px) ** 2 + (b.y - py) ** 2 > R2) continue;
+        // nukeTile gives the bomb's centre, while b.x and b.y are tile indices.
+        if ((b.x - tx) ** 2 + (b.y - ty) ** 2 > R2 || (b.x + 0.5 - px) ** 2 + (b.y + 0.5 - py) ** 2 > R2) continue;
         b.ready = game.time + CFG.nuke.samCooldown; n.tried.add(b);
         game.tracers.push({ w, x0: b.x + 0.5, y0: b.y + 0.5, x1: px, y1: py, t0: game.time });
         if (rng() < CFG.nukes[n.type].samHit) {
@@ -1185,8 +1172,9 @@ function endGame(kind, title, sub) {
 // ======================================================================
 // camera and drawing
 // ======================================================================
-const canvas = $('game'), ctx = canvas.getContext('2d');
+const canvas = $('game'), ctx = canvas.getContext('2d', { alpha: false });
 let cw = 0, ch = 0, dpr = 1, ox = 0, oy = 0;
+let redraw = true, refreshHud = true;
 const cam = { body: null, x: 0, y: 0, zoom: 1 };   // x, y: offset from the body you are locked onto
 const mouse = { x: 0, y: 0, down: false, drag: false, sx: 0, sy: 0 };
 const keys = new Set();
@@ -1208,6 +1196,7 @@ function paintStars() {
 function resize() {
   dpr = Math.min(2, window.devicePixelRatio || 1);   // phones report 3: not worth 2.25x the pixels
   cw = window.innerWidth; ch = window.innerHeight;
+  redraw = refreshHud = true;
   canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
   paintStars();
 }
@@ -1400,6 +1389,7 @@ function pill(text, x, y, fg, border, iconName) {
 function draw() {
   const z = cam.zoom;
   ox = cam.body.x + cam.x; oy = cam.body.y + cam.y;
+  if (game.tool) hover = pickAt(mouse.x, mouse.y);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(starCanvas, 0, 0);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1439,9 +1429,9 @@ function draw() {
       const w = b.world;
       if (rr < 2.5) { ctx.fillStyle = css(b.tint); ctx.beginPath(); ctx.arc(x, y, 2.5, 0, TAU); ctx.fill(); }
       else {
-        if (w.dirtyList.length) flushOwnership(w);
         ctx.imageSmoothingEnabled = z < 1;
         const left = SX(b.x - w.S / 2), top = SY(b.y - w.S / 2);
+        if (w.dirtyList.length) flushOwnership(w, left, top, z);
         drawMap(w.terrCanvas, w.S, left, top, z);
         drawMap(w.ownCanvas, w.S, left, top, z);
       }
@@ -1602,6 +1592,7 @@ function updateAttackLabels() {
 }
 function setTool(type) {
   game.tool = type;
+  redraw = true;
   for (const el of document.querySelectorAll('.bbtn')) el.classList.toggle('sel', el.dataset.type === type);
 }
 // HUD writes go through here: the page is only touched when a value actually changes, so the browser
@@ -1615,7 +1606,10 @@ function hudSet(el, prop, v) {
 }
 function updateHud() {
   // read the layout first, while it is still clean (reading it after the writes below would force a reflow)
-  const above = $('worlds').offsetHeight ? $('worlds') : $('mbar'), ordersTop = (above.getBoundingClientRect().bottom + 8) + 'px';
+  const showWorlds = $('worlds').offsetHeight > 0, showNations = $('leaders').offsetHeight > 0;
+  const above = showWorlds ? $('worlds') : $('mbar');
+  // Only the first opening needs a measurement after the world rows are inserted.
+  const bottom = showWorlds && !$('world-list').firstElementChild ? null : above.getBoundingClientRect().bottom;
   const p = players[ME], cap = capOf(p), pct = +$('send-pct').value;
   hudSet($('val-troops'), 'textContent', `${fmt(p.troops)} / ${fmt(cap)}`);
   hudSet($('troop-fill'), 'width', clamp(p.troops / cap * 100, 0, 100).toFixed(1) + '%');
@@ -1632,7 +1626,7 @@ function updateHud() {
     hudSet(el, 'className', 'bbtn' + (CFG.nukes[el.dataset.type] ? ' weapon' : '') + (game.tool === el.dataset.type ? ' sel' : '') + (p.gold < c ? ' poor' : ''));
   }
   // worlds
-  hudSet($('world-list'), 'innerHTML', worlds.map(w => {
+  if (showWorlds) hudSet($('world-list'), 'innerHTML', worlds.map(w => {
     const mine = p.wt[w.ix];
     let note;
     if (mine) note = `<span class="ok">${(mine / w.land * 100).toFixed(mine / w.land < 0.1 ? 1 : 0)}%</span>`;
@@ -1645,12 +1639,14 @@ function updateHud() {
     return `<div class="row${cam.body === w.body ? ' cur' : ''}" data-ix="${w.body.ix}"><span class="dot" style="background:${css(w.tint)}"></span><span class="n">${w.name.replace(/^the /, '')}</span><span class="d">${note}</span></div>`;
   }).join('') + `<div class="row${cam.body === SUN ? ' cur' : ''}" data-ix="-1"><span class="dot" style="background:#ffd65a"></span><span class="n">Solar system</span></div>`);
   // nations
-  const live = players.slice(1).filter(q => q.alive).sort((a, b) => b.tiles - a.tiles);
-  const top = live.slice(0, 8);
-  if (!top.includes(p) && p.alive) top.push(p);
-  hudSet($('leader-list'), 'innerHTML', top.map(q =>
-    `<div class="row${q === p ? ' me' : ''}"><span class="dot" style="background:${css(q.color)}"></span><span class="n">${live.indexOf(q) + 1}. ${q.name}</span><span class="d">${(q.tiles / totalLand * 100).toFixed(1)}% · ${fmt(q.troops)}</span></div>`).join('')
-    + `<div class="row"><span class="n d">${live.length} nations left</span></div>`);
+  if (showNations) {
+    const live = players.slice(1).filter(q => q.alive).sort((a, b) => b.tiles - a.tiles);
+    const top = live.slice(0, 8);
+    if (!top.includes(p) && p.alive) top.push(p);
+    hudSet($('leader-list'), 'innerHTML', top.map(q =>
+      `<div class="row${q === p ? ' me' : ''}"><span class="dot" style="background:${css(q.color)}"></span><span class="n">${live.indexOf(q) + 1}. ${q.name}</span><span class="d">${(q.tiles / totalLand * 100).toFixed(1)}% · ${fmt(q.troops)}</span></div>`).join('')
+      + `<div class="row"><span class="n d">${live.length} nations left</span></div>`);
+  }
   // orders
   const rows = [];
   for (const a of game.attacks) if (a.pid === ME) rows.push(`${svgIcon('sword', 13)} ${a.target ? players[a.target].name : 'Free land'} · ${fmt(a.troops)}`);
@@ -1659,7 +1655,7 @@ function updateHud() {
   for (const n of game.nukes) if (n.pid === ME) rows.push(`${svgIcon(n.type, 13)} ${CFG.nukes[n.type].name} · ${Math.max(0, Math.ceil(n.t1 - game.time))}s`);
   hudSet($('orders'), 'display', rows.length ? 'block' : 'none');
   // under the worlds panel, or under the phone button row while that panel is closed
-  hudSet($('orders'), 'top', ordersTop);
+  hudSet($('orders'), 'top', ((bottom ?? above.getBoundingClientRect().bottom) + 8) + 'px');
   hudSet($('pause-btn'), 'textContent', game.paused ? 'Resume' : 'Pause');
   hudSet($('order-list'), 'innerHTML', rows.map(r => `<div class="row"><span class="n">${r}</span></div>`).join(''));
 }
@@ -1674,7 +1670,7 @@ function updateHover() {
     else if (isLandT(w.terr[hover.i])) text += ' · free land';
     if (b) text += ` · ${CFG.buildings[b.type].name}` + (b.type === 'rig' ? ` (+${fmt(b.yield * CFG.tickHz)} gold/s)` : '');
   }
-  $('hover-info').innerHTML = text;
+  hudSet($('hover-info'), 'innerHTML', text);
 }
 
 // ======================================================================
@@ -1719,9 +1715,16 @@ function togglePause() {
 function showPanel(name) {
   const open = document.body.dataset.panel === name ? '' : name;
   document.body.dataset.panel = open;
+  refreshHud = true;
   for (const el of document.querySelectorAll('#mbar [data-panel]')) el.classList.toggle('on', el.dataset.panel === open);
 }
 function bindInput() {
+  // Keep taps, pinch zoom and panning responsive even between idle HUD refreshes.
+  if (TOUCH) {
+    for (const event of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'click', 'keydown']) {
+      window.addEventListener(event, () => { redraw = true; }, { passive: true });
+    }
+  }
   // pointer events cover the mouse, a pen and fingers: one pointer drags the map, two pinch-zoom it,
   // and a press that barely moves is a click (a tap on a phone)
   const ptrs = new Map();   // active pointers by id: their last position
@@ -1744,7 +1747,7 @@ function bindInput() {
       const [mx0, my0, d0] = midDist();
       p.x = e.clientX; p.y = e.clientY;
       const [mx1, my1, d1] = midDist();
-      if (d0 > 0) zoomAt(mx1, my1, cam.zoom * d1 / d0);
+      if (d0 > 0) zoomAt(mx0, my0, cam.zoom * d1 / d0);  // then pan the old midpoint to the new one
       cam.x -= (mx1 - mx0) / cam.zoom; cam.y -= (my1 - my0) / cam.zoom;
     } else if (p) {
       if (!mouse.drag && Math.hypot(e.clientX - mouse.sx, e.clientY - mouse.sy) > (performance.now() - mouse.t0 < 250 ? 14 : 6)) mouse.drag = true;
@@ -1793,12 +1796,17 @@ function bindInput() {
   window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
   window.addEventListener('blur', () => keys.clear());
   window.addEventListener('resize', resize);
-  $('world-list').addEventListener('pointerdown', e => {   // pointerdown: the list is redrawn too often for click to land
+  // Pick immediately with a mouse (the HUD can redraw before a click lands).
+  // On a touchscreen wait for release, so scrolling the list can cancel the tap.
+  function pickWorld(e) {
+    if (e.type !== (e.pointerType === 'mouse' ? 'pointerdown' : 'pointerup')) return;
     const row = e.target.closest('.row');
     if (!row) return;
     if (row.dataset.ix === '-1') lockOn(SUN, fitZoom(CFG.space.au * CFG.space.seedWorld.orbit * 1.08)); else lockOn(bodies[+row.dataset.ix]);
     if (document.body.dataset.panel) showPanel(document.body.dataset.panel);   // phones: close the panel to see where you went
-  });
+  }
+  $('world-list').addEventListener('pointerdown', pickWorld);
+  $('world-list').addEventListener('pointerup', pickWorld);
   $('send-pct').addEventListener('change', e => e.target.blur());
   $('ov-btn').onclick = () => { location.href = location.pathname; };
 }
@@ -1839,15 +1847,25 @@ function init() {
     if (keys.has('d') || keys.has('arrowright')) cam.x += pan;
     if (keys.has('w') || keys.has('arrowup')) cam.y -= pan;
     if (keys.has('s') || keys.has('arrowdown')) cam.y += pan;
-    if (game.phase === 'play' && !game.paused && !game.over) {
+    const running = game.phase === 'play' && !game.paused && !game.over;
+    if (running) {
       acc += dt;
-      for (let n = 0; acc >= step && n < 4; n++) { tick(step); acc -= step; }
+      for (let n = 0; acc >= step && n < 4 && !game.over; n++) { tick(step); acc -= step; }
       if (acc > step * 4) acc = 0;
     }
-    rt = game.time + Math.min(acc, step);
-    updatePositions(rt);                        // the next tick puts them back on the sim's own clock first
-    draw();
-    if (now >= hudAt) { hudAt = now + 250; updateHud(); updateHover(); updateAttackLabels(); }
+    const hudDue = refreshHud || now >= hudAt;
+    // A stationary spawn, pause or result screen has no advancing world to draw.
+    // Keep the active simulation and all camera gestures at display cadence.
+    if (!TOUCH || running || redraw || keys.size || game.pings.length || hudDue) {
+      rt = game.time + Math.min(acc, step);
+      updatePositions(rt);                      // the next tick restores the simulation clock
+      draw();
+      redraw = false;
+    }
+    if (hudDue) {
+      refreshHud = false; hudAt = now + 250;
+      updateHud(); updateHover(); updateAttackLabels();
+    }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

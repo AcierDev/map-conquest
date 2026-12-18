@@ -14,6 +14,13 @@ const cv = document.getElementById('scene');
 const ctx = cv.getContext('2d');
 const lo = document.createElement('canvas');           // the pixel-art buffer, scaled up crisp onto the page
 const g = lo.getContext('2d');
+const touch = matchMedia('(pointer: coarse)').matches;
+let popTop = 0, sceneItems = [];
+if (touch) {
+  // Let the compositor scale the village. Only the floating text needs a sharp overlay.
+  lo.className = 'village';
+  cv.before(lo);
+}
 let S = 3, W = 300, H = 180, GY = 140, DPR = 1;
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -34,8 +41,13 @@ function layout() {
   S = Math.max(2, Math.min(Math.floor(h / 135), Math.floor(w / (w < 520 ? 118 : 210))));   // (phones: bigger pixels, so the village isn't tiny)
   W = Math.ceil(w / S); H = Math.ceil(h / S);
   lo.width = W; lo.height = H;
-  cv.width = Math.round(w * DPR); cv.height = Math.round(h * DPR);
   GY = H - Math.max(20, Math.min(40, Math.round(H * 0.15)));
+  if (touch) {
+    lo.style.width = W * S + 'px'; lo.style.height = H * S + 'px';
+    popTop = Math.max(0, GY - 50) * S;  // highest tree, rise of the text and icon margin
+    cv.style.top = popTop + 'px'; cv.style.height = (h - popTop) + 'px';
+  }
+  cv.width = Math.round(w * DPR); cv.height = Math.round((h - popTop) * DPR);
 
   const narrow = W < 240;
   town.x = Math.round(W * 0.5);
@@ -80,6 +92,7 @@ function layout() {
   }
 
   if (!clouds.length) for (let k = 0; k < 6; k++) clouds.push({ x: rnd(0, W), y: rnd(8, GY * 0.45), w: ri(18, 40), v: rnd(1.5, 4) });
+  sceneItems = groundOrder();
 }
 
 function gatherer(job, k, tg) {
@@ -365,26 +378,28 @@ function drawWorker(wk) {
   }
 }
 
-let now = 0;
-function draw() {
-  g.clearRect(0, 0, W, H);
-  drawSky();
-  drawBack();
-  drawGround();
-  // everything on the ground, back to front
+// Workers move horizontally, so the back-to-front order only changes on resize.
+function groundOrder() {
   const items = [];
   for (const t of trees) items.push([t.y, () => drawTree(t)]);
   for (const r of rocks) items.push([r.y, () => drawRock(r)]);
   for (const h of houses) items.push([h.y - 0.5, () => drawHouse(h)]);
   items.push([GY - 0.2, drawHall], [GY - 0.1, drawPiles], [GY + 2.9, drawSitePiles]);
   for (const w of workers) items.push([w.y + 0.1, () => drawWorker(w)]);
-  items.sort((a, b) => a[0] - b[0]);
-  for (const [, f] of items) f();
+  return items.sort((a, b) => a[0] - b[0]).map(item => item[1]);
+}
+let now = 0;
+function draw() {
+  drawSky();
+  drawBack();
+  drawGround();
+  for (const paint of sceneItems) paint();
   for (const s of smoke) { g.fillStyle = `rgba(230,220,230,${s.a * 0.55})`; g.fillRect(Math.round(s.x - s.r / 2), Math.round(s.y - s.r / 2), Math.ceil(s.r), Math.ceil(s.r)); }
   for (const s of sparks) R(s.x, s.y, 1, 1, s.col);
 
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(lo, 0, 0, W * S * DPR, H * S * DPR);
+  if (touch) ctx.clearRect(0, 0, cv.width, cv.height);
+  else ctx.drawImage(lo, 0, 0, W * S * DPR, H * S * DPR);
   // the harvest pops ("+1 wood"), drawn at full resolution so the text stays sharp: they pop in, rise and fade
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   const fs = Math.max(11, Math.min(20, 3.6 * S)) * DPR;
@@ -394,7 +409,7 @@ function draw() {
     ctx.globalAlpha = Math.max(0, Math.min(1, Math.min(f.t * 8, (1.6 - f.t) * 2.5)));
     const img = f.icon && ICONS[f.icon], ic = img && img.complete && img.naturalWidth ? Math.round(fs * pop * 1.8) : 0;   // the icon after the "+1"
     const tw = ctx.measureText(f.text).width, gap = ic ? 2 * DPR : 0, half = (tw + gap + ic) / 2 + 4 * DPR;
-    const x = Math.max(half, Math.min(cv.width - half, f.x * S * DPR)), y = (f.y - f.t * 7) * S * DPR;   // (kept on screen)
+    const x = Math.max(half, Math.min(cv.width - half, f.x * S * DPR)), y = ((f.y - f.t * 7) * S - popTop) * DPR;   // (kept on screen)
     const tx = x - (gap + ic) / 2;
     ctx.lineWidth = 3 * DPR; ctx.strokeStyle = 'rgba(14,18,26,0.85)';
     ctx.strokeText(f.text, tx, y);
@@ -408,16 +423,24 @@ function draw() {
   ctx.globalAlpha = 1;
 }
 
-let last = performance.now();
+let last = performance.now(), nextDraw = 0, resizePending = false;
 function loop(t) {
+  requestAnimationFrame(loop);
+  // Resizing clears the canvases. Coalesce resize events and paint in the same frame.
+  if (resizePending) {
+    resizePending = false;
+    layout();
+    nextDraw = 0;
+  }
+  if (touch && t < nextDraw - 1) return;
+  nextDraw = Math.max(t, nextDraw) + 1000 / 30;
   const dt = Math.min(0.1, (t - last) / 1000);
   last = t; now += dt;
   update(dt);
   draw();
-  requestAnimationFrame(loop);
 }
 layout();
-addEventListener('resize', layout);
+addEventListener('resize', () => { resizePending = true; });
 requestAnimationFrame(loop);
 
 // ====================================================================== the menu
@@ -443,7 +466,7 @@ function needName() {
   nameIn.focus();
   return null;
 }
-const savedSeed = () => { try { const v = JSON.parse(localStorage.getItem('map-factory-save-v1')); return v && v.seed ? v.seed : null; } catch (e) { return null; } };
+const savedSeed = () => { try { const v = JSON.parse(store.get('map-factory-save-v1')); return v && Number.isFinite(v.seed) ? v.seed : null; } catch (e) { return null; } };
 const hasSave = savedSeed() != null;
 if (!hasSave) { $('start-saved').hidden = true; $('start-new').textContent = 'Start'; }
 
@@ -462,8 +485,9 @@ function start(fresh) {
   const n = needName();
   if (!n) return;
   if (fresh && hasSave && !confirm('A new map replaces your saved world on this device. Start a new map?')) return;
-  const gname = ($('gname').value.trim() || `${n}'s world`).slice(0, 32);
   const room = (!fresh && savedRoom()) || newRoom();
+  const previous = !fresh && store.get('mf-mp-gname-' + room);
+  const gname = ($('gname').value.trim() || previous || `${n}'s world`).slice(0, 32);
   store.set('mf-mp-gname-' + room, gname);
   const seed = fresh ? `seed=${(Math.random() * 1e6) | 0}&` : '';
   location.href = `prototype/?${seed}host=${room}`;
@@ -475,15 +499,16 @@ $('start-new').onclick = () => start(true);
 // ====================================================================== the live games
 const LIB = 'https://cdn.jsdelivr.net/npm/trystero@0.26.0/+esm';
 const LOBBY_APP = 'factory-conquest-shared-worlds', LOBBY_ROOM = 'map-conquest-lobby-v1';
-const games = new Map();                                // room -> { ad, at }
-const firstSeen = new Map();                            // room -> when this page first heard of it
+const games = new Map();                                // room -> { ad, peer, at, seen }
 const pageOpened = Math.round(performance.timeOrigin);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? 'just started' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
 function okAd(a) {
-  return a && typeof a === 'object' && typeof a.room === 'string' && /^[a-z0-9]{4,16}$/.test(a.room) && Number.isFinite(+a.seed);
+  return a && typeof a === 'object' && typeof a.room === 'string' && /^[a-z0-9]{4,16}$/.test(a.room) && Number.isFinite(+a.seed)
+    && (a.players == null || Number.isInteger(a.players)) && (a.max == null || Number.isInteger(a.max));
 }
 function renderGames() {
+  if (lobbyFailed) return;
   const t = Date.now();
   for (const [k, v] of games) if (t - v.at > 15000) games.delete(k);
   const list = [...games.values()].sort((a, b) => (b.ad.players || 0) - (a.ad.players || 0) || a.ad.since - b.ad.since);
@@ -492,12 +517,13 @@ function renderGames() {
   if (!list.length) { box.innerHTML = `<div class="empty">${lobbyUp ? 'No games running right now. Start one!' : 'Looking for games…'}</div>`; return; }
   const have = new Set();
   let prev = null;                                  // (the row before this one, to keep the sorted order)
-  for (const { ad } of list) {
+  for (const { ad, seen } of list) {
     have.add(ad.room);
-    const full = (ad.players || 0) >= (ad.max || 8);
+    // A disconnected player's empire still occupies a seat, but they can return with their saved token.
+    const full = (ad.players || 0) >= (ad.max || 8) || (ad.full && !store.get('mf-mp-me-' + ad.room));
     const col = Array.isArray(ad.col) ? `rgb(${ad.col.map(n => +n | 0).join(',')})` : '#2f7de1';
     // a game that opened while this page was open: how long it took to show up here (the two clocks may differ a little)
-    const seen = firstSeen.get(ad.room), lag = ad.opened > pageOpened && seen ? (seen - ad.opened) / 1000 : null;
+    const lag = ad.opened > pageOpened && seen ? (seen - ad.opened) / 1000 : null;
     const html = `<i class="flag" style="background:${col}"></i><div class="info"><div class="gn">${esc(ad.name || 'A world')}</div>` +
       `<div class="meta">${esc(ad.host || 'Someone')} · ${ad.players || 1}/${ad.max || 8} players · ${ago(Date.now() - (ad.since || Date.now()))}` +
       `${lag != null ? ` · <span class="seen">showed up ${Math.max(0, lag).toFixed(1)} s after it opened</span>` : ''}</div></div>` +
@@ -506,7 +532,10 @@ function renderGames() {
     if (!row) { row = document.createElement('div'); row.className = 'game'; row.dataset.room = ad.room; }
     if (row.dataset.html !== html) {
       row.dataset.html = html; row.innerHTML = html;
-      row.querySelector('button').onclick = () => { if (needName()) location.href = `prototype/?seed=${+ad.seed | 0}&join=${ad.room}&go=1`; };
+      row.querySelector('button').onclick = () => {
+        const live = games.get(ad.room);
+        if (live && needName()) location.href = `prototype/?seed=${+live.ad.seed}&join=${ad.room}&go=1`;
+      };
     }
     // put it in its place only if it isn't there already: moving a row restarts its pop-in animation (it blinked)
     const want = prev ? prev.nextSibling : box.firstChild;
@@ -515,24 +544,32 @@ function renderGames() {
   }
   for (const el of [...box.children]) if (!el.dataset.room || !have.has(el.dataset.room)) el.remove();
 }
-let lobbyUp = false;
+let lobbyUp = false, lobbyFailed = false;
 (async () => {
-  let lib;
-  try { lib = await import(LIB); }
-  catch (e) { $('games').innerHTML = '<div class="empty">Could not reach the game list. Check your connection and reload.</div>'; return; }
-  const room = lib.joinRoom({ appId: LOBBY_APP }, LOBBY_ROOM);
+  let room;
+  try {
+    const lib = await import(LIB);
+    room = lib.joinRoom({ appId: LOBBY_APP }, LOBBY_ROOM);
+  } catch (e) {
+    lobbyFailed = true;
+    $('games').innerHTML = '<div class="empty">Could not reach the game list. Check your connection and reload.</div>';
+    return;
+  }
   const adAction = room.makeAction('ad');
   // a world this device just left: never list that copy of it again (only a page opened after leaving counts)
   let left = null;
   const shut = new Map();                         // room -> the closed page's start time
   try { left = JSON.parse(localStorage.getItem('mf-mp-left')); } catch (e) { /* */ }
-  adAction.onMessage = (ad, peer) => {
+  adAction.onMessage = (ad, { peerId }) => {
     if (!okAd(ad)) return;
+    // A reopened world has the same room code. A late ad or goodbye from the old tab mustn't replace it.
+    const current = games.get(ad.room);
+    if (current && current.ad.opened > ad.opened) return;
+    if (shut.has(ad.room) && !(ad.opened > shut.get(ad.room))) return;
     if (ad.closed) { games.delete(ad.room); shut.set(ad.room, ad.opened || 0); return renderGames(); }
     if (left && ad.room === left.room && !(ad.opened > left.opened)) return;
-    if (shut.has(ad.room) && !(ad.opened > shut.get(ad.room))) return;   // (a late message from a page that has closed)
-    if (!firstSeen.has(ad.room)) firstSeen.set(ad.room, Date.now());
-    games.set(ad.room, { ad, at: Date.now(), peer });
+    const at = Date.now(), seen = current && current.ad.opened === ad.opened ? current.seen : at;
+    games.set(ad.room, { ad, at, seen, peer: peerId });
     renderGames();
   };
   room.onPeerLeave = peer => {                   // its page closed: gone at once, not after 15 s of silence
