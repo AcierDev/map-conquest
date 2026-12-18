@@ -110,6 +110,10 @@ const CFG = {
     // the one housing building: every person lives in one. See CFG.settlement for levels, power, zones and storage.
     settlement: { cat: 'Housing', name: 'Settlement', unlock: 0, cost: { wood: 100, stone: 100 }, moonCost: { stone: 100, iron: 100 }, people: 20,
                desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them.' },
+    // what a city shelled to 0% leaves (never built): empty, it houses and stores nothing and doesn't mend. Whoever
+    // takes its land next gets it back as a living city, with the goods it holds (see takeSpoils).
+    ruin: { cat: 'Ruin', name: 'Ruins', unlock: 1e15, cost: {},
+               desc: 'The ruins of a city shelled to nothing. Nobody lives here and it serves no one. Whoever takes this land gets it back as a living city, with its share of its old owner\'s goods.' },
     station: { cat: 'Transport', name: 'Station', cap: 0,  unlock: 0, cost: { wood: 50, stone: 50 }, moonCost: { stone: 50, iron: 50 },
                desc: 'Launch trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.' },
     port:    { cat: 'Transport', name: 'Port',    cap: 0,  unlock: 0, cost: { wood: 60, stone: 60 },
@@ -488,6 +492,12 @@ const SHAPES = {
   oreA: chunk(RUST) + fleck(-2, -4.5, 1.7) + fleck(4.5, -1, 1.3) + fleck(-5.5, 2, 1.1),
   oreB: at(-4, 1, 0.62, chunk(DEEP)) + at(5, -3, 0.5, chunk(RUST)) + at(4, 6, 0.4, chunk(RUST)) + fleck(-5, -1, 1.3) + fleck(5, -4.5, 1.1) + fleck(4, 5.5, 0.9),
   oreC: at(-5, -3, 0.36, chunk(RUST)) + at(4, -5, 0.3, chunk(DEEP)) + at(0, 3, 0.46, chunk(RUST)) + at(8, 4, 0.28, chunk(DEEP)) + at(-8, 5, 0.25, chunk(RUST)) + fleck(0, 1.5, 1.1) + fleck(-5, -4, 0.8),
+  ruin: SHADOW + `<path d="M-12 9 L-12 -2 L-9 -5 L-7 -1 L-7 9 Z" fill="#7d746a" stroke="#3a342e" stroke-width="0.9"/>
+    <path d="M-4 9 L-4 -8 L1 -11 L3 -6 L5 -9 L6 9 Z" fill="#8a8076" stroke="#3a342e" stroke-width="0.9"/>
+    <path d="M7 9 L7 0 L10 -3 L12 1 L12 9 Z" fill="#6f665d" stroke="#3a342e" stroke-width="0.9"/>
+    <path d="M-1 -4 H2 V0 H-1 Z M8 3 H10 V6 H8 Z" fill="#2a2420"/>
+    <path d="M-13 10 Q-6 6 0 9 Q6 6 13 10 Z" fill="#5c544c"/><circle cx="-3" cy="8" r="1.6" fill="#7d746a"/><circle cx="4" cy="8.5" r="1.3" fill="#8a8076"/>
+    <path d="M-2 -12 C-5 -16 1 -18 -1 -22 M4 -10 C2 -14 7 -15 5 -19" stroke="#9a9a9a" stroke-width="1.4" fill="none" opacity="0.55"/>`,
   settle1: SETTLE_ART[0], settle2: SETTLE_ART[1], settle3: SETTLE_ART[2], settle4: SETTLE_ART[3], settlement: SETTLE_ART[1],
   person: `<circle cx="0" cy="-4.5" r="3" fill="#f2c14e" stroke="#5a4310" stroke-width="0.8"/>
     <path d="M-4.5 5 C-4.5 0 -2.5 -0.8 0 -0.8 C2.5 -0.8 4.5 0 4.5 5 Z" fill="#f2c14e" stroke="#5a4310" stroke-width="0.8"/>`,
@@ -841,9 +851,9 @@ const DEP_SPRITE = { forest: 'tree', stone: 'rock', iron: 'ore' };
 const DEP_RES = { forest: 'wood', stone: 'stone', iron: 'iron', uranium: 'uranium', helium: 'helium' };
 const DEP_TYPES = ['forest', 'stone', 'iron', 'uranium', 'helium'];
 const DEP_COLOR = { forest: '#3f7a35', stone: '#a7adb3', iron: '#a8654a', uranium: '#7dff5a', helium: '#d6dcea' };
-const BLD_CODE = { settlement: 1, station: 3, port: 4, burner: 6, rig: 7, solar: 8, cabin: 9, camp: 10, silo: 11, mortar: 12, airdef: 13, turret: 14, drill: 15, pad: 16, nuclear: 17, nuke: 18, extractor: 19, fusion: 20, dock: 21 };
+const BLD_CODE = { settlement: 1, station: 3, port: 4, burner: 6, rig: 7, solar: 8, cabin: 9, camp: 10, silo: 11, mortar: 12, airdef: 13, turret: 14, drill: 15, pad: 16, nuclear: 17, nuke: 18, extractor: 19, fusion: 20, dock: 21, ruin: 22 };
 const BLD_COLOR = { settlement: '#de6d4c', station: '#8f979f', port: '#a67c52',
-  burner: '#8a5a44', rig: '#e0a93a', solar: '#1d3e78', cabin: '#a0683e', camp: '#c9a66b', silo: '#6c7480', mortar: '#8f7a52', airdef: '#4f7f8c', turret: '#6f7a4a', drill: '#7fb8d8', pad: '#c9ced3', nuclear: '#cfd6dc', nuke: '#4a5a3a', extractor: '#d6dcea', fusion: '#ffb347', dock: '#ff8a2a' };
+  burner: '#8a5a44', rig: '#e0a93a', solar: '#1d3e78', cabin: '#a0683e', camp: '#c9a66b', silo: '#6c7480', mortar: '#8f7a52', airdef: '#4f7f8c', turret: '#6f7a4a', drill: '#7fb8d8', pad: '#c9ced3', nuclear: '#cfd6dc', nuke: '#4a5a3a', extractor: '#d6dcea', fusion: '#ffb347', dock: '#ff8a2a', ruin: '#6b625a' };
 const buildingAt = i => (building[i] ? game.buildings.find(b => b.i === i) : null);
 // the steps from `have` (or clear land) up to `type`, or null if `have` isn't below `type` on its ladder
 const MOON_RIG_ON = ['stone', 'iron', 'uranium'];   // what a rig built straight on Moon rock can stand on
@@ -1797,8 +1807,9 @@ function abandonCountry(c) {
   for (let i = 0; i < N; i++) if (owner[i] && countryOf[i] === c.id) { tiles.push(i); sx += i % W; sy += (i / W) | 0; }
   const at = tiles.length ? [sx / tiles.length + 0.5, sy / tiles.length + 0.5] : [c.lx, c.ly];
   const lost = Math.round(c.people);
+  leaveRuins(tiles);                               // its ruins stay, holding its goods, for whoever claims them
   for (const i of tiles) { owner[i] = 0; countryOf[i] = -1; game.ownedCount--; }   // (the land first: see eliminate)
-  for (const i of tiles) if (building[i]) removeBuilding(i);
+  for (const i of tiles) if (building[i] && building[i] !== BLD_CODE.ruin) removeBuilding(i);
   for (const w of game.pushes) if (liveCountry(w.country) === c) { w.budget = 0; w.done = true; }
   game.routes = game.routes.filter(r => liveCountry(r.colony) !== c);
   c.alive = false; c.people = 0;
@@ -1816,7 +1827,7 @@ function abandonCountry(c) {
   buildFronts();
   const p = c.player;
   asPlayer(SYS, () => toast(p === ME ? `${c.full} lost its last settlement: its ${fmtNum(lost)} ${lost === 1 ? 'person' : 'people'} had nowhere to live, and its land is free again`
-    : `${Cap(playerName(p))}'s ${c.full} lost its last settlement and is gone: its land is free for the taking`, p === ME ? { alert: true, at } : { good: true, at }));
+    : `${Cap(playerName(p))}'s ${c.full} lost its last settlement and is gone: its land is free for the taking${tiles.some(i => building[i] === BLD_CODE.ruin) ? ', and its ruins hold its goods' : ''}`, p === ME ? { alert: true, at } : { good: true, at }));
   recomputeNetwork();
   game.landDirty = game.bldDirty = true;
 }
@@ -1829,11 +1840,12 @@ function eliminate(n, p, quiet = false) {
   let sx = 0, sy = 0;
   for (let i = 0; i < N; i++) if (mine(i)) { tiles.push(i); sx += i % W; sy += (i / W) | 0; }
   const at = tiles.length ? [sx / tiles.length + 0.5, sy / tiles.length + 0.5] : n ? [n.lx, n.ly] : null;
+  leaveRuins(tiles);                               // its cities stay as ruins, holding its goods, for whoever claims them
   for (const i of tiles) {                         // (the land first: a station that goes after it lays no road home)
     if (owner[i]) { owner[i] = 0; countryOf[i] = -1; game.ownedCount--; }
     aiOf[i] = 0;
   }
-  for (const i of tiles) if (building[i]) removeBuilding(i);
+  for (const i of tiles) if (building[i] && building[i] !== BLD_CODE.ruin) removeBuilding(i);
   if (n) {
     n.alive = false; n.people = 0; n.cap = 0; n.tiles = 0; n.iron = 0;
     for (const r of game.raids) if (r.n === n.id) r.done = true;
@@ -1859,7 +1871,7 @@ function eliminate(n, p, quiet = false) {
   }
   scanNationTiles(); buildFronts(); recomputeNations();
   const name = n ? n.full : playerName(p);
-  if (!quiet && (n || p !== ME)) asPlayer(SYS, () => toast(`${Cap(name)} ${n ? 'has been wiped out: its people are gone, and its' : 'was eliminated: their'} land is free for the taking`, { good: true, at }));
+  if (!quiet && (n || p !== ME)) asPlayer(SYS, () => toast(`${Cap(name)} ${n ? 'has been wiped out: its people are gone, and its' : 'was eliminated: their'} land is free for the taking${tiles.some(i => building[i] === BLD_CODE.ruin) ? `. ${n ? 'Its' : 'Their'} ruins hold what ${n ? 'it' : 'they'} had stored: take one and it's your city` : ''}`, { good: true, at }));
   recomputeNetwork();                              // the player's countries have no land left: they're gone (and if it's you, you're out)
   game.landDirty = game.bldDirty = true;
 }
@@ -4999,15 +5011,101 @@ function damageCity(b, frac, hit) {
   game.bldDirty = true;                            // it houses, stores and draws less now
   return died;
 }
-// a city shelled down to 0% hit points (m: the shell or missile): everyone in it dies and it is gone. Its owner is
-// told; losing a country's or a nation's last city is checkEliminations' to handle (next step).
+// who holds tile i: 'p<player>', 'n<nation>' or '' (free land). Ruins and loot remember this, not the country,
+// whose id can change when a country splits or joins another.
+const holderOf = i => owner[i] ? 'p' + (owner[i] - 1) : aiOf[i] ? 'n' + (aiOf[i] - 1) : '';
+const holderName = h => h[0] === 'p' ? playerName(+h.slice(1)) : h[0] === 'n' ? (game.nations[+h.slice(1)] || {}).full || 'a nation' : 'nobody';
+const RES_WORD = { wood: 'wood', stone: 'stone', iron: 'iron', uranium: 'uranium', helium: 'helium-3' };
+// a city becomes ruins: everyone left in it dies, and it houses, stores and guards nothing until someone else takes it
+function ruinCity(b) {
+  hurtCity(b, b.pop || 0);
+  b.type = 'ruin'; building[b.i] = BLD_CODE.ruin;
+  b.pop = 0; b.harm = 0; b.garrison = 0; b.hitAt = undefined;
+  b.lord = holderOf(b.i);                          // its own holder can't bring it back: only someone who takes the land
+  game.bldDirty = true;
+}
+// a city shelled down to 0% hit points (m: the shell or missile): everyone in it dies and it lies in ruins. Its
+// owner is told; losing a country's or a nation's last city is checkEliminations' to handle (next step).
 function razeCity(b, m) {
   const i = b.i, c = countryAt(i), n = nationAt(i), died = Math.round(hurtCity(b, b.pop || 0)), name = cityName(b);
   const how = m.w === 'missile' ? 'by missiles' : 'by shelling', [x, y] = tileCenter(i), pid = shotPlayer(m);
-  removeBuilding(i);
-  floatText(x, y - 2.5, `${name} destroyed`, '#ff7a6b');
-  if (c) tell(c.player, `A ${name} in ${c.full} was destroyed ${how}${died ? `: ${fmtNum(died)} people died` : ''}`, { alert: true, at: [x, y] });
-  if (n && pid >= 0) tell(pid, `You destroyed a ${name} of ${n.full}${died ? `: ${fmtNum(died)} people died` : ''}`, { at: [x, y] });
+  ruinCity(b);
+  floatText(x, y - 2.5, `${name} in ruins`, '#ff7a6b');
+  const dead = died ? `: ${fmtNum(died)} people died` : '';
+  if (c) tell(c.player, `A ${name} in ${c.full} was destroyed ${how}${dead}. Its ruins house no one, and whoever takes that land gets it as a city, with a share of ${c.short}'s goods`, { alert: true, at: [x, y] });
+  if (n && pid >= 0) tell(pid, `You destroyed a ${name} of ${n.full}${dead}. Take its land and the ruins become your city, with a share of their iron`, { at: [x, y] });
+}
+// A city (or ruins) changing hands carries off its share of the loser's goods: the loser's stock split evenly over
+// all its cities and ruins in that country (a nation: its iron). They wait on the building as b.loot until the
+// next step hands them to whoever holds it then (takeSpoils).
+function plunderAt(b) {
+  const c = countryAt(b.i), n = c ? null : nationAt(b.i);
+  if (!c && !n) return;
+  const mine = c ? q => owner[q.i] && countryOf[q.i] === c.id : q => aiOf[q.i] === n.id + 1;
+  const k = game.buildings.filter(q => (q.type === 'settlement' || q.type === 'ruin') && mine(q)).length || 1;
+  const L = b.loot || (b.loot = {});
+  if (c) for (const r of CARGO_RES) { const v = (c.res[r] || 0) / k; if (v > 0) { c.res[r] -= v; L[r] = (L[r] || 0) + v; } }
+  else { const v = (n.iron || 0) / k; n.iron -= v; L.iron = (L.iron || 0) + v; }
+  b.lootFrom = holderOf(b.i);
+}
+// A country or nation that falls (land freed): its cities stay behind as ruins, and its whole stock is split
+// between them, for whoever claims each one first.
+function leaveRuins(tiles) {
+  const by = new Map();
+  for (const i of tiles) {
+    const b = building[i] && buildingAt(i), w = b && (b.type === 'settlement' || b.type === 'ruin') && (countryAt(i) || nationAt(i));
+    if (!w) continue;
+    let L = by.get(w);
+    if (!L) by.set(w, L = []);
+    L.push(b);
+  }
+  for (const [w, L] of by) {
+    const from = holderOf(L[0].i);
+    for (const b of L) {
+      if (b.type === 'settlement') ruinCity(b);
+      const T = b.loot || (b.loot = {});
+      if (w.res) { for (const r of CARGO_RES) if (w.res[r] > 0) T[r] = (T[r] || 0) + w.res[r] / L.length; }
+      else if (w.iron > 0) T.iron = (T.iron || 0) + w.iron / L.length;
+      b.lootFrom = from; b.lord = '';
+    }
+    if (w.res) for (const r of CARGO_RES) w.res[r] = 0; else w.iron = 0;
+  }
+}
+// Once a step: ruins whose land someone else now holds come back to life as their city, and loot lying on a city or
+// ruins goes to whoever holds it (not back to whoever it was taken from).
+function stepRuins() {
+  if (!game.started) return;
+  for (const b of game.buildings) {
+    if (b.type !== 'ruin' && !b.loot) continue;
+    const h = holderOf(b.i);
+    if (!h) { if (b.type === 'ruin') b.lord = ''; continue; }
+    const back = b.type === 'ruin' && h !== (b.lord ?? h), L = b.loot && h !== b.lootFrom ? b.loot : null;
+    if (back || L) takeSpoils(b, h, back, L);
+  }
+}
+function takeSpoils(b, h, back, L) {
+  const name = cityName(b), from = b.lootFrom, [x, y] = tileCenter(b.i);
+  if (back) { b.type = 'settlement'; building[b.i] = BLD_CODE.settlement; b.pop = 0; b.harm = 0; delete b.lord; b.bump = game.time; }
+  const got = [], gone = [];
+  if (L) {
+    const c = countryAt(b.i), n = c ? null : nationAt(b.i);
+    for (const r of CARGO_RES) {
+      const v = L[r] || 0;
+      if (v < 0.5) continue;
+      gone.push(`${fmtNum(Math.floor(v))} ${RES_WORD[r]}`);
+      if (c) { c.res[r] = (c.res[r] || 0) + v; got.push(`${fmtNum(Math.floor(v))} ${RES_WORD[r]}`); }
+      else if (n && r === 'iron') n.iron = (n.iron || 0) + v;
+    }
+    delete b.loot; delete b.lootFrom;
+  }
+  game.bldDirty = true;
+  if (back) floatText(x, y - 2.5, `${name} rebuilt`, '#f2c14e');
+  if (got.length) floatText(x, y - 1.6, `+ ${got.join(', ')}`, '#f2c14e');
+  if (h[0] === 'p') {
+    const what = back ? `You took the ruins of a ${name}: it's your city now, and your people will move in` : `You took a ${name}`;
+    if (back || got.length) tell(+h.slice(1), `${what}${got.length ? `. You carried off ${got.join(', ')}${from ? ` from ${holderName(from)}` : ''}` : ''}`, { good: true, at: [x, y] });
+  }
+  if (from && from[0] === 'p' && from !== h && gone.length) tell(+from.slice(1), `${Cap(holderName(h))} took a ${name} of yours, and the ${gone.join(', ')} stored there`, { alert: true, at: [x, y] });
 }
 // once a second of game time: cities no longer under fire get back CFG.cityHp.regrow of their hit points a minute
 function regrowCities(dt) {
@@ -5025,7 +5123,7 @@ function crowdingCity(i) {
   const x = i % W, y = (i / W) | 0, R = CFG.settlement.spacing;
   let best = null, bd = R * R;
   for (const b of game.buildings) {
-    if (b.type !== 'settlement' || b.i === i) continue;
+    if ((b.type !== 'settlement' && b.type !== 'ruin') || b.i === i) continue;   // (ruins too: they can come back)
     const d = (b.i % W - x) ** 2 + (((b.i / W) | 0) - y) ** 2;
     if (d < bd) { bd = d; best = b; }
   }
@@ -5583,7 +5681,7 @@ function canBuild(i, type) {
   if (type === 'settlement') {
     if (building[i] === BLD_CODE.settlement) return `That's already a city: ${say('click', 'tap')} it to upgrade it`;
     const near = crowdingCity(i);
-    if (near) return `Too close to ${aiOf[near.i] ? nationAt(near.i).short + "'s" : 'your'} ${cityName(near).toLowerCase()}: cities need ${CFG.settlement.spacing} tiles between them`;
+    if (near) return `Too close to ${near.type === 'ruin' ? 'the ruins of a' : aiOf[near.i] ? nationAt(near.i).short + "'s" : 'your'} ${cityName(near).toLowerCase()}: cities need ${CFG.settlement.spacing} tiles between them`;
   }
   const def = CFG.buildings[type];
   // The Moon has no camps or cabins: mining there starts with rigs, built straight on the rock
@@ -6272,6 +6370,7 @@ function tick(dt) {
   if (game.netDirty && netTimer > 0.25) { recomputeNetwork(); netTimer = 0; landTimer = 0; }   // only when countries merge
   else if (game.bldDirty || (game.landDirty && landTimer > 0.3)) { recomputeBuildings(); landTimer = 0; }   // the border moved: settlements hold more (or less)
   regrowCities(dt);                                // damaged cities mend (if CFG.cityHp.regrow says so)
+  stepRuins();                                     // ruins someone took come back as their city; plunder changes hands
   checkEliminations();                             // an empire with no settlement left is out
   if (game.started && !game.over && game.players && game.players[ME] && !myCountries().length) youDied();
 
@@ -6552,7 +6651,7 @@ function sendLinkCheat() {
 }
 // what a building remembers across a reload besides where it is: its tallies, and a launch pad's rocket and pause
 // (rd: a weapon's reload length, for its reload bar; dmg: damage still mending; lvl: a turret's upgrades; hitAt: when a city was last hit)
-const KEPT = ['shots', 'stops', 'killed', 'rd', 'dmg', 'lvl', 'hitAt', 'rocket', 'paused', 'supply', 'launch', 'up', 'pop', 'garrison', 'harm', 'ship'];
+const KEPT = ['shots', 'stops', 'killed', 'rd', 'dmg', 'lvl', 'hitAt', 'rocket', 'paused', 'supply', 'launch', 'up', 'pop', 'garrison', 'harm', 'ship', 'lord', 'loot', 'lootFrom'];
 function keptState(b) {
   let out = null;
   for (const k of KEPT) if (b[k]) (out || (out = {}))[k] = k === 'rocket' ? { iron: b.rocket.iron, fuel: b.rocket.fuel } : k === 'ship' ? { ...b.ship } : b[k];
@@ -7093,7 +7192,9 @@ const everyone = () => game.countries.reduce((a, c) => a + (c.alive ? c.people :
 // off its old owner's total, and it starts empty for its new owner, whose people move in as it has room.
 function loseSettlement(i) {
   const b = buildingAt(i);
-  if (!b || b.type !== 'settlement') return;
+  if (!b || (b.type !== 'settlement' && b.type !== 'ruin')) return;
+  plunderAt(b);                                    // its share of the loser's goods goes with it
+  if (b.type === 'ruin') return;                   // (ruins: the winner brings them back, see stepRuins)
   hurtCity(b, b.pop || 0);
   b.pop = 0; b.up = cityLevel(b);                  // it keeps its level
 }
@@ -7138,9 +7239,9 @@ function explodeOnce(x, y, m) {
       if (b.type === 'fusion' && m.w === 'missile') {   // a missile in a fusion plant's lasers: it goes up like a warship's reactor
         plantGoesUp(i, 'A missile hit a fusion plant: it went up in a');
         removeBuilding(i); wrecked++;
-      } else if (b.type === 'settlement') {        // it loses hit points and people; at 0% it's gone
+      } else if (b.type === 'settlement') {        // it loses hit points and people; at 0% it lies in ruins
         if (damageCity(b, Wp.kill, Wp.hpHit || 0) < 0) { razeCity(b, m); citiesGone++; }
-      }
+      } else if (b.type === 'ruin') { /* nothing left to break: only a nuclear bomb clears ruins away */ }
       else {
         b.dmg = (b.dmg || 0) + Wp.damage;
         b.hitFx = game.time;                       // it shudders where it stands
@@ -7207,7 +7308,7 @@ function explodeOnce(x, y, m) {
   }
   const parts = [];
   if (killed) parts.push(`${killed} killed`);
-  if (citiesGone) parts.push(`${citiesGone} cit${citiesGone === 1 ? 'y' : 'ies'} destroyed`);
+  if (citiesGone) parts.push(`${citiesGone} cit${citiesGone === 1 ? 'y' : 'ies'} in ruins`);
   if (wrecked) parts.push(`${wrecked} building${wrecked === 1 ? '' : 's'} destroyed`);
   if (damaged) parts.push(`${damaged} damaged`);
   if (parts.length) floatText(x, y - R - 1.5, parts.join(' · '), '#ff7a6b');
@@ -9974,7 +10075,7 @@ function drawSettlementDetail(b, z) {
 // radiators behind glow with the waste heat. Dark when it has no power. Drawing only.
 const EXTRACTOR_SIZE = 2.4;                       // tiles across: a big plant (its sprite is 64x64)
 // how many tiles across a building's sprite is drawn on the map (the placing preview uses the same, so you see its real size)
-const spriteTiles = type => type === 'solar' ? 1.15 : type === 'pad' ? 1.7 : type === 'dock' ? 4 : type === 'extractor' ? EXTRACTOR_SIZE : 1.25;
+const spriteTiles = type => type === 'ruin' ? 2.6 : type === 'solar' ? 1.15 : type === 'pad' ? 1.7 : type === 'dock' ? 4 : type === 'extractor' ? EXTRACTOR_SIZE : 1.25;
 function drawKiln(b, z) {
   const e = effortOf(b);
   if (e <= 0.01) return;
@@ -12101,7 +12202,7 @@ function applyAs(pid, cmd) {
       case 'pad': return own && b.type === 'pad' ? padClick(b) : undefined;
       case 'padpause': return own && b.type === 'pad' ? togglePad(b) : undefined;
       case 'dock': return !own || b.type !== 'dock' ? undefined : cmd.a === 'build' ? startShip(b) : cmd.a === 'pause' ? toggleDock(b) : cmd.a === 'launch' ? launchShip(b) : undefined;
-      case 'demolish': return own ? demolish(b) : undefined;
+      case 'demolish': return own && b.type !== 'ruin' ? demolish(b) : undefined;   // (ruins can't be cleared: only taken)
       case 'ferry': {                              // a colony's home pad: supply it (on) or build rockets to fly (off)
         if (!own || b.type !== 'pad' || !shuttleOf(b)) return;
         b.launch = !cmd.on;
@@ -13091,7 +13192,7 @@ function markTabSeen() {
 }
 // the count of NEW buildings on the Build buttons
 function renderNewBadges() {
-  const n = newCount(Object.keys(CFG.buildings));
+  const n = newCount(Object.keys(CFG.buildings).filter(t => t !== 'ruin'));
   for (const el of document.querySelectorAll('.newn')) el.textContent = !n ? '' : el.closest('#tbar, #mt-all') ? String(n) : `${n} new`;   // the phone's buttons are tight
 }
 const bmSub = C => `Your empire: ${fmtNum(game.population)} people (peak ${fmtNum(game.peakPop)}) · building in ${C ? C.short : '-'}`;
@@ -13162,10 +13263,10 @@ function scrollTechToNext() {
   const next = $('tt-list').querySelector('.tt-row.next'), box = $('techtree');
   if (next) box.scrollTop = Math.max(0, next.offsetTop - box.clientHeight / 2);
 }
-const ttSub = () => { const B = Object.keys(CFG.buildings); return `Peak population ${fmtNum(game.peakPop)} · ${B.filter(t => isUnlocked(t, ME)).length} of ${B.length} buildings unlocked`; };
+const ttSub = () => { const B = Object.keys(CFG.buildings).filter(t => t !== 'ruin'); return `Peak population ${fmtNum(game.peakPop)} · ${B.filter(t => isUnlocked(t, ME)).length} of ${B.length} buildings unlocked`; };
 function renderTechTree() {
   const peak = game.peakPop, B = CFG.buildings;
-  const tiers = [...new Set(Object.values(B).map(b => b.unlock || 0))].sort((a, b) => a - b);
+  const tiers = [...new Set(Object.values(B).filter(b => b !== B.ruin).map(b => b.unlock || 0))].sort((a, b) => a - b);
   $('tt-sub').textContent = ttSub();
   const list = $('tt-list');
   list.innerHTML = '';
@@ -13174,7 +13275,7 @@ function renderTechTree() {
     const isNext = !reached && peak >= prev;
     // the rail down to the next tier fills as the population climbs toward it
     const fill = nextU === undefined ? 0 : peak >= nextU ? 100 : reached ? clamp((peak - u) / (nextU - u), 0, 1) * 100 : 0;
-    const types = Object.keys(B).filter(t => (B[t].unlock || 0) === u);
+    const types = Object.keys(B).filter(t => t !== 'ruin' && (B[t].unlock || 0) === u);
     const row = document.createElement('div');
     row.className = 'tt-row' + (reached ? ' done' : isNext ? ' next' : '');
     row.innerHTML = `<div class="tt-rail"><div class="tt-dot"></div>${nextU === undefined ? '' : `<div class="tt-line"><i style="height:${fill}%"></i></div>`}</div>
