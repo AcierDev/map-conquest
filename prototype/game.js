@@ -47,8 +47,8 @@ const CFG = {
   // Press Upgrade on a city's card to raise its level.
   // A new city must be at least `spacing` tiles from every other city. Each city protects the land in its `zone`:
   // while it has people, enemies can't claim that land, and pushing into it fights the city's people one for one
-  // until none are left. Shelling alone never takes a city below `shellFloor` of its housing: only troops finish it.
-  // (Shells and missiles knock down a city's hit points, which shrinks its housing down to that same floor: see CFG.cityHp.)
+  // until none are left. Shells and missiles knock down a city's hit points, which shrinks its housing (down to at
+  // least `shellFloor` of it while it stands); at 0% it is destroyed, with everyone in it: see CFG.cityHp.
   // Each city also stores goods: `store` x the per-city amounts in CFG.storage.
   // People above a country's housing die off slowly (`shrink` = share of the excess per second).
   settlement: { reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, unpowered: 300, shellFloor: 0.1,
@@ -252,11 +252,11 @@ const CFG = {
   // weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground),
   // the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()).
   // A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land.
-  // Settlements are never destroyed (only a nuclear bomb wipes them out). A hit kills `kill` (a share) of the people
-  // living there, and knocks `hpHit` off the city's hit points (100% when healthy). A city at 60% houses 60% of its
-  // housing (and stores 60%, and draws power for 60%); everyone above that dies at once. At 0% it still stands, at
-  // `settlement.shellFloor` of its housing, and is still its owner's: only troops take it. A city hit in the last
-  // `underFire` seconds doesn't regrow its people or its hit points.
+  // A hit on a settlement kills `kill` (a share) of the people living there, and knocks `hpHit` off the city's hit
+  // points (100% when healthy). A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%);
+  // everyone above that dies at once. The hit that takes it to 0% destroys it, and everyone still living there dies
+  // (a country or nation left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city
+  // out at once. A city hit in the last `underFire` seconds doesn't regrow its people or its hit points.
   // hp: hits any other building can take before it is destroyed. Damage repairs itself, one hit every `repairSec`.
   hp: { other: 2, repairSec: 15 },
   underFire: 25,
@@ -2405,7 +2405,7 @@ function aiFire() {
       let tier;
       if (qd.weapon) tier = 0;
       else if (qd.defense || qd.gun) tier = raid && raid.p === p && raid.lx != null && Math.hypot(x - raid.lx, y - raid.ly) < 15 ? 0 : 2;
-      else if (q.type === 'settlement') { if (!shellable(q)) continue; tier = raid && raid.p === p && raid.city === q.i ? 3 : 4; }
+      else if (q.type === 'settlement') { tier = raid && raid.p === p && raid.city === q.i ? 3 : 4; }
       else if (shell) continue;
       else tier = 5;
       consider(x, y, tier);
@@ -4980,20 +4980,30 @@ const hpPct = b => `${Math.round(cityHp(b) * 100)}%`;
 const hpShare = b => Math.max(cityHp(b), CFG.settlement.shellFloor);
 // the people a city may not be shelled below (only troops finish it): the floor of its housing when healthy
 const shellFloor = b => CFG.settlement.shellFloor * settlementCap(b, true);
-// worth shelling: it still has hit points to lose, or people above its floor
-const shellable = b => (b.harm || 0) < 1 || (b.pop || 0) > shellFloor(b) + 1;
 // a shell or missile lands on a city: `frac` of its people die, it loses `hit` of its hit points, and whoever no longer
-// has a home there dies too. Returns how many died.
+// has a home there dies too. Returns how many died, or -1 if that hit took it to 0%: then the caller removes it
+// (razeCity), with everyone still in it.
 function damageCity(b, frac, hit) {
+  if ((b.harm || 0) + hit >= 1 - 1e-9) return -1;
   let died = shellCity(b, frac);
   const was = hpShare(b), cap = settlementCap(b) - (b.garrison || 0);
-  b.harm = Math.min(1, (b.harm || 0) + hit);
+  b.harm = (b.harm || 0) + hit;
   const now = cap * hpShare(b) / was + (b.garrison || 0);   // (the country's power share holds until the next recompute)
   if ((b.pop || 0) > now) died += hurtCity(b, b.pop - now);
   b.hitAt = game.time;                             // and it stops regrowing for a while
   b.hitFx = game.time;
   game.bldDirty = true;                            // it houses, stores and draws less now
   return died;
+}
+// a city shelled down to 0% hit points (m: the shell or missile): everyone in it dies and it is gone. Its owner is
+// told; losing a country's or a nation's last city is checkEliminations' to handle (next step).
+function razeCity(b, m) {
+  const i = b.i, c = countryAt(i), n = nationAt(i), died = Math.round(hurtCity(b, b.pop || 0)), name = cityName(b);
+  const how = m.w === 'missile' ? 'by missiles' : 'by shelling', [x, y] = tileCenter(i), pid = shotPlayer(m);
+  removeBuilding(i);
+  floatText(x, y - 2.5, `${name} destroyed`, '#ff7a6b');
+  if (c) tell(c.player, `A ${name} in ${c.full} was destroyed ${how}${died ? `: ${fmtNum(died)} people died` : ''}`, { alert: true, at: [x, y] });
+  if (n && pid >= 0) tell(pid, `You destroyed a ${name} of ${n.full}${died ? `: ${fmtNum(died)} people died` : ''}`, { at: [x, y] });
 }
 // once a second of game time: cities no longer under fire get back CFG.cityHp.regrow of their hit points a minute
 function regrowCities(dt) {
@@ -6910,7 +6920,7 @@ function yourMortars() {
       if (aiOf[q.i] ? !atWar(game.nations[aiOf[q.i] - 1], C.player) : owner[q.i] - 1 === C.player || !game.pwar[tkey('p' + C.player, 'p' + (owner[q.i] - 1))] || inTruce('p' + C.player, 'p' + (owner[q.i] - 1))) continue;   // a truce, or a player you're not at war with: hold fire
       const d = tileDist(q.i, bx, by);
       if (d <= Wp.range && truceInBlast(...tileCenter(q.i), 'shell', 'p' + C.player)) continue;
-      if (q.type === 'settlement') { if (d <= bestC && shellable(q)) { bestC = d; city = q; } }
+      if (q.type === 'settlement') { if (d <= bestC) { bestC = d; city = q; } }
       else if (d <= best) { best = d; tgt = q; }
     }
     tgt = tgt || city;
@@ -7118,7 +7128,9 @@ function explodeOnce(x, y, m) {
       if (b.type === 'fusion' && m.w === 'missile') {   // a missile in a fusion plant's lasers: it goes up like a warship's reactor
         plantGoesUp(i, 'A missile hit a fusion plant: it went up in a');
         removeBuilding(i); wrecked++;
-      } else if (b.type === 'settlement') damageCity(b, Wp.kill, Wp.hpHit || 0);   // never destroyed: it loses hit points and people
+      } else if (b.type === 'settlement') {        // it loses hit points and people; at 0% it's gone
+        if (damageCity(b, Wp.kill, Wp.hpHit || 0) < 0) { razeCity(b, m); citiesGone++; }
+      }
       else {
         b.dmg = (b.dmg || 0) + Wp.damage;
         b.hitFx = game.time;                       // it shudders where it stands
@@ -7185,6 +7197,7 @@ function explodeOnce(x, y, m) {
   }
   const parts = [];
   if (killed) parts.push(`${killed} killed`);
+  if (citiesGone) parts.push(`${citiesGone} cit${citiesGone === 1 ? 'y' : 'ies'} destroyed`);
   if (wrecked) parts.push(`${wrecked} building${wrecked === 1 ? '' : 's'} destroyed`);
   if (damaged) parts.push(`${damaged} damaged`);
   if (parts.length) floatText(x, y - R - 1.5, parts.join(' · '), '#ff7a6b');
@@ -11341,7 +11354,7 @@ function cardBuilding(b, ui) {
       const hp = cityHp(b), lost = Math.round(settlementCap(b, true) - cap), R = CFG.cityHp.regrow;
       row('Hit points', hpPct(b), hp > 0.5 ? '' : 'r');
       bar(hp, hp > 0.5 ? 'gold' : 'bad');
-      note(`${fmtNum(lost)} homes wrecked by shelling.${hp <= CFG.settlement.shellFloor ? ' It can\'t fall lower: only troops can take it.' : ''} ` +
+      note(`${fmtNum(lost)} homes wrecked by shelling. At 0% it is destroyed, with everyone in it. ` +
         (R > 0 ? `Mends ${+(R * 100).toFixed(1)}% a minute${underFire(b) ? ' once the shelling stops' : ''}.` : 'It doesn\'t mend.'));
     }
     if (maxPow > 0) {                                // from City up, the housing past `unpowered` runs on power
