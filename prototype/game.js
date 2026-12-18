@@ -10877,8 +10877,12 @@ function flyToCountry(c) {
   if (!c) return;
   game.active = c.id;
   game.driving = null;
-  stopFollow();
   const [x0, y0, x1, y1] = c.box;
+  if (y0 >= MOON_Y0) {                             // a Moon colony: lock the view onto the Moon, over the colony
+    viewMoonAt((x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5);
+    return toast(`${c.full} · ${fmtNum(c.people)} people · ${c.tiles} tiles`);
+  }
+  stopFollow();
   const z = clamp(Math.min(cw / (x1 - x0 + 16), (ch - 230) / (y1 - y0 + 16)), 1.2, 24);
   flyCam((x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5, z);
   toast(`${c.full} · ${fmtNum(c.people)} people · ${c.tiles} tiles`);
