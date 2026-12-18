@@ -8229,6 +8229,7 @@ function render() {
   drawVehicles(z);
   drawFlights(z);
   drawStations(z);
+  if (z < CFG.cityZoom) drawSiloIcons(z);   // over the towns: an AI's silo stands right by its city
   drawBuildPreview(z);
   drawReachHover(z);
   drawRings(z);
@@ -9458,6 +9459,48 @@ function townDotCol(i) {
 }
 // Each settlement on top of the far layer. Far out: a small dot (a little bigger for bigger cities), red and
 // blinking while it's being shelled. Closer: its centre pixel on top of its houses, pale gold or red.
+// Everyone's missile and nuclear silos, zoomed out: a small dark disc ringed in the owner's colour, with a rocket
+// (missile silo) or the radiation sign (nuclear silo). From the zoom where the buildings stop showing their own
+// pictures down to about when most of the world is on screen; then they fade, gone by SILO_ICON.gone, so the whole
+// world isn't covered in them. Screen-only.
+const SILO_ICON = { gone: 0.85, full: 1.35 };
+function siloSymMissile(g, r) {                    // a rocket pointing up: white body, red nose and fins, a flame
+  g.save(); g.scale(r / 10, r / 10);
+  g.fillStyle = '#f4f6f8'; g.strokeStyle = '#1b1f26'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(0, -8.5); g.quadraticCurveTo(3, -5, 2.6, 1); g.lineTo(2.6, 5); g.lineTo(-2.6, 5); g.lineTo(-2.6, 1); g.quadraticCurveTo(-3, -5, 0, -8.5); g.fill(); g.stroke();
+  g.fillStyle = '#d64045'; g.beginPath(); g.moveTo(0, -8.5); g.quadraticCurveTo(1.9, -6.6, 2.2, -4.6); g.lineTo(-2.2, -4.6); g.quadraticCurveTo(-1.9, -6.6, 0, -8.5); g.fill();
+  g.beginPath(); g.moveTo(2.6, 1.5); g.lineTo(5.5, 6.5); g.lineTo(2.6, 5); g.closePath(); g.moveTo(-2.6, 1.5); g.lineTo(-5.5, 6.5); g.lineTo(-2.6, 5); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#ffb347'; g.beginPath(); g.moveTo(-1.6, 5.4); g.lineTo(0, 8.8); g.lineTo(1.6, 5.4); g.fill();
+  g.restore();
+}
+function siloSymNuke(g, r) {                       // the radiation sign, black on yellow
+  g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(0, 0, r * 0.86, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#1d2126'; const R = r * 0.78, a = R * 0.22;
+  for (let k = 0; k < 3; k++) {
+    const t0 = -Math.PI / 2 + k * 2 * Math.PI / 3 - Math.PI / 6, t1 = t0 + Math.PI / 3;
+    g.beginPath(); g.arc(0, 0, R, t0, t1); g.arc(0, 0, a * 1.35, t1, t0, true); g.fill();
+  }
+  g.beginPath(); g.arc(0, 0, a, 0, Math.PI * 2); g.fill();
+}
+function drawSiloIcons(z) {
+  const A = SILO_ICON, alpha = clamp((z - A.gone) / (A.full - A.gone), 0, 1);
+  if (alpha <= 0) return;
+  const s = 9 + clamp((z - A.full) / (CFG.cityZoom - A.full), 0, 1) * 3;   // a little bigger as you come in
+  ctx.save(); ctx.globalAlpha = alpha;
+  for (const b of game.buildings) {
+    if (b.type !== 'silo' && b.type !== 'nuke') continue;
+    const c = owner[b.i] ? playerCol(owner[b.i] - 1) : aiOf[b.i] ? game.nations[aiOf[b.i] - 1].col : null;
+    if (!c) continue;
+    const [sx, sy] = toScreen(...tileCenter(b.i));
+    if (sx < -s || sy < -s || sx > cw + s || sy > ch + s) continue;
+    ctx.save(); ctx.translate(sx, sy);
+    ctx.fillStyle = 'rgba(12,16,24,0.92)'; ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgb(${c[0]},${c[1]},${c[2]})`; ctx.lineWidth = s * 0.26; ctx.beginPath(); ctx.arc(0, 0, s * 0.84, 0, Math.PI * 2); ctx.stroke();
+    if (b.type === 'nuke') siloSymNuke(ctx, s * 0.66); else siloSymMissile(ctx, s * 0.66);
+    ctx.restore();
+  }
+  ctx.restore();
+}
 function drawTownCentres(z) {
   if (z < 0.15) return;
   const zc = z * cam.cos, zs = z * cam.sin, hw = cw / 2, hh = ch / 2, ox = cam.x - 0.5, oy = cam.y - 0.5;
