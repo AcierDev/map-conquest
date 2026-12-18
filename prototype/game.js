@@ -281,7 +281,7 @@ const CFG = {
     // `noIntercept`: air defense can't touch it
     nuke:    { name: 'Nuclear bomb', range: 220, reload: 90, radius: 16, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { iron: 200, uranium: 50 } },
     // not a weapon you fire: what a warship's reactor or a nuked fusion plant does. `noBlame`: no one started a war by it
-    fusion:  { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true },
+    fusion:  { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 },   // shape 1: inShrapnel
   },
 
   // Bridges: tile k of water a bridge crosses costs `stone` + `grow` x (k - 1) stone, so a bridge of L tiles costs
@@ -3276,18 +3276,18 @@ function fusionBlast(x, y, lead) {
   if (r > k) { x = DISK.cx + (x - DISK.cx) * k / r; y = DISK.cy + (y - DISK.cy) * k / r; }
   explode(x, y, { w: 'fusion', x0: x, y0: y, x1: x, y1: y, ai: -1, lead: lead || '' });
   const cx = Math.floor(x), cy = Math.floor(y);
-  (game.boiled || (game.boiled = [])).push([cx, cy, R]);
-  boilSea(cx, cy, R);
+  (game.boiled || (game.boiled = [])).push([cx, cy, R, 1]);
+  boilSea(cx, cy, R, false, 1);
   novas.push({ x, y, R, at: performance.now() });  // (drawing only: the supernova flash before the fireball, see drawNovas)
 }
 const seabedCol = (x, y) => (hash2(x, y, SEED + 31) < 0.08 ? [196, 200, 188]       // salt
   : mix([92, 70, 52], [128, 104, 78], hash2(x, y, SEED + 32)));
-function boilSea(cx, cy, R, quiet) {
-  const reach = blastReach(R), x0 = Math.max(0, cx - reach), y0 = Math.max(0, cy - reach), x1 = Math.min(W - 1, cx + reach), y1 = Math.min(H - 1, cy + reach);
+function boilSea(cx, cy, R, quiet, k) {
+  const reach = blastReach(R, k), x0 = Math.max(0, cx - reach), y0 = Math.max(0, cy - reach), x1 = Math.min(W - 1, cx + reach), y1 = Math.min(H - 1, cy + reach);
   let n = 0;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = idx(x, y);
-    if (biome[i] !== OCEAN || onMoon(i) || !inBlast(cx, cy, R, x - cx, y - cy)) continue;
+    if (biome[i] !== OCEAN || onMoon(i) || !inBlast(cx, cy, R, x - cx, y - cy, k)) continue;
     boiled[i] = 1; n++;
   }
   if (!n || !terrainCanvas.width || x1 < x0 || y1 < y0) return n;
@@ -7074,10 +7074,10 @@ function explode(x, y, m) {
 // The tiles a blast covers. The truce check at launch uses the same footprint as the impact, so aiming just
 // outside a truce partner's border can't hit their land. (Shots already in the air still land.)
 function* blastTiles(cx, cy, Wp) {
-  const R = Wp.radius, reach = Wp.wipe ? blastReach(R) : Math.ceil(R);
+  const R = Wp.radius, reach = Wp.wipe ? blastReach(R, Wp.shape) : Math.ceil(R);
   for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
     if (!inb(cx + dx, cy + dy)) continue;
-    if (Wp.wipe ? inBlast(cx, cy, R, dx, dy) : dx * dx + dy * dy <= R * R + 0.5) yield idx(cx + dx, cy + dy);
+    if (Wp.wipe ? inBlast(cx, cy, R, dx, dy, Wp.shape) : dx * dx + dy * dy <= R * R + 0.5) yield idx(cx + dx, cy + dy);
   }
 }
 // a side (other than `side` itself) that `side` has a truce with, with land in the blast of weapon w at x, y (or null)
@@ -7132,19 +7132,19 @@ function explodeOnce(x, y, m) {
   }
   let lost = 0;                                    // expeditions caught in the blast are gone
   for (const e of game.expeditions) {
-    if (e.done || (Wp.wipe ? !inBlast(cx, cy, R, Math.floor(e.x) - cx, Math.floor(e.y) - cy) : Math.hypot(e.x - x, e.y - y) > R + 0.8)) continue;
+    if (e.done || (Wp.wipe ? !inBlast(cx, cy, R, Math.floor(e.x) - cx, Math.floor(e.y) - cy, Wp.shape) : Math.hypot(e.x - x, e.y - y) > R + 0.8)) continue;
     e.done = true; lost += Math.floor(e.n);
     if (game.driving === e) game.driving = null;
     tell(e.player ?? 0, foe ? `Your expedition was destroyed by ${foe.full}!` : 'Your expedition was caught in the blast.', { alert: true, at: [e.x, e.y] });
   }
   if (Wp.wipe) {                                   // soldiers caught in it: an attack whose front is in the blast is wiped out
     for (const w of [...game.raids, ...game.pushes]) {
-      if (w.done || w.lx == null || !inBlast(cx, cy, R, Math.floor(w.lx) - cx, Math.floor(w.ly) - cy)) continue;
+      if (w.done || w.lx == null || !inBlast(cx, cy, R, Math.floor(w.lx) - cx, Math.floor(w.ly) - cy, Wp.shape)) continue;
       lost += Math.floor(w.budget || 0); w.budget = 0; w.done = true;
     }
   }
   recomputeBuildings();                            // lost settlements: nations lose the people who lived there
-  const waste = Wp.wipe ? falloutLand(cx, cy, R) : null;   // a nuclear bomb: the land is no one's, and scarred for good
+  const waste = Wp.wipe ? falloutLand(cx, cy, R, Wp.shape) : null;   // a nuclear bomb: the land is no one's, and scarred for good
   const killed = Math.round(before - everyone()) + lost;
   if (Wp.wipe) {
     nukeBlast(x, y, R, m.w === 'fusion');
@@ -7182,9 +7182,9 @@ const floatSpace = (x, y, text, color) => floatText(x, y, text, color, true);   
 function nukeBlast(x, y, R, fusion) {
   game.blasts.push({ x, y, t: 0, R, life: 3.5, big: true, nuke: true, fusion: !!fusion, seed: (x * 31 + y * 17) | 0, debris: true });
   game.blasts.push({ x, y, t: 0, R: R * 0.55, life: 2.2, big: true, seed: (x * 13 + y * 7) | 0 });
-  game.scorch.push({ x, y, R: R * 1.05, t: 0 });
+  if (!fusion) game.scorch.push({ x, y, R: R * 1.05, t: 0 });   // (a fusion blast's ragged shape is painted on the ground: no round mark over it)
   game.fallout = game.fallout || [];
-  game.fallout.push({ x, y, R, t: 0 });
+  game.fallout.push({ x, y, R: fusion ? R * 0.5 : R, t: 0 });   // (its glow kept to the solid middle)
   if (!fusion) game.flash = Math.max(game.flash || 0, 1);   // (a fusion blast flashes blue-white instead: drawNovas)
   // (the mushroom cloud, its dust skirt and shockwave are drawn from game.fallout: see drawMushroom)
 }
@@ -7193,23 +7193,64 @@ function nukeBlast(x, y, R, fusion) {
 // The ground a nuclear bomb blasts: a ragged blotch about R tiles across (from 0.7 to 1.25 of R, lumpy, with a frayed
 // edge), not a neat circle. dx, dy are tiles from where it hit (cx, cy). The same on every screen and after loading:
 // it comes only from cx, cy and R, through hash2 and vnoise (whole numbers and plain arithmetic, no sin or sqrt).
-const blastReach = R => Math.ceil(R * 1.25 + 1.5);   // no tile further than this is ever in it
-function inBlast(cx, cy, R, dx, dy) {
+// k = 1: a fusion blast's own shape (inShrapnel). Kept as a 4th number in game.nuked and game.boiled, so a save
+// or a shared world puts each crater back with the shape it was made with.
+const blastReach = (R, k) => k ? Math.ceil(R * SHRAP.far * 1.38 + 2) : Math.ceil(R * 1.25 + 1.5);   // no tile further than this is ever in it
+function inBlast(cx, cy, R, dx, dy, k) {
+  if (k) return inShrapnel(cx, cy, R, dx, dy);
   const s = Math.imul(cx | 0, 7919) ^ Math.imul(cy | 0, 104729), x = cx + dx, y = cy + dy;
   const n = vnoise(x / 3.2, y / 3.2, s) * 0.6 + vnoise(x / 1.6, y / 1.6, s + 1) * 0.4;   // big lobes, smaller bites
   const lump = Math.min(1, Math.max(0, (n - 0.5) * 2.2 + 0.5));
   const r = R * (0.7 + 0.55 * lump) + (hash2(x, y, s + 2) - 0.5) * 2.2;   // and a frayed, tile-by-tile edge
   return dx * dx + dy * dy <= r * r + 0.5;
 }
+// A fusion blast's footprint, "light shrapnel" (picked on the blast-shape generator page: arm length 0.35, arm count 90,
+// thinness 8, unevenness 0.65, blast to blast 0.45, scorch streaks 0.3, edge softness 1.9). No hard edge: solid in the
+// middle, then the debris thins out gradually, with thin shrapnel arms of random length poking out further, busier on
+// some sides than others, and each blast throwing a different amount. Like inBlast, the same on every screen and after
+// loading: it comes only from cx, cy and R (whole-number hashes and plain arithmetic: no sin, sqrt or powers).
+const SHRAP = { arms: 0.35, count: 90, uneven: 0.65, vary: 0.45, streak: 0.3, q0: 0.45, q1: 1.9 };
+SHRAP.far = 0.72 + 0.1 + SHRAP.streak + (1 + SHRAP.vary) * (1 + SHRAP.uneven) * SHRAP.arms * 1.45;   // the longest any arm can be, x R
+// direction round a point without trig: 0..4 once round
+const diamondAngle = (dx, dy) => dy >= 0 ? (dx >= 0 ? dy / (dx + dy || 1) : 1 - dx / (-dx + dy)) : (dx < 0 ? 2 - dy / (-dx - dy) : 3 + dx / (dx - dy));
+// smooth noise going round once (a, 0..4), f bumps a turn
+function ringNoise(a, f, s) {
+  const x = a / 4 * f, i = Math.floor(x), t = x - i, u = t * t * (3 - 2 * t);
+  const p = hash2(((i % f) + f) % f, 0, s), q = hash2((((i + 1) % f) + f) % f, 0, s);
+  return p + (q - p) * u;
+}
+let shrapLast = null;                              // (the last blast's numbers: inShrapnel runs on every tile round one spot)
+function shrapOf(cx, cy, R) {
+  const L = shrapLast;
+  if (L && L.cx === cx && L.cy === cy && L.R === R) return L;
+  const S = SHRAP, s = Math.imul(cx | 0, 7919) ^ Math.imul(cy | 0, 104729), k = 1 + S.vary * (hash2(s, 9, 9) * 2 - 1);
+  const far = R * S.far * 1.38, solid = R * 0.72;
+  return (shrapLast = { cx, cy, R, s, k, far2: far * far, solid2: solid * solid * S.q0 });
+}
+function inShrapnel(cx, cy, R, dx, dy) {
+  const S = SHRAP, B = shrapOf(cx, cy, R), d2 = dx * dx + dy * dy;
+  if (d2 <= B.solid2) return true;                 // (the solid middle, whichever way)
+  if (d2 > B.far2) return false;
+  const a = diamondAngle(dx, dy), s = B.s;
+  const p = ringNoise(a, S.count, s + 6), p2 = p * p, p4 = p2 * p2;          // thin arms (to the 8th: thinness 8)
+  const q = ringNoise(a, 31, s + 7), q2 = q * q, st = ringNoise(a, 70, s + 1);  // a few wider ones; the scorch streaks
+  const side = 1 - S.uneven + 2 * S.uneven * ringNoise(a, 4, s + 8);          // busier on some sides
+  const r = R * (0.72 + 0.1 * ringNoise(a, 5, s) + S.streak * st * st + B.k * side * S.arms * (p4 * p4 + 0.45 * q2 * q2 * q2));
+  const qq = d2 / (r * r);
+  if (qq <= S.q0) return true;
+  if (qq >= S.q1) return false;
+  const T = (qq - S.q0) / (S.q1 - S.q0), g = 0.4 * vnoise(dx / 2, dy / 2, s + 3) + 0.6 * hash2(dx, dy, s + 4);
+  return g > T * T * 0.5 + T * 0.55;               // thinner and thinner further out
+}
 // Mark the land in the blast (inBlast) around (cx, cy) as nuked and take its deposits off the map. Safe to run again on the same spot
 // (loading a save, joining a shared world). Returns the land tiles inside, how many were newly nuked, and how many
 // deposit tiles went.
-function scarLand(cx, cy, R) {
+function scarLand(cx, cy, R, k) {
   const tiles = [];
   let fresh = 0, deps = 0;
-  const reach = blastReach(R);
+  const reach = blastReach(R, k);
   for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
-    if (!inBlast(cx, cy, R, dx, dy) || !inb(cx + dx, cy + dy)) continue;
+    if (!inb(cx + dx, cy + dy) || !inBlast(cx, cy, R, dx, dy, k)) continue;
     const i = idx(cx + dx, cy + dy);
     if (!isLand(i)) continue;
     tiles.push(i);
@@ -7229,9 +7270,9 @@ function scarLand(cx, cy, R) {
 // A nuclear bomb went off: the land it hit is no one's now (players' and nations' alike), so anyone can claim it
 // again, at the price of mountains. Runs on every screen of a shared world, like the blast. Returns how many owned
 // tiles were lost and how many deposit tiles went.
-function falloutLand(cx, cy, R) {
-  (game.nuked || (game.nuked = [])).push([cx, cy, R]);
-  const { tiles, deps } = scarLand(cx, cy, R);
+function falloutLand(cx, cy, R, k) {
+  (game.nuked || (game.nuked = [])).push(k ? [cx, cy, R, k] : [cx, cy, R]);
+  const { tiles, deps } = scarLand(cx, cy, R, k);
   let taken = 0;
   for (const i of tiles) {
     if (owner[i]) { owner[i] = 0; countryOf[i] = -1; game.ownedCount--; taken++; }
@@ -7250,7 +7291,7 @@ function falloutLand(cx, cy, R) {
   scanNationTiles(); buildFronts(); recomputeNations();
   recomputeNetwork();                              // a country cut in two splits; one with no land left is gone
   game.landDirty = game.bldDirty = true;
-  paintCrater(cx, cy, R);
+  paintCrater(cx, cy, R, k);
   return { taken, deps };
 }
 // unowned land touching players' land (where pushes go), and players' tiles touching another player's
@@ -7271,8 +7312,8 @@ function rebuildFrontiers() {
 const wasteCol = (x, y) => (hash2(x, y, SEED + 21) < 0.06 ? [118, 142, 64]
   : mix([50, 46, 42], [86, 76, 64], hash2(x, y, SEED + 22)));
 // repaint the nuked tiles around (cx, cy) on the terrain image (paintTerrain does the same for the whole map)
-function paintCrater(cx, cy, R) {
-  const r = blastReach(R), x0 = Math.max(0, cx - r), y0 = Math.max(0, cy - r), x1 = Math.min(W - 1, cx + r), y1 = Math.min(H - 1, cy + r);
+function paintCrater(cx, cy, R, k) {
+  const r = blastReach(R, k), x0 = Math.max(0, cx - r), y0 = Math.max(0, cy - r), x1 = Math.min(W - 1, cx + r), y1 = Math.min(H - 1, cy + r);
   if (!terrainCanvas.width || x1 < x0 || y1 < y0) return;   // (not painted yet: paintTerrain will draw them)
   const g = terrainCanvas.getContext('2d'), w = x1 - x0 + 1, img = g.getImageData(x0, y0, w, y1 - y0 + 1), d = img.data;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -7286,9 +7327,9 @@ function paintCrater(cx, cy, R) {
 // game.nuked and the tile owners, but not this screen's own terrain and deposit list)
 function scarCraters() {
   let fresh = 0;
-  for (const [x, y, R] of game.nuked || []) fresh += scarLand(x, y, R).fresh;
-  if (fresh) for (const [x, y, R] of game.nuked) paintCrater(x, y, R);
-  for (const [x, y, R] of game.boiled || []) boilSea(x, y, R, true);
+  for (const [x, y, R, k] of game.nuked || []) fresh += scarLand(x, y, R, k).fresh;
+  if (fresh) for (const [x, y, R, k] of game.nuked) paintCrater(x, y, R, k);
+  for (const [x, y, R, k] of game.boiled || []) boilSea(x, y, R, true, k);
 }
 
 // ---------- little effects: buildings popping up, rings, freshly claimed land glowing ----------
