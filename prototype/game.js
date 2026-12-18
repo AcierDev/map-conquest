@@ -2758,8 +2758,11 @@ const WARSHIP = (() => {
   }
   return { paint, stamp, LEN: 101, PIV: [35, 0], TIP: 35 + 7.5 * 1.9 };
 })();
-// screen pixels per warship unit at zoom z (the ship is CFG.warship.size tiles long)
-const shipUnit = z => Math.max(z * CFG.warship.size, 60) / WARSHIP.LEN;
+// screen pixels per warship unit at zoom z (the ship is CFG.warship.size tiles long). Zoomed out it never drops under
+// 60px, so it stays easy to find over the whole Earth; but further out still, a warship you aren't focused on (flying
+// it, or the camera riding it) stops at about the world's own size on screen and then shrinks with the world.
+const shipFocused = f => !!f && (f === game.flying || (typeof camRide !== 'undefined' && camRide?.o === f));
+const shipUnit = (z, f) => Math.max(z * CFG.warship.size, f && !shipFocused(f) ? Math.min(60, DISK.R * 2 * z * 0.8) : 60) / WARSHIP.LEN;
 
 // A star dock (detail view): a long gunmetal deck with chasing orange lights down both edges, cradle clamps holding
 // the warship, and a control tower; the warship lies on it, going up from its engines forward while it's built.
@@ -3341,7 +3344,7 @@ function shipAt(x, y, grow = 1) {
   for (const f of game.flights) {
     if (!f.ship || f.done || (f.player ?? 0) === ME || f.over === FLY_MOON) continue;
     const [sx, sy] = toScreen(...shownFlight(f));
-    if (Math.hypot(sx - x, sy - y) < Math.max(shipUnit(z) * 50, 26) * grow) return f;
+    if (Math.hypot(sx - x, sy - y) < Math.max(shipUnit(z, f) * 50, 26) * grow) return f;
   }
   return null;
 }
@@ -3351,7 +3354,7 @@ function drawLasers(z) {
   for (const f of game.flights) {
     if (!f.ship || f.done) continue;
     const [sx, sy] = toScreen(...shownFlight(f)), hgt = f.over ? clamp(f.h || 0, 0, 90) : 0;
-    const u = shipUnit(z) * (1 + hgt / 90), ang = f.a + (cam.rot || 0), aim = shipAim(f, sx, sy);
+    const u = shipUnit(z, f) * (1 + hgt / 90), ang = f.a + (cam.rot || 0), aim = shipAim(f, sx, sy);
     // the emitter: on the head, 35 units out front, swung by its aim
     const hx = sx + Math.cos(ang) * 35 * u + Math.cos(ang + aim) * 9 * u, hy = sy + Math.sin(ang) * 35 * u + Math.sin(ang + aim) * 9 * u;
     const tg = f.las && f.las.on && f.las.ship != null ? shipByN(f.las.ship) : null;
@@ -3389,7 +3392,7 @@ function drawLasers(z) {
   if (game.aiming) {                               // a silo aimed at a warship: lock on to it
     const p = centreAim() ? aimScreen() : [mouse.x, mouse.y], f = shipAt(p[0], p[1], centreAim() ? 1.6 : 1);
     if (f) {
-      const [sx, sy] = toScreen(...shownFlight(f)), r = Math.max(shipUnit(z) * 60, 30), a = t * 2;
+      const [sx, sy] = toScreen(...shownFlight(f)), r = Math.max(shipUnit(z, f) * 60, 30), a = t * 2;
       ctx.save(); ctx.strokeStyle = 'rgba(255,80,60,0.95)'; ctx.lineWidth = 2;
       for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(sx, sy, r, a + k * Math.PI / 2, a + k * Math.PI / 2 + 0.9); ctx.stroke(); }
       lockLabel(sx, sy, r, `WARSHIP ${f.sn} · ${say('click', 'tap')} to fire`, '#ff8a7a');
@@ -3424,7 +3427,7 @@ function lockLabel(sx, sy, r, text, col, sub) {
 }
 // the laser locked on to another warship: a ring, its name and hull, and why it can't fire if it can't
 function drawShipLock(g, why, firing, z) {
-  const [sx, sy] = toScreen(...shownFlight(g)), r = Math.max(shipUnit(z) * 60, 30), a = game.time * (firing ? 4 : 2), hp = g.hp ?? 1;
+  const [sx, sy] = toScreen(...shownFlight(g)), r = Math.max(shipUnit(z, g) * 60, 30), a = game.time * (firing ? 4 : 2), hp = g.hp ?? 1;
   ctx.save(); ctx.strokeStyle = why ? 'rgba(170,180,195,0.9)' : 'rgba(255,80,60,0.95)'; ctx.lineWidth = 2;
   for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(sx, sy, r, a + k * Math.PI / 2, a + k * Math.PI / 2 + 0.9); ctx.stroke(); }
   const bw = Math.max(44, r * 1.3), by = sy + r + 6;        // its hull, under the ring
@@ -4094,7 +4097,7 @@ function drawFlights(z) {
     const [sx, sy] = toScreen(...shownFlight(f)), hgt = f.over ? clamp(f.h || 0, 0, 90) : 0;   // (drawn no higher than 90 up)
     const size = rocketSize(z) * (1 + hgt / 90), rot = f.a + Math.PI / 2 + (cam.rot || 0);
     if (f.over && (hgt > 0.3 || f.landed)) {        // its shadow on the ground: further off the higher it is
-      const off = Math.min(hgt * Math.max(z, 1.2) * 0.3, rocketSize(z) * 2.2), sh = f.ship ? shipUnit(z) * 14 : rocketSize(z) * 0.32;
+      const off = Math.min(hgt * Math.max(z, 1.2) * 0.3, rocketSize(z) * 2.2), sh = f.ship ? shipUnit(z, f) * 14 : rocketSize(z) * 0.32;
       ctx.save(); ctx.translate(sx + off * 0.7, sy + off); ctx.rotate(rot);
       ctx.fillStyle = `rgba(0,0,0,${clamp(0.5 - hgt / 250, 0.25, 0.5)})`;
       ctx.beginPath(); ctx.ellipse(0, 0, sh * 0.45, sh * 1.35, 0, 0, Math.PI * 2); ctx.fill();
@@ -4111,14 +4114,18 @@ function drawFlights(z) {
       const k = f.in || 0, img = WARSHIP.paint({ t: game.time, thrust: f.burning ? Math.max(0.15, f.throttle) : 0, lit: true,
         turn: (k & IN.right ? 1 : 0) - (k & IN.left ? 1 : 0), heat: Math.max(f.burning ? 0.3 : 0.1, f.heat || 0),
         aim: shipAim(f, sx, sy), fire: !!(f.las && f.las.on) });
-      WARSHIP.stamp(img, sx, sy, f.a + (cam.rot || 0), shipUnit(z) * (1 + hgt / 90));
+      WARSHIP.stamp(img, sx, sy, f.a + (cam.rot || 0), shipUnit(z, f) * (1 + hgt / 90));
     } else {
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(rot);
       drawRocketImg(size);                           // (its fire is drawn under it, by drawFire)
       ctx.restore();
     }
-    if (!mine && (f.player ?? 0) === ME) {           // one of yours, parked: a pulsing ring and a label to click to fly it again
-      const pr = Math.max(size * 0.75, 16) + Math.sin(performance.now() / 300) * 2;
+    // one of yours, parked: a pulsing ring and a label to click to fly it again. A warship's shows only while the mouse
+    // points at it (on a phone, never: tapping it takes the controls), so a fleet sitting about doesn't clutter the map
+    const shipR = f.ship ? Math.max(shipUnit(z, f) * 50, 24) : 0;
+    if (!mine && (f.player ?? 0) === ME && (!f.ship
+      || (!TOUCH && mouse.in && mouse.down < 0 && !game.tool && !game.aiming && Math.hypot(mouse.x - sx, mouse.y - sy) < shipR))) {
+      const pr = f.ship ? Math.max(shipR * 0.8, 16) + Math.sin(performance.now() / 300) * 2 : Math.max(size * 0.75, 16) + Math.sin(performance.now() / 300) * 2;
       ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(242,193,78,0.85)'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(sx, sy, pr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
       ctx.font = "600 11px 'Segoe UI', Arial, sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
