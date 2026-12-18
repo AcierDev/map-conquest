@@ -3663,7 +3663,7 @@ function predictPath(f) {
 // the air: a thin blue halo round the rim, fading out where the air ends
 function drawAtmosphere(z) {
   const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
-  const F = CFG.rocket.flight, [sx, sy] = toScreen(DISK.cx, DISK.cy), R = DISK.R * z, A = (DISK.R + F.atm) * z;
+  const F = CFG.rocket.flight, [sx, sy] = toScreen(DISK.cx, DISK.cy), R = (DISK.R - 0.75) * z, A = (DISK.R + F.atm) * z;   // (from the ground's cut edge)
   if (A - R < 3) return;
   const g = ctx.createRadialGradient(sx, sy, R, sx, sy, A);
   g.addColorStop(0, 'rgba(150,200,255,0.30)'); g.addColorStop(0.3, 'rgba(130,180,255,0.12)'); g.addColorStop(1, 'rgba(110,160,255,0)');
@@ -9190,10 +9190,14 @@ function render() {
   // crisp pixels up close; smooth scaling when zoomed far out (less shimmer)
   ctx.imageSmoothingEnabled = z < 1.5;
   drawAtmosphere(z);
+  // the ice wall's outer edge is tiles, so it would be a staircase against space: cut it to a true circle (as the
+  // Moon's is), just inside the outermost tiles so no gap shows
+  { const [dx, dy] = toScreenRaw(DISK.cx, DISK.cy); ctx.save(); ctx.beginPath(); ctx.arc(dx, dy, (DISK.R - 0.75) * z, 0, Math.PI * 2); ctx.clip(); }
   drawWorldImage(terrainCanvas);
   flushLayer(fillLayer); flushLayer(borderLayer);
   drawWorldImage(fillLayer.c);
   if (z < PIXEL_BORDER_BELOW) drawWorldImage(borderLayer.c);
+  ctx.restore();
   ctx.imageSmoothingEnabled = true;
 
   // the tiles on screen: a range on your world, and one on the Moon if it's in view
