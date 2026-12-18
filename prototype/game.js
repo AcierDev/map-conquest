@@ -279,7 +279,7 @@ const CFG = {
     missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 5, kill: 0.05, hpHit: 0.2, speed: 14, minDur: 3.5, arc: 0.35, cost: { wood: 10, iron: 60 }, moonCost: { iron: 70 } },   // no wood on the Moon
     // a nuclear bomb: `wipe` destroys every building in the blast, cities included, and kills everyone living there;
     // `noIntercept`: air defense can't touch it
-    nuke:    { name: 'Nuclear bomb', range: 220, reload: 90, radius: 16, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { iron: 200, uranium: 50 } },
+    nuke:    { name: 'Nuclear bomb', range: 220, reload: 90, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { iron: 200, uranium: 50 } },
     // not a weapon you fire: what a warship's reactor or a nuked fusion plant does. `noBlame`: no one started a war by it
     fusion:  { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 },   // shape 1: inShrapnel
   },
@@ -7197,9 +7197,8 @@ const floatSpace = (x, y, text, color) => floatText(x, y, text, color, true);   
 function nukeBlast(x, y, R, fusion) {
   game.blasts.push({ x, y, t: 0, R, life: 3.5, big: true, nuke: true, fusion: !!fusion, seed: (x * 31 + y * 17) | 0, debris: true });
   game.blasts.push({ x, y, t: 0, R: R * 0.55, life: 2.2, big: true, seed: (x * 13 + y * 7) | 0 });
-  if (!fusion) game.scorch.push({ x, y, R: R * 1.05, t: 0 });   // (a fusion blast's ragged shape is painted on the ground: no round mark over it)
-  game.fallout = game.fallout || [];
-  game.fallout.push({ x, y, R: fusion ? R * 0.5 : R, t: 0 });   // (its glow kept to the solid middle)
+  game.fallout = game.fallout || [];             // (the blast's ragged shape is painted on the ground: no round mark over it,
+  game.fallout.push({ x, y, R, t: 0, glow: 0.5 });   //  and the green glow is kept to its solid middle; the mushroom cloud stays full size)
   if (!fusion) game.flash = Math.max(game.flash || 0, 1);   // (a fusion blast flashes blue-white instead: drawNovas)
   // (the mushroom cloud, its dust skirt and shockwave are drawn from game.fallout: see drawMushroom)
 }
@@ -7240,15 +7239,18 @@ function shrapOf(cx, cy, R) {
   if (L && L.cx === cx && L.cy === cy && L.R === R) return L;
   const S = SHRAP, s = Math.imul(cx | 0, 7919) ^ Math.imul(cy | 0, 104729), k = 1 + S.vary * (hash2(s, 9, 9) * 2 - 1);
   const far = R * S.far * 1.38, solid = R * 0.72;
-  return (shrapLast = { cx, cy, R, s, k, far2: far * far, solid2: solid * solid * S.q0 });
+  // the arms keep the same width in tiles at any size: a fusion blast (90) has 90 round it, a nuke (16) 16; the wider
+  // arms and the scorch streaks scale the same way (31 and 70 at 90 across)
+  const per = n => Math.max(6, Math.round(n * R / 90));
+  return (shrapLast = { cx, cy, R, s, k, far2: far * far, solid2: solid * solid * S.q0, f: per(S.count), f2: per(31), f3: per(70) });
 }
 function inShrapnel(cx, cy, R, dx, dy) {
   const S = SHRAP, B = shrapOf(cx, cy, R), d2 = dx * dx + dy * dy;
   if (d2 <= B.solid2) return true;                 // (the solid middle, whichever way)
   if (d2 > B.far2) return false;
   const a = diamondAngle(dx, dy), s = B.s;
-  const p = ringNoise(a, S.count, s + 6), p2 = p * p, p4 = p2 * p2;          // thin arms (to the 8th: thinness 8)
-  const q = ringNoise(a, 31, s + 7), q2 = q * q, st = ringNoise(a, 70, s + 1);  // a few wider ones; the scorch streaks
+  const p = ringNoise(a, B.f, s + 6), p2 = p * p, p4 = p2 * p2;          // thin arms (to the 8th: thinness 8)
+  const q = ringNoise(a, B.f2, s + 7), q2 = q * q, st = ringNoise(a, B.f3, s + 1);  // a few wider ones; the scorch streaks
   const side = 1 - S.uneven + 2 * S.uneven * ringNoise(a, 4, s + 8);          // busier on some sides
   const r = R * (0.72 + 0.1 * ringNoise(a, 5, s) + S.streak * st * st + B.k * side * S.arms * (p4 * p4 + 0.45 * q2 * q2 * q2));
   const qq = d2 / (r * r);
@@ -13891,7 +13893,7 @@ function drawMissiles(z) {
   }
   // a nuclear crater: blackened ground with a sickly green glow that pulses and fades over two minutes
   for (const f of game.fallout || []) {
-    const [sx, sy] = toScreen(f.x, f.y), r = Math.max(10, f.R * z);
+    const [sx, sy] = toScreen(f.x, f.y), r = Math.max(10, f.R * (f.glow || 1) * z);
     if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
     const a = (1 - f.t) * (0.75 + 0.25 * Math.sin(game.time * 2.2));
     const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
