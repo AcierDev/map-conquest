@@ -1909,6 +1909,15 @@ function breakTruce(to) {                          // (as PID)
   game.truces = game.truces.filter(k => k !== tkey(me, to));
   game.truceBroken[tkey(me, to)] = me;
   asPlayer(SYS, () => toast(`${Cap(sideName(me))} broke the truce with ${sideName(to)}`, { alert: true }));
+  if (to[0] === 'p') game.pwar[tkey(me, to)] = 1;  // breaking a truce with a player is war: mortars open fire
+}
+// declare war on another player: both sides' mortars fire at each other from now on (until a truce)
+function declareWar(to) {                          // (as PID)
+  const me = 'p' + PID;
+  if (typeof to !== 'string' || to[0] !== 'p' || to === me || inTruce(me, to) || game.pwar[tkey(me, to)] || !sideAlive(to)) return;
+  game.pwar[tkey(me, to)] = 1;
+  const them = +to.slice(1), who = PID;
+  asPlayer(SYS, () => toast(`⚔ ${playerName(who)} has declared war on ${playerName(them)}!`, { alert: true }));   // (everyone hears it)
 }
 // offers nobody answered in time lapse (and truces with a side that's gone are dropped)
 function stepTruces() {
@@ -9400,7 +9409,8 @@ function cardRival(o, { row, note, button, warn, hero }) {
   const name = nat ? n.full : playerName(+s.slice(1)), at = inTruce(me, s);
   const ys = strengthOf(me), ts = strengthOf(s);
   const broke = !at && game.truceBroken[tkey(me, s)];
-  hero('Status', at ? 'Truce' : broke ? 'Truce broken' : nat ? (n.hostile ? 'At war' : 'At peace') : 'Rival', at ? 'g' : broke || (nat && n.hostile) ? 'r' : '');
+  const war = !nat && !at && !!game.pwar[tkey(me, s)];
+  hero('Status', at ? 'Truce' : broke ? 'Truce broken' : nat ? (n.hostile ? 'At war' : 'At peace') : war ? 'At war' : 'Rival', at ? 'g' : broke || war || (nat && n.hostile) ? 'r' : '');
   if (broke) row('Broken by', broke === me ? 'you' : Cap(sideName(broke)), 'r');
   if (nat) row('People', fmtNum(n.people)); else row('People', fmtNum(myCountries(+s.slice(1)).reduce((a, c) => a + c.people, 0)));
   row('Strength', `you ${fmtNum(ys)} · them ${fmtNum(ts)}`, ys >= ts ? 'g' : 'r');
@@ -9411,6 +9421,8 @@ function cardRival(o, { row, note, button, warn, hero }) {
     const ask = game.offers.find(q => q.from === ME && 'p' + q.to === s), wait = (game.truceCool[me + '>' + s] || 0) - game.time;
     if (ask) warn(`Waiting for ${name} to answer: ${Math.ceil(ask.until - game.time)} s`);
     button(ask ? 'Truce offered' : wait > 0 ? `Offer truce (wait ${Math.ceil(wait)} s)` : 'Offer truce', 'truce', !ask && wait <= 0);
+    if (!nat && !war) button('Declare war', 'war');
+    else if (war) note('At war: your mortars fire at their weapons and cities in range, and theirs at yours.');
     note(nat ? 'A nation accepts if you are clearly stronger, or if it is not at war with you yet and you are evenly matched. It refuses for 3 minutes after you attack it.' : `${name} gets ${CFG.truce.answerSec} seconds to say yes or no.`);
   }
   return [Cap(name), at ? 'truce' : broke ? 'trucebroken' : 'truce', nat ? 'Nation' : 'Player'];
@@ -10214,6 +10226,7 @@ function applyAs(pid, cmd) {
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
         return f && (f.player ?? 0) === PID ? makeStation(f) : undefined;
       }
+      case 'war': return declareWar(cmd.to);        // declare war on a player ('p1'): mortars open fire
       case 'truce': return offerTruce(cmd.to);   // offer a truce to a nation ('n3') or a player ('p1')
       case 'truceAns': return Number.isInteger(cmd.from) ? answerTruce(cmd.from, !!cmd.yes) : undefined;
       case 'untruce': return breakTruce(cmd.to);
@@ -10995,6 +11008,7 @@ function buildMenu() {
     if (what === 'expand') act({ t: 'expand', n: o.n });
     else if (what === 'truce' && o.rival) act({ t: 'truce', to: o.rival });
     else if (what === 'untruce' && o.rival) act({ t: 'untruce', to: o.rival });
+    else if (what === 'war' && o.rival) act({ t: 'war', to: o.rival });
     else if (what === 'upgrade' && (o.type === 'settlement' || o.type === 'turret')) act({ t: 'upgrade', i: o.i });
     else if (what === 'supply') act({ t: 'supply', i: o.i, n: Number(btn.dataset.n) });
     else if (what === 'unsupply') act({ t: 'supply', i: o.i, n: null });
