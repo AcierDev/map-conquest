@@ -522,11 +522,21 @@ let lobbyUp = false;
   catch (e) { $('games').innerHTML = '<div class="empty">Could not reach the game list. Check your connection and reload.</div>'; return; }
   const room = lib.joinRoom({ appId: LOBBY_APP }, LOBBY_ROOM);
   const adAction = room.makeAction('ad');
-  adAction.onMessage = (ad) => {
+  // a world this device just left: never list that copy of it again (only a page opened after leaving counts)
+  let left = null;
+  const shut = new Map();                         // room -> the closed page's start time
+  try { left = JSON.parse(localStorage.getItem('mf-mp-left')); } catch (e) { /* */ }
+  adAction.onMessage = (ad, peer) => {
     if (!okAd(ad)) return;
-    if (ad.closed) { games.delete(ad.room); return renderGames(); }
+    if (ad.closed) { games.delete(ad.room); shut.set(ad.room, ad.opened || 0); return renderGames(); }
+    if (left && ad.room === left.room && !(ad.opened > left.opened)) return;
+    if (shut.has(ad.room) && !(ad.opened > shut.get(ad.room))) return;   // (a late message from a page that has closed)
     if (!firstSeen.has(ad.room)) firstSeen.set(ad.room, Date.now());
-    games.set(ad.room, { ad, at: Date.now() });
+    games.set(ad.room, { ad, at: Date.now(), peer });
+    renderGames();
+  };
+  room.onPeerLeave = peer => {                   // its page closed: gone at once, not after 15 s of silence
+    for (const [k, v] of games) if (v.peer === peer) games.delete(k);
     renderGames();
   };
   window.__lobby = { room, games };

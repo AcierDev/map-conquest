@@ -455,7 +455,15 @@ const NET = (() => {
     const send = target => { try { ad.send(card(), target ? { target } : undefined); } catch (e) { /* not connected yet */ } };
     lobby.onPeerJoin = peer => send(peer);         // someone opened the home page: show up right away
     setInterval(() => send(), 4000);
-    addEventListener('pagehide', () => { try { ad.send({ ...card(), closed: 1 }); } catch (e) { /* */ } });
+    // Leaving (or closing the tab): tell the home pages it's gone, drop out of the lobby (so they see us leave even if
+    // that last message doesn't make it), and note it here so this device's own home page won't list it any more.
+    S.lobbyClose = () => {
+      if (S.lobbyClosed) return; S.lobbyClosed = 1;
+      try { ad.send({ ...card(), closed: 1 }); } catch (e) { /* */ }
+      try { localStorage.setItem('mf-mp-left', JSON.stringify({ room: S.room, opened: Math.round(performance.timeOrigin) })); } catch (e) { /* */ }
+      setTimeout(() => { try { lobby.leave(); } catch (e) { /* */ } }, 150);
+    };
+    addEventListener('pagehide', () => S.lobbyClose());
     S.debug.lobby = lobby;
   }
   function sayHello(peer) {
@@ -611,7 +619,8 @@ const NET = (() => {
     const leave = () => {
       const others = S.role === 'host' ? members.size : 0;
       if (others && !confirm(`Leave the game? Your world runs on your screen, so ${others === 1 ? 'the friend' : `the ${others} friends`} playing in it will be cut off.`)) return;
-      location.href = '../';                       // (the game saves itself as the page closes)
+      if (S.lobbyClose) { S.lobbyClose(); setTimeout(() => { location.href = '../'; }, 250); }   // (off the joinable list first)
+      else location.href = '../';                  // (the game saves itself as the page closes)
     };
     const bar = document.getElementById('hudbtns'), home = document.querySelector('#tbar [data-act="home"]');
     if (bar) {                                     // Chat (also Enter), then Leave game
