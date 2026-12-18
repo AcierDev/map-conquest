@@ -10679,17 +10679,27 @@ function weaponReach(kind) {
   const silos = silosOf(kind);
   if (!silos.length) { reachUI[kind].on = false; return { show: false, wait: false }; }
   const st = reachUI[kind], margin = st.on ? 3 : 0, now = performance.now();
-  let pts;
-  if (TOUCH) { const [wx, wy] = toWorld(...aimScreen()); pts = { x0: wx, x1: wx, y0: wy, y1: wy }; }
-  else {
-    const cs = [toWorld(0, 0), toWorld(cw, 0), toWorld(0, ch), toWorld(cw, ch)];
-    pts = { x0: Math.min(...cs.map(c => c[0])), x1: Math.max(...cs.map(c => c[0])), y0: Math.min(...cs.map(c => c[1])), y1: Math.max(...cs.map(c => c[1])) };
-  }
+  // Everything in drawn-space (where things are on screen, before any Moon tile lookup): each silo, the ground of the
+  // body it stands on (your world's disk, or the Moon) and points of the screen. A silo counts when some point on
+  // screen is on its body's ground and within its range: so looking at the Moon, space or another planet shows
+  // nothing unless a silo up there reaches it. Locked onto a body (the Moon, a planet, the Sun), only silos on that
+  // body count, even when your world is a dot in the corner.
+  const F = moonFrame();
+  const sites = silos.filter(b => !cam.follow || (cam.follow === 'moon' && onMoon(b.i))).map(b => {
+    const x = b.i % W + 0.5, y = ((b.i / W) | 0) + 0.5, moon = y >= MOON_Y0;
+    const [wx, wy] = moon ? moonToWorld(x, y) : [x, y];
+    return { b, wx, wy, R: weaponOf(b).range + margin, gx: moon ? F.x : DISK.cx, gy: moon ? F.y : DISK.cy, gr: moon ? MOON.r : DISK.R };
+  });
+  const pts = [];
+  if (TOUCH) pts.push(toWorldRaw(...aimScreen()));
+  else for (let j = 0; j <= 18; j++) for (let k = 0; k <= 14; k++) pts.push(toWorldRaw(cw * j / 18, ch * k / 14));
   let reach = false, ready = false;
-  for (const b of silos) {
-    const [x, y] = tileCenter(b.i), R = weaponOf(b).range + margin;
-    const dx = Math.max(pts.x0 - x, 0, x - pts.x1), dy = Math.max(pts.y0 - y, 0, y - pts.y1);
-    if (dx * dx + dy * dy <= R * R) { reach = true; if ((b.ready || 0) <= game.time) ready = true; }
+  for (const o of sites) {
+    let hit = false;
+    for (const [px, py] of pts) {
+      if ((px - o.wx) ** 2 + (py - o.wy) ** 2 <= o.R * o.R && (px - o.gx) ** 2 + (py - o.gy) ** 2 <= o.gr * o.gr) { hit = true; break; }
+    }
+    if (hit) { reach = true; if ((o.b.ready || 0) <= game.time) { ready = true; break; } }
   }
   if (reach) { st.on = true; st.out = 0; }
   else if (st.on) { if (!st.out) st.out = now; else if (now - st.out > 500) st.on = false; }
