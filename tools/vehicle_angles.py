@@ -230,7 +230,25 @@ def wagon(load=True):
     return m
 
 
-MODELS = {'truck': truck, 'boat': boat, 'ship': ship, 'engine': engine, 'wagon': lambda: wagon(False), 'wagonFull': wagon}
+def crawler():
+    """the Moon's truck: a pressurised white cabin on two tracks, a window band and a red stripe"""
+    m = Model()
+    for s in (-5, 5):                                         # tracks
+        m.box(-8, 8, s - 1 if s < 0 else s, s if s < 0 else s + 1, 0, 2, '#2b3038')
+    m.box(-8, 8, -6, 6, 1, 1, '#4c535b')
+    m.paint(lambda f, s, z: abs(s) >= 10 and z in (1, 2, 3) and f % 3 == 0, '#6b737c')   # track links
+    m.box(-7, 7, -4, 4, 3, 7, '#eef0f2')                      # cabin
+    m.box(-6, 6, -3, 3, 8, 8, '#dfe3e6')                      # round roof
+    m.box(8, 8, -3, 3, 4, 6, '#2c4a6e')                       # front window
+    m.box(-6, -4, -1, 1, 9, 9, '#8d969e')                     # airlock hatch on top
+    m.paint(lambda f, s, z: abs(s) >= 8 and z in (11, 12) and -10 <= f <= 12 and f % 4 != 0, '#2c4a6e')   # window band
+    m.paint(lambda f, s, z: abs(s) >= 8 and z == 7, '#d64045')                     # stripe
+    m.paint(lambda f, s, z: f == 17 and z in (12, 13) and abs(s) <= 6, '#7fb3e6')   # windscreen glint
+    m.paint(lambda f, s, z: f == 17 and z == 8 and abs(s) in (5, 6), '#ffe58a')     # lamps
+    return m
+
+
+MODELS = {'truck': truck, 'crawler': crawler,'boat': boat, 'ship': ship, 'engine': engine, 'wagon': lambda: wagon(False), 'wagonFull': wagon}
 HEADS = [k * math.pi / 12 for k in range(24)]                # every 15 degrees: right, then round through down, left, up
 K = 2                                                        # pixels per voxel: 64x64 frames
 

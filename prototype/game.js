@@ -701,7 +701,7 @@ for (const name of ['blastS', 'blastM', 'blastA', 'scorch']) {
 // 15 degrees of heading on the screen), from facing right round through facing down. A vehicle wears the frame
 // nearest the way it's heading. `scale`: how much bigger than the old one-view sprite the frame is drawn, since the
 // model fills less of its square. Without the PNG the vehicle keeps its old turned sprite.
-const ANG = {}, ANG_SCALE = { truck: 1.6, boat: 1.55, ship: 1, engine: 1.55, wagon: 1.55, wagonFull: 1.55 };
+const ANG = {}, ANG_SCALE = { truck: 1.6, crawler: 1.6, boat: 1.55, ship: 1, engine: 1.55, wagon: 1.55, wagonFull: 1.55 };
 for (const name of Object.keys(ANG_SCALE)) {
   const img = new Image();
   img.onload = () => { ANG[name] = { img, n: img.height, frames: Math.max(1, Math.round(img.width / img.height)) }; };
@@ -1552,14 +1552,27 @@ const TITLE_TIERS = [
   { cap: 1000, forms: ['the Federation of {}', 'the {} Commonwealth', 'the Dominion of {}', 'the Union of {}'] },
   { cap: 5000, forms: ['the United States of {}', 'the {} Empire', 'the Grand Union of {}'] },
 ];
+// A colony on the Moon is named after a real crater or sea there, and grows Camp Tycho -> Tycho Base -> Tycho Station
+// -> Tycho City -> the Tycho Lunar Authority. Picked once, when it first has land (seeded: the same on every screen).
+const MOON_NAMES = ['Copernicus', 'Tycho', 'Kepler', 'Clavius', 'Plato', 'Aristarchus', 'Grimaldi', 'Archimedes', 'Shackleton',
+  'Eratosthenes', 'Tranquility', 'Serenity', 'Imbrium', 'Apollo', 'Hadley', 'Langrenus', 'Ptolemaeus', 'Gassendi', 'Petavius', 'Endymion'];
+const MOON_TIERS = [['Camp {}'], ['{} Base'], ['{} Station', '{} Outpost'], ['{} City', 'the {} Domes'], ['the {} Lunar Authority', 'Greater {}']];
+function moonName(c) {
+  const used = new Set(game.countries.filter(o => o !== c && o.moon).map(o => o.short));
+  const k = Math.floor(hash2(SEED, c.id + 1, 4343) * MOON_NAMES.length);
+  for (let j = 0; j < MOON_NAMES.length; j++) { const nm = MOON_NAMES[(k + j) % MOON_NAMES.length]; if (!used.has(nm)) return nm; }
+  return `${MOON_NAMES[k]} ${c.id}`;
+}
 function titleFor(c) {
   const T = TITLE_TIERS[c.tier], n = Math.max(1, c.tiles), g = c.geo;
+  if (c.moon) { const o = MOON_TIERS[c.tier]; return o[Math.floor(hash2(SEED, c.id * 7 + c.tier, 5151) * o.length)].replace('{}', c.short); }
   if (c.tier === 0) return `the Colony of ${c.short}`;
   const env = g.port || g.coast / n > 0.06 ? 'coast' : g.mtn / n > 0.4 ? 'mtn' : g.desert / n > 0.4 ? 'desert' : 'land';
   const opts = T.forms ? (env === 'coast' && T.coast ? [...T.forms, ...T.coast] : T.forms) : T[env];
   return opts[Math.floor(hash2(SEED, c.id * 7 + c.tier, 5151) * opts.length)].replace('{}', c.short);
 }
 function retitle(c, quiet) {
+  if (c.moon == null && c.tiles) { c.moon = c.ly >= MOON_Y0; if (c.moon) c.short = moonName(c); }   // (decided once, saved)
   const full = c.cap ?? c.capBase;                     // housing right now, powered part included
   let tier = c.tier;
   while (tier + 1 < TITLE_TIERS.length && full >= TITLE_TIERS[tier + 1].cap) tier++;
@@ -2219,7 +2232,7 @@ function buildRoads() {
       seen.add(key); made++;
       const at = [0];                              // distance along the road at each corner
       for (let q = 1; q < pts.length; q++) at.push(at[q - 1] + Math.abs(pts[q][0] - pts[q - 1][0]) + Math.abs(pts[q][1] - pts[q - 1][1]));
-      roads.push({ pts, at, len: at[at.length - 1], mine: pos[k][2] > 0, ph: hash2(b.i % 9973, S[j].i % 9973, 81) });
+      roads.push({ pts, at, len: at[at.length - 1], mine: pos[k][2] > 0, ph: hash2(b.i % 9973, S[j].i % 9973, 81), moon: onMoon(b.i) });
     }
   });
   roadsDirty = false; roadsAt = game.time;
@@ -2231,11 +2244,15 @@ function drawRoads(z) {
   ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
   for (const pass of [0, 1]) {                    // a dark edge first, then the pale road on top
     ctx.beginPath();
-    for (const r of roads) r.pts.forEach((q, k) => { const [sx, sy] = toScreen(q[0] + 0.5, q[1] + 0.5); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+    for (const r of roads) if (!r.moon) r.pts.forEach((q, k) => { const [sx, sy] = toScreen(q[0] + 0.5, q[1] + 0.5); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
     ctx.strokeStyle = pass ? 'rgba(216,200,160,0.92)' : 'rgba(50,42,30,0.55)'; ctx.lineWidth = pass ? w : w + 1.6; ctx.stroke();
   }
+  drawMoonTracks(z);
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
   if (z < 1.8) return;
+  const dt = clamp(game.time - MOON_DUST.t, 0, 0.1); MOON_DUST.t = game.time;
+  const dusty = z >= 5;
+  drawMoonDust(z, dt, dusty);
   for (const r of roads) {                        // trucks shuttling back and forth, turning at the corners
     if (r.len < 1) continue;
     const n = r.len > 22 ? 2 : 1;
@@ -2246,9 +2263,11 @@ function drawRoads(z) {
       const [x0, y0] = r.pts[q - 1], [x1, y1] = r.pts[q], f = (d - r.at[q - 1]) / Math.max(1e-6, r.at[q] - r.at[q - 1]);
       const [sx, sy] = toScreen(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5);
       if (sx < -20 || sy < -20 || sx > cw + 20 || sy > ch + 20) continue;
-      if (z >= CFG.detailZoom && ANG.truck) {
+      const kind = r.moon && ANG.crawler ? 'crawler' : 'truck';   // on the Moon: a crawler on tracks, kicking up dust
+      if (r.moon && dusty) kickDust(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5, Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0), dt);
+      if (z >= CFG.detailZoom && ANG[kind]) {
         const a = Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0);
-        drawAngled('truck', sx, sy, z * 1.15, screenAngle(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5, a));
+        drawAngled(kind, sx, sy, z * 1.15, screenAngle(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5, a));
       } else if (z >= CFG.detailZoom && RAS.truck) {
         const a = Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0), size = z * 1.15;
         ctx.save(); ctx.translate(sx, sy); ctx.rotate(a); if (Math.cos(a) < -0.5) ctx.scale(1, -1);
@@ -2259,6 +2278,68 @@ function drawRoads(z) {
         ctx.fillStyle = r.mine ? '#f2c14e' : '#ffffff'; ctx.fillRect(sx - p / 2, sy - p / 2, p, p);
       }
     }
+  }
+}
+// The Moon has no roads: a route there is two tyre tracks pressed into the dust, with a faint scuffed band between.
+// Its line pushed sideways by o tiles (square corners: both neighbours' normals added there), in Moon tiles.
+function roadSide(pts, o) {
+  return pts.map((p, q) => {
+    let nx = 0, ny = 0;
+    for (const [a, b] of [[q - 1, q], [q, q + 1]]) {
+      if (a < 0 || b >= pts.length) continue;
+      nx -= Math.sign(pts[b][1] - pts[a][1]); ny += Math.sign(pts[b][0] - pts[a][0]);
+    }
+    return [p[0] + 0.5 + nx * o, p[1] + 0.5 + ny * o];
+  });
+}
+function drawMoonTracks(z) {
+  const moon = roads.filter(r => r.moon);
+  if (!moon.length) return;
+  const line = (lines, col, width, dash) => {
+    ctx.beginPath();
+    for (const pts of lines) pts.forEach((q, k) => { const [sx, sy] = toScreen(q[0], q[1]); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+    if (dash) ctx.setLineDash(dash);
+    ctx.strokeStyle = col; ctx.lineWidth = width; ctx.stroke();
+    if (dash) ctx.setLineDash([]);
+  };
+  const mid = moon.map(r => roadSide(r.pts, 0));
+  if (z < 4) return line(mid, 'rgba(52,54,60,0.45)', Math.max(1, z * 0.3));      // far: one faint dark line
+  line(mid, 'rgba(190,190,196,0.10)', z * 0.62);                                  // scuffed band
+  const ruts = moon.flatMap(r => [roadSide(r.pts, -0.17), roadSide(r.pts, 0.17)]);
+  line(ruts, 'rgba(48,50,56,0.55)', Math.max(1, z * 0.075));
+  if (z >= 10) line(ruts, 'rgba(30,32,36,0.5)', z * 0.07, [z * 0.06, z * 0.12]);   // tread marks
+}
+// Moon dust behind the crawlers: grains thrown up in slow, high arcs that fall back (no air to hold them), drawn
+// on this screen only, in Moon tiles so they stay on the ground as it turns. Paused game: the dust waits too.
+const MOON_DUST = { list: [], t: 0 };
+function kickDust(x, y, a, dt) {
+  let n = 30 * dt;
+  while (n > 0 && MOON_DUST.list.length < 1500) {
+    if (n < 1 && Math.random() > n) break;
+    n--;
+    const back = a + Math.PI + (Math.random() - 0.5) * 1.1, sp = 0.4 + Math.random() * 0.9, side = (Math.random() - 0.5) * 0.5;
+    MOON_DUST.list.push({ x: x - Math.cos(a) * 0.35 - Math.sin(a) * side, y: y - Math.sin(a) * 0.35 + Math.cos(a) * side,
+      vx: Math.cos(back) * sp, vy: Math.sin(back) * sp, h: 0.05, vh: 0.9 + Math.random() * 1.3, down: -1, s: Math.random() });
+  }
+}
+function drawMoonDust(z, dt, show) {
+  const L = MOON_DUST.list;
+  if (!L.length) return;
+  let keep = 0;
+  for (const p of L) {
+    if (p.down < 0) { p.x += p.vx * dt; p.y += p.vy * dt; p.h += p.vh * dt; p.vh -= 1.62 * dt; if (p.h <= 0) { p.h = 0; p.down = 0; } }
+    else p.down += dt;
+    if (p.down < 0.6) L[keep++] = p;                // landed grains fade out
+  }
+  L.length = keep;
+  if (!show) return;
+  const g = Math.max(1, z * 0.1);
+  for (const p of L) {
+    const [sx, sy] = toScreen(p.x, p.y);
+    if (sx < -10 || sy < -10 || sx > cw + 10 || sy > ch + 10) continue;
+    const c = 200 + p.s * 30 | 0, s = p.s > 0.7 ? g * 1.6 : g;
+    ctx.fillStyle = `rgba(${c},${c - 2},${c - 8},${0.75 * (p.down < 0 ? 1 : 1 - p.down / 0.6)})`;
+    ctx.fillRect(sx - s / 2, sy - p.h * z * 0.85 - s / 2, s, s);
   }
 }
 
@@ -3549,7 +3630,10 @@ const CITY_MAX = () => CFG.settlement.levels.length;
 const cityLevel = b => clamp(b.up || 1, 1, CITY_MAX());
 const levelDef = lvl => CFG.settlement.levels[clamp(lvl, 1, CITY_MAX()) - 1];
 const settlementLevel = b => cityLevel(b) - 1;     // index into CFG.settlement.levels
-const cityName = b => levelDef(cityLevel(b)).name;
+// on the Moon a settlement's size has its own names: Landing, Outpost, Base, Dome City, Arcology, Moon Metropolis
+const MOON_LEVELS = ['Landing', 'Outpost', 'Base', 'Dome City', 'Arcology', 'Moon Metropolis'];
+const levelName = (lvl, i) => (i != null && onMoon(i) && MOON_LEVELS[clamp(lvl, 1, CITY_MAX()) - 1]) || levelDef(lvl).name;
+const cityName = b => levelName(cityLevel(b), b.i);
 const unpoweredHousing = lvl => Math.min(levelDef(lvl).housing, CFG.settlement.unpowered);
 const poweredHousing = lvl => Math.max(0, levelDef(lvl).housing - CFG.settlement.unpowered);   // only fills with power
 const zoneOf = b => levelDef(cityLevel(b)).zone;
@@ -3619,8 +3703,8 @@ function upgradeCity(b) {
   const c = countryAt(b.i);
   if (!c || b.type !== 'settlement') return;
   const lvl = cityLevel(b), step = upgradeStep(lvl), S = CFG.settlement;
-  if (!step) return toast(`A ${levelDef(lvl).name} is as big as a city gets`);
-  if (missingFor(step.cost, c)) return askFor(c, step.cost, `${levelDef(lvl + 1).name} upgrade`, tileCenter(b.i));   // the rest of the empire ships it in
+  if (!step) return toast(`A ${levelName(lvl, b.i)} is as big as a city gets`);
+  if (missingFor(step.cost, c)) return askFor(c, step.cost, `${levelName(lvl + 1, b.i)} upgrade`, tileCenter(b.i));   // the rest of the empire ships it in
   for (const [r, n] of Object.entries(step.cost)) c.res[r] -= n;
   noteSpend(c, step.cost);
   b.up = lvl + 1;
@@ -5089,7 +5173,7 @@ function saveGame() {
     const data = {
       v: SAVE_V, lv: 1, mv: game.moonV, seed: SEED, savedAt: Date.now(), time: game.time, active: game.active, peakPop: game.peakPop,
       sendPct: game.sendPct, unlocked: [...game.unlocked], hotbar: game.hotbar, barUsed: game.barUsed, useTick: game.useTick, seenTech: [...game.seenTech],
-      countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, alive: c.alive, mergedInto: c.mergedInto,
+      countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, moon: c.moon, alive: c.alive, mergedInto: c.mergedInto,
         people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
       nations: game.nations.map(n => ({ people: n.people, alive: n.alive, hostile: !!n.hostile, iron: n.iron ?? CFG.iron.aiStart, hitBy: n.hitBy || null })),
       truces: game.truces, truceCool: game.truceCool, truceBroken: game.truceBroken,
@@ -5121,7 +5205,7 @@ function loadGame(sv) {
   game.buildings = []; game.stations.length = 0; game.ports.length = 0; game.countries = []; game.ownedCount = 0;
   for (const sc of sv.countries) {
     const c = newCountry({ people: sc.people, res: sc.res, player: sc.player || 0 });   // (saves from before players: all yours)
-    Object.assign(c, { short: sc.short, full: sc.full, tier: sc.tier, alive: sc.alive, mergedInto: sc.mergedInto });
+    Object.assign(c, { short: sc.short, full: sc.full, tier: sc.tier, moon: sc.moon, alive: sc.alive, mergedInto: sc.mergedInto });
   }
   game.nations.forEach((n, k) => { const sn = sv.nations[k]; if (sn) { n.people = sn.people; n.alive = sn.alive; n.hostile = !!sn.hostile; if (sn.iron != null) n.iron = sn.iron; if (sn.hitBy) n.hitBy = sn.hitBy; } });
   game.truces = Array.isArray(sv.truces) ? sv.truces : []; game.truceCool = sv.truceCool || {}; game.truceBroken = sv.truceBroken || {}; game.offers = [];   // (saves from before truces: none)
@@ -9298,7 +9382,7 @@ function reloadRows(b, { row, bar }) {
 function upgradePanel(b, c) {
   const lvl = cityLevel(b), step = upgradeStep(lvl), S = CFG.settlement;
   const ic = l => SVG[settleSprite(b, l - 1)] || '';
-  if (!step) return `<div class="upg max"><div class="upg-lv">${ic(lvl)}<span>${levelDef(lvl).name}</span></div><div class="upg-maxt">As big as a city gets</div></div>`;
+  if (!step) return `<div class="upg max"><div class="upg-lv">${ic(lvl)}<span>${levelName(lvl, b.i)}</span></div><div class="upg-maxt">As big as a city gets</div></div>`;
   const A = levelDef(lvl), B = levelDef(lvl + 1), miss = missingFor(step.cost, c);
   const chips = Object.entries(step.cost).filter(([, n]) => n > 0).map(([r, n]) => {
     const have = Math.floor(c.res[r] || 0);
@@ -9306,9 +9390,9 @@ function upgradePanel(b, c) {
   }).join('');
   const gains = [`+${fmtNum(step.add)} homes`, `Zone ${A.zone} → ${B.zone} tiles`, `${+(B.store / A.store).toFixed(1)}× storage`];
   if (step.pow) gains.push(`Needs ${fmtNum(step.pow / S.perMW)} MW`);
-  const label = miss ? `Need ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} more ${miss} · ask your empire` : `Upgrade to ${B.name}`;
+  const label = miss ? `Need ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} more ${miss} · ask your empire` : `Upgrade to ${levelName(lvl + 1, b.i)}`;
   return `<div class="upg${miss ? '' : ' ready'}">
-    <div class="upg-h"><div class="upg-lv">${ic(lvl)}<span>${A.name}</span></div><div class="upg-ar">➜</div><div class="upg-lv to">${ic(lvl + 1)}<span>${B.name}</span></div></div>
+    <div class="upg-h"><div class="upg-lv">${ic(lvl)}<span>${levelName(lvl, b.i)}</span></div><div class="upg-ar">➜</div><div class="upg-lv to">${ic(lvl + 1)}<span>${levelName(lvl + 1, b.i)}</span></div></div>
     <div class="upg-gain">${gains.map(g => `<span>${g}</span>`).join('')}</div>
     <div class="upg-cost">${chips}</div>
     <button class="upg-go" data-act="upgrade">${label}</button>
@@ -9373,7 +9457,7 @@ function cardBuilding(b, ui) {
     }
     raw(`<div class="ichips"><span>Protects ${D.zone} tiles</span><span>Stores ${fmtNum(ST.wood.city * D.store * hpShare(b))} wood and stone</span></div>`);
     raw(upgradePanel(b, c));
-    return [D.name, settleSprite(b, lvl - 1), c.full];
+    return [levelName(lvl, b.i), settleSprite(b, lvl - 1), c.full];
   }
   const M = c.mw || { gen: 0, max: 0, need: 0 };
   switch (b.type) {
@@ -9598,7 +9682,7 @@ function compactCard(o) {
     const step = mine && upgradeStep(lvl);
     if (step) {
       const miss = missingFor(step.cost, c);
-      button(miss ? `Ask for ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} ${miss}` : `Upgrade to ${levelDef(lvl + 1).name}`, 'upgrade', miss ? 'ask' : 'gold', costChips(step.cost, c));
+      button(miss ? `Ask for ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} ${miss}` : `Upgrade to ${levelName(lvl + 1, b.i)}`, 'upgrade', miss ? 'ask' : 'gold', costChips(step.cost, c));
     }
   } else {
     const def = CFG.buildings[b.type], M = c.mw || { gen: 0, max: 0, need: 0 };
@@ -9739,7 +9823,7 @@ function drawVehicle(e, z) {
       const t = idx(Math.floor(ex), Math.floor(ey)), land = biome[t] === OCEAN ? 'grass' : landKey(t);
       drawDust(sx - hdx * size * 0.3, sy - hdy * size * 0.2 + size * 0.15, hdx, hdy, size, clamp(sp / top, 0, 1), DUST[land] || DUST.grass);
     }
-    drawAngled(e.kind, sx, sy, size, sa);
+    drawAngled(e.kind === 'truck' && ANG.crawler && onMoon(idx(Math.floor(ex), Math.floor(ey))) ? 'crawler' : e.kind, sx, sy, size, sa);   // (on the Moon a crawler)
   } else {
   ctx.save(); ctx.rotate(e.a);
   ctx.beginPath(); ctx.moveTo(size * 0.82, 0); ctx.lineTo(size * 0.62, -size * 0.13); ctx.lineTo(size * 0.62, size * 0.13); ctx.closePath();
