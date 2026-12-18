@@ -868,3 +868,11 @@ body.picking #bottom,body.picking #tbar,body.picking #inspect,body.picking #mtab
 }
 /* Fire / Nuke while every silo that could reach is reloading: still there, dimmed */
 #tbar button.wait { opacity: 0.5; filter: saturate(0.5); }
+
+/* A save that won't load: kept, with Retry / Download save / New map on the loading screen (showSaveRecovery in game.js) */
+#save-note.failed { color: #ff877e; }
+#loading:has(.save-recovery) { z-index: 100; }
+.save-recovery { max-width: 420px; padding: 20px; text-align: center; line-height: 1.5; color: var(--dim); }
+.save-recovery h2 { margin: 0 0 6px; color: #f1f5fc; }
+.save-recovery button { margin: 4px; padding: 10px 14px; border: 0; border-radius: 8px; background: #26364e; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+#save-retry { background: var(--accent); color: #222; }

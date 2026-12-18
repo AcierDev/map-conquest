@@ -864,7 +864,17 @@ const params = new URLSearchParams(location.search);
 // autosave lives in this browser (localStorage). Opening the game without ?seed= resumes it.
 const SAVE_KEY = 'map-factory-save-v1';
 const SAVE_V = 4;                               // v2: settlements replaced houses; v3: polar ice reshaped the map; v4: people live in cities
-const SAVED = (() => { try { const v = JSON.parse(localStorage.getItem(SAVE_KEY)); return v && v.v === SAVE_V ? v : null; } catch (e) { return null; } })();
+// A save that is there but can't be read (broken, or from an older version) is never deleted or written over on its
+// own: start() shows a recovery screen instead (showSaveRecovery), with Retry, Download save and New map.
+let unreadableSave = false, saveFailed = false;
+const SAVED = (() => {
+  let raw;
+  try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return null; }   // storage blocked: no save
+  if (raw === null) return null;
+  try { const v = JSON.parse(raw); if (v && v.v === SAVE_V && Number.isSafeInteger(v.seed)) return v; } catch (e) { /* recovery screen */ }
+  unreadableSave = true;
+  return null;
+})();
 const SEED = params.has('seed') ? (parseInt(params.get('seed'), 10) || 1) : SAVED ? SAVED.seed : ((Math.random() * 1e6) | 0);
 const RESUME = SAVED && SAVED.seed === SEED && !params.has('join') ? SAVED : null;   // (joining a friend's world: theirs, not yours)
 // The map grid: your world's CFG.mapH rows, then a square of rows for the Moon's own tiles. A Moon tile keeps its
@@ -3842,6 +3852,8 @@ function drawFlights(z) {
 let stationCount = 0;
 const stationCap = st => CFG.station.cap * st.level;
 const shownOrbit = st => [st.x + st.vx * lead, st.y + st.vy * lead];
+// whose a space station is: the player who made it (stations from before that was kept go by their home country)
+const stationPlayer = st => st.player ?? game.countries[st.home ?? -1]?.player ?? 0;
 function makeStation(f) {
   if (!f || !f.orbit) return toast('Get the rocket into a stable orbit first (periapsis above the air)');
   let home = liveCountry(f.home ?? -1), pad = f.pad != null ? buildingAt(f.pad) : null;
@@ -6041,67 +6053,97 @@ function sendLinkCheat() {
   setTimeout(go, NET.on ? 3000 : 800);
 }
 // what a building remembers across a reload besides where it is: its tallies, and a launch pad's rocket and pause
-const KEPT = ['shots', 'stops', 'killed', 'rocket', 'paused', 'supply', 'launch', 'up', 'pop', 'garrison', 'harm', 'ship'];
+// (rd: a weapon's reload length, for its reload bar; dmg: damage still mending; lvl: a turret's upgrades; hitAt: when a city was last hit)
+const KEPT = ['shots', 'stops', 'killed', 'rd', 'dmg', 'lvl', 'hitAt', 'rocket', 'paused', 'supply', 'launch', 'up', 'pop', 'garrison', 'harm', 'ship'];
 function keptState(b) {
   let out = null;
   for (const k of KEPT) if (b[k]) (out || (out = {}))[k] = k === 'rocket' ? { iron: b.rocket.iron, fuel: b.rocket.fuel } : k === 'ship' ? { ...b.ship } : b[k];
   return out;
+}
+// territory as runs of one code per tile: 0 = nobody, +k = country k-1 (its player is saved with it), -k = AI nation k-1.
+// A tight loop over a million tiles is nearly all of the save's cost, so stretches of 16 unclaimed tiles are skipped in one
+// go (read 4 at a time through 32-bit views of the two ownership maps): the runs come out exactly as a tile-by-tile scan's.
+function territoryRuns() {
+  const runs = [], o = owner, co = countryOf, ai = aiOf;
+  const o32 = o.BYTES_PER_ELEMENT === 1 && o.byteOffset % 4 === 0 ? new Uint32Array(o.buffer, o.byteOffset, N >> 2) : null;
+  const a32 = ai.BYTES_PER_ELEMENT === 1 && ai.byteOffset % 4 === 0 ? new Uint32Array(ai.buffer, ai.byteOffset, N >> 2) : null;
+  let prev = 0, count = 0;
+  for (let i = 0; i < N;) {
+    if (!prev && o32 && a32 && (i & 3) === 0 && i + 16 <= N) {
+      const k = i >> 2;
+      if (!(o32[k] | o32[k + 1] | o32[k + 2] | o32[k + 3] | a32[k] | a32[k + 1] | a32[k + 2] | a32[k + 3])) { count += 16; i += 16; continue; }
+    }
+    const end = Math.min(N, i + 16);
+    for (; i < end; i++) {
+      const v = o[i] ? co[i] + 1 : 0 - ai[i];
+      if (v === prev) { count++; continue; }
+      if (count) runs.push(prev, count);
+      prev = v; count = 1;
+    }
+  }
+  runs.push(prev, count);
+  return runs;
 }
 function saveGame() {
   if (noSave || !game.started) return;
   try {
     // territory as runs of one code per tile: 0 = nobody, +k = country k-1 (its player is saved with it), -k = AI nation k-1
     // (a tight loop over a million tiles: this is nearly all of the save's cost, so keep it lean)
-    const runs = [], o = owner, co = countryOf, ai = aiOf;
-    let prev = 0, count = 0;
-    for (let i = 0; i < N; i++) {
-      const v = o[i] ? co[i] + 1 : 0 - ai[i];
-      if (v === prev) { count++; continue; }
-      if (count) runs.push(prev, count);
-      prev = v; count = 1;
-    }
-    runs.push(prev, count);
+    const runs = territoryRuns();
     // people and supplies still out on a push or expedition go back home in the save
     const back = game.countries.map(() => ({ people: 0, wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }));
     for (const q of game.pushes) { const c = liveCountry(q.country); if (c) back[c.id].people += q.budget; }
-    for (const e of game.expeditions) { const c = liveCountry(e.from); if (c) { back[c.id].people += e.n; for (const r in e.kit) back[c.id][r] += e.kit[r]; } }
+    for (const e of game.expeditions) { if (e.done) continue; const c = liveCountry(e.from); if (c) { back[c.id].people += e.n; for (const r in e.kit) back[c.id][r] += e.kit[r]; } }
     const data = {
       v: SAVE_V, lv: 1, mv: game.moonV, seed: SEED, savedAt: Date.now(), time: game.time, active: game.active, peakPop: game.peakPop,
       sendPct: game.sendPct, unlocked: [...game.unlocked], hotbar: game.hotbar, barUsed: game.barUsed, useTick: game.useTick, moonBar: game.moonBar, moonUsed: game.moonUsed, seenTech: [...game.seenTech],
-      countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, moon: c.moon, alive: c.alive, mergedInto: c.mergedInto,
+      countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, moon: c.moon, ask: c.ask, used: c.used, alive: c.alive, mergedInto: c.mergedInto,
         people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
       nations: game.nations.map(n => ({ people: n.people, alive: n.alive, hostile: !!n.hostile, iron: n.iron ?? CFG.iron.aiStart, hitBy: n.hitBy || null })),
       truces: game.truces, truceCool: game.truceCool, truceBroken: game.truceBroken, pwar: game.pwar,
       buildings: game.buildings.map(b => { const x = keptState(b); return x ? [b.i, b.type, b.ready || 0, x] : [b.i, b.type, b.ready || 0]; }),
-      links: game.links.map(L => ({ kind: L.kind, a: L.a, b: L.b, path: L.path, t: L.t, dir: L.dir, cargo: L.cargo || null, to: L.to ?? -1, out: L.out || null })),
+      links: game.links.map(L => ({ kind: L.kind, a: L.a, b: L.b, path: L.path, t: L.t, dir: L.dir, cargo: L.cargo || null, to: L.to ?? -1, out: L.out || null, wait: L.wait })),
       routes: game.routes,
+      missiles: game.missiles.filter(m => !m.done),
       bridges: game.bridges.map(br => [br.s, br.b, br.len, br.tiles]),
       rockets: game.buildings.filter(b => b.type === 'pad' && (b.rocket || b.paused)).map(b => [b.i, b.rocket ? b.rocket.iron : -1, b.rocket ? b.rocket.fuel : 0, b.paused ? 1 : 0]),
       flights: game.flights.filter(f => !f.done).map(f => [f.x, f.y, f.vx, f.vy, f.a, f.fuel, f.landed ? 1 : 0, f.everOrbit ? 1 : 0, f.n, f.throttle, f.pad ?? null, f.home ?? null,
         f.over || 0, f.h || 0, f.vh || 0, f.gx ?? null, f.gy ?? null, f.gvx || 0, f.gvy || 0, f.left ? 1 : 0, f.crew || 0, f.kit || null,
-        f.ship ? [f.sn, f.hp ?? 1, f.dock ?? null, +(f.heat || 0).toFixed(3)] : null]),
-      orbitals: game.orbitals.map(st => [st.n, st.x, st.y, st.vx, st.vy, st.home, st.pad, st.people, st.level, st.res.wood, st.res.stone, st.res.iron, st.runs]),
+        f.ship ? [f.sn, f.hp ?? 1, f.dock ?? null, f.heat || 0, f.hot ? 1 : 0] : null, f.player ?? 0]),
+      orbitals: game.orbitals.map(st => [st.n, st.x, st.y, st.vx, st.vy, st.home, st.pad, st.people, st.level, st.res.wood, st.res.stone, st.res.iron, st.runs, stationPlayer(st)]),
       supplyRuns: game.supplyRuns.map(r => [r.st, r.t, r.T, r.fx, r.fy, r.cargo.people, r.cargo.wood, r.cargo.stone, r.cargo.iron]),
-      runs, cam: { x: cam.x, y: cam.y, zoom: cam.zoom },
+      runs, cam: { x: cam.x, y: cam.y, zoom: cam.zoom, follow: cam.follow, offX: cam.offX, offY: cam.offY, a0: cam.a0 },
       players: game.players || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null, boiled: game.boiled || null, moonIn: game.moonIn || null, shipN: game.shipN || 0,   // a shared world's players
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     game.savedAt = game.time;
-  } catch (e) { console.warn('Autosave failed', e); }
+    saveFailed = false;
+  } catch (e) {                                    // (storage full or blocked: say so once, and the top bar shows FAILED)
+    if (!saveFailed) { console.warn('Autosave failed', e); toast('Autosave failed: check this browser\'s storage before closing the game.', { alert: true }); }
+    saveFailed = true;
+  }
 }
 // lay a save over the freshly generated (same seed, so same) world
 function loadGame(sv) {
   // refuse a save that doesn't fit this version of the game (map size, building types), before touching anything
-  let tiles = (sv.runs || []).reduce((a, v, k) => (k % 2 ? a + v : a), 0);
+  if (!Array.isArray(sv.runs) || sv.runs.length % 2 || !Array.isArray(sv.countries)) throw new Error('save has no readable territory');
+  let tiles = 0;
+  for (let k = 0; k < sv.runs.length; k += 2) {
+    const v = sv.runs[k], n = sv.runs[k + 1];
+    if (!Number.isInteger(n) || n <= 0 || !Number.isInteger(v) || v > sv.countries.length || v < -game.nations.length) throw new Error('save has a broken territory run');
+    tiles += n;
+  }
   if (tiles === ND) { sv.runs.push(0, N - ND); tiles = N; }   // (saved before the Moon had tiles: its rows are nobody's)
-  if (tiles !== N || !Array.isArray(sv.countries) || !sv.countries.length || !Array.isArray(sv.links) ||
-      !Array.isArray(sv.buildings) || sv.buildings.some(b => !CFG.buildings[b[1]])) throw new Error('save does not fit this version');
+  if (!Number.isFinite(sv.time) || tiles !== N || !sv.countries.length || !Array.isArray(sv.links) || !Array.isArray(sv.buildings) ||
+      sv.buildings.some(b => !Array.isArray(b) || !Number.isInteger(b[0]) || b[0] < 0 || b[0] >= N || !CFG.buildings[b[1]])) throw new Error('save does not fit this version');
   matchMoon(sv.mv);                                // (saved before the Moon's ores moved: its old ones)
   owner.fill(0); countryOf.fill(-1); aiOf.fill(0); building.fill(0); frontier.clear(); pfront.clear();
   game.buildings = []; game.stations.length = 0; game.ports.length = 0; game.countries = []; game.ownedCount = 0;
   for (const sc of sv.countries) {
     const c = newCountry({ people: sc.people, res: sc.res, player: sc.player || 0 });   // (saves from before players: all yours)
     Object.assign(c, { short: sc.short, full: sc.full, tier: sc.tier, moon: sc.moon, alive: sc.alive, mergedInto: sc.mergedInto });
+    if (sc.ask) c.ask = sc.ask;                    // (supply requests and use tallies: saves from before them have none)
+    if (sc.used) c.used = sc.used;
   }
   game.nations.forEach((n, k) => { const sn = sv.nations[k]; if (sn) { n.people = sn.people; n.alive = sn.alive; n.hostile = !!sn.hostile; if (sn.iron != null) n.iron = sn.iron; if (sn.hitBy) n.hitBy = sn.hitBy; } });
   game.truces = Array.isArray(sv.truces) ? sv.truces : []; game.truceCool = sv.truceCool || {}; game.truceBroken = sv.truceBroken || {}; game.pwar = sv.pwar || {}; game.offers = [];   // (saves from before truces: none)
@@ -6125,16 +6167,16 @@ function loadGame(sv) {
     for (const b of game.buildings) if ((b.type === 'burner' || b.type === 'solar') && owner[b.i]) powered.add(countryOf[b.i]);
     for (const b of game.buildings) if (b.type === 'settlement' && owner[b.i] && powered.has(countryOf[b.i])) b.up = 2;
   }
-  game.orbitals = (sv.orbitals || []).map(([n, x, y, vx, vy, home, pad, people, level, wood, stone, iron, runs]) =>
-    ({ orbital: true, n, x, y, vx, vy, home, pad, people, level, res: { wood, stone, iron }, runs, a: 0 }));
+  game.orbitals = (sv.orbitals || []).map(([n, x, y, vx, vy, home, pad, people, level, wood, stone, iron, runs, player]) =>   // (player: saves from before it go by home)
+    ({ orbital: true, player: player ?? game.countries[home ?? -1]?.player ?? 0, n, x, y, vx, vy, home, pad, people, level, res: { wood, stone, iron }, runs, a: 0 }));
   stationCount = Math.max(0, ...game.orbitals.map(st => st.n));
   game.supplyRuns = (sv.supplyRuns || []).map(([st, t, T, fx, fy, people, wood, stone, iron]) => ({ st, t, T, fx, fy, cargo: { people, wood, stone, iron } }));
-  game.flights = (sv.flights || []).map(([x, y, vx, vy, a, fuel, landed, everOrbit, n, throttle, pad, home, over, h, vh, gx, gy, gvx, gvy, left, crew, kit, sh]) => {
+  game.flights = (sv.flights || []).map(([x, y, vx, vy, a, fuel, landed, everOrbit, n, throttle, pad, home, over, h, vh, gx, gy, gvx, gvy, left, crew, kit, sh, player]) => {
     const inside = Math.hypot(x - DISK.cx, y - DISK.cy) < DISK.R;
     if (over == null) { over = inside ? FLY_HOME : 0; h = landed ? 0 : inside ? 30 : 0; vh = 0; }   // (saved before rockets flew over the ground)
     return { x, y, vx, vy, a, fuel, throttle: throttle ?? 1, engine: false, pad, home, over, h, vh, gx, gy, gvx, gvy, crew: crew || 0, kit: kit || { wood: 0, stone: 0, iron: 0 },
       landed: !!landed, left: left != null ? !!left : !inside, orbit: false, everOrbit: !!everOrbit, t: 10, trail: [[x, y]], n: n || ++rocketCount,
-      player: liveCountry(home ?? -1)?.player ?? 0, ...(sh ? { ship: true, sn: sh[0], hp: sh[1], dock: sh[2], heat: sh[3] || 0 } : {}) };
+      player: player ?? game.countries[home ?? -1]?.player ?? 0, ...(sh ? { ship: true, sn: sh[0], hp: sh[1], dock: sh[2], heat: sh[3] || 0, hot: !!sh[4] } : {}) };
   });
   rocketCount = Math.max(rocketCount, ...game.flights.map(f => f.n), 0);
   for (const [bi, iron, fuel, paused] of sv.rockets || []) {   // rockets being built or waiting on their pads
@@ -6144,6 +6186,8 @@ function loadGame(sv) {
     if (paused) b.paused = true;
   }
   game.links = sv.links;
+  game.missiles = Array.isArray(sv.missiles) ? sv.missiles : [];   // shots still in the air (saves from before: none)
+  for (const m of game.missiles) if (m.ship != null) rocketCount = Math.max(rocketCount, m.ship);   // (its target ship may be gone)
   game.routes = Array.isArray(sv.routes) ? sv.routes : [];
   clearBridges();
   for (const [s, b, len, tiles] of sv.bridges || []) addBridge({ s, b, len, tiles });
@@ -6185,16 +6229,37 @@ function loadGame(sv) {
   game.moonIn = Array.isArray(sv.moonIn) ? sv.moonIn : [];
   game.shipN = Math.max(sv.shipN || 0, ...game.buildings.map(b => (b.ship && b.ship.n) || 0));
   scarCraters();                                   // the nuked wasteland, and the deposits it took
-  if (sv.players) { game.players = sv.players; game.peaks = sv.peaks || [sv.peakPop]; game.rs = sv.rs || 1; }
+  if (sv.players) { game.players = sv.players; game.peaks = sv.peaks || [sv.peakPop]; game.rs = sv.rs ?? 1; }
   scanNationTiles();
   buildFronts();
   recomputeNetwork();
   fillLayer.img.data.fill(0); borderLayer.img.data.fill(0);
   for (let t = 0; t < N; t++) if (owner[t] || aiOf[t]) paintTerr(t);
   markDirty(fillLayer, 0, 0); markDirty(fillLayer, W - 1, H - 1); markDirty(borderLayer, 0, 0); markDirty(borderLayer, W - 1, H - 1);
-  if (!game.countries.some(c => c.alive && c.tiles)) throw new Error('save has no living country');
-  if (sv.cam) Object.assign(cam, sv.cam);
+  // (a world whose last country has fallen still loads: you can watch it, or rejoin a shared one)
+  if (sv.cam) { Object.assign(cam, sv.cam); applyFollow(); }   // (the camera lock on the Moon or a planet too)
   game.savedAt = game.time;
+}
+// The save is there but won't load: never write over it. Say so, with Retry, Download save (a copy to keep) and New map.
+function showSaveRecovery() {
+  noSave = true;
+  const ld = $('loading');
+  if (!ld) return;
+  ld.innerHTML = `<div class="save-recovery" role="alert"><h2>Couldn't load your world</h2>
+    <p>Your save is still in this browser. Retry, or download a copy to keep, before starting a new map.</p>
+    <button id="save-retry">Retry</button><button id="save-backup">Download save</button><button id="save-new">New map</button></div>`;
+  $('save-retry').onclick = () => location.reload();
+  $('save-backup').onclick = () => {
+    let raw = null;
+    try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { /* storage blocked */ }
+    if (raw == null) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
+    a.download = `map-conquest-save.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  };
+  $('save-new').onclick = () => { if (confirm('Start a new map? This deletes your saved world.')) newGame(); };
 }
 function newGame() {
   noSave = true;                                   // don't let the unload autosave bring the old game back
@@ -12900,7 +12965,8 @@ function updateHud() {
   $('rate-power').classList.toggle('neg', short || cityShort);
   $('val-terr').textContent = (game.ownedCount / game.landTiles * 100).toFixed(1) + '%';
   $('val-time').textContent = fmtTime(game.time);
-  $('save-note').textContent = game.savedAt != null && game.time - game.savedAt < 2.5 ? 'SAVED' : '';
+  $('save-note').textContent = saveFailed ? 'FAILED' : game.savedAt != null && game.time - game.savedAt < 2.5 ? 'SAVED' : '';
+  $('save-note').classList.toggle('failed', saveFailed);
   $('val-view').textContent = cam.follow ? (mapStage === 3 ? 'Solar system' : LOCK[cam.follow].short)
     : cam.zoom < orbitZoom() * 0.6 ? 'Solar' : cam.zoom >= CFG.detailZoom ? 'Detail' : cam.zoom >= CFG.cityZoom ? 'Region'
     : cam.zoom > fitZoom() * 0.8 ? 'Map' : 'Orbit';
@@ -13761,6 +13827,7 @@ function init() {
 }
 
 function start() {
+  if (unreadableSave && !params.has('join')) return showSaveRecovery();
   const t0 = performance.now();
   generateWorld();
   paintTerrain();
@@ -13772,12 +13839,9 @@ function start() {
   cam.x = spawn.x + 0.5; cam.y = spawn.y + 0.5;
   if (RESUME) {
     try { loadGame(RESUME); }
-    catch (e) {                                     // a save from an incompatible version: drop it and start this map fresh
-      console.warn('Could not load the save; starting fresh', e);
-      noSave = true;
-      try { localStorage.removeItem(SAVE_KEY); } catch (e2) { /* storage blocked */ }
-      location.reload();
-      return;
+    catch (e) {                                     // a save that won't load: keep it, and offer Retry / Download / New map
+      console.warn('Could not load the save', e);
+      return showSaveRecovery();
     }
   }
   if (['garrison', 'cheat', 'name', 'fresh'].some(k => params.has(k))) sendLinkCheat();
