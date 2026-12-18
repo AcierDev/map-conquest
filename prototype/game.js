@@ -10506,6 +10506,38 @@ function updateHaltButtons() {
   const on = myPushes();
   const el = $('haltbtn'); if (el.hidden !== !on) el.hidden = !on;
 }
+// Fire and Nuke show only when a silo of that kind could hit what you're looking at: on phones the crosshair's spot
+// (40% down the screen), on computers anywhere on the visible map (aiming follows the mouse there). A silo that's
+// reloading still counts: the button stays, dimmed, so it doesn't blink away after every shot. While you're aiming
+// that weapon the button always stays (it stops aiming). To stop it flickering at the edge of the range, it comes
+// back as soon as you're in reach but goes only once you're 3 tiles past it for half a second.
+const reachUI = { missile: { on: false, out: 0 }, nuke: { on: false, out: 0 } };
+function weaponReach(kind) {
+  const silos = silosOf(kind);
+  if (!silos.length) { reachUI[kind].on = false; return { show: false, wait: false }; }
+  const st = reachUI[kind], margin = st.on ? 3 : 0, now = performance.now();
+  let pts;
+  if (TOUCH) { const [wx, wy] = toWorld(...aimScreen()); pts = { x0: wx, x1: wx, y0: wy, y1: wy }; }
+  else {
+    const cs = [toWorld(0, 0), toWorld(cw, 0), toWorld(0, ch), toWorld(cw, ch)];
+    pts = { x0: Math.min(...cs.map(c => c[0])), x1: Math.max(...cs.map(c => c[0])), y0: Math.min(...cs.map(c => c[1])), y1: Math.max(...cs.map(c => c[1])) };
+  }
+  let reach = false, ready = false;
+  for (const b of silos) {
+    const [x, y] = tileCenter(b.i), R = weaponOf(b).range + margin;
+    const dx = Math.max(pts.x0 - x, 0, x - pts.x1), dy = Math.max(pts.y0 - y, 0, y - pts.y1);
+    if (dx * dx + dy * dy <= R * R) { reach = true; if ((b.ready || 0) <= game.time) ready = true; }
+  }
+  if (reach) { st.on = true; st.out = 0; }
+  else if (st.on) { if (!st.out) st.out = now; else if (now - st.out > 500) st.on = false; }
+  return { show: st.on, wait: st.on && reach && !ready };
+}
+function setAimButton(id, show, wait) {
+  for (const el of document.querySelectorAll(`#tbar [data-act="${id}"]`)) {
+    if (el.hidden !== !show) el.hidden = !show;
+    if (el.classList.contains('wait') !== wait) el.classList.toggle('wait', wait);
+  }
+}
 // computers: Fire, Nuke and Drive in a column at the right, under Build / Chat / Leave game, each only while it makes
 // sense (the keys F, K and X still work)
 function updatePcButtons() {
@@ -10514,8 +10546,9 @@ function updatePcButtons() {
   if (topH !== barH.top) { barH.top = topH; document.body.style.setProperty('--top-h', topH + 'px'); }
   const show = (id, on) => { const el = document.querySelector(`#tbar [data-act="${id}"]`); if (el && el.hidden !== !on) el.hidden = !on; };
   const nuking = !!game.aiming && game.aimKind === 'nuke', firing = !!game.aiming && !nuking;
-  show('fire', firing || silosOf('missile').length > 0);
-  show('nuke', nuking || silosOf('nuke').length > 0);
+  const rm = weaponReach('missile'), rn = weaponReach('nuke');
+  setAimButton('fire', firing || rm.show, !firing && rm.wait);
+  setAimButton('nuke', nuking || rn.show, !nuking && rn.wait);
   show('drive', !game.driving && !game.flying && (game.expeditions.some(e => !e.auto && !e.done) || game.flights.some(f => !f.done)));
   show('cancel', false);
   const f = document.querySelector('#tbar [data-act="fire"]'), n = document.querySelector('#tbar [data-act="nuke"]');
@@ -10548,8 +10581,9 @@ function updateTouchButtons() {
   if (tbarB !== barH.tbar) { barH.tbar = tbarB; document.body.style.setProperty('--tbar-b', tbarB + 'px'); }
   const show = (id, on) => { for (const el of document.querySelectorAll(`[data-act="${id}"]`)) if (el.hidden !== !on) el.hidden = !on; };
   const anyOut = game.expeditions.some(e => !e.auto && !e.done) || game.flights.some(f => !f.done);
-  show('fire', game.aiming || silosOf('missile').length > 0);
-  show('nuke', silosOf('nuke').length > 0);
+  const rm = weaponReach('missile'), rn = weaponReach('nuke'), firing = !!game.aiming && game.aimKind !== 'nuke', nuking = !!game.aiming && game.aimKind === 'nuke';
+  setAimButton('fire', firing || rm.show, !firing && rm.wait);
+  setAimButton('nuke', nuking || rn.show, !nuking && rn.wait);
   show('drive', anyOut && !game.driving && !game.flying);
   show('cancel', !!(game.tool || game.aiming || blueprint || cam.follow || menuOpen));
   show('next', myCountries().filter(c => c.tiles).length > 1);
