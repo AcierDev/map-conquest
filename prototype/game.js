@@ -10287,6 +10287,7 @@ function drawRings(z) {
 }
 // open (or close, with null) a card
 function inspect(o) {
+  if (o && o.rival && o !== inspected) { o.wasAt = undefined; o.sentAt = 0; o.calmUntil = 0; }   // (a rival's card starts fresh)
   inspected = kindOf(o) === 'flight' ? null : o;   // a rocket has its own readout while you fly it
   updateInspect();
   if (inspected && innerWidth <= 760) keepAboveCard(inspected);
@@ -10337,19 +10338,40 @@ function updateInspect() {
   if (cc) {
     const ist = el.querySelector('.istats'), iac = el.querySelector('.iact');
     if (ist.dataset.html !== cc.stats) { ist.innerHTML = cc.stats; ist.dataset.html = cc.stats; }
-    if (iac.dataset.html !== cc.btn) { iac.innerHTML = cc.btn; iac.dataset.html = cc.btn; }
+    if (iac.dataset.html !== cc.btn) { patchHTML(iac, cc.btn); iac.dataset.html = cc.btn; }
     const inf = el.querySelector('.iinfo'), on = el.classList.contains('more');
     if (inf.classList.contains('on') !== on) inf.classList.toggle('on', on);
   }
   const body = rows.join(''), ib = el.querySelector('.ibody');
   if (ib.dataset.html !== body) {                 // only touch the page when something changed
-    ib.innerHTML = body; ib.dataset.html = body;
+    patchHTML(ib, body); ib.dataset.html = body;
     const mb = el.querySelector('.imore'), extra = !!ib.querySelector('.ichips, .upg-h, .upg-gain, .in');
     if (mb.hidden !== !extra) mb.hidden = !extra;
   }
   const ml = el.classList.contains('more') ? 'Less' : 'Details';
   if (el.querySelector('.imore').textContent !== ml) el.querySelector('.imore').textContent = ml;
   el.classList.add('open');
+}
+// Put new HTML into a card in place: elements that are still there stay the same elements, only their changed
+// text and attributes are rewritten. (Rewriting innerHTML swapped the button under your mouse or finger for a new
+// one several times a second as the numbers ticked: its hover glow and pressed look restarted, so it blinked.)
+function patchHTML(el, html) {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  patchKids(el, t.content);
+}
+function patchKids(a, b) {
+  const an = [...a.childNodes], bn = [...b.childNodes];
+  bn.forEach((y, k) => {
+    const x = an[k];
+    if (!x) return a.appendChild(y);
+    if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) return a.replaceChild(y, x);
+    if (x.nodeType !== 1) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; return; }
+    for (const at of [...x.attributes]) if (!y.hasAttribute(at.name)) x.removeAttribute(at.name);
+    for (const at of y.attributes) if (x.getAttribute(at.name) !== at.value) x.setAttribute(at.name, at.value);
+    patchKids(x, y);
+  });
+  for (let k = an.length - 1; k >= bn.length; k--) a.removeChild(an[k]);
 }
 // a rival's card: a nation or another player, with Offer truce or Break truce
 const RIVALS = {};
@@ -10368,15 +10390,19 @@ function cardRival(o, { row, note, button, warn, hero }) {
   row('Strength', `you ${fmtNum(ys)} · them ${fmtNum(ts)}`, ys >= ts ? 'g' : 'r');
   if (at) {
     note('Neither of you can attack the other while the truce holds.');
-    button('Break truce', 'untruce');
+    // (just after you offered, Break truce lands where you pressed: wait a moment so a second tap can't break it)
+    if (o.wasAt === false) o.calmUntil = performance.now() + 1500;
+    button('Break truce', 'untruce', performance.now() >= (o.calmUntil || 0));
   } else {
     const ask = game.offers.find(q => q.from === ME && 'p' + q.to === s), wait = (game.truceCool[me + '>' + s] || 0) - game.time;
     if (ask) warn(`Waiting for ${name} to answer: ${Math.ceil(ask.until - game.time)} s`);
-    button(ask ? 'Truce offered' : wait > 0 ? `Offer truce (wait ${Math.ceil(wait)} s)` : 'Offer truce', 'truce', !ask && wait <= 0);
+    const sent = !ask && wait <= 0 && performance.now() - (o.sentAt || 0) < 2000;   // pressed, the answer not back yet
+    button(ask ? 'Truce offered' : wait > 0 ? `Offer truce (wait ${Math.ceil(wait)} s)` : sent ? 'Offering truce…' : 'Offer truce', 'truce', !ask && wait <= 0 && !sent);
     if (!nat && !war) button('Declare war', 'war');
     else if (war) note('At war: your mortars fire at their weapons and cities in range, and theirs at yours.');
     note(nat ? 'A nation almost always accepts. It refuses only if it is far stronger than you (3 times), or for 1 minute after you attack it.' : `${name} gets ${CFG.truce.answerSec} seconds to say yes or no.`);
   }
+  o.wasAt = at;
   return [Cap(name), at ? 'truce' : broke ? 'trucebroken' : 'truce', nat ? 'Nation' : 'Player'];
 }
 // a truce offer from another player: Yes / No, on the screen it was made to
@@ -12089,7 +12115,7 @@ function buildMenu() {
     if (!what || btn.disabled || !o) return;
     e.preventDefault();
     if (what === 'expand') act({ t: 'expand', n: o.n });
-    else if (what === 'truce' && o.rival) act({ t: 'truce', to: o.rival });
+    else if (what === 'truce' && o.rival) { o.sentAt = performance.now(); act({ t: 'truce', to: o.rival }); updateInspect(); }
     else if (what === 'untruce' && o.rival) act({ t: 'untruce', to: o.rival });
     else if (what === 'war' && o.rival) act({ t: 'war', to: o.rival });
     else if (what === 'upgrade' && (o.type === 'settlement' || o.type === 'turret')) act({ t: 'upgrade', i: o.i });
