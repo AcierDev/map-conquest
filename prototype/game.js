@@ -204,7 +204,12 @@ const CFG = {
   // takes in all, paid a slice at a time as it goes up (it waits while the dock's country is short of any of it).
   // `tank`: helium-3 it holds, filled from the country's stock at `refuel` a second, only while it sits on its dock.
   // `size`: how long it is, in tiles.
-  warship: { build: 600, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 0.5, size: 8.5 },
+  // `flight`: how it flies, over the rocket's (CFG.rocket.flight): heavier when empty, its fuel a smaller share of it,
+  // and a fusion drive that throws it out far faster, so a full tank lasts ve x wet / thrust = 167 s at full throttle
+  // and is worth ve x ln(4/3) = 1150 tiles/s: the Moon to Earth orbit, down and back up, with fuel to spare.
+  // Its hull takes a harder landing than a rocket's (`land`), and it can set down on water.
+  warship: { dockR: 3, build: 600, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 0.5, size: 8.5,
+    flight: { dry: 3, wet: 1, ve: 4000, thrust: 24, turn: 1.5, land: { v: 4, vh: 4 } } },
   power: { burnerWood: 0.25, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 },   // uranium a nuclear plant burns a second at full output
   // AI nations. Their land costs the same to claim as anyone's; their cities defend the land in their zones (CFG.settlement).
   // Their cities count as fully powered. A nation that is nearly full upgrades one of its cities, up to `maxLevel`
@@ -2684,6 +2689,46 @@ function startShip(b) {
   b.paused = false;
   tell(PID, `Warship ${b.ship.n} is going up at the star dock: about ${Math.round(CFG.warship.build / 60)} minutes on full power, paid as it's built`);
 }
+// Launch: the warship lifts off its dock with what's in its tank (Moon ground, so it starts in the Moon's frame)
+function launchShip(b) {
+  const k = b.ship;
+  if (!k || k.built < 1 || k.fuel < 1) return;
+  const gx = b.i % W + 0.5, gy = ((b.i / W) | 0) + 0.5, M = moonAt(game.time), [x, y] = gridToWorldAt(gx, gy, M), C = countryAt(b.i);
+  const f = { x, y, vx: M.vx, vy: M.vy, a: Math.atan2(y - M.y, x - M.x), fuel: k.fuel, throttle: 1, engine: false, landed: true, left: false, orbit: false, t: 0, trail: [[x, y]],
+    n: ++rocketCount, over: FLY_MOON, h: 0, vh: 0, gx, gy, gvx: 0, gvy: 0, pad: null, home: C ? C.id : null, player: PID,
+    crew: 0, kit: { wood: 0, stone: 0, iron: 0 }, ship: true, sn: k.n, hp: k.hp ?? 1, dock: b.i };
+  b.ship = null;
+  game.flights.push(f);
+  if (PID !== ME) return;
+  takeRocket(f);
+  toast(`Warship ${f.sn} launched. ${say('Space: engine · E / Q: throttle · A / D: turn · fly to Earth and park in low orbit · land back on your star dock to refuel',
+    'Engine on starts it, ▲ ▼ throttle, ◀ ▶ turn. Fly to Earth and park in low orbit; land back on your star dock to refuel.')}`);
+}
+// A warship touching down: too fast and it's wrecked; gently on your own empty star dock, it docks (and refuels
+// there); anywhere else, on land or water, it just sits down, ready to lift off again.
+function shipTouch(f, moon, kind, at) {
+  if (kind === 'fast') {
+    floatSpace(f.x, f.y, 'Warship lost', '#ff7a6b');
+    tell(f.player ?? 0, `Warship ${f.sn} hit the ground too fast${moon ? ' on the Moon' : ''} and was wrecked.`);
+    game.blasts.push({ x: at[0], y: at[1], t: 0, R: 6, life: 1.6, big: true, seed: (at[0] * 31 + at[1] * 17) | 0 });
+    return endFlight(f);
+  }
+  f.landed = true; f.h = 0; f.vh = 0; f.orbit = false;
+  if (moon) { f.gvx = f.gvy = 0; } else { f.vx = f.vy = 0; }
+  f.trail = [[f.x, f.y]];
+  if (moon) {                                      // on an empty star dock of its player's: in it goes
+    const p1 = (f.player ?? 0) + 1;
+    const d = game.buildings.find(b => b.type === 'dock' && owner[b.i] === p1 && !b.ship && Math.hypot(b.i % W + 0.5 - f.gx, ((b.i / W) | 0) + 0.5 - f.gy) <= CFG.warship.dockR);
+    if (d) {
+      d.ship = { n: f.sn, built: 1, fuel: f.fuel, hp: f.hp ?? 1 };
+      floatSpace(f.x, f.y - 6, 'DOCKED', '#ffb347');
+      tell(f.player ?? 0, `Warship ${f.sn} is back in its star dock: it refuels there with helium-3.`);
+      return endFlight(f);
+    }
+  }
+  floatSpace(f.x, f.y - 6, moon ? 'ON THE MOON' : 'LANDED', '#ffb347');
+  tell(f.player ?? 0, `Warship ${f.sn} has landed${moon ? ' on the Moon' : ''}.${moon ? ' Set it down on your empty star dock to refuel.' : ''} Light the engine to lift off again.`);
+}
 function toggleDock(b) {
   b.paused = !b.paused;
   tell(PID, b.paused ? 'Star dock paused: it takes no more goods or helium-3' : 'Star dock resumed');
@@ -2744,7 +2789,13 @@ function gravityAt(x, y) {
 }
 // (just past the rim the air is as thin as it is `entryH` up over the map, where a rocket crossing the rim is)
 const airAt = r => { const F = CFG.rocket.flight; return r >= DISK.R + F.atm ? 0 : Math.exp(-(Math.max(0, r - DISK.R) + F.entryH) / F.scaleH); };
-const rocketMass = f => CFG.rocket.flight.dry + CFG.rocket.flight.wet * f.fuel / CFG.rocket.tank;
+// a warship flies by the rocket's rules with its own engine, tank and landing limits (CFG.warship.flight)
+let shipF = null;
+const flightCfg = f => !f || !f.ship ? CFG.rocket.flight
+  : shipF || (shipF = { ...CFG.rocket.flight, ...CFG.warship.flight, land: { ...CFG.rocket.flight.land, ...CFG.warship.flight.land } });
+const tankOf = f => f && f.ship ? CFG.warship.tank : CFG.rocket.tank;
+const vName = f => f.ship ? `Warship ${f.sn}` : `Rocket ${f.n}`;
+const rocketMass = f => { const F = flightCfg(f); return F.dry + F.wet * f.fuel / tankOf(f); };
 // the shape of the path you're on (gravity alone): periapsis and apoapsis as distances from the middle
 function orbitOf(x, y, vx, vy) {
   const mu = CFG.rocket.flight.mu, dx = x - DISK.cx, dy = y - DISK.cy, r = Math.hypot(dx, dy), v2 = vx * vx + vy * vy;
@@ -2823,14 +2874,15 @@ function flyStep(s, h, t, tx, ty, tl) {
 }
 // how a touchdown goes: 'ok', 'fast' (too quick across the ground or down onto it) or 'water'
 function touchKind(s) {
-  const L = CFG.rocket.flight.land, hs = s.over === FLY_MOON ? Math.hypot(s.gvx, s.gvy) : Math.hypot(s.vx, s.vy);
+  const L = flightCfg(s).land, hs = s.over === FLY_MOON ? Math.hypot(s.gvx, s.gvy) : Math.hypot(s.vx, s.vy);
   if (hs > L.v || -s.vh > L.vh) return 'fast';
-  if (s.over === FLY_HOME && biome[idx(clamp(Math.floor(s.x), 0, W - 1), clamp(Math.floor(s.y), 0, DISK_H - 1))] === OCEAN) return 'water';
+  if (s.over === FLY_HOME && !s.ship && biome[idx(clamp(Math.floor(s.x), 0, W - 1), clamp(Math.floor(s.y), 0, DISK_H - 1))] === OCEAN) return 'water';
   return 'ok';
 }
 function touchDown(f) {
   const moon = f.over === FLY_MOON, kind = touchKind(f);
   const at = moon ? [f.gx, f.gy] : [f.x, f.y];                         // (a spot on the Moon is one of its tiles)
+  if (f.ship) return shipTouch(f, moon, kind, at);
   if (kind !== 'ok') {
     floatSpace(f.x, f.y, 'Rocket lost', '#ff7a6b');
     tell(f.player ?? 0, kind === 'water' ? `Rocket ${f.n} came down in the ocean and sank.` : `Rocket ${f.n} hit the ground too fast${moon ? ' on the Moon' : ''} and was lost.`);
@@ -2873,12 +2925,12 @@ function viewMoonAt(gx, gy) {
   applyFollow();
 }
 function stepFlight(f, dt) {
-  const F = CFG.rocket.flight, k = f.in || 0;     // its pilot's keys (see feedSteer)
+  const F = flightCfg(f), k = f.in || 0;          // its pilot's keys (see feedSteer)
   if (k & IN.max) f.throttle = 1;
   if (k & IN.up) f.throttle = Math.min(1, f.throttle + F.throttleRate * dt);
   if (k & IN.down) f.throttle = Math.max(0, f.throttle - F.throttleRate * dt);
   f.a += ((k & IN.right ? 1 : 0) - (k & IN.left ? 1 : 0)) * F.turn * dt;
-  const n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n, tank = CFG.rocket.tank;
+  const n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n, tank = tankOf(f);
   for (let j = 0; j < n && !f.done; j++) {
     f.m = rocketMass(f);
     let thrust = f.fuel > 0 && f.engine ? F.thrust * f.throttle : 0;
@@ -2905,7 +2957,7 @@ function stepFlight(f, dt) {
   const inOrbit = !o.escape && r > safe && o.pe > safe;
   if (inOrbit && !f.orbit) {
     f.orbit = true;
-    if (!f.everOrbit) { f.everOrbit = true; floatSpace(f.x, f.y - 6, 'IN ORBIT!', '#f2c14e'); tell(f.player ?? 0, `Rocket ${f.n} is in orbit: ${Math.round(o.pe - DISK.R)} to ${Math.round(o.ap - DISK.R)} tiles above the rim, once round every ${Math.round(o.period)} s.`); }
+    if (!f.everOrbit) { f.everOrbit = true; floatSpace(f.x, f.y - 6, 'IN ORBIT!', '#f2c14e'); tell(f.player ?? 0, `${vName(f)} is in orbit: ${Math.round(o.pe - DISK.R)} to ${Math.round(o.ap - DISK.R)} tiles above the rim, once round every ${Math.round(o.period)} s.`); }
   } else if (!inOrbit) f.orbit = false;
 }
 function endFlight(f) {
@@ -2929,7 +2981,7 @@ function flightStatus(f) {
 // The path ahead with the engine off, until it touches down, leaves, or comes round once. Points over the Moon are
 // placed on the Moon where it will be then (`ghost`), or, flying over it now, given as its tiles (`grid`).
 function predictPath(f) {
-  const s = { x: f.x, y: f.y, vx: f.vx, vy: f.vy, over: f.over || 0, h: f.h || 0, vh: f.vh || 0, gx: f.gx, gy: f.gy, gvx: f.gvx, gvy: f.gvy, landed: false, m: rocketMass(f) };
+  const s = { x: f.x, y: f.y, vx: f.vx, vy: f.vy, over: f.over || 0, h: f.h || 0, vh: f.vh || 0, gx: f.gx, gy: f.gy, gvx: f.gvx, gvy: f.gvy, landed: false, m: rocketMass(f), ship: !!f.ship };
   const pts = [], grid = s.over === FLY_MOON;
   let t = game.time, ang = 0, prev = Math.atan2(s.y - DISK.cy, s.x - DISK.cx), ghost = null, entry = null;
   const put = () => pts.push(s.over === FLY_MOON ? (grid ? [s.gx, s.gy] : gridToWorldAt(s.gx, s.gy, ghost)) : [s.x, s.y]);
@@ -3197,7 +3249,7 @@ let flyPred = null;   // (the path drawn for the rocket you fly: only for the ca
 function drawFlights(z) {
   const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
   const fdt = stepRfx(); RFX.dt = fdt;
-  for (const f of game.flights) if (!f.done && (!f.landed || f.burning)) rocketEmit(f, z, fdt);
+  for (const f of game.flights) if (!f.done && !f.ship && (!f.landed || f.burning)) rocketEmit(f, z, fdt);
   drawRfx(z);
   drawFire(z, fdt);
   for (const f of game.flights) {
@@ -3211,7 +3263,7 @@ function drawFlights(z) {
     }
     if (!f.landed && (mine || f.orbit)) {          // where it is going: a dotted line
       const P = predictPath(f), at = P.grid ? (x, y) => toScreen(...moonToWorld(x, y)) : toScreen;
-      const land = P.end === 'land', L = CFG.rocket.flight.land, E = P.entry;
+      const land = P.end === 'land', L = flightCfg(f).land, E = P.entry;
       // how the touchdown goes: green gently, gold a little too fast, red too fast (or the ocean)
       const worst = land ? Math.max(P.across / L.v, P.down / L.vh) : 0;
       const good = land && P.kind === 'ok', close = land && P.kind === 'fast' && worst <= L.close;
@@ -3291,7 +3343,7 @@ function drawFlights(z) {
     const [sx, sy] = toScreen(...shownFlight(f)), hgt = f.over ? clamp(f.h || 0, 0, 90) : 0;   // (drawn no higher than 90 up)
     const size = rocketSize(z) * (1 + hgt / 90), rot = f.a + Math.PI / 2 + (cam.rot || 0);
     if (f.over && (hgt > 0.3 || f.landed)) {        // its shadow on the ground: further off the higher it is
-      const off = Math.min(hgt * Math.max(z, 1.2) * 0.3, rocketSize(z) * 2.2), sh = rocketSize(z) * 0.32;
+      const off = Math.min(hgt * Math.max(z, 1.2) * 0.3, rocketSize(z) * 2.2), sh = f.ship ? shipUnit(z) * 14 : rocketSize(z) * 0.32;
       ctx.save(); ctx.translate(sx + off * 0.7, sy + off); ctx.rotate(rot);
       ctx.fillStyle = `rgba(0,0,0,${clamp(0.5 - hgt / 250, 0.25, 0.5)})`;
       ctx.beginPath(); ctx.ellipse(0, 0, sh * 0.45, sh * 1.35, 0, 0, Math.PI * 2); ctx.fill();
@@ -3304,15 +3356,21 @@ function drawFlights(z) {
       gl.addColorStop(0, `rgba(255,236,190,${a})`); gl.addColorStop(0.45, `rgba(255,150,60,${a * 0.7})`); gl.addColorStop(1, 'rgba(255,90,30,0)');
       ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(sx, sy, hr, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.save(); ctx.translate(sx, sy); ctx.rotate(rot);
-    drawRocketImg(size);                             // (its fire is drawn under it, by drawFire)
-    ctx.restore();
+    if (f.ship) {                                    // the warship: its engines and steering jets lit by its pilot's keys
+      const k = f.in || 0, img = WARSHIP.paint({ t: game.time, thrust: f.burning ? Math.max(0.15, f.throttle) : 0, lit: true,
+        turn: (k & IN.right ? 1 : 0) - (k & IN.left ? 1 : 0), heat: f.burning ? 0.3 : 0.1, aim: 0 });
+      WARSHIP.stamp(img, sx, sy, f.a + (cam.rot || 0), shipUnit(z) * (1 + hgt / 90));
+    } else {
+      ctx.save(); ctx.translate(sx, sy); ctx.rotate(rot);
+      drawRocketImg(size);                           // (its fire is drawn under it, by drawFire)
+      ctx.restore();
+    }
     if (!mine && (f.player ?? 0) === ME) {           // one of yours, parked: a pulsing ring and a label to click to fly it again
       const pr = Math.max(size * 0.75, 16) + Math.sin(performance.now() / 300) * 2;
       ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(242,193,78,0.85)'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(sx, sy, pr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
       ctx.font = "600 11px 'Segoe UI', Arial, sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      const txt = `Rocket ${f.n} · ${say('click', 'tap')} to fly`;
+      const txt = `${vName(f)} · ${say('click', 'tap')} to fly`;
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText(txt, sx, sy + pr + 4);
       ctx.fillStyle = '#f2c14e'; ctx.fillText(txt, sx, sy + pr + 4);
     }
@@ -3522,12 +3580,12 @@ function parkRocket() {
   const f = game.flying;
   if (!f) return;
   act({ t: 'engine', id: f.n, on: false }); game.flying = null;
-  toast(say(`Rocket ${f.n} parked: engine off, it keeps going. Click it (or press X) to fly it again.`, `Rocket ${f.n} parked: engine off, it keeps going. Tap it to fly it again.`));
+  toast(say(`${vName(f)} parked: engine off, it keeps going. Click it (or press X) to fly it again.`, `${vName(f)} parked: engine off, it keeps going. Tap it to fly it again.`));
 }
 // Over the ground: how high, and how fast it's falling and moving across, each against the safe landing speed
 function landMeters(f) {
   if (!f.over || f.landed) return '';
-  const L = CFG.rocket.flight.land, across = f.over === FLY_MOON ? Math.hypot(f.gvx, f.gvy) : Math.hypot(f.vx, f.vy), down = Math.max(0, -f.vh);
+  const L = flightCfg(f).land, across = f.over === FLY_MOON ? Math.hypot(f.gvx, f.gvy) : Math.hypot(f.vx, f.vy), down = Math.max(0, -f.vh);
   const row = (name, v, lim) => {
     const col = v <= lim ? '#7be08a' : v <= lim * L.close ? '#f2c14e' : '#ff7a6b', full = lim * 5;
     return `<div style="display:flex;justify-content:space-between"><span style="opacity:0.75">${name}</span><b style="color:${col}">${v.toFixed(1)}</b></div>
@@ -3560,7 +3618,7 @@ function flightHud() {
   if (!f) { el.style.display = 'none'; return; }
   el.style.display = 'block';
   el.style.width = small ? '164px' : hudMore ? '232px' : '200px';
-  const F = CFG.rocket.flight, r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy);
+  const F = flightCfg(f), r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy);
   const bar = (v, col) => `<div style="height:6px;background:rgba(255,255,255,0.12);border-radius:3px;margin:2px 0 5px"><div style="height:100%;width:${(clamp(v, 0, 1) * 100).toFixed(0)}%;background:${col};border-radius:3px"></div></div>`;
   const alt = d => `${Math.round(d - DISK.R)}`;
   const st = flightStatus(f), stCol = f.orbit ? '#7be08a' : st === 'Falling back' ? '#ff7a6b' : '#f2c14e';
@@ -3576,9 +3634,9 @@ function flightHud() {
     <div>Periapsis <b style="color:${o.pe > DISK.R + F.atm ? '#7be08a' : '#ff9a8a'}">${o.pe < DISK.R ? 'under the rim' : alt(o.pe)}</b></div>
     <div style="opacity:0.6;font-size:11px">Orbit = periapsis above ${F.atm} (out of the air)</div>`}
     <div style="opacity:0.6;font-size:11px;margin-top:4px">${TOUCH ? 'Engine on / off · ▲ ▼ throttle · ◀ ▶ turn · tap a parked rocket to fly it' : 'Space engine on / off · E / Q throttle · A / D turn · Shift full throttle · Esc park · click a parked rocket (or X) to fly it'}</div></div>`;
-  const html = `<div style="font-size:${small ? 12 : 13}px;letter-spacing:0.04em">ROCKET ${f.n} · <span style="color:${stCol}">${st.toUpperCase()}</span></div>
+  const html = `<div style="font-size:${small ? 12 : 13}px;letter-spacing:0.04em">${vName(f).toUpperCase()} · <span style="color:${stCol}">${st.toUpperCase()}</span></div>
     <div style="margin-top:3px;display:flex;justify-content:space-between"><span>ENGINE <b style="color:${f.engine ? (f.fuel > 0 ? '#ff9a3c' : '#ff7a6b') : '#97a3b6'}">${f.engine ? (f.fuel > 0 ? 'ON' : 'NO FUEL') : 'OFF'}</b></span><span style="opacity:0.75">${Math.round(f.throttle * 100)}%</span></div>${bar(f.throttle, f.engine ? '#ff9a3c' : 'rgba(255,154,60,0.35)')}
-    <div style="display:flex;justify-content:space-between;opacity:0.75"><span>FUEL</span><span>${Math.round(f.fuel / CFG.rocket.tank * 100)}%</span></div>${bar(f.fuel / CFG.rocket.tank, '#5fc4f0')}${landMeters(f)}
+    <div style="display:flex;justify-content:space-between;opacity:0.75"><span>${f.ship ? 'HELIUM-3' : 'FUEL'}</span><span>${Math.round(f.fuel / tankOf(f) * 100)}%</span></div>${bar(f.fuel / tankOf(f), f.ship ? '#c9d0e0' : '#5fc4f0')}${landMeters(f)}
     <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Park (Esc)', 'Park'), true)}${btn('more', hudMore ? 'Less ▴' : 'More ▾')}</div>${more}`;
   if (el.dataset.k !== html) { el.innerHTML = html; el.dataset.k = html; }   // (unchanged: leave the buttons alone, so a press lands)
 }
@@ -5501,7 +5559,8 @@ function saveGame() {
       bridges: game.bridges.map(br => [br.s, br.b, br.len, br.tiles]),
       rockets: game.buildings.filter(b => b.type === 'pad' && (b.rocket || b.paused)).map(b => [b.i, b.rocket ? b.rocket.iron : -1, b.rocket ? b.rocket.fuel : 0, b.paused ? 1 : 0]),
       flights: game.flights.filter(f => !f.done).map(f => [f.x, f.y, f.vx, f.vy, f.a, f.fuel, f.landed ? 1 : 0, f.everOrbit ? 1 : 0, f.n, f.throttle, f.pad ?? null, f.home ?? null,
-        f.over || 0, f.h || 0, f.vh || 0, f.gx ?? null, f.gy ?? null, f.gvx || 0, f.gvy || 0, f.left ? 1 : 0, f.crew || 0, f.kit || null]),
+        f.over || 0, f.h || 0, f.vh || 0, f.gx ?? null, f.gy ?? null, f.gvx || 0, f.gvy || 0, f.left ? 1 : 0, f.crew || 0, f.kit || null,
+        f.ship ? [f.sn, f.hp ?? 1, f.dock ?? null] : null]),
       orbitals: game.orbitals.map(st => [st.n, st.x, st.y, st.vx, st.vy, st.home, st.pad, st.people, st.level, st.res.wood, st.res.stone, st.res.iron, st.runs]),
       supplyRuns: game.supplyRuns.map(r => [r.st, r.t, r.T, r.fx, r.fy, r.cargo.people, r.cargo.wood, r.cargo.stone, r.cargo.iron]),
       runs, cam: { x: cam.x, y: cam.y, zoom: cam.zoom },
@@ -5551,12 +5610,12 @@ function loadGame(sv) {
     ({ orbital: true, n, x, y, vx, vy, home, pad, people, level, res: { wood, stone, iron }, runs, a: 0 }));
   stationCount = Math.max(0, ...game.orbitals.map(st => st.n));
   game.supplyRuns = (sv.supplyRuns || []).map(([st, t, T, fx, fy, people, wood, stone, iron]) => ({ st, t, T, fx, fy, cargo: { people, wood, stone, iron } }));
-  game.flights = (sv.flights || []).map(([x, y, vx, vy, a, fuel, landed, everOrbit, n, throttle, pad, home, over, h, vh, gx, gy, gvx, gvy, left, crew, kit]) => {
+  game.flights = (sv.flights || []).map(([x, y, vx, vy, a, fuel, landed, everOrbit, n, throttle, pad, home, over, h, vh, gx, gy, gvx, gvy, left, crew, kit, sh]) => {
     const inside = Math.hypot(x - DISK.cx, y - DISK.cy) < DISK.R;
     if (over == null) { over = inside ? FLY_HOME : 0; h = landed ? 0 : inside ? 30 : 0; vh = 0; }   // (saved before rockets flew over the ground)
     return { x, y, vx, vy, a, fuel, throttle: throttle ?? 1, engine: false, pad, home, over, h, vh, gx, gy, gvx, gvy, crew: crew || 0, kit: kit || { wood: 0, stone: 0, iron: 0 },
       landed: !!landed, left: left != null ? !!left : !inside, orbit: false, everOrbit: !!everOrbit, t: 10, trail: [[x, y]], n: n || ++rocketCount,
-      player: liveCountry(home ?? -1)?.player ?? 0 };
+      player: liveCountry(home ?? -1)?.player ?? 0, ...(sh ? { ship: true, sn: sh[0], hp: sh[1], dock: sh[2] } : {}) };
   });
   rocketCount = Math.max(rocketCount, ...game.flights.map(f => f.n), 0);
   for (const [bi, iron, fuel, paused] of sv.rockets || []) {   // rockets being built or waiting on their pads
@@ -9950,7 +10009,8 @@ function cardBuilding(b, ui) {
         bar(k.fuel / S.tank, st === 'ready' ? '' : 'power');
         row('Helium-3', `${fmtNum(Math.floor(k.fuel))} / ${S.tank}${b.useHe > 0 ? ` · +${b.useHe.toFixed(2)}/s` : ''}`, b.useHe > 0 ? 'g' : '');
         if (on && st === 'fuelling' && b.stall === 'helium') warn(`No helium-3 in ${c.short}: mine it with a helium-3 extractor`);
-        note('Flying the warship comes in the next update.');
+        button(st === 'ready' ? 'Launch the warship' : `Launch with ${Math.round(k.fuel / S.tank * 100)}% fuel`, 'docklaunch', k.fuel >= 1);
+        note('It flies like a rocket, on helium-3. Fly it to Earth and park it in low orbit. To refuel, land it back on an empty star dock of yours.');
       }
       if (st !== 'none') button(on ? 'Pause the dock' : 'Resume the dock', 'dockpause');
       powerWarn();
@@ -10191,6 +10251,7 @@ function compactCard(o) {
           stat('rocket', st === 'ready' ? `Warship ${k.n} ready` : `Warship ${k.n} refuelling`, st === 'ready' ? 'g' : 'p');
           stat('helium', `${fmtNum(Math.floor(k.fuel))} / ${S.tank}`, st === 'ready' ? 'g' : 'p');
           if (b.stall === 'helium' && !b.paused) stat('warn', 'No helium-3', 'r');
+          if (mine && k.fuel >= 1) button(st === 'ready' ? 'Launch the warship' : `Launch · ${pct(k.fuel / S.tank)} fuel`, 'docklaunch', 'gold');
         }
         lowPower();
         break;
@@ -10545,7 +10606,7 @@ function applyAs(pid, cmd) {
       case 'upgrade': return own && b.type === 'settlement' ? upgradeCity(b) : own && b.type === 'turret' ? upgradeTurret(b) : undefined;
       case 'pad': return own && b.type === 'pad' ? padClick(b) : undefined;
       case 'padpause': return own && b.type === 'pad' ? togglePad(b) : undefined;
-      case 'dock': return !own || b.type !== 'dock' ? undefined : cmd.a === 'build' ? startShip(b) : cmd.a === 'pause' ? toggleDock(b) : undefined;
+      case 'dock': return !own || b.type !== 'dock' ? undefined : cmd.a === 'build' ? startShip(b) : cmd.a === 'pause' ? toggleDock(b) : cmd.a === 'launch' ? launchShip(b) : undefined;
       case 'demolish': return own ? demolish(b) : undefined;
       case 'ferry': {                              // a colony's home pad: supply it (on) or build rockets to fly (off)
         if (!own || b.type !== 'pad' || !shuttleOf(b)) return;
@@ -10578,7 +10639,7 @@ function applyAs(pid, cmd) {
       }
       case 'station': {
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
-        return f && (f.player ?? 0) === PID ? makeStation(f) : undefined;
+        return f && !f.ship && (f.player ?? 0) === PID ? makeStation(f) : undefined;
       }
       case 'war': return declareWar(cmd.to);        // declare war on a player ('p1'): mortars open fire
       case 'truce': return offerTruce(cmd.to);   // offer a truce to a nation ('n3') or a player ('p1')
@@ -10618,7 +10679,7 @@ function clickAt(btn, x, y) {
       toast(say(`Following Space Station ${fl.n}: click anywhere else, pan, or press Esc to let go`, `Following Space Station ${fl.n}: tap anywhere else or pan to let go`));
       return;
     }
-    if (kindOf(fl) === 'flight') { if (game.flying !== fl) { takeRocket(fl); toast(`Flying rocket ${fl.n}. Space: engine on / off · E / Q: throttle · A / D: turn`); } return; }
+    if (kindOf(fl) === 'flight') { if (game.flying !== fl) { takeRocket(fl); toast(`Flying ${vName(fl).toLowerCase()}. Space: engine on / off · E / Q: throttle · A / D: turn`); } return; }
     const [wx, wy] = toWorld(x, y);
     const body = bodyUnder(wx, wy);
     if (body && cam.follow !== body.id) { followBody(body.id); return; }
@@ -11423,7 +11484,7 @@ function buildMenu() {
     else if (what === 'launch' && (o.type === 'station' || o.type === 'port')) act({ t: 'build', i: o.i, type: o.type === 'port' ? 'boat' : 'truck' });
     else if (what === 'pad' && o.type === 'pad') act({ t: 'pad', i: o.i });
     else if (what === 'padpause' && o.type === 'pad') act({ t: 'padpause', i: o.i });
-    else if ((what === 'dockbuild' || what === 'dockpause') && o.type === 'dock') act({ t: 'dock', i: o.i, a: what === 'dockbuild' ? 'build' : 'pause' });
+    else if ((what === 'dockbuild' || what === 'dockpause' || what === 'docklaunch') && o.type === 'dock') act({ t: 'dock', i: o.i, a: what === 'dockbuild' ? 'build' : what === 'docklaunch' ? 'launch' : 'pause' });
     else if (what === 'settle' && game.driving === o) act({ t: 'settle', id: o.id });   // (phones: the truck card's Settle / Park / Drive)
     else if (what === 'park' && game.driving === o) return cancelAll();
     else if (what === 'wheel' && kindOf(o) === 'exp' && !o.done) { game.flying = null; takeWheel(o); }
