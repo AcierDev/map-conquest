@@ -166,6 +166,12 @@ const CFG = {
     extractor: { cat: 'Resources', name: 'Helium-3 extractor', cap: 0, unlock: 1500, moon: true, cost: { stone: 200, iron: 150 }, use: 2400, on: ['helium'],
                store: { helium: 150 },   // its tanks: room to save up the 100 helium-3 a fusion plant takes (a Moon base stores only ~20)
                desc: 'Build it on a helium-3 deposit (only on the Moon): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant\'s worth. No power, no output. Its tanks hold 150 helium-3.' },
+    // the late-game goal: a star dock builds fusion warships (see stepDocks). Only on the Moon, only for an empire that
+    // has reached `peak` people and has a fusion plant, and it runs on a fusion plant's worth of power. Its depot holds
+    // what a warship is built from, and it is the only place a warship refuels its helium-3.
+    dock:    { cat: 'Military', name: 'Star dock', cap: 0, unlock: 5000, peak: 5000, moon: true, cost: { stone: 2500, iron: 2400, uranium: 100, helium: 100 }, use: 4000,
+               store: { stone: 3000, iron: 6000, uranium: 300, helium: 300 },
+               desc: 'The late-game goal. Only on the Moon, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about 10 minutes and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (it waits when you run short). The dock then fills the warship\'s tank with helium-3: the only place a warship can refuel. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.' },
     pad:     { cat: 'Transport', name: 'Launch pad', cap: 0, unlock: 800, cost: { stone: 80, iron: 60 }, store: { stone: 100, iron: 150 }, moonStore: { stone: 500, iron: 2500, uranium: 150 },
                desc: 'Has its own depot (100 stone, 150 iron; on the Moon 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad for its card: Fly the rocket, or pause the pad.' },
   },
@@ -194,6 +200,11 @@ const CFG = {
       // air takes most of the speed off a rocket coming in from space). Touching down faster than `land` is a crash: you have to
       // all but stop. Up to `close` times that shows gold (still a crash, but nearly there), beyond it red.
       homeG: 1.5, moonG: 0.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } },
+  // The fusion warship, built at a star dock (see stepDocks). `build`: seconds it takes on full power; `cost`: what it
+  // takes in all, paid a slice at a time as it goes up (it waits while the dock's country is short of any of it).
+  // `tank`: helium-3 it holds, filled from the country's stock at `refuel` a second, only while it sits on its dock.
+  // `size`: how long it is, in tiles.
+  warship: { build: 600, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 0.5, size: 8.5 },
   power: { burnerWood: 0.25, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 },   // uranium a nuclear plant burns a second at full output
   // AI nations. Their land costs the same to claim as anyone's; their cities defend the land in their zones (CFG.settlement).
   // Their cities count as fully powered. A nation that is nearly full upgrades one of its cities, up to `maxLevel`
@@ -596,6 +607,16 @@ const SHAPES = {
     <rect x="-12" y="3" width="14" height="8" fill="#b8c0c8" stroke="#59636d" stroke-width="1"/>
     <path d="M-11 3 A6 6 0 0 1 1 3 Z" fill="#e7ebef" stroke="#59636d" stroke-width="1"/>
     <circle cx="-5" cy="7" r="1.6" fill="#9dff7a" stroke="#2f5a22" stroke-width="0.6"/>`,
+  dock: `<rect x="-13" y="-9" width="28" height="22" rx="2" fill="#000" opacity="0.22"/>
+    <rect x="-14" y="-11" width="28" height="22" rx="2.5" fill="#2b2f38" stroke="#14161b" stroke-width="1"/>
+    <path d="M-14 -6 H14 M-14 6 H14" stroke="#3d434f" stroke-width="1"/>
+    <circle cx="-11" cy="-9" r="0.9" fill="#ff8a2a"/><circle cx="-5" cy="-9" r="0.9" fill="#ff8a2a"/><circle cx="1" cy="-9" r="0.9" fill="#ff8a2a"/><circle cx="7" cy="-9" r="0.9" fill="#ff8a2a"/>
+    <circle cx="-11" cy="9" r="0.9" fill="#ff8a2a"/><circle cx="-5" cy="9" r="0.9" fill="#ff8a2a"/><circle cx="1" cy="9" r="0.9" fill="#ff8a2a"/><circle cx="7" cy="9" r="0.9" fill="#ff8a2a"/>
+    <path d="M-12 -3 L-9 -5 H-3 V5 H-9 L-12 3 Z" fill="#3d434f" stroke="#14161b" stroke-width="0.8"/>
+    <path d="M6 -4 H10 L12 -2 V2 L10 4 H6 Z" fill="#3d434f" stroke="#14161b" stroke-width="0.8"/>
+    <path d="M10 0 L14 -2.5 M10 0 L14 2.5" stroke="#3d434f" stroke-width="1.4"/>
+    <circle cx="1.5" r="5.2" fill="#14161b"/><circle cx="1.5" r="4.6" fill="none" stroke="#ff6a2a" stroke-width="1.3"/><circle cx="1.5" r="4.6" fill="none" stroke="#3d434f" stroke-width="1.3" stroke-dasharray="2.4 1.2"/>
+    <circle cx="1.5" r="2" fill="#ff5a1f"/><circle cx="1.5" r="0.9" fill="#ffe0a0"/>`,
   fuel: `<path d="M0 -11 C4 -5 8 -1 8 4 A8 8 0 0 1 -8 4 C-8 -1 -4 -5 0 -11 Z" fill="#5fc4f0" stroke="#1d5a7a" stroke-width="1.2"/>
     <path d="M-4.5 3 A4.5 4.5 0 0 0 0 7.5" stroke="#d8f3ff" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
   tree: `<ellipse cx="1" cy="11.5" rx="7.5" ry="2" fill="#000" opacity="0.22"/>
@@ -787,9 +808,9 @@ const DEP_SPRITE = { forest: 'tree', stone: 'rock', iron: 'ore' };
 const DEP_RES = { forest: 'wood', stone: 'stone', iron: 'iron', uranium: 'uranium', helium: 'helium' };
 const DEP_TYPES = ['forest', 'stone', 'iron', 'uranium', 'helium'];
 const DEP_COLOR = { forest: '#3f7a35', stone: '#a7adb3', iron: '#a8654a', uranium: '#7dff5a', helium: '#d6dcea' };
-const BLD_CODE = { settlement: 1, station: 3, port: 4, burner: 6, rig: 7, solar: 8, cabin: 9, camp: 10, silo: 11, mortar: 12, airdef: 13, turret: 14, drill: 15, pad: 16, nuclear: 17, nuke: 18, extractor: 19, fusion: 20 };
+const BLD_CODE = { settlement: 1, station: 3, port: 4, burner: 6, rig: 7, solar: 8, cabin: 9, camp: 10, silo: 11, mortar: 12, airdef: 13, turret: 14, drill: 15, pad: 16, nuclear: 17, nuke: 18, extractor: 19, fusion: 20, dock: 21 };
 const BLD_COLOR = { settlement: '#de6d4c', station: '#8f979f', port: '#a67c52',
-  burner: '#8a5a44', rig: '#e0a93a', solar: '#1d3e78', cabin: '#a0683e', camp: '#c9a66b', silo: '#6c7480', mortar: '#8f7a52', airdef: '#4f7f8c', turret: '#6f7a4a', drill: '#7fb8d8', pad: '#c9ced3', nuclear: '#cfd6dc', nuke: '#4a5a3a', extractor: '#d6dcea', fusion: '#ffb347' };
+  burner: '#8a5a44', rig: '#e0a93a', solar: '#1d3e78', cabin: '#a0683e', camp: '#c9a66b', silo: '#6c7480', mortar: '#8f7a52', airdef: '#4f7f8c', turret: '#6f7a4a', drill: '#7fb8d8', pad: '#c9ced3', nuclear: '#cfd6dc', nuke: '#4a5a3a', extractor: '#d6dcea', fusion: '#ffb347', dock: '#ff8a2a' };
 const buildingAt = i => (building[i] ? game.buildings.find(b => b.i === i) : null);
 // the steps from `have` (or clear land) up to `type`, or null if `have` isn't below `type` on its ladder
 const MOON_RIG_ON = ['stone', 'iron', 'uranium'];   // what a rig built straight on Moon rock can stand on
@@ -2112,7 +2133,7 @@ function aiFire() {
 // the people defending a nation's tile: those of the city whose zone covers it (0 if none: then it's just land)
 const defenseAt = i => { const g = aiOf[i] ? guardAt(i, 1, allCities()) : null; return g ? g.pop : 0; };
 
-const newPower = () => ({ ammo: {}, burners: 0, solar: 0, nukes: 0, fusions: 0, need: 0, capPow: 0, workers: 0, drills: 0, pads: 0, padList: [], cities: 0, cityStore: 0, depot: {},
+const newPower = () => ({ ammo: {}, burners: 0, solar: 0, nukes: 0, fusions: 0, need: 0, capPow: 0, workers: 0, drills: 0, pads: 0, padList: [], dockList: [], cities: 0, cityStore: 0, depot: {},
   rigDep: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }, colDep: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 } });
 // people not working a collector: only they can be sent on pushes and expeditions
 const freePeople = c => Math.max(0, c.people - c.pw.workers);
@@ -2411,6 +2432,261 @@ function stepRockets(c, dt) {
     }
   }
   c.rocketIron = ironUse;                         // (paid in one go, so it isn't a rate for the top bar)
+}
+// ---------- the fusion warship's look: the Armored hull with the Armoured Ring reactor (see warship-designs) ----------
+// Painted each frame into a small low-res canvas (one unit = one of its pixels; the ship is about 101 units from its
+// engines to the tip of its laser head) and stamped onto the map scaled up with smoothing off, so it keeps the chunky
+// pixel look of the other sprites. paint(o): o.t time, o.aim the laser head's swivel (radians, from straight ahead),
+// o.fire, o.heat 0..1 (the reactor's gaps glow hotter), o.thrust 0..1 (main engines), o.turn -1/0/1 (steering jets),
+// o.lit (reactor running), o.built 0..1 (on its dock, still going up: the rest shows as a faint outline). Screen only.
+const WARSHIP = (() => {
+  const O = '#2a1f1a', NOZ = '#8b93a3', CY = '#5adcff', TAU = Math.PI * 2;
+  const LW = 124, LH = 64, OX = 62, OY = 32;      // the low-res canvas, and where the ship's middle (the reactor) sits in it
+  const GUN = { hull: '#2b2f38', hi: '#3d434f', seam: '#14161b' }, TRIM = '#ff8a2a', EMIT = ['#d8261e', '#ff7a60'];
+  const RCS = [[-33, -13, -1], [-33, 13, 1], [28, -11, -1], [28, 11, 1]];   // the four steering jets: x, y, which way they blow
+  let cv = null, g = null;
+  const st = w => { g.lineWidth = w || 2; g.strokeStyle = O; g.lineJoin = 'round'; g.lineCap = 'round'; };
+  const pg = (p, f, noOut) => {
+    g.beginPath(); g.moveTo(p[0], p[1]);
+    for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+    g.closePath(); if (!noOut) { st(); g.stroke(); } g.fillStyle = f; g.fill();
+  };
+  const ln = (x1, y1, x2, y2, c, w) => { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.lineWidth = w || 1.4; g.strokeStyle = c; g.lineCap = 'round'; g.stroke(); };
+  const circ = (x, y, r, f, out) => { g.beginPath(); g.arc(x, y, r, 0, TAU); if (out) { st(); g.stroke(); } g.fillStyle = f; g.fill(); };
+  const loop = (x, y, r, c, w) => { g.beginPath(); g.arc(x, y, r, 0, TAU); g.lineWidth = w; g.strokeStyle = c; g.stroke(); };
+  const box = (x, y, w, h, f) => { g.beginPath(); g.rect(x, y, w, h); st(); g.stroke(); g.fillStyle = f; g.fill(); };
+  const glow = (x, y, r, c0, c1) => { const gr = g.createRadialGradient(x, y, 0.5, x, y, r); gr.addColorStop(0, c0); gr.addColorStop(1, c1); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+  const mirror = p => p.map((v, i) => (i % 2 ? -v : v));
+  const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+  function flame(x, y, len, t, k, thick) {
+    const f = len * (0.8 + 0.25 * Math.sin(t * 28 + k * 2.3) + 0.15 * Math.random());
+    g.fillStyle = 'rgba(90,220,255,.35)'; g.beginPath(); g.ellipse(x - f / 2, y, f / 2 + 1, thick + 1, 0, 0, TAU); g.fill();
+    g.fillStyle = CY; g.beginPath(); g.ellipse(x - f * 0.4, y, f * 0.4, thick * 0.65, 0, 0, TAU); g.fill();
+    g.fillStyle = '#e6fbff'; g.beginPath(); g.ellipse(x - f * 0.18, y, f * 0.2, thick * 0.35, 0, 0, TAU); g.fill();
+  }
+  function thruster(x, y, t, k, thr) {
+    if (thr > 0) flame(x - 5, y, 12 * (0.45 + 0.55 * thr), t, k, 3);
+    pg([x, y - 2, x - 5, y - 4, x - 5, y + 4, x, y + 2], NOZ);
+  }
+  function rcs(x, y, dir, on, t) {
+    if (on) {
+      const L = 4 + 2 * Math.sin(t * 40) + Math.random();
+      g.fillStyle = 'rgba(90,220,255,.45)'; g.beginPath(); g.ellipse(x, y + dir * (2 + L / 2), 1.8, L / 2 + 1, 0, 0, TAU); g.fill();
+      g.fillStyle = '#dff9ff'; g.beginPath(); g.ellipse(x, y + dir * (1.5 + L / 3), 0.9, L / 3, 0, 0, TAU); g.fill();
+    }
+    g.fillStyle = O; g.fillRect(x - 1.6, y - 1.6 + dir * 0.6, 3.2, 3.2); g.fillStyle = '#7f8aa0'; g.fillRect(x - 1, y - 1 + dir * 0.6, 2, 2);
+  }
+  // the Armoured Ring: thick gunmetal plates with molten orange showing through the gaps, three blades turning round
+  // a little sun. Cold (not yet lit) it is dark.
+  function reactor(cx, cy, R, t, f, h, lit) {
+    circ(cx, cy, R + 0.6, O);
+    loop(cx, cy, R - 1.8, lit ? `rgba(255,${(120 + 60 * h) | 0},40,${0.75 + 0.25 * h})` : '#3a2a22', 3.6);
+    for (let i = 0; i < 8; i++) {
+      const a0 = i * TAU / 8 + 0.09, a1 = (i + 1) * TAU / 8 - 0.09;
+      g.beginPath(); g.arc(cx, cy, R, a0, a1); g.arc(cx, cy, R - 3.6, a1, a0, true); g.closePath();
+      g.fillStyle = i % 2 ? '#3d434f' : '#343a45'; g.fill();
+      const am = (a0 + a1) / 2; circ(cx + Math.cos(am) * (R - 1.8), cy + Math.sin(am) * (R - 1.8), 0.55, '#6b7382');
+    }
+    circ(cx, cy, R - 3.6, '#120c0a');
+    if (lit) glow(cx, cy, R - 3.6, `rgba(255,110,40,${0.5 + 0.4 * h})`, 'rgba(255,60,20,0)');
+    const sp = lit ? 0.6 * t * (1 + h * 2) : 0.4;
+    for (let i = 0; i < 3; i++) {
+      const a = sp + i * TAU / 3;
+      pg([cx + Math.cos(a - 0.3) * 3, cy + Math.sin(a - 0.3) * 3, cx + Math.cos(a) * (R - 4.4), cy + Math.sin(a) * (R - 4.4),
+        cx + Math.cos(a + 0.3) * 3, cy + Math.sin(a + 0.3) * 3], lit ? '#ff6a2a' : '#4a3a30', true);
+    }
+    const p = lit ? 1 + 0.15 * Math.sin(t * 9) + (f ? 0.25 : 0) : 0.8;
+    circ(cx, cy, 4 * p, lit ? '#ff5a1f' : '#3a302a'); circ(cx, cy, 2 * p, lit ? '#ffe0a0' : '#4a4038');
+  }
+  // the laser head: a ball joint, an arm, and two prongs round the red emitter. It swivels to aim (a: radians).
+  function head(px, py, a, t, fire, s) {
+    g.save(); g.translate(px, py); g.rotate(a);
+    circ(0, 0, 4.2 * s / 1.8, '#2f3440', true); circ(0, 0, 1.6 * s / 1.8, '#4a5672');
+    box(0, -2 * s / 1.8, 7 * s, 4 * s / 1.8, '#2f3440');
+    for (const k of [-1, 1]) {
+      pg([1 * s, 0, 4.5 * s, 5.2 * s * k, 10.5 * s, 4 * s * k, 11 * s, 2.6 * s * k, 5.5 * s, 3.4 * s * k, 3 * s, 0.8 * s * k], '#2f3440');
+      ln(5 * s, 4.4 * s * k, 10 * s, 3.4 * s * k, TRIM, 0.9);
+    }
+    if (fire) { g.fillStyle = rgba(EMIT[0], 0.45); g.beginPath(); g.arc(7.5 * s, 0, 4 * s, 0, TAU); g.fill(); }
+    circ(7.5 * s, 0, 2.1 * s, fire ? EMIT[1] : EMIT[0], true);
+    circ(7.1 * s, -0.6 * s, 0.7 * s, '#ffffff');
+    if (fire) for (let i = 0; i < 6; i++) {
+      const aa = (i - 2.5) * 0.5;
+      if (Math.random() < 0.7) ln(7.5 * s + Math.cos(aa) * 3.6 * s, Math.sin(aa) * 3.6 * s, 7.5 * s + Math.cos(aa) * 5.2 * s, Math.sin(aa) * 5.2 * s, EMIT[0], 1.4);
+    }
+    g.restore();
+  }
+  function hull(o) {
+    const t = o.t || 0, f = !!o.fire, h = o.heat || 0, lit = o.lit !== false, thr = o.thrust || 0;
+    thruster(-40, -5, t, 0, thr); thruster(-40, 5, t, 1, thr);
+    for (const p of [[-28, -12, -36, -24, -22, -24, -14, -12], [19, -10, 26, -18, 31, -17, 29, -10]]) { pg(p, GUN.hull); pg(mirror(p), GUN.hull); }
+    ln(-35, -23, -23, -23, TRIM, 1); ln(-35, 23, -23, 23, TRIM, 1);
+    ln(26, -17, 30, -16.4, TRIM, 0.9); ln(26, 17, 30, 16.4, TRIM, 0.9);
+    pg([-40, -8, -36, -13, -16, -13, -13, -8, -13, 8, -16, 13, -36, 13, -40, 8], GUN.hull);
+    pg([-36, -13, -16, -13, -14, -9, -38, -9], GUN.hi, true);
+    ln(-30, -13, -30, 13, GUN.seam, 0.9); ln(-22, -13, -22, 13, GUN.seam, 0.9);
+    ln(-36, 4, -18, 4, rgba(TRIM, lit ? 0.6 + 0.3 * Math.sin(t * 5) : 0.25), 1.2);
+    ln(-13, 0, -3, 0, O, 3.5); ln(15, 0, 17, 0, O, 3.5);
+    reactor(0, 0, 15, t, f, h, lit);
+    pg([16, -7, 19, -11, 30, -11, 33, -6, 33, 6, 30, 11, 19, 11, 16, 7], GUN.hull);
+    pg([19, -11, 30, -11, 32, -7, 17, -7], GUN.hi, true);
+    ln(24, -11, 24, 11, GUN.seam, 0.9);
+    circ(28.5, 0, 1.1, rgba(TRIM, lit ? 0.5 + 0.4 * h : 0.2));
+    for (const [x, y, dir] of RCS) rcs(x, y, dir, !!o.turn && ((o.turn > 0) === ((x > 0) === (dir < 0))), t);
+    head(35, 0, o.aim || 0, t, f, 1.9);
+  }
+  function paint(o) {
+    if (!cv) { cv = document.createElement('canvas'); cv.width = LW; cv.height = LH; g = cv.getContext('2d'); }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, LW, LH); g.translate(OX, OY);
+    const built = o.built ?? 1;
+    if (built >= 1) { hull(o); return cv; }
+    const cut = -46 + 104 * built;               // it goes up from the engines forward
+    g.save(); g.beginPath(); g.rect(-OX, -OY, cut + OX, LH); g.clip(); hull({ ...o, lit: false, thrust: 0, turn: 0 }); g.restore();
+    g.save(); g.globalAlpha = 0.2; g.beginPath(); g.rect(cut, -OY, LW, LH); g.clip(); hull({ ...o, lit: false, thrust: 0, turn: 0 }); g.restore();
+    if (o.working) {                               // the welding line, sparking
+      g.fillStyle = 'rgba(255,230,170,0.85)'; g.fillRect(cut - 0.5, -15, 1, 30);
+      for (let i = 0; i < 5; i++) {
+        const y = -14 + Math.random() * 28, a = Math.random() * TAU, l = 1 + Math.random() * 3;
+        ln(cut, y, cut + Math.cos(a) * l, y + Math.sin(a) * l, Math.random() < 0.5 ? '#ffd23f' : '#fff4d0', 0.8);
+      }
+    }
+    return cv;
+  }
+  // put a painted ship on the screen: its middle at (sx, sy), turned to ang, `u` screen pixels a unit
+  function stamp(c, sx, sy, ang, u) {
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(ang); ctx.scale(u, u);
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(c, -OX, -OY); ctx.restore();
+  }
+  return { paint, stamp, LEN: 101, PIV: [35, 0], TIP: 35 + 7.5 * 1.9 };
+})();
+// screen pixels per warship unit at zoom z (the ship is CFG.warship.size tiles long)
+const shipUnit = z => Math.max(z * CFG.warship.size, 60) / WARSHIP.LEN;
+
+// A star dock (detail view): a long gunmetal deck with chasing orange lights down both edges, cradle clamps holding
+// the warship, and a control tower; the warship lies on it, going up from its engines forward while it's built.
+// Under the deck, a bar: the build, then the helium-3 going into its tank.
+function drawDocks(z, x0, y0, x1, y1) {
+  for (const b of game.buildings) {
+    if (b.type !== 'dock') continue;
+    const x = b.i % W, y = (b.i / W) | 0;
+    if (x < x0 - 8 || x > x1 + 8 || y < y0 - 5 || y > y1 + 5) continue;
+    drawDock(b, z);
+  }
+}
+function drawDock(b, z) {
+  const S = CFG.warship, [sx, sy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5), t = game.time, k = b.ship, st = shipState(b);
+  const u = shipUnit(z), dw = 112 * u, dh = 50 * u, lw = Math.max(1, 1.2 * u);
+  const rect = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
+  ctx.save(); ctx.translate(sx, sy);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; rect(-dw / 2 + 4 * u, -dh / 2 + 5 * u, dw, dh, 5 * u); ctx.fill();   // its shadow
+  ctx.fillStyle = '#767c87'; ctx.strokeStyle = '#2a2e36'; ctx.lineWidth = lw; rect(-dw / 2, -dh / 2, dw, dh, 5 * u); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#5c626d'; rect(-dw / 2 + 6 * u, -dh / 2 + 8 * u, dw - 12 * u, dh - 16 * u, 3 * u); ctx.fill();   // the bay
+  ctx.strokeStyle = '#686e79'; ctx.lineWidth = Math.max(1, 0.8 * u);
+  for (let x = -dw / 2 + 14 * u; x < dw / 2 - 8 * u; x += 12 * u) { ctx.beginPath(); ctx.moveTo(x, -dh / 2 + 8 * u); ctx.lineTo(x, dh / 2 - 8 * u); ctx.stroke(); }
+  // hazard stripes at both ends of the bay
+  ctx.save(); rect(-dw / 2 + 6 * u, -dh / 2 + 8 * u, dw - 12 * u, dh - 16 * u, 3 * u); ctx.clip();
+  ctx.fillStyle = 'rgba(255,138,42,0.55)';
+  for (const end of [-1, 1]) for (let j = -6; j < 6; j++) {
+    const bx = end * (dw / 2 - 9 * u), by = j * 6 * u;
+    ctx.beginPath(); ctx.moveTo(bx - 3 * u, by); ctx.lineTo(bx + 3 * u, by + 3 * u); ctx.lineTo(bx + 3 * u, by + 6 * u); ctx.lineTo(bx - 3 * u, by + 3 * u); ctx.fill();
+  }
+  ctx.restore();
+  // chasing orange lights down both long edges (faster while it builds or fuels)
+  const n = 14, run = st === 'building' || st === 'fuelling' ? 9 : 3;
+  for (let j = 0; j < n; j++) {
+    const on = ((j - t * run) % n + n) % n < 2.2, lx = -dw / 2 + (j + 0.5) * dw / n;
+    for (const ly of [-dh / 2 + 4 * u, dh / 2 - 4 * u]) {
+      ctx.fillStyle = on ? '#ffb347' : 'rgba(255,138,42,0.35)';
+      ctx.beginPath(); ctx.arc(lx, ly, (on ? 1.6 : 1.1) * u, 0, Math.PI * 2); ctx.fill();
+      if (on) { ctx.fillStyle = 'rgba(255,160,60,0.25)'; ctx.beginPath(); ctx.arc(lx, ly, 3.6 * u, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+  // the cradle clamps: out from both long edges to the hull
+  ctx.fillStyle = '#4a505c'; ctx.strokeStyle = '#2a2e36'; ctx.lineWidth = lw;
+  for (const cx of [-26, 24]) for (const side of [-1, 1]) {
+    const y0 = side * (dh / 2 - 7 * u), y1 = side * (cx < 0 ? 13 : 11) * u;
+    ctx.beginPath(); ctx.rect(cx * u - 2.5 * u, Math.min(y0, y1), 5 * u, Math.abs(y1 - y0)); ctx.fill(); ctx.stroke();
+  }
+  // the control tower, at the back corner
+  ctx.fillStyle = '#3d434f'; rect(-dw / 2 - 2 * u, -dh / 2 - 9 * u, 16 * u, 14 * u, 2 * u); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = `rgba(90,220,255,${0.6 + 0.3 * Math.sin(t * 2)})`; ctx.fillRect(-dw / 2 + 1 * u, -dh / 2 - 6 * u, 10 * u, 3 * u);
+  if (k) {                                         // the warship on its cradle
+    const img = WARSHIP.paint({ t, built: k.built, working: st === 'building' && !b.paused && !b.stall, lit: k.built >= 1,
+      heat: st === 'fuelling' && b.useHe > 0 ? 0.35 : 0.1, aim: k.built >= 1 ? 0.3 * Math.sin(t * 0.45) : 0 });
+    ctx.fillStyle = 'rgba(10,12,18,0.4)'; ctx.beginPath(); ctx.ellipse(3 * u, 4 * u, 44 * u, 17 * u, 0, 0, Math.PI * 2); ctx.fill();   // its shadow on the bay
+    WARSHIP.stamp(img, 0, 0, 0, u);
+  }
+  ctx.restore();
+  // under the deck: what it's doing
+  if (!owner[b.i]) return;
+  const by = sy + dh / 2 + 4, w = dw * 0.55, h = Math.max(3, z * 0.16);
+  const txt = b.paused ? 'Paused' : st === 'none' ? 'No warship' : st === 'building' ? (b.stall ? `Waiting for ${b.stall === 'power' ? 'power' : b.stall}` : `Building ${Math.floor(k.built * 100)}%`)
+    : st === 'fuelling' ? (b.stall === 'helium' ? 'Waiting for helium-3' : `Helium-3 ${Math.floor(k.fuel / S.tank * 100)}%`) : 'Warship ready';
+  if (k && st !== 'ready') {
+    const f = st === 'building' ? k.built : k.fuel / S.tank;
+    ctx.fillStyle = 'rgba(20,26,37,0.85)'; ctx.fillRect(sx - w / 2 - 1, by - 1, w + 2, h + 2);
+    ctx.fillStyle = b.paused ? '#8a9198' : st === 'building' ? '#ff8a2a' : '#c9d0e0'; ctx.fillRect(sx - w / 2, by, w * f, h);
+  }
+  ctx.font = `700 ${Math.round(clamp(z * 0.5, 10, 14))}px 'Segoe UI', Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  const ty = k && st !== 'ready' ? by + h + 3 : by;
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText(txt, sx, ty);
+  ctx.fillStyle = b.paused || b.stall ? '#e8a77f' : st === 'ready' ? '#ffb347' : '#e8edf2'; ctx.fillText(txt, sx, ty);
+}
+
+// ---------- star docks: the warship, built a slice at a time, then fuelled with helium-3 ----------
+// b.ship on a dock: { n, built 0..1, fuel (helium-3), hp 0..1 }. Building runs at the country's power (c.sat) and
+// takes, each moment, that moment's share of the whole cost; short of any of it, it waits (b.stall says what for).
+// Built, it takes helium-3 from the country into its tank. Every screen steps this the same way (lockstep).
+const DOCK_SPAN = { w: 5, h: 2 };                 // the open ground a dock needs round it, in tiles (its deck and the ship)
+const shipState = b => !b.ship ? 'none' : b.ship.built < 1 ? 'building' : b.ship.fuel < CFG.warship.tank - 0.01 ? 'fuelling' : 'ready';
+function stepDocks(c, dt) {
+  const S = CFG.warship;
+  for (const b of c.pw.dockList) {
+    const k = b.ship;
+    b.stall = null; b.useHe = 0;
+    if (!k || b.paused) continue;
+    if (k.built < 1) {
+      const f = Math.min(1 - k.built, dt / S.build * (c.sat ?? 1));
+      if (!(f > 0)) { b.stall = 'power'; continue; }
+      const miss = Object.keys(S.cost).find(r => (c.res[r] || 0) < S.cost[r] * f);
+      if (miss) { b.stall = miss; continue; }
+      const slice = {};
+      for (const r in S.cost) { slice[r] = S.cost[r] * f; c.res[r] -= slice[r]; }
+      noteSpend(c, slice);
+      k.built += f;
+      if (k.built >= 1 - 1e-9) {
+        k.built = 1;
+        floatText(b.i % W + 0.5, ((b.i / W) | 0) - 3, `Warship ${k.n} built`, '#ff8a2a');
+        tell(c.player, `Warship ${k.n} is built at ${c.short}'s star dock. It is filling its tank with helium-3.`);
+      }
+      continue;
+    }
+    if (k.fuel < S.tank) {                         // on its dock: the tank fills from the country's helium-3
+      const take = Math.min(S.refuel * dt, S.tank - k.fuel, Math.max(0, c.res.helium || 0));
+      if (take > 0) { k.fuel += take; c.res.helium -= take; b.useHe = dt > 0 ? take / dt : 0; }
+      else b.stall = 'helium';
+      if (k.fuel >= S.tank - 1e-6) { k.fuel = S.tank; floatText(b.i % W + 0.5, ((b.i / W) | 0) - 3, `Warship ${k.n} fuelled`, '#ff8a2a'); }
+    }
+  }
+}
+// what a dock building a warship wants shipped in: about a minute's worth of what it still needs
+function dockNeed(C, r) {
+  const S = CFG.warship;
+  if (!S.cost[r] || !C.pw || !C.pw.dockList) return 0;
+  let n = 0;
+  for (const b of C.pw.dockList) if (!b.paused && b.ship && b.ship.built < 1) n += Math.min(S.cost[r] * (1 - b.ship.built), S.cost[r] * 60 / S.build);
+  return n;
+}
+function startShip(b) {
+  if (b.ship) return;
+  game.shipN = (game.shipN || 0) + 1;
+  b.ship = { n: game.shipN, built: 0, fuel: 0, hp: 1 };
+  b.paused = false;
+  tell(PID, `Warship ${b.ship.n} is going up at the star dock: about ${Math.round(CFG.warship.build / 60)} minutes on full power, paid as it's built`);
+}
+function toggleDock(b) {
+  b.paused = !b.paused;
+  tell(PID, b.paused ? 'Star dock paused: it takes no more goods or helium-3' : 'Star dock resumed');
 }
 // ---------- rocket flight: real thrust, mass, gravity and air ----------
 // Launch from a ready pad. The rocket starts pointing straight out from the middle of the world, and lifts off
@@ -3921,6 +4197,7 @@ function recomputeBuildings() {
       c.pw.ammo[r] = Math.max(c.pw.ammo[r] || 0, n);
     if (b.type === 'drill') c.pw.drills++;
     if (b.type === 'pad') { c.pw.pads++; c.pw.padList.push(b); }
+    if (b.type === 'dock') c.pw.dockList.push(b);
     if (def.workers) c.pw.workers += def.workers;
     if (b.type === 'port') c.geo.port++;
   }
@@ -3982,7 +4259,7 @@ function padIronNeed(C) {
   for (const b of C.pw.padList || []) if (!b.paused) n += Math.max(0, CFG.rocket.iron - (b.rocket ? b.rocket.iron : 0));
   return n;
 }
-const demandOf = (C, r) => askOf(C, r) + usedOf(C, r) + (r === 'iron' ? padIronNeed(C) : 0);
+const demandOf = (C, r) => askOf(C, r) + usedOf(C, r) + (r === 'iron' ? padIronNeed(C) : 0) + dockNeed(C, r);
 // is a country pressing for this resource: it asked for it, or it's busy building with it?
 const pressing = (C, r) => askOf(C, r) >= 1 || usedOf(C, r) >= CFG.supply.busyMin;
 // the least a country keeps when another one is pressing for something: its base stock plus its own demand
@@ -4124,8 +4401,8 @@ const peakOf = pid => (game.peaks ? game.peaks[pid] || 0 : game.peakPop);
 // moon: true = unlocked by landing on the Moon (holding land there, once), not by people. game.moonIn[pid] = 1 once a
 // player has had land on the Moon; set in the step from the countries, so every screen agrees (and old saves catch up)
 const landedMoon = pid => !!(game.moonIn && game.moonIn[pid]);
-const isUnlocked = (type, pid = PID) => { const b = CFG.buildings[type]; return isCheater(pid) || (b.moon ? landedMoon(pid) : peakOf(pid) >= (b.unlock || 0)); };
-const lockedWhy = b => b.moon ? `${b.name}: land on the Moon to unlock it` : `${b.name} unlocks when your empire reaches ${fmtNum(b.unlock)} people`;
+const isUnlocked = (type, pid = PID) => { const b = CFG.buildings[type]; return isCheater(pid) || (b.moon ? landedMoon(pid) && peakOf(pid) >= (b.peak || 0) : peakOf(pid) >= (b.unlock || 0)); };
+const lockedWhy = b => b.peak ? `${b.name}: land on the Moon and grow your empire to ${fmtNum(b.peak)} people to unlock it` : b.moon ? `${b.name}: land on the Moon to unlock it` : `${b.name} unlocks when your empire reaches ${fmtNum(b.unlock)} people`;
 // No pop-up: what's new shows in the build menu (a NEW tag on the card, a count on its tab and on Build / All)
 function checkUnlocks(quiet = false) {
   let changed = quiet;                             // quiet = the first check at start: always draw the bar
@@ -4280,6 +4557,13 @@ function canBuild(i, type) {
   if (building[i]) {
     const have = buildingAt(i).type;
     if (!ladderSteps(type, have)) return 'Something is already built here';
+  }
+  if (type === 'dock') {                          // the Moon only, on open ground (the warship lies across it), with fusion
+    if (!onMoon(i)) return 'Star docks only go on the Moon';
+    const x = i % W, y = (i / W) | 0, D = DOCK_SPAN;
+    const near = game.buildings.find(b => Math.abs(b.i % W - x) <= D.w && Math.abs(((b.i / W) | 0) - y) <= D.h);
+    if (near) return `Needs open ground: the warship lies across the dock, so nothing else can stand within ${D.w} tiles across or ${D.h} up and down`;
+    if (!game.buildings.some(b => b.type === 'fusion' && owner[b.i] === owner[i])) return 'Build a fusion plant first: a star dock runs on fusion';
   }
   if (type === 'port' && !isCoastal(i)) return 'Ports must be on the coast';
   if (def.coast && !isCoastal(i) && !onMoon(i)) return `${def.name}s must be on the coast: sea water cools them`;
@@ -4963,6 +5247,7 @@ function tick(dt) {
     }
     // fuel: ice drills make it as fast as their power allows and pipe it to the launch pads' tanks. No pad, nowhere to put it.
     stepRockets(c, dt);                            // builds the rockets, and the ice drills pump fuel into them
+    stepDocks(c, dt);                              // builds warships a slice at a time, and refuels them
     if (c.cap > 0 && c.people < c.cap) {
       c.growth = (CFG.growthRate * c.people * (1 - c.people / c.cap) + CFG.growthBase) * growing(c);
       c.people = Math.min(c.cap, c.people + c.growth * dt);
@@ -5179,10 +5464,10 @@ function sendLinkCheat() {
   setTimeout(go, NET.on ? 3000 : 800);
 }
 // what a building remembers across a reload besides where it is: its tallies, and a launch pad's rocket and pause
-const KEPT = ['shots', 'stops', 'killed', 'rocket', 'paused', 'supply', 'launch', 'up', 'pop', 'garrison', 'harm'];
+const KEPT = ['shots', 'stops', 'killed', 'rocket', 'paused', 'supply', 'launch', 'up', 'pop', 'garrison', 'harm', 'ship'];
 function keptState(b) {
   let out = null;
-  for (const k of KEPT) if (b[k]) (out || (out = {}))[k] = k === 'rocket' ? { iron: b.rocket.iron, fuel: b.rocket.fuel } : b[k];
+  for (const k of KEPT) if (b[k]) (out || (out = {}))[k] = k === 'rocket' ? { iron: b.rocket.iron, fuel: b.rocket.fuel } : k === 'ship' ? { ...b.ship } : b[k];
   return out;
 }
 function saveGame() {
@@ -5220,7 +5505,7 @@ function saveGame() {
       orbitals: game.orbitals.map(st => [st.n, st.x, st.y, st.vx, st.vy, st.home, st.pad, st.people, st.level, st.res.wood, st.res.stone, st.res.iron, st.runs]),
       supplyRuns: game.supplyRuns.map(r => [r.st, r.t, r.T, r.fx, r.fy, r.cargo.people, r.cargo.wood, r.cargo.stone, r.cargo.iron]),
       runs, cam: { x: cam.x, y: cam.y, zoom: cam.zoom },
-      players: game.players || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null, moonIn: game.moonIn || null,   // a shared world's players
+      players: game.players || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null, moonIn: game.moonIn || null, shipN: game.shipN || 0,   // a shared world's players
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     game.savedAt = game.time;
@@ -5310,6 +5595,7 @@ function loadGame(sv) {
   if (sv.cheaters) game.cheaters = sv.cheaters;
   game.nuked = Array.isArray(sv.nuked) ? sv.nuked : [];
   game.moonIn = Array.isArray(sv.moonIn) ? sv.moonIn : [];
+  game.shipN = Math.max(sv.shipN || 0, ...game.buildings.map(b => (b.ship && b.ship.n) || 0));
   scarCraters();                                   // the nuked wasteland, and the deposits it took
   if (sv.players) { game.players = sv.players; game.peaks = sv.peaks || [sv.peakPop]; game.rs = sv.rs || 1; }
   scanNationTiles();
@@ -7996,6 +8282,7 @@ function drawDetail(V, z) {
     if (b.type === 'port' && RAS.portHouse) { drawPort(b, z, k); continue; }
     if (b.type === 'station' && RAS.stationHouse) { drawRailStation(b, z, k); continue; }
     if (b.type === 'pad' && RAS.padDeck) continue;   // (drawn with its rocket: see drawRockets)
+    if (b.type === 'dock') continue;               // (drawn with its warship: see drawDocks)
     drawSprite(skinOf(b.type, b.i), x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * spriteTiles(b.type));
   }
   for (const b of game.buildings) {               // workers out on the tiles, then smoke on top of everything
@@ -8017,6 +8304,7 @@ function drawDetail(V, z) {
     if (b.type === 'fusion') drawFusion(b, z, popScale(b)); else drawNuclear(b, z, popScale(b));
   }
   drawRockets(z, x0, y0, x1, y1);
+  drawDocks(z, x0, y0, x1, y1);
 }
 
 // Forests and deposits up close. Each tile gets a patch of ground (forest floor, gravel, rust-stained earth)
@@ -8275,7 +8563,7 @@ function drawSettlementDetail(b, z) {
 // radiators behind glow with the waste heat. Dark when it has no power. Drawing only.
 const EXTRACTOR_SIZE = 2.4;                       // tiles across: a big plant (its sprite is 64x64)
 // how many tiles across a building's sprite is drawn on the map (the placing preview uses the same, so you see its real size)
-const spriteTiles = type => type === 'solar' ? 1.15 : type === 'pad' ? 1.7 : type === 'extractor' ? EXTRACTOR_SIZE : 1.25;
+const spriteTiles = type => type === 'solar' ? 1.15 : type === 'pad' ? 1.7 : type === 'dock' ? 4 : type === 'extractor' ? EXTRACTOR_SIZE : 1.25;
 function drawKiln(b, z) {
   const e = effortOf(b);
   if (e <= 0.01) return;
@@ -9642,6 +9930,32 @@ function cardBuilding(b, ui) {
       powerWarn();
       break;
     }
+    case 'dock': {
+      const S = CFG.warship, k = b.ship, st = shipState(b), on = !b.paused;
+      if (st === 'none') {
+        hero('Warship', 'None yet', 'd');
+        note(`A fusion warship takes ${fmtNum(S.cost.iron)} iron, ${fmtNum(S.cost.stone)} stone and ${fmtNum(S.cost.uranium)} uranium in all, paid a little at a time over about ${Math.round(S.build / 60)} minutes on full power. Shuttles and trains bring what ${c.short} is short of.`);
+        button('Build a warship', 'dockbuild');
+      } else if (st === 'building') {
+        const left = (1 - k.built) * S.build / Math.max(0.05, c.sat ?? 1);
+        hero(`Warship ${k.n}`, !on ? 'Paused' : b.stall ? 'Waiting' : `Building · ${Math.floor(k.built * 100)}%`, !on || b.stall ? 'r' : 'p');
+        bar(k.built, 'power');
+        if (on && !b.stall) row('Done in', `about ${secs(left)}`);
+        const still = {};
+        for (const r in S.cost) still[r] = S.cost[r] * (1 - k.built);
+        row('Still to pay', listRes(still, ['iron', 'stone', 'uranium']) || 'nothing');
+        if (on && b.stall) warn(b.stall === 'power' ? `No power: the dock needs ${fmtNum(def.use)} MW` : `Waiting for ${b.stall}: ${c.short} has ${fmtNum(c.res[b.stall] || 0)}. It needs about ${fmtNum(S.cost[b.stall] / S.build)} a second to keep building.`);
+      } else {
+        hero(`Warship ${k.n}`, st === 'ready' ? 'Ready' : !on ? 'Paused' : 'Refuelling', st === 'ready' ? 'g' : on ? 'p' : 'r');
+        bar(k.fuel / S.tank, st === 'ready' ? '' : 'power');
+        row('Helium-3', `${fmtNum(Math.floor(k.fuel))} / ${S.tank}${b.useHe > 0 ? ` · +${b.useHe.toFixed(2)}/s` : ''}`, b.useHe > 0 ? 'g' : '');
+        if (on && st === 'fuelling' && b.stall === 'helium') warn(`No helium-3 in ${c.short}: mine it with a helium-3 extractor`);
+        note('Flying the warship comes in the next update.');
+      }
+      if (st !== 'none') button(on ? 'Pause the dock' : 'Resume the dock', 'dockpause');
+      powerWarn();
+      break;
+    }
     case 'pad': {
       const R = CFG.rocket, st = rocketState(b), k = b.rocket, net = pipeNetOf(b.i), drills = net ? net.drills.length : 0, fuel = k ? k.fuel : 0, on = !b.paused;
       hero('Rocket', !on ? 'Paused' : { none: 'Waiting for iron', building: 'Fuelling', fuelling: `Fuelling · ${Math.floor(fuel / R.tank * 100)}%`, ready: 'Ready to launch' }[st],
@@ -9860,6 +10174,24 @@ function compactCard(o) {
         stat('fuel', `+${rate.toFixed(2)} / sec`, rate > 0 ? 'g' : 'r');
         if (!net) stat('warn', 'No pad in reach', 'r');
         else if (!(net.flow > 0)) stat('clock', 'Idle', 'd');
+        lowPower();
+        break;
+      }
+      case 'dock': {
+        const S = CFG.warship, k = b.ship, st = shipState(b);
+        if (b.paused) stat('warn', 'Paused', 'r');
+        if (st === 'none') {
+          stat('rocket', 'No warship', 'd');
+          if (mine) button('Build a warship', 'dockbuild', 'gold', costChips(S.cost, c));
+        } else if (st === 'building') {
+          stat('clock', `Warship ${k.n} · ${pct(k.built)}`, b.stall ? 'r' : 'p');
+          if (b.stall && !b.paused) stat('warn', b.stall === 'power' ? 'No power' : `Needs ${b.stall}`, 'r');
+          if (mine) button(b.paused ? 'Resume the dock' : 'Pause the dock', 'dockpause', '', '', k.built);
+        } else {
+          stat('rocket', st === 'ready' ? `Warship ${k.n} ready` : `Warship ${k.n} refuelling`, st === 'ready' ? 'g' : 'p');
+          stat('helium', `${fmtNum(Math.floor(k.fuel))} / ${S.tank}`, st === 'ready' ? 'g' : 'p');
+          if (b.stall === 'helium' && !b.paused) stat('warn', 'No helium-3', 'r');
+        }
         lowPower();
         break;
       }
@@ -10213,6 +10545,7 @@ function applyAs(pid, cmd) {
       case 'upgrade': return own && b.type === 'settlement' ? upgradeCity(b) : own && b.type === 'turret' ? upgradeTurret(b) : undefined;
       case 'pad': return own && b.type === 'pad' ? padClick(b) : undefined;
       case 'padpause': return own && b.type === 'pad' ? togglePad(b) : undefined;
+      case 'dock': return !own || b.type !== 'dock' ? undefined : cmd.a === 'build' ? startShip(b) : cmd.a === 'pause' ? toggleDock(b) : undefined;
       case 'demolish': return own ? demolish(b) : undefined;
       case 'ferry': {                              // a colony's home pad: supply it (on) or build rockets to fly (off)
         if (!own || b.type !== 'pad' || !shuttleOf(b)) return;
@@ -11090,6 +11423,7 @@ function buildMenu() {
     else if (what === 'launch' && (o.type === 'station' || o.type === 'port')) act({ t: 'build', i: o.i, type: o.type === 'port' ? 'boat' : 'truck' });
     else if (what === 'pad' && o.type === 'pad') act({ t: 'pad', i: o.i });
     else if (what === 'padpause' && o.type === 'pad') act({ t: 'padpause', i: o.i });
+    else if ((what === 'dockbuild' || what === 'dockpause') && o.type === 'dock') act({ t: 'dock', i: o.i, a: what === 'dockbuild' ? 'build' : 'pause' });
     else if (what === 'settle' && game.driving === o) act({ t: 'settle', id: o.id });   // (phones: the truck card's Settle / Park / Drive)
     else if (what === 'park' && game.driving === o) return cancelAll();
     else if (what === 'wheel' && kindOf(o) === 'exp' && !o.done) { game.flying = null; takeWheel(o); }
@@ -11417,6 +11751,7 @@ const BUILD_TIPS = {
   nuke: () => `${say('Press K, then click', 'Tap Nuke, then tap')} a target. Wipes out everything nearby, yours too.`,
   drill: () => `Goes on polar ice or Moon ice. Makes rocket fuel for a launch pad.`,
   pad: () => `Builds rockets. Ice drills fuel them.`,
+  dock: () => `The late-game goal: builds fusion warships. Only on the Moon, on open ground, once you have a fusion plant.`,
 };
 const tipTitle = s => typeof s.title === 'function' ? s.title() : s.title;
 function tipFinish(s, key) {
