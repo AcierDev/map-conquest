@@ -10553,7 +10553,7 @@ function bindBarDrag() {
     if (!d || e.pointerId !== d.id) return;
     d.fx = e.clientX; d.fy = e.clientY;
     if (!d.moved && Math.hypot(d.fx - d.sx, d.fy - d.sy) > 8) {
-      d.moved = true;
+      d.moved = true; tips.dragged = true;
       if (menuOpen) toggleBuildMenu(false);
       if (techOpen) toggleTechTree(false);
       inspect(null); setAiming(false);
@@ -11305,7 +11305,7 @@ function saveTips() {
   tipStore.seen = [...tipSeen]; tipStore.early = [...tipDone]; delete tipStore.prog;
   try { localStorage.setItem(TIP_KEY, JSON.stringify(tipStore)); } catch (e) { /* storage blocked: tips just come back */ }
 }
-const tips = { cur: null, began: 0, pushed: false, pushes: 0, had: 0, levels: null, flash: null, shown: '', on: '', full: null, ev: {}, spot: {} };
+const tips = { cur: null, began: 0, pushed: false, pushes: 0, had: 0, levels: null, flash: null, shown: '', on: '', full: null, dragged: false, ev: {}, spot: {} };
 const myOfType = type => game.buildings.filter(b => b.type === type && owner[b.i] === ME + 1);
 const myCityLevels = () => { const m = {}; for (const b of myOfType('settlement')) m[b.i] = cityLevel(b); return m; };
 const tipSec = () => (performance.now() - tips.began) / 1000;
@@ -11334,6 +11334,7 @@ function tipCoast() {
 }
 const tipFull = () => { const C = activeCountry(); return C && C.people >= C.cap - 0.5; };
 const tipPhone = () => innerWidth <= 760;
+const tipFits = s => !s.phone || TOUCH;            // phone-only tips (how to drag a building out) don't apply with a mouse
 // the opening, in order. info: just read it (closes by itself after a while, no "done!")
 const EARLY = [
   { id: 'land', icon: 'settlement', info: true, title: 'This is your land',
@@ -11349,16 +11350,21 @@ const EARLY = [
     text: () => tipPhone() ? `Your first cabin and camp already bring them in. See them at the top: “/ 400” is the most you can hold. Tap the bar for more.`
       : `Your first cabin and camp already bring them in. See them at the top: how much you have, how fast it comes in, and “/ 400”, the most you can hold.`,
     done: () => tipSec() > 20 || $('topbar').classList.contains('open') },
-  { id: 'wood', icon: 'cabin', title: () => tipSpot('cabin') ? 'More wood' : 'Grow toward the trees',
-    text: () => tipSpot('cabin') ? `There's a forest in your land. Pick Logger's cabin from Build and put it on the trees.`
+  { id: 'drag', icon: 'cabin', info: true, phone: true, title: 'How to build',
+    text: () => `Press a building in the bar at the bottom, drag it up onto your land, and let go. To cancel, drag it back onto the bar.`,
+    done: () => tips.dragged || tipSec() > 25 },
+  { id: 'wood', icon: 'cabin', hl: () => tipSpot('cabin') && 'cabin', title: () => tipSpot('cabin') ? 'More wood' : 'Grow toward the trees',
+    text: () => tipSpot('cabin') ? say(`There's a forest in your land. Click the Logger's cabin at the bottom, then click the trees.`,
+        `There's a forest in your land. Drag the Logger's cabin (lit up below) onto the trees and let go.`)
       : `You can only build on your own land. Push toward a forest (the dark green trees), then build a Logger's cabin there.`,
     start: () => { tips.had = myOfType('cabin').length; }, done: () => myOfType('cabin').length > tips.had },
-  { id: 'stone', icon: 'camp', title: () => tipSpot('camp') ? 'More stone' : 'Grow toward the rocks',
-    text: () => tipSpot('camp') ? `There are rocks in your land. Pick Miner's camp from Build and put it on the grey rocks.`
+  { id: 'stone', icon: 'camp', hl: () => tipSpot('camp') && 'camp', title: () => tipSpot('camp') ? 'More stone' : 'Grow toward the rocks',
+    text: () => tipSpot('camp') ? say(`There are rocks in your land. Click the Miner's camp at the bottom, then click the grey rocks.`,
+        `There are rocks in your land. Drag the Miner's camp (lit up below) onto the grey rocks and let go.`)
       : `Push toward some grey rocks, then build a Miner's camp on them.`,
     start: () => { tips.had = myOfType('camp').length; }, done: () => myOfType('camp').length > tips.had },
-  { id: 'house', icon: 'settlement', title: 'Your people are full', when: tipFull,
-    text: () => `They've stopped growing. Build a new Settlement at least ${CFG.settlement.spacing} tiles from your town to house more. Push out there first.`,
+  { id: 'house', icon: 'settlement', hl: () => 'settlement', title: 'Your people are full', when: tipFull,
+    text: () => `They've stopped growing. ${say('Build', 'Drag')} a new Settlement ${say('', 'onto your land ')}at least ${CFG.settlement.spacing} tiles from your town to house more. Push out there first.`,
     start: () => { tips.had = myOfType('settlement').length; }, done: () => myOfType('settlement').length > tips.had },
   { id: 'grew', icon: 'settlement', info: true, title: 'Your country grew',
     text: () => `More people, more storage, and a road joins your cities.`,
@@ -11372,8 +11378,8 @@ const EVENT_TIPS = [
     text: () => { const C = activeCountry(), r = C && C.res.wood >= storeOf(C, 'wood') - 0.5 ? 'wood' : 'stone';
       return `You can't hold more ${r}, so the rest is wasted. “/ ${C ? fmtNum(storeOf(C, r)) : ''}” is the most you can hold. Spend it, or build a new Settlement: each one stores more.`; },
     done: e => game.time - e.at > 15 },
-  { id: 'sea', icon: 'port', title: 'The sea', after: 'stone', when: tipCoast,
-    text: () => `You can't push over water. Build a Port on your coast, then ${say('click', 'tap')} it and press Launch to send a boat.`,
+  { id: 'sea', icon: 'port', hl: () => 'port', title: 'The sea', after: 'stone', when: tipCoast,
+    text: () => `You can't push over water. ${say('Build', 'Drag')} a Port onto your coast, then ${say('click', 'tap')} it and press Launch to send a boat.`,
     start: () => { tips.ev.ports = myOfType('port').length; }, done: () => myOfType('port').length > tips.ev.ports },
   { id: 'upgrade', icon: 'settlement', title: 'Upgrade a full city', after: 'grew',
     when: () => myOfType('settlement').some(b => (b.pop || 0) >= settlementCap(b) - 0.5),
@@ -11405,14 +11411,14 @@ const BUILD_TIPS = {
 };
 const tipTitle = s => typeof s.title === 'function' ? s.title() : s.title;
 function tipFinish(s, key) {
-  if (!s.info && tips.on === key) tips.flash = { title: tipTitle(s), until: performance.now() + 1400 };
+  if (!s.info && tips.on === key) tips.flash = { title: tips.onTitle, until: performance.now() + 1400 };   // (the title you saw, even if it would read differently now)
   tipDone.add(s.id); saveTips();
 }
 // which tip to show right now, or null
 function currentTip() {
   if (tipStore.off || game.over || !game.started || !activeCountry()) return null;
   let s;                                           // the opening: move on past every step that's done
-  while ((s = EARLY.find(x => !tipDone.has(x.id)))) {
+  while ((s = EARLY.find(x => !tipDone.has(x.id) && tipFits(x)))) {
     if (tips.cur !== s.id) { tips.cur = s.id; tips.began = performance.now(); if (s.start) s.start(); }
     if (!s.done()) break;
     tipFinish(s, 'e' + s.id);
@@ -11428,16 +11434,17 @@ function currentTip() {
   tips.flash = null;
   const t = game.tool, fits = x => !t || t === x.icon;
   if (ev && ev.id === 'store' && fits(ev)) return { key: 'vstore', title: tipTitle(ev), icon: ev.icon, text: ev.text() };
-  if (s && (!s.when || s.when()) && fits(s)) return { key: 'e' + s.id, start: true, n: EARLY.indexOf(s) + 1, title: tipTitle(s), icon: s.icon, text: s.text() };
-  if (ev && fits(ev)) return { key: 'v' + ev.id, title: tipTitle(ev), icon: ev.icon, text: ev.text() };
+  if (s && (!s.when || s.when()) && fits(s)) return { key: 'e' + s.id, start: true, n: EARLY.filter(tipFits).indexOf(s) + 1, title: tipTitle(s), icon: s.icon, text: s.text(), hl: s.hl && s.hl() };
+  if (ev && fits(ev)) return { key: 'v' + ev.id, title: tipTitle(ev), icon: ev.icon, text: ev.text(), hl: ev.hl && ev.hl() };
   if (t && BUILD_TIPS[t] && !tipSeen.has(t)) return { key: 'b' + t, type: t, title: CFG.buildings[t].name, icon: t, text: BUILD_TIPS[t]() };
   return null;
 }
 function updateTips() {
   const tip = currentTip(), box = $('tip');
+  for (const el of $('build').children) el.classList.toggle('tipme', !!(tip && tip.hl && el.dataset.type === tip.hl && !game.tool));
   const key = tip ? tip.key + '|' + tip.title + '|' + tip.text : '';   // (a tip's words can change: "grow toward the trees" becomes "more wood")
   if (key === tips.shown) return;
-  tips.shown = key; tips.on = tip ? tip.key : '';
+  tips.shown = key; tips.on = tip ? tip.key : ''; tips.onTitle = tip ? tip.title : '';
   box.hidden = !tip;
   if (!tip) return;
   box.classList.toggle('done', !!tip.done);
@@ -11446,7 +11453,7 @@ function updateTips() {
     ? `<div class="tip-ok">✓</div><div class="tip-main"><div class="tip-t">${tip.title}: done!</div></div>`
     : `<div class="tip-ic">${SVG[tip.icon] || ''}</div>
       <div class="tip-main">
-        <div class="tip-t"><span class="tip-n">${tip.start ? `Tip ${tip.n} of ${EARLY.length}` : tip.type ? 'How to build' : 'Tip'}</span>${tip.title}</div>
+        <div class="tip-t"><span class="tip-n">${tip.start ? `Tip ${tip.n} of ${EARLY.filter(tipFits).length}` : tip.type ? 'How to build' : 'Tip'}</span>${tip.title}</div>
         <div class="tip-d">${tip.text}</div>
         <button class="tip-off">Don't show tips again</button>
       </div>

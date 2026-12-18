@@ -58,6 +58,8 @@ canvas#game.building { cursor: copy; }
 /* touch screens drag buildings out of the bar: the finger mustn't scroll, select or call up a menu instead */
 #build .bbtn { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #build .bbtn.just { animation: barjust 0.9s ease-out; }
+#build .bbtn.tipme { border-color: var(--accent); animation: tipme 1.3s ease-in-out infinite; }   /* the slot a tip is talking about */
+@keyframes tipme { 50% { box-shadow: 0 0 0 4px rgba(242, 193, 78, 0.45); } }
 @keyframes barjust { 0% { transform: translateY(-14px) scale(1.15); box-shadow: 0 0 0 3px var(--accent); } 100% { transform: none; box-shadow: 0 0 0 0 transparent; } }
 .bbtn {
   width: 88px; height: 104px; border-radius: 12px; position: relative; cursor: pointer;
