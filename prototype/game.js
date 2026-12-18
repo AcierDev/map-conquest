@@ -202,7 +202,8 @@ const CFG = {
       homeG: 1.5, moonSettleV: 4, moonG: 0.5, moonHold: 0.9, holdH: 20, moonLift: 4, moonPush: 0.15, moonTop: 150, moonBurn: 0.35, moonDrag: 0.15, moonSink: 0.2, moonLand: 1.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } },
   // The fusion warship, built at a star dock (see stepDocks). `build`: seconds it takes on full power; `cost`: what it
   // takes in all, paid a slice at a time as it goes up (it waits while the dock's country is short of any of it).
-  // `tank`: helium-3 it holds, filled from the country's stock at `refuel` a second, only while it sits on its dock.
+  // `tank`: helium-3 it holds, filled from the country's stock at `refuel` a second, only while it sits on its dock
+  // (2.5 with a 150 tank: empty to full in a minute).
   // `size`: how long it is, in tiles.
   // `flight`: how it flies, over the rocket's (CFG.rocket.flight): heavier when empty, its fuel a smaller share of it,
   // and a fusion drive that throws it out far faster, so a full tank lasts ve x wet / thrust = 270 s at full throttle
@@ -212,7 +213,7 @@ const CFG = {
   // intercept: a silo's shot at a warship in flight. It reaches a ship up to `reach` tiles from the silo (by weapon: far enough
   // for low orbit over a silo near the rim, which is past 120 up), flies `speed` tiles a second and takes `min` to `max` seconds:
   // time enough for its pilot, warned, to burn off course.
-  warship: { dockR: 3, heReserve: 100, intercept: { reach: { missile: 200, nuke: 300 }, speed: 40, min: { missile: 5, nuke: 7 }, max: 9 }, build: 60, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 0.5, size: 8.5,
+  warship: { dockR: 3, heReserve: 100, intercept: { reach: { missile: 200, nuke: 300 }, speed: 40, min: { missile: 5, nuke: 7 }, max: 9 }, build: 60, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 2.5, size: 8.5,
     // airBrake / sink: its broad hull catches the air far more than a rocket does (over the world only), so coming in from
     // orbit the air takes the speed off and it settles slowly: you can steer it down instead of hitting the ground.
     flight: { dry: 3, wet: 1, ve: 6500, thrust: 24, turn: 1.5, airBrake: 40, sink: 1.5, land: { v: 4, vh: 4 } },
