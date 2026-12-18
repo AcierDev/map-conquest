@@ -7763,15 +7763,19 @@ function drawFronts() {
     fronts.push({ x: r.mx, y: r.my, n: r.budget, key: 'n' + r.n, nation: game.nations[r.n] });
   }
 
-  // the glowing rim, drawn in map units (the map can be turned)
+  // the glowing rim, drawn in map units (the map can be turned); Moon land in the Moon's own units, as it turns
   if (glowTiles.size) {
     ctx.save();
-    ctx.translate(cw / 2, ch / 2); ctx.rotate(Math.atan2(cam.sin, cam.cos)); ctx.scale(cam.zoom, cam.zoom); ctx.translate(-cam.x, -cam.y);
+    const base = ctx.getTransform(), deg = 180 / Math.PI;
+    const earthM = base.translate(cw / 2, ch / 2).rotate(Math.atan2(cam.sin, cam.cos) * deg).scale(cam.zoom).translate(-cam.x, -cam.y);
+    const F = moonFrame(), moonM = earthM.translate(F.x, F.y).rotate(Math.atan2(F.s, F.c) * deg).translate(-moonGridX, -moonGridY);
+    let on = null;
     for (const [i, g] of glowTiles) {
       const age = now - g.t, cur = g.raid ? aiOf[i] : owner[i];
       if (age > FRONT_GLOW || cur !== g.own) { glowTiles.delete(i); continue; }
       const x = i % W, y = (i / W) | 0;
-      if (y >= MOON_Y0 - 1) continue;              // (Moon land is drawn on the turning Moon: no rim there)
+      const M = onMoon(i) ? moonM : earthM;
+      if (on !== M) { ctx.setTransform(M); on = M; }
       const a = 1 - age / FRONT_GLOW, f = Math.min(1, Math.sqrt(Math.max(0, g.f.budget)) / 35);
       const b = Math.max(0.2 + 0.35 * f, 1.5 / cam.zoom);
       const hue = g.raid ? (game.nations[g.f.n]?.hex || '#e05050') : '#f2c14e', core = g.raid ? '#ffe2dc' : '#fff0be';
