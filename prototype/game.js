@@ -643,6 +643,17 @@ SHAPES.padDeck = SHAPES.pad;                      // the pad without its rocket 
 for (const n of [1, 2, 3, 4]) SHAPES['moonSettle' + n] = SHAPES['settle' + n];
 Object.assign(SHAPES, { moonHouse: SHAPES.house, moonHouseB: SHAPES.house, moonHouseC: SHAPES.house, moonHouse2: SHAPES.house2,
   moonHouse2B: SHAPES.house2, moonHouse3: SHAPES.house3, moonHouse3B: SHAPES.house3, moonRig: SHAPES.rig });
+// On the Moon the station is a crawler hangar, and the build bar and menu show Moon pictures (tools/moon_town_sprites.py):
+// moon<Type> for each building that can go up there. Until their PNGs load, the home pictures stand in.
+const MOON_CARD = { settlement: 'moonSettlement', station: 'moonStation', truck: 'moonTruck', rig: 'moonRig', solar: 'moonSolar',
+  nuclear: 'moonNuclear', fusion: 'moonFusion', mortar: 'moonMortar', turret: 'moonTurret', airdef: 'moonAirdef', silo: 'moonSilo',
+  nuke: 'moonNuke', drill: 'moonDrill' };
+for (const [t, m] of Object.entries(MOON_CARD)) if (!SHAPES[m]) SHAPES[m] = SHAPES[t];
+SHAPES.moonStationHouse = SHAPES.station;
+// the nuclear silo's Moon card: its plate in grey regolith instead of olive (drawn, no PNG)
+SVG.moonNuke = SVG.nuke.replace('#4f5a44', '#8a857c').replace('#1d2318', '#3f3c38');
+// and what can't go up there at all: the cards stay, dimmed, saying why
+const NOT_ON_MOON = { cabin: 'No trees', camp: 'Build a mining rig', burner: 'No air, no wood', port: 'No sea', boat: 'No sea', bridge: 'No sea' };
 const MOON_SKIN = { rig: 'moonRig' };
 const skinOf = (type, i) => onMoon(i) && RAS[MOON_SKIN[type]] ? MOON_SKIN[type] : type;
 // a settlement's centre at level l (0-based): a village to a capital, home or Moon look
@@ -7435,13 +7446,13 @@ function onStationHall(b, z, x, y) {
   return Math.abs(x - g.hx) < g.u * 0.62 && Math.abs(y - (g.hy - g.u * 0.2)) < g.u * 0.55;
 }
 function drawRailStation(b, z, k) {
-  const { L, sx, sy, dx, dy, nx, ny, u, px, hx, hy } = stationGeom(b, z, k);
+  const { L, sx, sy, dx, dy, nx, ny, u, px, hx, hy } = stationGeom(b, z, k), moon = onMoon(b.i);
   // the track: sleepers, then two rails, the way strokeRoute draws a rail line, so it runs on into the line
   const back = u * 0.9, front = L ? u * 0.5 : u * 0.9;
   const seg = () => { ctx.beginPath(); ctx.moveTo(sx - dx * back, sy - dy * back); ctx.lineTo(sx + dx * front, sy + dy * front); };
   ctx.lineCap = 'butt';
   seg(); ctx.setLineDash([Math.max(1.5, z * 0.13), Math.max(3, z * 0.3)]);
-  ctx.lineWidth = Math.max(4, z * 0.6); ctx.strokeStyle = '#6b4f3a'; ctx.stroke(); ctx.setLineDash([]);
+  ctx.lineWidth = Math.max(4, z * 0.6); ctx.strokeStyle = moon ? MOON_SLEEPER : '#6b4f3a'; ctx.stroke(); ctx.setLineDash([]);
   for (const o of [-0.13, 0.13]) {
     ctx.beginPath(); ctx.moveTo(sx - dx * back + nx * o * u, sy - dy * back + ny * o * u); ctx.lineTo(sx + dx * front + nx * o * u, sy + dy * front + ny * o * u);
     ctx.lineWidth = Math.max(1, z * 0.06); ctx.strokeStyle = '#59616a'; ctx.stroke();
@@ -7457,9 +7468,10 @@ function drawRailStation(b, z, k) {
   // the truck stands beside the hall: toward the track's buffer end, or (by an upright track) on the hall's far side
   const tdir = Math.abs(dx) > 0.35 ? -Math.sign(dx) : Math.sign(px) || 1;
   const tx = hx + tdir * u * 0.95, ty = hy + u * 0.12;
-  const truck = () => drawAngled('truck', tx, ty, u * 0.7, tdir < 0 ? Math.PI : 0) || drawTurnedSprite('truck', tx, ty, u * 0.7, 0, tdir < 0);
+  const veh = moon && ANG.crawler ? 'crawler' : 'truck';         // (on the Moon a crawler waits there)
+  const truck = () => drawAngled(veh, tx, ty, u * 0.7, tdir < 0 ? Math.PI : 0) || drawTurnedSprite('truck', tx, ty, u * 0.7, 0, tdir < 0);
   if (ty < hy) truck();
-  drawTurnedSprite('stationHouse', hx, hy - u * 0.2, u * 1.3);
+  drawTurnedSprite(moon && RAS.moonStationHouse ? 'moonStationHouse' : 'stationHouse', hx, hy - u * 0.2, u * 1.3);
   if (ty >= hy) truck();
 }
 function drawSprite(name, wx, wy, sizePx, alpha = 1) {
@@ -7483,6 +7495,7 @@ function tracePath(path) {
   });
 }
 
+const MOON_SLEEPER = '#77736c';                   // no wood on the Moon: sleepers of grey regolith concrete
 function strokeRoute(path, kind, z, ghost = false) {
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (ghost) {
@@ -7493,7 +7506,7 @@ function strokeRoute(path, kind, z, ghost = false) {
       tracePath(path);   // sleepers
       ctx.lineCap = 'butt';
       ctx.setLineDash([Math.max(1.5, z * 0.13), Math.max(3, z * 0.3)]);
-      ctx.lineWidth = Math.max(4, z * 0.6); ctx.strokeStyle = '#6b4f3a'; ctx.stroke();
+      ctx.lineWidth = Math.max(4, z * 0.6); ctx.strokeStyle = path.length && onMoon(path[0]) ? MOON_SLEEPER : '#6b4f3a'; ctx.stroke();
       ctx.setLineDash([]);
       tracePath(path);   // rail
       ctx.lineWidth = Math.max(1.5, z * 0.16); ctx.strokeStyle = '#59616a'; ctx.stroke();
@@ -11008,9 +11021,13 @@ function noteBuilt(type) {
   }
   renderBuildBar();
 }
+// a build card's picture: the Moon one while the bar shows Moon prices (see MOON_CARD), and why a card is no use up there
+const cardIcon = (type, moon) => moon && MOON_CARD[type] && SVG[MOON_CARD[type]] || SVG[type];
+const offMoon = (type, moon) => moon && NOT_ON_MOON[type];
 function renderBuildBar() {
-  const wrap = $('build');
+  const wrap = $('build'), moon = pricesOnMoon();
   wrap.innerHTML = '';
+  wrap.classList.toggle('moon', moon);
   game.hotbar.forEach((type, k) => {
     const el = document.createElement('div');
     if (!type || !CFG.buildings[type]) {           // nothing built here yet: a slot that opens the build menu
@@ -11021,11 +11038,13 @@ function renderBuildBar() {
       return wrap.appendChild(el);
     }
     const b = CFG.buildings[type];
-    el.className = 'bbtn' + (game.tool === type ? ' sel' : '') + (k >= 3 ? ' recent' : ''); el.dataset.type = type;
+    const off = offMoon(type, moon);
+    el.className = 'bbtn' + (game.tool === type ? ' sel' : '') + (k >= 3 ? ' recent' : '') + (off ? ' nomoon' : ''); el.dataset.type = type;
+    if (off) el.title = `Not on the Moon: ${off}`;
     const cost = Object.entries(shownCost(type)).map(([r, n]) =>
       `<span data-r="${r}" data-n="${n}">${SVG[RES_ICON[r]]}${n}</span>`).join('');
-    el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">${SVG[type]}</div>
-      <div class="name">${b.name}</div><div class="cost">${cost}</div>`;
+    el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">${cardIcon(type, moon)}</div>
+      <div class="name">${b.name}</div>${off ? '<div class="cost off">Not on Moon</div>' : `<div class="cost">${cost}</div>`}`;
     el.addEventListener('click', e => { if (!touchPick(e) || !isUnlocked(type)) setTool(game.tool === type ? null : type); });
     wrap.appendChild(el);
   });
@@ -11118,7 +11137,7 @@ function updateBuildMenu() {
   for (const el of document.querySelectorAll('#bm-grid .bm-card')) {
     const b = CFG.buildings[el.dataset.type];
     for (const c of el.querySelectorAll('.cost span[data-r]')) c.classList.toggle('no', !!C && C.res[c.dataset.r] < +c.dataset.n);
-    if (el.classList.contains('locked')) { const st = el.querySelector('.bm-status'), tt = bmToGo(b); if (st.textContent !== tt) st.textContent = tt; }
+    if (el.classList.contains('locked') && !el.classList.contains('nomoon')) { const st = el.querySelector('.bm-status'), tt = bmToGo(b); if (st.textContent !== tt) st.textContent = tt; }
   }
 }
 function renderBuildMenu() {
@@ -11137,23 +11156,25 @@ function renderBuildMenu() {
     });
     tabs.appendChild(el);
   }
-  const grid = $('bm-grid');
+  const grid = $('bm-grid'), moon = pricesOnMoon();
   grid.innerHTML = '';
+  grid.classList.toggle('moon', moon);
   const sub = document.createElement('div');
   sub.className = 'bm-catgrid';
   grid.appendChild(sub);
   for (const type of tabTypes(BUILD_TABS.find(t => t.id === menuTab) || BUILD_TABS[0])) {
     const b = CFG.buildings[type], open = isUnlocked(type), slot = game.hotbar.indexOf(type);
     const el = document.createElement('div');
-    el.className = 'bm-card' + (open ? '' : ' locked') + (game.tool === type ? ' sel' : '') + (isNewTech(type) ? ' new' : '');
+    const off = offMoon(type, moon);
+    el.className = 'bm-card' + (open ? '' : ' locked') + (off ? ' nomoon' : '') + (game.tool === type ? ' sel' : '') + (isNewTech(type) ? ' new' : '');
     el.dataset.type = type;
     const cost = Object.entries(shownCost(type)).map(([r, n]) =>
       `<span data-r="${r}" data-n="${n}" class="${C && C.res[r] < n ? 'no' : ''}">${SVG[RES_ICON[r]]}${n}</span>`).join('');
-    el.innerHTML = `<div class="tile">${SVG[type]}</div>
+    el.innerHTML = `<div class="tile">${cardIcon(type, moon)}</div>
       <div class="bm-body"><div class="bm-name">${b.name}${isNewTech(type) ? ' <span class="tag-new">NEW</span>' : ''}${slot >= 0 ? ` <span class="bm-key" title="on your bar">${SLOT_KEYS[slot]}</span>` : ''}</div>
       <div class="bm-desc">${TOUCH ? (b.desc || '').replace('Press F, then click', 'Tap Fire, then tap') : b.desc || ''}</div>
       <div class="bm-foot"><div class="cost">${cost}</div>
-      <div class="bm-status">${open ? (type === 'settlement' ? `houses ${CFG.settlement.levels[0].housing} · ${b.people} settlers` : b.gen ? `+${b.gen} MW` : b.workers ? `${b.workers} workers` : 'Unlocked') : bmToGo(b)}</div></div></div>`;
+      <div class="bm-status">${off ? `Not on the Moon · ${off}` : open ? (type === 'settlement' ? `houses ${CFG.settlement.levels[0].housing} · ${b.people} settlers` : b.gen ? `+${b.gen} MW` : b.workers ? `${b.workers} workers` : 'Unlocked') : bmToGo(b)}</div></div></div>`;
     if (open) el.addEventListener('click', e => { if (touchPick(e)) toBar(type); else setTool(type); toggleBuildMenu(false); });
     sub.appendChild(el);
   }

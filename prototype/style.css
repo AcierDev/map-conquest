@@ -175,6 +175,13 @@ canvas#game.building { cursor: copy; }
 .bm-foot .cost .no { color: var(--bad); }
 .bm-status { font-size: 11px; font-weight: 700; color: var(--good); }
 .bm-card.locked .bm-status { color: var(--accent); }
+/* on the Moon: the cards' tiles are grey regolith, and what can't be built up there is dimmed and says why */
+#build.moon .bbtn .tile, #bm-grid.moon .bm-card .tile { background: #8f8b84; }
+.bbtn.nomoon .tile svg, .bm-card.nomoon .tile svg { opacity: 0.4; filter: grayscale(1); }
+.bbtn.nomoon .name { color: var(--dim); }
+.bbtn .cost.off { color: #e07a54; font-size: 10px; }
+.bm-card.nomoon .bm-name, .bm-card.nomoon .bm-desc { opacity: 0.6; }
+.bm-card.nomoon .bm-status { color: #e07a54; }
 .bm-card.new { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(242, 193, 78, 0.35), 0 0 18px rgba(242, 193, 78, 0.12); }
 
 /* the menu's tabs: they stay at the top while the cards scroll */

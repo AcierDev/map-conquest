@@ -5,9 +5,12 @@ the Moon. The chosen style is A, regolith domes; B and C stay here for the mock-
     python tools/moon_town_sprites.py --preview  # also a 5x sheet and a colony on Moon ground in tools/previews/
     python tools/moon_town_sprites.py --mock     # the three style directions side by side, in tools/previews/
 
+Also the Moon station (a crawler hangar) and the Moon build-card pictures.
+
 Same 32x32 front-on style as pixel_sprites.py (dark outline, light from the left, flat ground shadow).
 """
 import sys
+import math
 import random
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -313,6 +316,209 @@ def extractor():
     return img
 
 
+# ---------------------------------------------------------------- Moon station and build-card pictures
+# The station on the Moon is a crawler hangar on grey sleepers. The rest are the build bar and menu's pictures while
+# you're on the Moon (the game swaps them in when it shows Moon prices). Same 32x32 front-on style.
+DUST = ('#b3ada2', '#8a857c', '#5f5b55')          # a regolith berm: top, face, foot
+CAN = ('#f4f6f7', '#d9dee2', '#a9b2ba')
+GOLD = ('#f2c14e', '#c98f2a')
+
+
+def berm(s, x, y, w, h=3):
+    """A low bank of moon dust things sit in."""
+    s.rect(x, y, w, h, DUST[1]); s.rect(x, y, w, 1, DUST[0]); s.rect(x, y + h - 1, w, 1, DUST[2])
+    for k in range(x + 2, x + w - 1, 5):
+        s.px(k, y + 1, GRAIN)
+
+
+def grey_sleepers(s):
+    """The Moon's track along the front: grey regolith-concrete sleepers under steel rails."""
+    for x in range(3, 29, 3):
+        s.rect(x, 23, 2, 5, '#77736c')
+    s.rect(2, 24, 28, 1, 'M'); s.rect(2, 26, 28, 1, 'm')
+
+
+# ---------------------------------------------------------------- station halls (three styles)
+
+def hall_hangar(s):
+    """A: crawler hangar. A white half-round hangar half buried in dust, a big lit door, landing lamps, a beacon mast."""
+    berm(s, 3, 19, 26, 3)
+    cx, base = 16, 19
+    for dy in range(10):                                   # half cylinder seen end-on: a wide arch
+        hw = 12 * max(0.0, 1 - (dy / 10.5) ** 2) ** 0.5
+        for x in range(round(cx - hw), round(cx + hw)):
+            t = (x - cx) / max(hw, 1)
+            s.px(x, base - dy, CAN[0] if t < -0.4 else CAN[2] if t > 0.45 else CAN[1])
+    for x in range(6, 27, 4):                              # ribs
+        for dy in range(1, 9):
+            hw = 12 * max(0.0, 1 - (dy / 10.5) ** 2) ** 0.5
+            if abs(x - cx) < hw - 0.5:
+                s.px(x, base - dy, '#c3cad0')
+    s.rect(11, 12, 10, 8, '#2b3038')                       # the door, open, lit inside
+    s.rect(12, 14, 8, 6, '#f2d98a'); s.rect(12, 14, 8, 1, '#c98f2a')
+    for x in range(11, 21, 2):                             # hazard stripe over the door
+        s.px(x, 12, 'Y'); s.px(x + 1, 12, 'k')
+    s.rect(27, 6, 1, 13, 'm'); s.px(27, 5, 'x')            # beacon mast
+    s.px(5, 18, 'Y'); s.px(26, 18, 'Y')                    # landing lamps
+
+
+def station_icon():
+    """Build-menu icon: the crawler hangar with the Moon's grey sleepers along the front."""
+    s = S(); grey_sleepers(s); hall_hangar(s); return finish(s, (16, 29, 14))
+
+
+def station_house():
+    """The hangar alone: on the map the game lays the track beside it (see drawRailStation)."""
+    s = S(); hall_hangar(s); return finish(s, (16, 24, 13))
+
+
+# ---------------------------------------------------------------- the other Moon cards
+
+def settlement():
+    """A new Moon settlement (a Landing): a regolith dome, a little one beside it, a mast."""
+    s = S()
+    mast(s, 25, 7, 20)
+    a_hab(s, 12, 26, 9, 9, 6)
+    a_hab(s, 24, 26, 5, 5, 9, door=False)
+    panel(s, 2, 15, 5, 3)
+    return finish(s)
+
+
+def solar():
+    """Solar on regolith: two panels in gold-foil frames, tilted to a low sun, on a dust berm."""
+    s = S()
+    berm(s, 2, 24, 28, 3)
+    for x0, top in ((3, 9), (17, 7)):
+        for y in range(top, top + 11):
+            f = (y - top) / 10
+            a, b = round(x0 + 2 - f * 2), round(x0 + 10 + f * 2)
+            for x in range(a, b + 1):
+                s.px(x, y, '#1d3e78')
+            s.px(a, y, GOLD[0]); s.px(b, y, GOLD[1])
+            if (y - top) % 4 == 3:
+                s.rect(a + 1, y, b - a - 1, 1, '#6f93cf')
+        for k in (1, 2):
+            for y in range(top, top + 11):
+                f = (y - top) / 10
+                a, b = round(x0 + 2 - f * 2), round(x0 + 10 + f * 2)
+                s.px(round(a + (b - a) * k / 3), y, '#6f93cf')
+        s.rect(x0 + 2, top, 9, 1, GOLD[0])
+        s.px(x0 + 3, top + 2, '#9fc0f0'); s.px(x0 + 4, top + 2, '#9fc0f0')
+        s.rect(x0 + 5, top + 11, 2, 24 - top - 11, 'n')
+    return finish(s, (16, 29, 14))
+
+
+def nuclear_icon():
+    """No sea to cool it on the Moon: a reactor dome under dust with big white radiator fins instead of a tower."""
+    s = S()
+    berm(s, 2, 24, 28, 3)
+    dome(s, 10, 24, 8, 8, *RG); speckle(s, 10, 24, 8, 8, GRAIN, 4)
+    s.px(8, 20, '#9dff7a'); s.px(9, 20, '#9dff7a'); s.px(8, 21, '#5fcf4a')
+    s.rect(17, 19, 12, 5, '#9aa1a8'); s.rect(17, 19, 12, 1, '#c3cad0')              # pump house
+    for k, x in enumerate((18, 22, 26)):                                            # radiator fins, fanned up
+        s.rect(x, 4 + k, 3, 15 - k, CAN[0]); s.rect(x + 2, 4 + k, 1, 15 - k, CAN[2])
+        for y in range(6 + k, 18, 3):
+            s.px(x + 1, y, '#c3cad0')
+    s.rect(9, 14, 2, 3, 'n'); s.px(9, 13, 'Y')
+    return finish(s, (16, 29, 14))
+
+
+def fusion_icon():
+    """Fusion on the Moon: the glowing ring on a dust-covered hall, a helium-3 tank beside it."""
+    s = S()
+    berm(s, 2, 24, 28, 3)
+    s.rect(4, 19, 20, 5, '#8a857c'); s.rect(4, 19, 20, 1, '#b3ada2')
+    cx, cy = 14, 11
+    for y in range(32):
+        for x in range(32):
+            d = math.hypot(x + 0.5 - cx, (y + 0.5 - cy) * 1.0)
+            if 5.2 <= d <= 8.6:
+                s.px(x, y, '#c9cfd5' if (x - cx) < 0 else '#8d969e')
+            elif d < 3.2:
+                s.px(x, y, '#ffffff' if d < 1.6 else '#ffd27a')
+    for a in (-90, 30, 150):
+        r = math.radians(a)
+        s.line(cx, cy, round(cx + math.cos(r) * 5), round(cy + math.sin(r) * 5), '#ff4a3a')
+    s.rect(25, 13, 5, 11, '#bfe9fb'); s.rect(25, 13, 1, 11, '#e8f7fd'); s.rect(28, 13, 2, 11, '#7fc3e0')   # He-3 tank
+    s.rect(25, 17, 5, 1, '#3a9fd0')
+    return finish(s, (16, 29, 14))
+
+
+def bags(s, n, R, r):
+    """Regolith bags round a gun pit: grey, each lit on its upper left."""
+    s.blob_shadow(1.5, 3, 12, 10)
+    ps.ring(s, n, R, r, '#7f7a72')
+    ps.ring(s, n, R, r * 0.72, '#b3ada2', -0.4, -0.5)
+    for k in range(n):
+        a = (k + 0.5) / n * math.tau
+        s.disc(math.cos(a) * R, math.sin(a) * R, 0.7, '#55514b')
+
+
+def defence(name):
+    s = S()
+    if name == 'turret':
+        bags(s, 10, 9, 3); s.disc(0, 0, 6.6, '#2e2c2a'); ps.turret_gun(s, -30)
+    elif name == 'mortar':
+        bags(s, 9, 8.6, 3.3); s.disc(0, 0, 6.4, '#3a3734'); s.disc(0, 0, 4.2, '#6b6f74'); s.disc(-1, -1, 2.2, '#8d9398'); ps.mortar_tube(s, -52)
+    else:
+        s.shadow_poly(ps.box(-10, -9, 24, 23))
+        s.poly(ps.box(-12, -12, 24, 24), '#8a857c')
+        s.poly(ps.box(-12, -12, 24, 2), '#b3ada2'); s.poly(ps.box(10, -12, 2, 24), '#5f5b55')
+        for x, y in ((-10.5, -10.5), (8.5, -10.5), (-10.5, 8.5), (8.5, 8.5)):
+            s.poly(ps.box(x, y, 2, 2), '#55514b')
+        s.disc(0, 0, 8.5, '#55514b'); s.disc(0, 0, 7, '#6b6660')
+        ps.airdef_launcher(s, -35)
+    s.outline('#1d2126')
+    return s.image()
+
+
+def silo():
+    """A missile silo dug into the regolith: a dust mound round the hatch instead of a concrete bunker."""
+    s = S()
+    for row in range(9):                                     # the mound
+        y = 27 - row
+        hw = 14 - row * 0.6
+        for x in range(round(16 - hw), round(16 + hw)):
+            s.px(x, y, DUST[0] if x < 12 else DUST[2] if x > 22 else DUST[1])
+    for x in range(8, 25):
+        s.px(x, 20, 'Y' if (x // 2) % 2 == 0 else 'k')
+    s.rect(9, 21, 14, 3, 'k')
+    s.rect(13, 7, 6, 15, 'e'); s.rect(17, 7, 2, 15, 'E')
+    s.rect(13, 12, 6, 2, 'x'); s.rect(17, 12, 2, 2, 'X')
+    for row in range(4):
+        for x in range(14 + row // 2, 18 - row // 2):
+            s.px(x, 6 - row, 'x' if x < 17 else 'X')
+    s.rect(11, 18, 2, 3, 'X'); s.rect(19, 18, 2, 3, 'X')
+    for x, y in ((4, 25), (27, 24), (6, 23)):
+        s.px(x, y, GRAIN)
+    return finish(s, (16, 29, 14))
+
+
+def drill():
+    """Ice drill in a shadowed crater: the white machine house dusted grey, gold foil, blue lamp, ice chips."""
+    s = S()
+    berm(s, 1, 25, 30, 3)
+    s.rect(3, 18, 26, 7, 'e'); s.rect(3, 18, 26, 1, '#f6f8f9'); s.rect(27, 18, 2, 7, 'E')
+    s.rect(3, 23, 26, 2, GOLD[1]); s.rect(3, 23, 26, 1, GOLD[0])
+    s.rect(5, 19, 7, 4, 'B'); s.rect(6, 19, 2, 2, '#bfe9fb')
+    s.line(9, 17, 15, 4, 'M', 2); s.line(22, 17, 16, 4, 'm', 2); s.line(12, 12, 19, 12, 'm')
+    s.rect(15, 4, 2, 20, 'n')
+    s.rect(14, 1, 4, 3, 'B'); s.rect(14, 1, 2, 1, '#bfe9fb')
+    for x, y in ((29, 26), (30, 25), (2, 26), (20, 26), (21, 25)):
+        s.px(x, y, '#d8eef8')
+    return finish(s, (16, 29, 14))
+
+
+def crawler_icon():
+    """The crawler (the Moon's truck), from its angle strip: the frame facing down-right, scaled to the card."""
+    strip = Image.open(ps.OUT / 'angles' / 'crawler.png').convert('RGBA')
+    n = strip.height
+    k = 2                                                   # 30 degrees: down-right, like the home truck's three-quarter look
+    fr = strip.crop((k * n, 0, k * n + n, n))
+    return fr
+
+
+
 FINAL = {
     'moonSettle1': a_settle1, 'moonSettle2': a_settle2, 'moonSettle3': a_settle3, 'moonSettle4': a_settle4,
     'moonHouse': a_house, 'moonHouseB': a_houseB, 'moonHouseC': a_houseC,
@@ -320,6 +526,9 @@ FINAL = {
     'moonHouse3': a_house3, 'moonHouse3B': a_house3B,
     'moonRig': a_camp,
     'extractor': extractor,
+    'moonStationHouse': station_house, 'moonStation': station_icon, 'moonSettlement': settlement, 'moonTruck': crawler_icon,
+    'moonSolar': solar, 'moonNuclear': nuclear_icon, 'moonFusion': fusion_icon, 'moonMortar': lambda: defence('mortar'),
+    'moonTurret': lambda: defence('turret'), 'moonAirdef': lambda: defence('airdef'), 'moonSilo': silo, 'moonDrill': drill,
 }
 
 
