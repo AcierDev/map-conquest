@@ -140,7 +140,7 @@ const CFG = {
     // Moon. 24,000 MW (ten nuclear plants, about 30 Megalopolises) from 0.04 helium-3 a second, and it goes anywhere.
     // Building one takes 100 helium-3 to light it: about 18 minutes of an extractor on a full nuclear plant's power,
     // so a few solar panels can't start a fusion plant that then powers its own extractor (the Moon's ladder is nuclear first)
-    fusion:  { cat: 'Energy', name: 'Fusion plant', cap: 0, unlock: 2000, moon: true, cost: { stone: 800, iron: 600, helium: 100 }, gen: 24000,
+    fusion:  { cat: 'Energy', name: 'Fusion plant', cap: 0, unlock: 2000, moon: true, cost: { iron: 2000, helium: 100 }, gen: 24000,
                desc: 'Makes 24,000 MW from helium-3, ten nuclear plants\' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Takes 100 helium-3 to light it: mine it first with a helium-3 extractor on a nuclear plant\'s power. Helium-3 comes from the Moon: shuttles bring it down.' },
     // collectors: a deposit only produces once something works it. Early on that's people.
     cabin:   { cat: 'Resources', name: "Logger's cabin", cap: 0, unlock: 0, cost: { wood: 50, stone: 10 }, workers: 5, on: ['forest'],
