@@ -199,7 +199,7 @@ const CFG = {
       // `sink`, `airBrake`: how hard the air slows a fall, and a glide across the ground, at home (strong: re-entry is hot, and the
       // air takes most of the speed off a rocket coming in from space). Touching down faster than `land` is a crash: you have to
       // all but stop. Up to `close` times that shows gold (still a crash, but nearly there), beyond it red.
-      homeG: 1.5, moonG: 0.5, moonHold: 0.9, holdH: 20, moonLift: 4, moonPush: 0.15, moonTop: 150, moonBurn: 0.35, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } },
+      homeG: 1.5, moonG: 0.5, moonHold: 0.9, holdH: 20, moonLift: 4, moonPush: 0.15, moonTop: 150, moonBurn: 0.35, moonDrag: 0.15, moonSink: 0.2, moonLand: 1.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } },
   // The fusion warship, built at a star dock (see stepDocks). `build`: seconds it takes on full power; `cost`: what it
   // takes in all, paid a slice at a time as it goes up (it waits while the dock's country is short of any of it).
   // `tank`: helium-3 it holds, filled from the country's stock at `refuel` a second, only while it sits on its dock.
@@ -3248,8 +3248,14 @@ function flyStep(s, h, t, tx, ty, tl) {
     const low = s.h < F.holdH ? 0.2 + 0.8 * Math.max(0, s.h) / F.holdH : 1;
     const ax = (tx * M.c + ty * M.s) * low, ay = (-tx * M.s + ty * M.c) * low;   // the push, in the Moon's frame
     if (tl > 0) { const d = Math.exp(-F.moonHold * tl * h); s.gvx *= d; s.gvy *= d; }
-    s.gvx += ax * h; s.gvy += ay * h; s.gx += s.gvx * h; s.gy += s.gvy * h;
-    s.vh += (tl - F.moonG) * h; s.h += s.vh * h;
+    s.gvx += ax * h; s.gvy += ay * h;
+    // the Moon settles you in (made easy on purpose): your slide across it fades (moonDrag), and you sink no faster
+    // than moonG / moonSink (2.5), so coming in over it at a sensible speed you drift down and land by yourself
+    const dg = Math.exp(-F.moonDrag * h); s.gvx *= dg; s.gvy *= dg;
+    s.gx += s.gvx * h; s.gy += s.gvy * h;
+    let av = tl - F.moonG;
+    if (s.vh < 0) av -= s.vh * F.moonSink;
+    s.vh += av * h; s.h += s.vh * h;
     const lx = s.gx - moonGridX, ly = s.gy - moonGridY;
     s.x = M.x + lx * M.c - ly * M.s; s.y = M.y + lx * M.s + ly * M.c;
     const ux = s.gvx - M.w * ly, uy = s.gvy + M.w * lx;                  // (the ground turns slowly with the Moon)
@@ -3301,9 +3307,12 @@ function flyStep(s, h, t, tx, ty, tl) {
   return null;
 }
 // how a touchdown goes: 'ok', 'fast' (too quick across the ground or down onto it) or 'water'
+// the safe touchdown speeds for a vehicle, on the Moon (forgiving) or at home
+function landOf(f, moon) { const L = flightCfg(f).land, k = moon ? CFG.rocket.flight.moonLand : 1; return { v: L.v * k, vh: L.vh * k, close: L.close }; }
 function touchKind(s) {
   const L = flightCfg(s).land, hs = s.over === FLY_MOON ? Math.hypot(s.gvx, s.gvy) : Math.hypot(s.vx, s.vy);
-  if (hs > L.v || -s.vh > L.vh) return 'fast';
+  const k = s.over === FLY_MOON ? CFG.rocket.flight.moonLand : 1;   // (the Moon forgives a harder touchdown)
+  if (hs > L.v * k || -s.vh > L.vh * k) return 'fast';
   if (s.over === FLY_HOME && !s.ship && biome[idx(clamp(Math.floor(s.x), 0, W - 1), clamp(Math.floor(s.y), 0, DISK_H - 1))] === OCEAN) return 'water';
   return 'ok';
 }
@@ -3695,7 +3704,7 @@ function drawFlights(z) {
     }
     if (!f.landed && (mine || f.orbit)) {          // where it is going: a dotted line
       const P = predictPath(f), at = P.grid ? (x, y) => toScreen(...moonToWorld(x, y)) : toScreen;
-      const land = P.end === 'land', L = flightCfg(f).land, E = P.entry;
+      const land = P.end === 'land', L = landOf(f, P.grid || !!(P.entry && P.entry.moon)), E = P.entry;
       // how the touchdown goes: green gently, gold a little too fast, red too fast (or the ocean)
       const worst = land ? Math.max(P.across / L.v, P.down / L.vh) : 0;
       const good = land && P.kind === 'ok', close = land && P.kind === 'fast' && worst <= L.close;
@@ -4018,7 +4027,7 @@ function parkRocket() {
 // Over the ground: how high, and how fast it's falling and moving across, each against the safe landing speed
 function landMeters(f) {
   if (!f.over || f.landed) return '';
-  const L = flightCfg(f).land, across = f.over === FLY_MOON ? Math.hypot(f.gvx, f.gvy) : Math.hypot(f.vx, f.vy), down = Math.max(0, -f.vh);
+  const L = landOf(f, f.over === FLY_MOON), across = f.over === FLY_MOON ? Math.hypot(f.gvx, f.gvy) : Math.hypot(f.vx, f.vy), down = Math.max(0, -f.vh);
   const row = (name, v, lim) => {
     const col = v <= lim ? '#7be08a' : v <= lim * L.close ? '#f2c14e' : '#ff7a6b', full = lim * 5;
     return `<div style="display:flex;justify-content:space-between"><span style="opacity:0.75">${name}</span><b style="color:${col}">${v.toFixed(1)}</b></div>
@@ -4052,7 +4061,7 @@ function flightHud() {
   if (!f) { el.style.display = 'none'; return; }
   el.style.display = 'block';
   el.style.width = small ? '164px' : hudMore ? '232px' : '200px';
-  const F = flightCfg(f), r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy);
+  const F = flightCfg(f), LL = landOf(f, f.over === FLY_MOON), r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy);
   const bar = (v, col) => `<div style="height:6px;background:rgba(255,255,255,0.12);border-radius:3px;margin:2px 0 5px"><div style="height:100%;width:${(clamp(v, 0, 1) * 100).toFixed(0)}%;background:${col};border-radius:3px"></div></div>`;
   const alt = d => `${Math.round(d - DISK.R)}`;
   const st = flightStatus(f), stCol = f.orbit ? '#7be08a' : st === 'Falling back' ? '#ff7a6b' : '#f2c14e';
@@ -4061,8 +4070,8 @@ function flightHud() {
   const more = !hudMore ? '' : `<div style="border-top:1px solid rgba(255,255,255,0.1);margin-top:6px;padding-top:5px">
     ${f.over ? '' : `<div>Speed <b>${Math.hypot(f.vx, f.vy).toFixed(1)}</b> tiles/s</div>`}${moonNote(f)}
     ${f.over ? `<div>Height <b>${Math.round(f.h)}</b> over ${f.over === FLY_MOON ? 'the Moon' : 'the ground'}</div>
-    <div>Falling <b style="color:${-f.vh > F.land.vh ? '#ff9a8a' : '#7be08a'}">${Math.max(0, -f.vh).toFixed(1)}</b> · across <b style="color:${(f.over === FLY_MOON ? Math.hypot(f.gvx, f.gvy) : Math.hypot(f.vx, f.vy)) > F.land.v ? '#ff9a8a' : '#7be08a'}">${(f.over === FLY_MOON ? Math.hypot(f.gvx, f.gvy) : Math.hypot(f.vx, f.vy)).toFixed(1)}</b></div>
-    <div style="opacity:0.6;font-size:11px">Land under ${F.land.vh} falling and ${F.land.v} across</div>`
+    <div>Falling <b style="color:${-f.vh > LL.vh ? '#ff9a8a' : '#7be08a'}">${Math.max(0, -f.vh).toFixed(1)}</b> · across <b style="color:${(f.over === FLY_MOON ? Math.hypot(f.gvx, f.gvy) : Math.hypot(f.vx, f.vy)) > LL.v ? '#ff9a8a' : '#7be08a'}">${(f.over === FLY_MOON ? Math.hypot(f.gvx, f.gvy) : Math.hypot(f.vx, f.vy)).toFixed(1)}</b></div>
+    <div style="opacity:0.6;font-size:11px">Land under ${LL.vh} falling and ${LL.v} across</div>`
     : `<div>Height <b>${alt(r)} tiles</b>${air > 0.001 ? ` · air ${Math.round(air * 100)}%` : ' · no air'}</div>
     <div>Apoapsis <b>${o.escape ? 'none: escaping' : alt(o.ap)}</b></div>
     <div>Periapsis <b style="color:${o.pe > DISK.R + F.atm ? '#7be08a' : '#ff9a8a'}">${o.pe < DISK.R ? 'under the rim' : alt(o.pe)}</b></div>
