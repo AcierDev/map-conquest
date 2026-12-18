@@ -7479,6 +7479,13 @@ function drawVulcan(z) {
 // the moon or the sun (up close, clicks on your land still push your border)
 const WORLD_LOCK_ZOOM = 0.15;
 function worldLockable() { return !!cam.follow || cam.zoom < WORLD_LOCK_ZOOM; }
+// a point (from toWorld) on the body the camera is locked onto: locked on the Moon, toWorld gives its tiles
+function onLockedBody(wx, wy) {
+  if (!cam.follow) return false;
+  if (cam.follow === 'moon') return inMoonGrid(wx, wy);
+  const b = bodyUnder(wx, wy);
+  return !!b && b.id === cam.follow;
+}
 function overWorld(wx, wy) {
   return Math.hypot(wx - DISK.cx, wy - DISK.cy) < Math.max(DISK.R, 24 / cam.zoom);
 }
@@ -11376,7 +11383,7 @@ function clickAt(btn, x, y) {
       if (pb) inspect(pb);
       return;
     }
-    if (!body && worldLockable() && overWorld(wx, wy)) { lockWorld(); return; }
+    if (!body && !onLockedBody(wx, wy) && worldLockable() && overWorld(wx, wy)) { lockWorld(); return; }
   }
   // a rival's name on the map (or its shield): its card, to offer a truce or break one
   if ((btn === 0 || btn === 2) && !game.tool && !blueprint && !game.over) { const s = labelHit(x, y); if (s && sideAlive(s)) { inspect(rivalObj(s)); return; } }
@@ -11435,10 +11442,12 @@ function stepZoom(dt) {
   if (near) zoomGoal = null; else g.last = cam.zoom;
 }
 
-// double-click a body to lock onto it; double-click empty space to let go
+// double-click a body to lock onto it; double-click empty space to let go. A double-click on the body you're locked
+// onto (quick clicks pushing your border on the Moon) is just two clicks: it keeps the lock
 canvas.addEventListener('dblclick', e => {
   if (performance.now() - lastTouch < 800) return;
   const [wx, wy] = toWorld(e.clientX, e.clientY);
+  if (onLockedBody(wx, wy)) return;
   const body = bodyUnder(wx, wy);
   if (body) followBody(body.id);
   else if (worldLockable() && overWorld(wx, wy)) lockWorld();
