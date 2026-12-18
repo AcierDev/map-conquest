@@ -212,7 +212,7 @@ const CFG = {
   // intercept: a silo's shot at a warship in flight. It reaches a ship up to `reach` tiles from the silo (by weapon: far enough
   // for low orbit over a silo near the rim, which is past 120 up), flies `speed` tiles a second and takes `min` to `max` seconds:
   // time enough for its pilot, warned, to burn off course.
-  warship: { dockR: 3, heReserve: 100, intercept: { reach: { missile: 200, nuke: 300 }, speed: 60, min: { missile: 2.5, nuke: 3.5 }, max: 5 }, build: 600, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 0.5, size: 8.5,
+  warship: { dockR: 3, heReserve: 100, intercept: { reach: { missile: 200, nuke: 300 }, speed: 40, min: { missile: 5, nuke: 7 }, max: 9 }, build: 600, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 0.5, size: 8.5,
     // airBrake / sink: its broad hull catches the air far more than a rocket does (over the world only), so coming in from
     // orbit the air takes the speed off and it settles slowly: you can steer it down instead of hitting the ground.
     flight: { dry: 3, wet: 1, ve: 6500, thrust: 24, turn: 1.5, airBrake: 40, sink: 1.5, land: { v: 4, vh: 4 } },
@@ -3028,7 +3028,9 @@ function shotInSpace(m) {
     try { shipHit(f, m.w); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
   } else {
     floatSpace(m.x1, m.y1 - 4, 'MISSED', '#97a3b6');
-    if (shooter >= 0) tell(shooter, `Your ${CFG.weapons[m.w].name.toLowerCase()} missed: the warship wasn't where it was heading.`);
+    const wn = CFG.weapons[m.w].name.toLowerCase(), sn = f ? `Warship ${f.sn}` : 'The warship';
+    if (shooter >= 0) tell(shooter, `Missed! ${sn} dodged your ${wn}.`);
+    if (f && (f.player ?? 0) !== shooter) tell(f.player ?? 0, `Missed! ${sn} dodged the ${wn}.`, { alert: true });
   }
   return true;
 }
@@ -3129,7 +3131,7 @@ function drawLasers(z) {
       ctx.save(); ctx.strokeStyle = 'rgba(255,80,60,0.95)'; ctx.lineWidth = 2;
       for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(sx, sy, r, a + k * Math.PI / 2, a + k * Math.PI / 2 + 0.9); ctx.stroke(); }
       ctx.font = '700 12px system-ui, sans-serif'; ctx.fillStyle = '#ff8a7a'; ctx.textAlign = 'center';
-      const hud = document.getElementById('flight-hud'), hr = hud && hud.offsetParent !== null ? hud.getBoundingClientRect() : null;
+      const hud = document.getElementById('flight-hud'), hr = hud && hud.style.display !== 'none' ? hud.getBoundingClientRect() : null;
       const under = hr && sx + 90 > hr.left && sy - r - 22 < hr.bottom && sy - r > hr.top - 20;
       ctx.textBaseline = under ? 'top' : 'alphabetic';
       ctx.fillText(`WARSHIP ${f.sn} · ${say('click', 'tap')} to fire`, sx, under ? sy + r + 8 : sy - r - 8);
@@ -3729,7 +3731,7 @@ function drawFlights(z) {
           const speeds = `across ${P.across.toFixed(1)} · falling ${P.down.toFixed(1)} (safe under ${L.v})`;
           const head = P.kind === 'water' ? 'Ocean: it would sink' : good ? `Lands gently in ${Math.ceil(P.t)} s`
             : `${close ? 'Still too fast' : 'Way too fast'}: ${Math.max(P.across, P.down).toFixed(1)}`;
-          const hud = document.getElementById('flight-hud'), edge = hud && hud.offsetParent !== null ? hud.getBoundingClientRect().left : cw, right = cx + q + 220 < edge;
+          const hud = document.getElementById('flight-hud'), edge = hud && hud.style.display !== 'none' ? hud.getBoundingClientRect().left : cw, right = cx + q + 220 < edge;
           label([[head, P.kind === 'water' ? '#ff9a8a' : good ? '#7be08a' : close ? '#f2c14e' : '#ff9a8a'], [speeds, '#cfd6e0', true]],
             right ? cx + q + 6 : cx - q - 6, cy, right ? 'left' : 'right');
         }
@@ -11760,7 +11762,7 @@ function fitLanding(dt) {
   if (!fp || fp.f !== f || !f.over || f.landed || fp.P.end !== 'land' || !fp.P.pts.length || zoomGoal) return;
   const [px, py] = fp.P.pts[fp.P.pts.length - 1], [wx, wy] = fp.P.grid ? moonToWorld(px, py) : [px, py];
   const [sx, sy] = toScreenRaw(wx, wy), m = 80, hud = document.getElementById('flight-hud');
-  const c = hud && hud.offsetParent !== null ? hud.getBoundingClientRect() : null;   // (and not under the rocket card)
+  const c = hud && hud.style.display !== 'none' ? hud.getBoundingClientRect() : null;   // (and not under the rocket card)
   const underCard = c && sx > c.left - 200 && sy > c.top - 30 && sy < c.bottom + 30;
   if (sx < m || sy < m + 60 || sx > cw - m || sy > ch - m - 60 || underCard) cam.zoom = Math.max(CFG.zoomMin, cam.zoom * Math.exp(-dt * 2));
 }
