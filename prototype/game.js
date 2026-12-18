@@ -4089,6 +4089,11 @@ ${f.ship ? laserHud(f, bar, btn) : ''}
 // for you to fly again, and the shuttle waits at home.
 const shuttleOf = b => game.links.find(L => L.kind === 'rocket' && L.a === b.i) || null;
 const ferrying = b => !b.launch && !b.supply && !!shuttleOf(b);
+// the colonies a pad's shuttles fly to, by name ("Plato and Tycho"), or `none` if it has none left
+function shuttleNames(b, none = 'its colony') {
+  const n = [...new Set(game.links.filter(L => L.kind === 'rocket' && L.a === b.i).map(L => countryAt(L.b)).filter(Boolean).map(C => C.short))];
+  return !n.length ? none : n.length === 1 ? n[0] : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
+}
 // can this pad's rocket be flown now (ready, and not kept for a station's or a colony's supply runs)?
 const canFly = b => !b.paused && rocketState(b) === 'ready' && !b.supply && !ferrying(b);
 function padClick(b) {                             // the card's "Fly the rocket" (or Space with the card open)
@@ -4865,6 +4870,13 @@ function askFor(C, cost, what, at) {
   const linked = game.links.some(L => countryAt(L.a) === C || countryAt(L.b) === C);
   const forWhat = what ? ` for ${aAn(what)}` : '';
   if (!linked) return toast(`${C.short} is short ${lack}${forWhat}, and it has no supply line: build a station or harbor there`);
+  // its only line is a shuttle whose home pad isn't sending it (switched to Launch, or paused): say how to start it
+  const grounded = game.links.filter(L => L.kind === 'rocket' && countryAt(L.b) === C).map(L => buildingAt(L.a)).filter(p => p && p.type === 'pad' && (!ferrying(p) || p.paused));
+  const other = game.links.some(L => (countryAt(L.a) === C || countryAt(L.b) === C) && !(L.kind === 'rocket' && countryAt(L.b) === C && grounded.includes(buildingAt(L.a))));
+  if (grounded.length && !other) {
+    const H = countryAt(grounded[0].i);
+    return toast(`${C.short} is short ${lack}${forWhat}, but its supply shuttle is grounded: the launch pad in ${H ? H.short : 'its home country'} is ${grounded[0].paused ? 'paused' : 'set to launch rockets'}. Open that pad and press ${grounded[0].paused ? 'Resume' : 'its Supply button'}`);
+  }
   if (PID === ME) awaiting.set(C.id, { cost: Object.fromEntries(goods), what, at, t: game.time });
   toast(`Requested ${lack}${forWhat} in ${C.short}. ${soon < Infinity ? `On its way: ${secs(soon)}` : 'Trains and ships will bring it.'}`, { good: true, at });
 }
@@ -5600,7 +5612,13 @@ function arriveAs(e) {
     if (depot >= 0) {
       placeBuilding(depot, type); popIn(depot);
       if (type === 'pad') {                        // a rocket colony: a shuttle flies between its pad and the one it left from
-        if (e.home != null) game.links.push({ kind: 'rocket', a: e.home, b: depot, path: [e.home, depot], t: 0, dir: 1 });
+        if (e.home != null) {
+          game.links.push({ kind: 'rocket', a: e.home, b: depot, path: [e.home, depot], t: 0, dir: 1 });
+          // the pad it flew from goes back to supplying: to fly this rocket it had been switched to Launch, and left so,
+          // none of its shuttles would ever leave (a new colony sat waiting for goods that never came)
+          const hp = buildingAt(e.home);
+          if (hp && hp.type === 'pad') hp.launch = false;
+        }
         linked = e.home != null;
       } else {
         const plan = routePlan(depot, type);
@@ -10595,10 +10613,10 @@ function cardBuilding(b, ui) {
       else if (st === 'ready') note(b.supply || ferrying(b) ? 'Loading the supply rocket' : say('Ready: press Fly the rocket (or Space)', 'Ready: press Fly the rocket'));
       if (canFly(b)) button('Fly the rocket', 'pad');
       button(on ? 'Pause the pad' : 'Resume the pad', 'padpause');
-      const sh = shuttleOf(b), shC = sh && countryAt(sh.b);
+      const sh = shuttleOf(b);
       if (sh && !b.supply) {                       // the colony this pad founded: supply it, or launch rockets instead
-        if (ferrying(b)) { row('Supplying', shC ? shC.short : 'its colony', 'g'); note('Each full tank of fuel sends the shuttle up with goods and people'); button('Launch rockets instead', 'ferryoff'); }
-        else button(`Supply ${shC ? shC.short : 'its colony'} instead`, 'ferryon', true);
+        if (ferrying(b)) { row('Supplying', shuttleNames(b), 'g'); note('Each full tank of fuel sends a shuttle up with goods and people'); button('Launch rockets instead', 'ferryoff'); }
+        else { warn(`Not supplying ${shuttleNames(b)}: the shuttle waits here while this pad launches rockets`); button(`Supply ${shuttleNames(b)} instead`, 'ferryon', true); }
       }
       if (b.supply && stationByN(b.supply)) { row('Supplying', `Space Station ${b.supply}`, 'g'); button('Stop supplying: fly the rockets myself', 'unsupply'); }
       else for (const q of game.orbitals.filter(q => q.home === c.id)) button(`Supply Space Station ${q.n} with it`, 'supply', true, q.n);
@@ -10834,10 +10852,10 @@ function compactCard(o) {
         else stat('rocket', st === 'fuelling' ? `Fuelling ${Math.floor(fuel / R.tank * 100)}%` : 'Fuelling', 'p');
         if (k) stat('fuel', `${fmtNum(Math.floor(fuel))} / ${R.tank}`, st === 'ready' ? 'g' : 'p');
         if (on && st === 'fuelling' && !(b.useFuel > 0)) stat('warn', pipeNetOf(b.i) && pipeNetOf(b.i).drills.length ? 'Drills unpowered' : 'No ice drills', 'r');
-        const sh = shuttleOf(b), shC = sh && countryAt(sh.b);
-        if (sh && !b.supply && ferrying(b)) stat('rocket', `Supplying ${shC ? shC.short : 'colony'}`, 'g');
+        const sh = shuttleOf(b);
+        if (sh && !b.supply) stat('rocket', ferrying(b) ? `Supplying ${shuttleNames(b, 'colony')}` : `Not supplying ${shuttleNames(b, 'colony')}`, ferrying(b) ? 'g' : 'r');
         if (mine && canFly(b)) button('Fly the rocket', 'pad', 'gold');
-        else if (mine && sh && !b.supply) button(ferrying(b) ? 'Launch rockets instead' : `Supply ${shC ? shC.short : 'colony'}`, ferrying(b) ? 'ferryoff' : 'ferryon');
+        if (mine && sh && !b.supply) button(ferrying(b) ? 'Launch rockets instead' : `Supply ${shuttleNames(b, 'colony')}`, ferrying(b) ? 'ferryoff' : 'ferryon');
         break;
       }
       default: break;
@@ -11184,8 +11202,7 @@ function applyAs(pid, cmd) {
       case 'ferry': {                              // a colony's home pad: supply it (on) or build rockets to fly (off)
         if (!own || b.type !== 'pad' || !shuttleOf(b)) return;
         b.launch = !cmd.on;
-        const C = countryAt(shuttleOf(b).b);
-        return toast(cmd.on ? `This pad now supplies ${C ? C.short : 'its colony'}: each full tank sends the shuttle up` : 'This pad builds rockets for you to fly again; the shuttle waits at home');
+        return toast(cmd.on ? `This pad now supplies ${shuttleNames(b)}: each full tank sends a shuttle up` : `This pad builds rockets for you to fly again; ${shuttleNames(b)} get${/ and /.test(shuttleNames(b)) ? '' : 's'} no supplies until you switch it back`);
       }
       case 'supply':
         if (!own || b.type !== 'pad') return;
