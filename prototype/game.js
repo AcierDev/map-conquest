@@ -10307,13 +10307,13 @@ function clickAt(btn, x, y) {
       }
     }
     else if (truceAt(t.i, ME)) toast(`You have a truce with ${sideName(rivalAt(t.i))}: ${say('click', 'tap')} its name to break it first`);   // never an attack
-    else if (owner[t.i] && !isMine(t.i)) { tips.pushed = true; act({ t: 'push', x: t.x, y: t.y, pct: game.sendPct }); }   // another player's land: attack it
+    else if (owner[t.i] && !isMine(t.i)) { tips.pushed = true; tips.pushes++; act({ t: 'push', x: t.x, y: t.y, pct: game.sendPct }); }   // another player's land: attack it
     else if (owner[t.i]) {                         // clicking inside one of your countries selects it
       inspect(null);
       const c = countryAt(t.i);
       if (c && cam.zoom < CFG.cityZoom) flyToCountry(c);
       else if (c && c.id !== game.active) { game.active = c.id; toast(`Viewing ${c.full}`); }
-    } else { tips.pushed = true; act({ t: 'push', x: t.x, y: t.y, pct: game.sendPct }); }
+    } else { tips.pushed = true; tips.pushes++; act({ t: 'push', x: t.x, y: t.y, pct: game.sendPct }); }
   } else if (btn === 2) {
     if (game.tool === 'bridge' && game.bridgeStart != null) game.bridgeStart = null;   // pick another start
     else if (game.tool) setTool(null);
@@ -11289,39 +11289,95 @@ function toast(msg, opt) {
   if (!opt.sticky) setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 400); }, kind === 'alert' ? 9000 : 6000);
 }
 // ---------- tips: a box above the people meter ----------
-// The basic tips play at the start of every game, one at a time, each moving on once you've done it (or closed it).
-// A building's tip shows while you're placing that building, every time, until you close it with ×. "Don't show
-// tips again" turns them all off. What you've closed is kept in this browser (not in the save), so a new map or a
-// friend's world doesn't repeat it. Screen-only state: nothing here ever touches the game itself.
+// The first-game tips walk a new player through the opening, one step at a time: each waits until the one before it
+// is done, then moves on once you've done what it says (or closed it). Each shows once per browser, so a new map
+// or a friend's world doesn't repeat it. A few come up by themselves when their moment arrives (store full, the
+// sea, a full city). A building's tip shows while you're placing that building, until you close it with ×.
+// "Don't show tips again" turns them all off. Screen-only state: nothing here ever touches the game itself.
 const TIP_KEY = 'mc-tips';
 const tipStore = (() => { try { return JSON.parse(localStorage.getItem(TIP_KEY)) || {}; } catch (e) { return {}; } })();
-const tipSeen = new Set(tipStore.seen || []);
+const tipSeen = new Set(tipStore.seen || []);      // building tips closed
+const tipDone = new Set(tipStore.early || []);     // first-game tips done
+// someone who got through the old starting tips already knows the basics
+if (!tipStore.early && tipStore.prog && tipStore.prog.step >= 4) for (const id of ['land', 'grow', 'regrow', 'goods', 'wood', 'stone', 'house', 'grew']) tipDone.add(id);
+const newPlayer = !tipDone.has('land') && !tipStore.off;
 function saveTips() {
-  tipStore.seen = [...tipSeen];
+  tipStore.seen = [...tipSeen]; tipStore.early = [...tipDone]; delete tipStore.prog;
   try { localStorage.setItem(TIP_KEY, JSON.stringify(tipStore)); } catch (e) { /* storage blocked: tips just come back */ }
 }
-const tips = { step: 0, began: false, pushed: false, had: 0, levels: null, flash: null, shown: '' };
-// how far you got through the starting tips is kept per map, so a reload carries on instead of starting again
-if (tipStore.prog && tipStore.prog.seed === SEED) tips.step = tipStore.prog.step | 0;
-function tipStep(n) { tips.step = n; tips.began = false; tipStore.prog = { seed: SEED, step: n }; saveTips(); }
+const tips = { cur: null, began: 0, pushed: false, pushes: 0, had: 0, levels: null, flash: null, shown: '', on: '', full: null, ev: {}, spot: {} };
 const myOfType = type => game.buildings.filter(b => b.type === type && owner[b.i] === ME + 1);
 const myCityLevels = () => { const m = {}; for (const b of myOfType('settlement')) m[b.i] = cityLevel(b); return m; };
-const START_TIPS = [
-  { title: 'Grow your land', icon: 'settlement',
-    text: () => `${say('Click', 'Tap')} just outside your border to grow your land.`,
+const tipSec = () => (performance.now() - tips.began) / 1000;
+// is there a spot in your land where this collector could go right now? (checked at most once a second)
+function tipSpot(type) {
+  const now = performance.now(), c = tips.spot[type];
+  if (c && now - c.t < 1000) return c.v;
+  const on = CFG.buildings[type].on;
+  let v = false;
+  for (const d of deposits) {
+    if (!on.includes(d.type)) continue;
+    for (const t of d.tiles) if (owner[t] === ME + 1 && !canBuild(t, type)) { v = true; break; }
+    if (v) break;
+  }
+  tips.spot[type] = { t: now, v };
+  return v;
+}
+// does your land reach the sea anywhere? (checked at most every 2 seconds)
+function tipCoast() {
+  const now = performance.now(), c = tips.spot.coast;
+  if (c && now - c.t < 2000) return c.v;
+  let v = false;
+  for (let i = 0; i < DISK_H * W && !v; i++) if (owner[i] === ME + 1 && isCoastal(i)) v = true;
+  tips.spot.coast = { t: now, v };
+  return v;
+}
+const tipFull = () => { const C = activeCountry(); return C && C.people >= C.cap - 0.5; };
+const tipPhone = () => innerWidth <= 760;
+// the opening, in order. info: just read it (closes by itself after a while, no "done!")
+const EARLY = [
+  { id: 'land', icon: 'settlement', info: true, title: 'This is your land',
+    text: () => `The blue area is yours. Your town houses your people.`,
+    done: () => tipSec() > 10 || tips.pushed },
+  { id: 'grow', icon: 'settlement', title: 'Grow your land',
+    text: () => `${say('Click', 'Tap')} just outside the blue border. Some of your people walk out and take the land.`,
     done: () => tips.pushed },
-  { title: 'Get wood', icon: 'cabin',
-    text: () => `Put a Logger's cabin in a forest to get wood.`,
+  { id: 'regrow', icon: 'settlement', info: true, title: 'People grow back',
+    text: () => `Pushing uses people. They grow back at home: watch the People bar fill, then push again. (Stop advance calls back the ones still walking.)`,
+    done: () => tips.pushes >= 3 },
+  { id: 'goods', icon: 'camp', info: true, title: 'Your wood and stone',
+    text: () => tipPhone() ? `Your first cabin and camp already bring them in. See them at the top: “/ 400” is the most you can hold. Tap the bar for more.`
+      : `Your first cabin and camp already bring them in. See them at the top: how much you have, how fast it comes in, and “/ 400”, the most you can hold.`,
+    done: () => tipSec() > 20 || $('topbar').classList.contains('open') },
+  { id: 'wood', icon: 'cabin', title: () => tipSpot('cabin') ? 'More wood' : 'Grow toward the trees',
+    text: () => tipSpot('cabin') ? `There's a forest in your land. Pick Logger's cabin from Build and put it on the trees.`
+      : `You can only build on your own land. Push toward a forest (the dark green trees), then build a Logger's cabin there.`,
     start: () => { tips.had = myOfType('cabin').length; }, done: () => myOfType('cabin').length > tips.had },
-  { title: 'Get stone', icon: 'camp',
-    text: () => `Put a Miner's camp on rocks to get stone.`,
+  { id: 'stone', icon: 'camp', title: () => tipSpot('camp') ? 'More stone' : 'Grow toward the rocks',
+    text: () => tipSpot('camp') ? `There are rocks in your land. Pick Miner's camp from Build and put it on the grey rocks.`
+      : `Push toward some grey rocks, then build a Miner's camp on them.`,
     start: () => { tips.had = myOfType('camp').length; }, done: () => myOfType('camp').length > tips.had },
-  { title: 'Build a new settlement', icon: 'settlement',
-    text: () => `People live in settlements. Build new settlements to grow your max population.`,
+  { id: 'house', icon: 'settlement', title: 'Your people are full', when: tipFull,
+    text: () => `They've stopped growing. Build a new Settlement at least ${CFG.settlement.spacing} tiles from your town to house more. Push out there first.`,
     start: () => { tips.had = myOfType('settlement').length; }, done: () => myOfType('settlement').length > tips.had },
-  // later: only once one of your cities has filled up
-  { title: 'Upgrade a full city', icon: 'settlement', when: () => myOfType('settlement').some(b => (b.pop || 0) >= settlementCap(b) - 0.5),
-    text: () => `A city is full. ${say('Click', 'Tap')} it and press Upgrade to house more people.`,
+  { id: 'grew', icon: 'settlement', info: true, title: 'Your country grew',
+    text: () => `More people, more storage, and a road joins your cities.`,
+    done: () => tipSec() > 15 },
+];
+// these come up by themselves when their moment arrives (after: which opening tip must be done first)
+const EVENT_TIPS = [
+  { id: 'store', icon: 'camp', info: true, title: 'Your store is full', after: 'grow',
+    when: () => { const C = activeCountry(), full = C && ['wood', 'stone'].some(r => C.res[r] >= storeOf(C, r) - 0.5);
+      if (!full) { tips.full = null; return false; } if (tips.full == null) tips.full = game.time; return game.time - tips.full > 10; },
+    text: () => { const C = activeCountry(), r = C && C.res.wood >= storeOf(C, 'wood') - 0.5 ? 'wood' : 'stone';
+      return `You can't hold more ${r}, so the rest is wasted. “/ ${C ? fmtNum(storeOf(C, r)) : ''}” is the most you can hold. Spend it, or build a new Settlement: each one stores more.`; },
+    done: e => game.time - e.at > 15 },
+  { id: 'sea', icon: 'port', title: 'The sea', after: 'stone', when: tipCoast,
+    text: () => `You can't push over water. Build a Port on your coast, then ${say('click', 'tap')} it and press Launch to send a boat.`,
+    start: () => { tips.ev.ports = myOfType('port').length; }, done: () => myOfType('port').length > tips.ev.ports },
+  { id: 'upgrade', icon: 'settlement', title: 'Upgrade a full city', after: 'grew',
+    when: () => myOfType('settlement').some(b => (b.pop || 0) >= settlementCap(b) - 0.5),
+    text: () => `A city is full. ${say('Click', 'Tap')} it and press Upgrade to fit more people.`,
     start: () => { tips.levels = myCityLevels(); },
     done: () => { const now = myCityLevels(); return Object.keys(now).some(i => tips.levels[i] && now[i] > tips.levels[i]); } },
 ];
@@ -11347,28 +11403,41 @@ const BUILD_TIPS = {
   drill: () => `Goes on polar ice or Moon ice. Makes rocket fuel for a launch pad.`,
   pad: () => `Builds rockets. Ice drills fuel them.`,
 };
+const tipTitle = s => typeof s.title === 'function' ? s.title() : s.title;
+function tipFinish(s, key) {
+  if (!s.info && tips.on === key) tips.flash = { title: tipTitle(s), until: performance.now() + 1400 };
+  tipDone.add(s.id); saveTips();
+}
 // which tip to show right now, or null
 function currentTip() {
-  if (tipStore.off || game.over || !game.started) return null;
-  while (tips.step < START_TIPS.length) {          // each step moves on once you've done it (counted from when it began)
-    const s = START_TIPS[tips.step];
-    if (!tips.began) { if (s.start) s.start(); tips.began = true; }
+  if (tipStore.off || game.over || !game.started || !activeCountry()) return null;
+  let s;                                           // the opening: move on past every step that's done
+  while ((s = EARLY.find(x => !tipDone.has(x.id)))) {
+    if (tips.cur !== s.id) { tips.cur = s.id; tips.began = performance.now(); if (s.start) s.start(); }
     if (!s.done()) break;
-    if (tips.shown === 's' + tips.step) tips.flash = { title: s.title, until: performance.now() + 1400 };
-    tipStep(tips.step + 1);
+    tipFinish(s, 'e' + s.id);
+  }
+  let ev = null;                                   // the ones that come up by themselves
+  for (const e of EVENT_TIPS) {
+    if (tipDone.has(e.id) || !tipDone.has(e.after)) continue;
+    if (!tips.ev[e.id]) { if (!e.when()) continue; tips.ev[e.id] = { at: game.time }; if (e.start) e.start(); }
+    if (e.done(tips.ev[e.id])) { tipFinish(e, 'v' + e.id); continue; }
+    if (!ev) ev = e;
   }
   if (tips.flash && performance.now() < tips.flash.until) return { key: 'f' + tips.flash.title, done: true, title: tips.flash.title, icon: null };
   tips.flash = null;
-  const s = START_TIPS[tips.step], t = game.tool;
-  if (s && (!s.when || s.when()) && (!t || t === s.icon)) return { key: 's' + tips.step, start: true, title: s.title, icon: s.icon, text: s.text() };
+  const t = game.tool, fits = x => !t || t === x.icon;
+  if (ev && ev.id === 'store' && fits(ev)) return { key: 'vstore', title: tipTitle(ev), icon: ev.icon, text: ev.text() };
+  if (s && (!s.when || s.when()) && fits(s)) return { key: 'e' + s.id, start: true, n: EARLY.indexOf(s) + 1, title: tipTitle(s), icon: s.icon, text: s.text() };
+  if (ev && fits(ev)) return { key: 'v' + ev.id, title: tipTitle(ev), icon: ev.icon, text: ev.text() };
   if (t && BUILD_TIPS[t] && !tipSeen.has(t)) return { key: 'b' + t, type: t, title: CFG.buildings[t].name, icon: t, text: BUILD_TIPS[t]() };
   return null;
 }
 function updateTips() {
   const tip = currentTip(), box = $('tip');
-  const key = tip ? tip.key : '';
+  const key = tip ? tip.key + '|' + tip.title + '|' + tip.text : '';   // (a tip's words can change: "grow toward the trees" becomes "more wood")
   if (key === tips.shown) return;
-  tips.shown = key;
+  tips.shown = key; tips.on = tip ? tip.key : '';
   box.hidden = !tip;
   if (!tip) return;
   box.classList.toggle('done', !!tip.done);
@@ -11377,26 +11446,26 @@ function updateTips() {
     ? `<div class="tip-ok">✓</div><div class="tip-main"><div class="tip-t">${tip.title}: done!</div></div>`
     : `<div class="tip-ic">${SVG[tip.icon] || ''}</div>
       <div class="tip-main">
-        <div class="tip-t">${tip.start ? `<span class="tip-n">Tip ${tips.step + 1} of ${START_TIPS.length}</span>` : '<span class="tip-n">How to build</span>'}${tip.title}</div>
+        <div class="tip-t"><span class="tip-n">${tip.start ? `Tip ${tip.n} of ${EARLY.length}` : tip.type ? 'How to build' : 'Tip'}</span>${tip.title}</div>
         <div class="tip-d">${tip.text}</div>
         <button class="tip-off">Don't show tips again</button>
       </div>
-      <button class="tip-x" title="${tip.start ? 'Next tip' : 'Got it: don\'t show this tip again'}">×</button>`;
-  box.dataset.key = key;
+      <button class="tip-x" title="${tip.type ? 'Got it: don\'t show this tip again' : 'Got it'}">×</button>`;
+  box.dataset.key = tip.key;
 }
 function closeTip(all) {
   const key = $('tip').dataset.key || '';
   if (all) {
     tipStore.off = true; saveTips();
     toast('Tips are off. Turn them back on in the Build menu.');
-  } else if (key[0] === 's') tipStep(tips.step + 1);
+  } else if (key[0] === 'e' || key[0] === 'v') { tipDone.add(key.slice(1)); saveTips(); }
   else if (key[0] === 'b') { tipSeen.add(key.slice(1)); saveTips(); }
   tips.shown = null; updateTips(); renderTipsButton();
 }
 function renderTipsButton() { for (const b of [$('bm-tips'), document.querySelector('#mt-morepanel [data-act="tips"]')]) b.textContent = tipStore.off ? 'Show tips' : 'Tips off'; }
 function toggleTips() {
   tipStore.off = !tipStore.off;
-  if (!tipStore.off) { tipSeen.clear(); tipStep(0); tips.pushed = false; }   // from the top again
+  if (!tipStore.off) { tipSeen.clear(); tipDone.clear(); tips.cur = null; tips.ev = {}; tips.pushed = false; tips.pushes = 0; }   // from the top again
   saveTips(); renderTipsButton(); tips.shown = null; updateTips();
   toast(tipStore.off ? 'Tips are off' : 'Tips are on: they start again from the first one');
 }
@@ -12462,7 +12531,7 @@ function start() {
   const ld = $('loading');
   if (ld) ld.remove();
   if (RESUME && !noSave) toast(`Welcome back: game loaded (seed ${SEED}, ${fmtTime(game.time)} played). It autosaves every 10 s; ${say('N starts a new map', 'New map is in the Build menu')}.`);
-  else toast(`Map seed ${SEED} · this seed's far planet: ${SEED_PLANET.name}, a ${SEED_PLANET.kind === 'gas' ? 'gas giant' : 'rocky world'}${say(' (press G to visit)', '')}`);
+  else if (!newPlayer) toast(`Map seed ${SEED} · this seed's far planet: ${SEED_PLANET.name}, a ${SEED_PLANET.kind === 'gas' ? 'gas giant' : 'rocky world'}${say(' (press G to visit)', '')}`);
 
   NET.boot();                                      // a shared world (?host= / ?join=): connect (mp.js)
   if (perfOn()) startPerfMeter();
