@@ -199,7 +199,7 @@ const CFG = {
       // `sink`, `airBrake`: how hard the air slows a fall, and a glide across the ground, at home (strong: re-entry is hot, and the
       // air takes most of the speed off a rocket coming in from space). Touching down faster than `land` is a crash: you have to
       // all but stop. Up to `close` times that shows gold (still a crash, but nearly there), beyond it red.
-      homeG: 1.5, moonG: 0.5, moonHold: 0.9, holdH: 20, moonLift: 4, moonPush: 0.15, moonTop: 150, moonBurn: 0.35, moonDrag: 0.15, moonSink: 0.2, moonLand: 1.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } },
+      homeG: 1.5, moonSettleV: 4, moonG: 0.5, moonHold: 0.9, holdH: 20, moonLift: 4, moonPush: 0.15, moonTop: 150, moonBurn: 0.35, moonDrag: 0.15, moonSink: 0.2, moonLand: 1.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } },
   // The fusion warship, built at a star dock (see stepDocks). `build`: seconds it takes on full power; `cost`: what it
   // takes in all, paid a slice at a time as it goes up (it waits while the dock's country is short of any of it).
   // `tank`: helium-3 it holds, filled from the country's stock at `refuel` a second, only while it sits on its dock.
@@ -3321,6 +3321,10 @@ function touchKind(s) {
   if (s.over === FLY_HOME && !s.ship && biome[idx(clamp(Math.floor(s.x), 0, W - 1), clamp(Math.floor(s.y), 0, DISK_H - 1))] === OCEAN) return 'water';
   return 'ok';
 }
+// Over the Moon and slow enough across (any height), a rocket can just settle where it is: Space, like a truck
+function canMoonSettle(f) {
+  return !!f && !f.ship && !f.done && !f.landed && f.over === FLY_MOON && Math.hypot(f.gvx, f.gvy) <= CFG.rocket.flight.moonSettleV;
+}
 function touchDown(f) {
   const moon = f.over === FLY_MOON, kind = touchKind(f);
   const at = moon ? [f.gx, f.gy] : [f.x, f.y];                         // (a spot on the Moon is one of its tiles)
@@ -4020,14 +4024,37 @@ function moonNote(f) {
   if (d > MOON.orbitR * 0.6) return '';
   return `<div>Moon <b>${Math.max(0, Math.round(d))}</b> away · <b>${Math.hypot(f.vx - M.vx, f.vy - M.vy).toFixed(1)}</b> tiles/s to it</div>`;
 }
-// the flight card: shown while you fly. Small by default (status, engine, throttle, fuel, Park); More opens the numbers and keys.
+// the flight card: shown while you fly. Small by default (status, engine, throttle, fuel, Stop flying); More opens the numbers and keys.
 let hudMore = (() => { try { return localStorage.getItem('mc.flightMore') === '1'; } catch (e) { return false; } })();
-// let go of the rocket you fly: engine off, it keeps flying (or sits where it landed); click it, or press X, to fly it again
+// stop flying the rocket you fly: engine off, it keeps flying (or sits where it landed); click it, or press X, to fly it again
 function parkRocket() {
   const f = game.flying;
   if (!f) return;
   act({ t: 'engine', id: f.n, on: false }); game.flying = null;
-  toast(say(`${vName(f)} parked: engine off, it keeps going. Click it (or press X) to fly it again.`, `${vName(f)} parked: engine off, it keeps going. Tap it to fly it again.`));
+  const tail = `You'll get a warning ${ALARM_S} s before it gets anywhere.`;
+  toast(say(`Stopped flying ${vName(f)}: it coasts on, engine off. ${tail} Click it (or press X) to fly it again.`, `Stopped flying ${vName(f)}: it coasts on, engine off. ${tail} Tap it to fly it again.`));
+}
+// (screen only) a rocket of yours that nobody is flying: a warning ALARM_S seconds before it gets somewhere, whether
+// that's arriving over the Moon, coming back down over home, or touching down, so you can take it back in time
+const ALARM_S = 20, alarmOf = new WeakMap();
+function rocketAlarms() {
+  const now = performance.now();
+  for (const f of game.flights) {
+    if (f.done || f.landed || f === game.flying || (f.player ?? 0) !== ME) continue;
+    let st = alarmOf.get(f);
+    if (!st) alarmOf.set(f, st = { next: 0, warned: null });
+    if (now < st.next) continue;
+    st.next = now + 1000;                          // (the path ahead is worked out once a second per rocket)
+    const P = predictPath(f);
+    let t = null, what = null;
+    if (P.entry && P.entry.t > 0.5) { t = P.entry.t; what = P.entry.moon ? 'reaches the Moon' : 'comes back down over home'; }
+    else if (P.end === 'land') { t = P.t; what = P.kind === 'ok' ? 'touches down' : 'is about to hit the ground too fast'; }
+    if (t == null || t > ALARM_S) continue;
+    const key = what + '|' + (f.over || 0);
+    if (st.warned === key) continue;
+    st.warned = key;
+    toast(`${vName(f)} ${what} in ${Math.max(1, Math.round(t))} s! ${say('Click it (or press X) to fly it.', 'Tap it to fly it.')}`, { alert: true, at: [f.x, f.y] });
+  }
 }
 // Over the ground: how high, and how fast it's falling and moving across, each against the safe landing speed
 function landMeters(f) {
@@ -4042,6 +4069,7 @@ function landMeters(f) {
     row('FALLING', down, L.vh) + row('ACROSS', across, L.v) + `<div style="opacity:0.55;font-size:10px;margin:-2px 0 3px">white mark: safe landing speed (${L.v}): slow almost to a stop</div>`;
 }
 function flightHud() {
+  rocketAlarms();
   let el = document.getElementById('flight-hud');
   const small = TOUCH || innerWidth < 700;
   if (!el) {
@@ -4081,13 +4109,21 @@ function flightHud() {
     <div>Apoapsis <b>${o.escape ? 'none: escaping' : alt(o.ap)}</b></div>
     <div>Periapsis <b style="color:${o.pe > DISK.R + F.atm ? '#7be08a' : '#ff9a8a'}">${o.pe < DISK.R ? 'under the rim' : alt(o.pe)}</b></div>
     <div style="opacity:0.6;font-size:11px">Orbit = periapsis above ${F.atm} (out of the air)</div>`}
-    <div style="opacity:0.6;font-size:11px;margin-top:4px">${TOUCH ? 'Engine on / off · ▲ ▼ throttle · ◀ ▶ turn · tap a parked rocket to fly it' : 'Space engine on / off · E / Q throttle · A / D turn · Shift full throttle · Esc park · click a parked rocket (or X) to fly it'}</div></div>`;
+    <div style="opacity:0.6;font-size:11px;margin-top:4px">${TOUCH ? 'Engine on / off · ▲ ▼ throttle · ◀ ▶ turn · tap a rocket to fly it again' : 'Space engine on / off · E / Q throttle · A / D turn · Shift full throttle · Esc stop flying · click a rocket (or X) to fly it again'}</div></div>`;
   const html = `<div style="font-size:${small ? 12 : 13}px;letter-spacing:0.04em">${vName(f).toUpperCase()} · <span style="color:${stCol}">${st.toUpperCase()}</span></div>
     <div style="margin-top:3px;display:flex;justify-content:space-between"><span>ENGINE <b style="color:${f.engine ? (f.fuel > 0 ? '#ff9a3c' : '#ff7a6b') : '#97a3b6'}">${f.engine ? (f.fuel > 0 ? 'ON' : 'NO FUEL') : 'OFF'}</b></span><span style="opacity:0.75">${Math.round(f.throttle * 100)}%</span></div>${bar(f.throttle, f.engine ? '#ff9a3c' : 'rgba(255,154,60,0.35)')}
     <div style="display:flex;justify-content:space-between;opacity:0.75"><span>${f.ship ? 'HELIUM-3' : 'FUEL'}</span><span>${Math.round(f.fuel / tankOf(f) * 100)}%</span></div>${bar(f.fuel / tankOf(f), f.ship ? '#c9d0e0' : '#5fc4f0')}${landMeters(f)}
-${f.ship ? laserHud(f, bar, btn) : ''}
-    <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Park (Esc)', 'Park'), true)}${btn('more', hudMore ? 'Less ▴' : 'More ▾')}</div>${more}`;
+${f.ship ? laserHud(f, bar, btn) : ''}${settleNote(f)}
+    <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Stop flying (Esc)', 'Stop flying'), true)}${btn('more', hudMore ? 'Less ▴' : 'More ▾')}</div>${more}`;
   if (el.dataset.k !== html) { el.innerHTML = html; el.dataset.k = html; }   // (unchanged: leave the buttons alone, so a press lands)
+}
+// over the Moon: whether it's slow enough to settle right here (Space / the Settle here button), or how much slower
+function settleNote(f) {
+  if (f.ship || f.landed || f.over !== FLY_MOON) return '';
+  const v = Math.hypot(f.gvx, f.gvy), V = CFG.rocket.flight.moonSettleV;
+  return v <= V
+    ? `<div style="margin-top:4px;padding:4px 6px;border-radius:6px;background:rgba(123,224,138,0.14);color:#7be08a">Slow enough! ${say('Press <b>Space</b>', `Tap <b>${f.crew >= 2 ? 'Settle here' : 'Land here'}</b>`)} to ${f.crew >= 2 ? 'start a colony' : 'set down'} right here</div>`
+    : `<div style="margin-top:4px;opacity:0.75">To settle here: slow to under <b>${V}</b> across (now <b style="color:#ff9a8a">${v.toFixed(1)}</b>)</div>`;
 }
 // A pad that founded a colony by rocket (the home end of a shuttle link) supplies it: each time its rocket is fuelled,
 // the shuttle takes that fuel and flies up with goods and people. Switched to Launch (`b.launch`), it builds rockets
@@ -11339,6 +11375,12 @@ function applyAs(pid, cmd) {
         if (v && (v.player ?? 0) === PID) v.in = cmd.k & 31;
         return;
       }
+      case 'moonsettle': {                         // set down right here on the Moon and found the colony (see canMoonSettle)
+        const f = game.flights.find(q => q.n === cmd.id && !q.done);
+        if (!f || (f.player ?? 0) !== PID || !canMoonSettle(f)) return;
+        f.engine = false; f.h = 0; f.vh = 0; f.gvx = 0; f.gvy = 0;
+        return touchDown(f);
+      }
       case 'engine': {
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
         if (!f || (f.player ?? 0) !== PID) return;
@@ -11495,7 +11537,7 @@ window.addEventListener('keydown', e => {
   if (k === 'x' && !e.repeat) nextVehicle();
   if (k === 'l' && !e.repeat && game.flying && game.flying.ship) toggleLaser();
   if (k.startsWith('arrow') && (game.driving || game.flying)) e.preventDefault();
-  if (k === ' ' && game.flying) { e.preventDefault(); if (!e.repeat) act({ t: 'engine', id: game.flying.n }); }
+  if (k === ' ' && game.flying) { e.preventDefault(); if (!e.repeat) act(canMoonSettle(game.flying) ? { t: 'moonsettle', id: game.flying.n } : { t: 'engine', id: game.flying.n }); }
   if (k === 'f' && !e.repeat) toggleAim('missile');
   if (k === 'k' && !e.repeat) toggleAim('nuke');
   if (k === 'e' && !e.repeat && !game.flying) toggleBuildMenu();   // flying, E is throttle up
@@ -11793,7 +11835,7 @@ function bindTouchButtons() {
     b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); keys.add(k); b.classList.add('on'); });
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
   }
-  $('dp-settle').addEventListener('click', () => { if (game.flying) act({ t: 'engine', id: game.flying.n }); else if (game.driving) act({ t: 'settle', id: game.driving.id }); });
+  $('dp-settle').addEventListener('click', () => { if (game.flying) act(canMoonSettle(game.flying) ? { t: 'moonsettle', id: game.flying.n } : { t: 'engine', id: game.flying.n }); else if (game.driving) act({ t: 'settle', id: game.driving.id }); });
   $('dp-park').addEventListener('click', () => cancelAll());
   $('tip').addEventListener('click', e => {
     if (e.target.closest('.tip-next')) closeTip(false);
@@ -11917,7 +11959,7 @@ function updateTouchButtons() {
     const padB = Math.round(innerHeight - $('inspect').getBoundingClientRect().top + 10);
     if (padB !== barH.pad) { barH.pad = padB; document.body.style.setProperty('--pad-b', padB + 'px'); }
   }
-  const fly = !!game.flying, mid = fly ? [game.flying.engine ? 'Engine off' : 'Engine on', 'Let go'] : ['Settle', 'Park'];   // same pad, rocket words
+  const fly = !!game.flying, mid = fly ? [canMoonSettle(game.flying) ? (game.flying.crew >= 2 ? 'Settle here' : 'Land here') : game.flying.engine ? 'Engine off' : 'Engine on', 'Stop flying'] : ['Settle', 'Park'];   // same pad, rocket words
   if ($('dp-settle').textContent !== mid[0]) { $('dp-settle').textContent = mid[0]; $('dp-park').textContent = mid[1]; }
   if (!game.driving && !game.flying) for (const k of ['arrowup', 'arrowdown', 'arrowleft', 'arrowright']) keys.delete(k);
 }
