@@ -2266,7 +2266,7 @@ const rocketState = b => !b.rocket ? 'none' : b.rocket.iron < CFG.rocket.iron ? 
 function stepRockets(c, dt) {
   const R = CFG.rocket;
   let ironUse = 0;
-  const ready = b => floatText(b.i % W + 0.5, ((b.i / W) | 0) - 1.5, b.supply ? 'Supply rocket ready' : 'Rocket ready', '#f2c14e');
+  const ready = b => floatText(b.i % W + 0.5, ((b.i / W) | 0) - 1.5, b.supply || ferrying(b) ? 'Supply rocket ready' : 'Rocket ready', '#f2c14e');
   for (const b of c.pw.padList) {
     b.useIron = 0; b.useFuel = 0;                  // what it's taking right now, for its card
     if (b.paused) continue;
@@ -2480,6 +2480,14 @@ function settleRocket(f, moon) {
   const home = f.pad != null && buildingAt(f.pad) && buildingAt(f.pad).type === 'pad' && isMine(f.pad) ? f.pad : null;
   arriveAs({ tx: x + 0.5, ty: y + 0.5, x: x + 0.5, y: y + 0.5, n: f.crew, kit: f.kit, player: f.player ?? 0, kind: 'rocket', home, rocket: true });
   endFlight(f);                                    // (the rocket stays as its pad's first shuttle)
+  if (moon && (f.player ?? 0) === ME && countryAt(i)) viewMoonAt(x + 0.5, y + 0.5);
+}
+// (screen only, for the one who landed) lock the view onto the Moon, centred on a spot of its ground (grid tiles)
+function viewMoonAt(gx, gy) {
+  stopFollow(); cam.anim = null; camRide = null;
+  followBody('moon', { zoom: Math.max(cam.zoom, 8), quiet: true });
+  cam.offX = gx - moonGridX; cam.offY = gy - moonGridY;
+  applyFollow();
 }
 function stepFlight(f, dt) {
   const F = CFG.rocket.flight, k = f.in || 0;     // its pilot's keys (see feedSteer)
@@ -3191,8 +3199,13 @@ function flightHud() {
     <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Park (Esc)', 'Park'), true)}${btn('more', hudMore ? 'Less ▴' : 'More ▾')}</div>${more}`;
   if (el.dataset.k !== html) { el.innerHTML = html; el.dataset.k = html; }   // (unchanged: leave the buttons alone, so a press lands)
 }
+// A pad that founded a colony by rocket (the home end of a shuttle link) supplies it: each time its rocket is fuelled,
+// the shuttle takes that fuel and flies up with goods and people. Switched to Launch (`b.launch`), it builds rockets
+// for you to fly again, and the shuttle waits at home.
+const shuttleOf = b => game.links.find(L => L.kind === 'rocket' && L.a === b.i) || null;
+const ferrying = b => !b.launch && !b.supply && !!shuttleOf(b);
 function padClick(b) {
-  if (rocketState(b) === 'ready' && !b.supply) launchRocket(b); else togglePad(b);
+  if (rocketState(b) === 'ready' && !b.supply && !ferrying(b)) launchRocket(b); else togglePad(b);
 }
 function togglePad(b) {
   b.paused = !b.paused;
@@ -4910,6 +4923,14 @@ function tick(dt) {
       L.out = null;
     }
     if (L.cargo === undefined) loadAt(L, L.dir > 0 ? A : B, L.dir > 0 ? B : A);   // a new link loads at its first stop
+    if (L.kind === 'rocket' && L.t <= 0 && L.dir > 0) {   // a shuttle at its home pad leaves only on a full tank of that pad's fuel
+      const p = buildingAt(L.a), go = p && p.type === 'pad' && ferrying(p) && !p.paused && p.rocket && p.rocket.fuel >= CFG.rocket.tank - 1e-6;
+      if (!go) { if (L.cargo) unloadAt(L, A); L.wait = true; continue; }   // (goods wait in the country, not aboard)
+      p.rocket.fuel = 0;
+      if (L.wait || !L.cargo) { if (L.cargo) unloadAt(L, A); loadAt(L, A, B); }
+      L.wait = false;
+      floatText(L.a % W + 0.5, ((L.a / W) | 0) - 1.5, 'Supply shuttle away', '#f2c14e');
+    }
     L.t += speed * dt * L.dir;
     const end = L.path.length - 1;
     if (L.t >= end) { L.t = end; L.dir = -1; unloadAt(L, B); loadAt(L, B, A); }
@@ -5026,7 +5047,7 @@ function sendLinkCheat() {
   setTimeout(go, NET.on ? 3000 : 800);
 }
 // what a building remembers across a reload besides where it is: its tallies, and a launch pad's rocket and pause
-const KEPT = ['shots', 'stops', 'killed', 'rocket', 'paused', 'supply', 'up', 'pop', 'garrison', 'harm'];
+const KEPT = ['shots', 'stops', 'killed', 'rocket', 'paused', 'supply', 'launch', 'up', 'pop', 'garrison', 'harm'];
 function keptState(b) {
   let out = null;
   for (const k of KEPT) if (b[k]) (out || (out = {}))[k] = k === 'rocket' ? { iron: b.rocket.iron, fuel: b.rocket.fuel } : b[k];
@@ -9436,12 +9457,17 @@ function cardBuilding(b, ui) {
       row('Pipe network', `${drills} ice drill${drills === 1 ? '' : 's'}${net && net.pads.length > 1 ? ` · shared by ${net.pads.length} pads` : ''}`);
       if (on && st === 'fuelling' && !(b.useFuel > 0)) warn(drills ? 'Its ice drills have no power' : `No ice drills on its pipes: build some on polar ice within ${CFG.buildings.drill.reach} tiles`);
       else if (on && st === 'none') warn(`Needs ${R.iron + R.ironReserve} iron to build a rocket: ${c.short} has ${fmtNum(c.res.iron)}`);
-      else if (st === 'ready') note(b.supply ? 'Loading the supply rocket' : `${say('Click', 'Tap')} the pad to launch`);
+      else if (st === 'ready') note(b.supply || ferrying(b) ? 'Loading the supply rocket' : `${say('Click', 'Tap')} the pad to launch`);
+      const sh = shuttleOf(b), shC = sh && countryAt(sh.b);
+      if (sh && !b.supply) {                       // the colony this pad founded: supply it, or launch rockets instead
+        if (ferrying(b)) { row('Supplying', shC ? shC.short : 'its colony', 'g'); note('Each full tank of fuel sends the shuttle up with goods and people'); button('Launch rockets instead', 'ferryoff'); }
+        else button(`Supply ${shC ? shC.short : 'its colony'} instead`, 'ferryon', true);
+      }
       if (b.supply && stationByN(b.supply)) { row('Supplying', `Space Station ${b.supply}`, 'g'); button('Stop supplying: fly the rockets myself', 'unsupply'); }
       else for (const q of game.orbitals.filter(q => q.home === c.id)) button(`Supply Space Station ${q.n} with it`, 'supply', true, q.n);
       for (const L of game.links.filter(L => L.kind === 'rocket' && (L.a === b.i || L.b === b.i))) {   // its shuttle to a colony
         const other = countryAt(L.a === b.i ? L.b : L.a), here = L.a === b.i ? 0 : 1, toHere = (L.dir > 0 ? 1 : 0) === here;
-        row(`Shuttle to ${other ? other.short : '?'}`, `${toHere ? 'here in' : 'there in'} ${secs(Math.abs((toHere ? here : 1 - here) - L.t) / linkSpeed(L))}`);
+        row(`Shuttle to ${other ? other.short : '?'}`, L.wait && L.t <= 0 ? (here === 0 ? 'waiting here for fuel' : 'waiting for fuel at home') : `${toHere ? 'here in' : 'there in'} ${secs(Math.abs((toHere ? here : 1 - here) - L.t) / linkSpeed(L))}`);
       }
       break;
     }
@@ -9645,11 +9671,14 @@ function compactCard(o) {
         const R = CFG.rocket, st = rocketState(b), k = b.rocket, fuel = k ? k.fuel : 0, on = !b.paused;
         if (!on) stat('warn', 'Paused', 'r');
         else if (st === 'none') { stat('rocket', 'Needs iron', 'r'); stat('iron', `${fmtNum(c.res.iron || 0)} / ${R.iron + R.ironReserve}`, 'r'); }
-        else if (st === 'ready') stat('rocket', b.supply ? `Supplying Station ${b.supply}` : 'Rocket ready', 'g');
+        else if (st === 'ready') stat('rocket', b.supply ? `Supplying Station ${b.supply}` : ferrying(b) ? 'Loading the shuttle' : 'Rocket ready', 'g');
         else stat('rocket', st === 'fuelling' ? `Fuelling ${Math.floor(fuel / R.tank * 100)}%` : 'Fuelling', 'p');
         if (k) stat('fuel', `${fmtNum(Math.floor(fuel))} / ${R.tank}`, st === 'ready' ? 'g' : 'p');
         if (on && st === 'fuelling' && !(b.useFuel > 0)) stat('warn', pipeNetOf(b.i) && pipeNetOf(b.i).drills.length ? 'Drills unpowered' : 'No ice drills', 'r');
-        if (mine && on && st === 'ready' && !b.supply) button('Launch rocket', 'pad', 'gold');
+        const sh = shuttleOf(b), shC = sh && countryAt(sh.b);
+        if (sh && !b.supply && ferrying(b)) stat('rocket', `Supplying ${shC ? shC.short : 'colony'}`, 'g');
+        if (mine && on && st === 'ready' && !b.supply && !ferrying(b)) button('Launch rocket', 'pad', 'gold');
+        else if (mine && sh && !b.supply) button(ferrying(b) ? 'Launch rockets instead' : `Supply ${shC ? shC.short : 'colony'}`, ferrying(b) ? 'ferryoff' : 'ferryon');
         break;
       }
       default: break;
@@ -9988,6 +10017,12 @@ function applyAs(pid, cmd) {
       case 'upgrade': return own && b.type === 'settlement' ? upgradeCity(b) : own && b.type === 'turret' ? upgradeTurret(b) : undefined;
       case 'pad': return own && b.type === 'pad' ? padClick(b) : undefined;
       case 'demolish': return own ? demolish(b) : undefined;
+      case 'ferry': {                              // a colony's home pad: supply it (on) or build rockets to fly (off)
+        if (!own || b.type !== 'pad' || !shuttleOf(b)) return;
+        b.launch = !cmd.on;
+        const C = countryAt(shuttleOf(b).b);
+        return toast(cmd.on ? `This pad now supplies ${C ? C.short : 'its colony'}: each full tank sends the shuttle up` : 'This pad builds rockets for you to fly again; the shuttle waits at home');
+      }
       case 'supply':
         if (!own || b.type !== 'pad') return;
         b.supply = cmd.n ?? null;
@@ -10763,6 +10798,7 @@ function buildMenu() {
     else if (what === 'upgrade' && (o.type === 'settlement' || o.type === 'turret')) act({ t: 'upgrade', i: o.i });
     else if (what === 'supply') act({ t: 'supply', i: o.i, n: Number(btn.dataset.n) });
     else if (what === 'unsupply') act({ t: 'supply', i: o.i, n: null });
+    else if ((what === 'ferryon' || what === 'ferryoff') && o.type === 'pad') act({ t: 'ferry', i: o.i, on: what === 'ferryon' });
     else if (what === 'launch' && (o.type === 'station' || o.type === 'port')) act({ t: 'build', i: o.i, type: o.type === 'port' ? 'boat' : 'truck' });
     else if (what === 'pad' && o.type === 'pad') act({ t: 'pad', i: o.i });
     else if (what === 'settle' && game.driving === o) act({ t: 'settle', id: o.id });   // (phones: the truck card's Settle / Park / Drive)
