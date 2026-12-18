@@ -1787,7 +1787,8 @@ function eliminate(n, p) {
     for (const e of game.expeditions) if ((e.player ?? 0) === p) { e.done = true; if (game.driving === e) game.driving = null; }
     for (const w of game.pushes) if (theirs(w.country)) { w.budget = 0; w.done = true; }
     for (const f of game.flights) if ((f.player ?? 0) === p) { f.done = true; if (game.flying === f) game.flying = null; }
-    game.orbitals = game.orbitals.filter(st => { const h = game.countries[st.home ?? -1]; return (h ? h.player : st.player ?? 0) !== p; });
+    game.orbitals = game.orbitals.filter(st => stationPlayer(st) !== p);
+    game.supplyRuns = game.supplyRuns.filter(r => stationByN(r.st));
     game.routes = game.routes.filter(r => !theirs(r.colony));
     game.selection = p === ME ? [] : game.selection;
   }
@@ -1839,9 +1840,14 @@ function aiClaim(n, i) {
 // with whatever is built on it). A tile that held two parts of the country together makes it recount.
 let lostAlertAt = -1e9;
 let quietTake = false;                             // settlers landing on enemy land: taken without a fight (no war, no alert)
-function playerLose(i) {
+function playerLose(i, toNation = false) {
   const x = i % W, y = (i / W) | 0, c = countryAt(i), who = owner[i];
   loseSettlement(i);                               // a city taken: its people are gone, and the winner's move in
+  if (building[i]) {                               // the winner keeps the building, but not the loser's supply lines from it
+    game.links = game.links.filter(L => L.a !== i && L.b !== i);
+    game.routes = game.routes.filter(r => r.home !== i);
+    if (building[i] === BLD_CODE.pad) buildingAt(i).supply = null;
+  }
   const own = (dx, dy) => inb(x + dx, y + dy) && owner[idx(x + dx, y + dy)] === who ? 1 : 0;
   const N4 = own(0, -1), E4 = own(1, 0), S4 = own(0, 1), W4 = own(-1, 0);
   let parts = N4 + E4 + S4 + W4;
@@ -1855,9 +1861,9 @@ function playerLose(i) {
     if (biome[i] === MOUNTAIN) c.geo.mtn--; else if (biome[i] === DESERT) c.geo.desert--; else if (biome[i] === ICE) c.geo.ice--;
     if (isCoastal(i)) c.geo.coast--;
   }
-  if (!c || !c.tiles || parts > 1) game.netDirty = true;
+  if (!c || !c.tiles || parts > 1 || bridgeEnd[i]) game.netDirty = true;   // (a bridge's end: what it joined may part)
   owner[i] = 0; countryOf[i] = -1; game.ownedCount--;
-  if (game.started && !quietTake && who - 1 === ME && performance.now() - lostAlertAt > 20000) {   // (this screen only, and not every tile)
+  if (game.started && !toNation && !quietTake && who - 1 === ME && performance.now() - lostAlertAt > 20000) {   // (this screen only, and not every tile)
     lostAlertAt = performance.now();
     asPlayer(SYS, () => toast(`Another player is pushing into ${c ? c.short : 'your land'}! Push back, or shell them.`, { alert: true, at: [x + 0.5, y + 0.5] }));
   }
@@ -1865,25 +1871,8 @@ function playerLose(i) {
 }
 // a nation takes one of your tiles: the land, and anything built on it, is now theirs
 function aiTake(n, i) {
-  const x = i % W, y = (i / W) | 0, c = countryAt(i);
-  loseSettlement(i);                               // a captured settlement's people are theirs now
-  // Recounting every country means scanning the whole map, so only ask for it when this tile could have
-  // been holding two parts of your land together (or was the country's last). Otherwise just subtract it.
-  const own = (dx, dy) => inb(x + dx, y + dy) && owner[idx(x + dx, y + dy)] ? 1 : 0;
-  const N4 = own(0, -1), E4 = own(1, 0), S4 = own(0, 1), W4 = own(-1, 0);
-  let parts = N4 + E4 + S4 + W4;
-  if (N4 && E4 && own(1, -1)) parts--;
-  if (E4 && S4 && own(1, 1)) parts--;
-  if (S4 && W4 && own(-1, 1)) parts--;
-  if (W4 && N4 && own(-1, -1)) parts--;
-  if (c) {
-    c.tiles--; c.sx -= x; c.sy -= y;
-    if (c.tiles) { c.lx = c.sx / c.tiles + 0.5; c.ly = c.sy / c.tiles + 0.5; }
-    if (biome[i] === MOUNTAIN) c.geo.mtn--; else if (biome[i] === DESERT) c.geo.desert--; else if (biome[i] === ICE) c.geo.ice--;
-    if (isCoastal(i)) c.geo.coast--;
-  }
-  if (!c || !c.tiles || parts > 1) game.netDirty = true;
-  owner[i] = 0; countryOf[i] = -1; game.ownedCount--;
+  const x = i % W, y = (i / W) | 0;
+  playerLose(i, true);                             // off your books (a captured settlement's people are theirs now)
   aiOf[i] = n.id + 1; n.tiles++; n.sx += x; n.sy += y;
   n.warFront.delete(i);
   paintTerr(i);
@@ -1894,7 +1883,6 @@ function aiTake(n, i) {
     else if (aiOf[nb]) paintTerr(nb);
     else if (freeLand(nb)) n.front.add(nb);
   }
-  game.landDirty = game.bldDirty = true;           // your settlements here hold less now, or are theirs
 }
 // a clear tile of this nation's within `rad` of a point (or -1)
 function aiSpot(n, px, py, rad, rnd = simRand) {
@@ -4235,14 +4223,22 @@ function drawRockets(z, x0, y0, x1, y1) {
 // What's still out of reach starts a network of its own from its own pad; drills with no pad in reach wait.
 // This only reads the buildings and who owns the land, in a fixed order, so every player gets the same networks.
 let pipes = [], pipeNets = [], pipesDirty = true;
+let pipeInputs = [];                               // what the pipes were last laid for: reach, then each drill/pad, its country, type, tile
 const pipeEdge = new Map();                       // a drill's or pad's tile -> its piece of the network
 function buildPipes() {
-  pipes = []; pipeNets = []; pipeEdge.clear();
-  const reach = CFG.buildings.drill.reach, byC = new Map();
+  // Border moves and city damage recount the buildings often; the pipes only need laying again when the drills
+  // and pads in order (or the countries they're in) changed. (Same objects: a reloaded world always re-lays.)
+  const reach = CFG.buildings.drill.reach, inputs = [reach];
   for (const b of game.buildings) {
     if ((b.type !== 'drill' && b.type !== 'pad') || !owner[b.i]) continue;
     const C = countryAt(b.i);
-    if (!C) continue;
+    if (C) inputs.push(b, C, b.type, b.i);
+  }
+  if (pipeInputs.length === inputs.length && inputs.every((v, k) => pipeInputs[k] === v)) { pipesDirty = false; return; }
+  pipes = []; pipeNets = []; pipeEdge.clear();
+  const byC = new Map();
+  for (let k = 1; k < inputs.length; k += 4) {
+    const b = inputs[k], C = inputs[k + 1];
     if (!byC.has(C)) byC.set(C, []);
     byC.get(C).push({ b, x: b.i % W, y: (b.i / W) | 0, pad: b.type === 'pad', d: Infinity, px: 0, py: 0, to: null, done: false });
   }
@@ -4308,6 +4304,7 @@ function buildPipes() {
       pipes.push({ net, pts, at, len: at[at.length - 1], up: null, kids: [], n: 1, q: 0, link: true });
     }
   }
+  pipeInputs = inputs;
   pipesDirty = false;
 }
 const pipeNetOf = i => { if (pipesDirty) buildPipes(); const e = pipeEdge.get(i); return e ? e.net : null; };
@@ -4846,7 +4843,7 @@ const pressing = (C, r) => askOf(C, r) >= 1 || usedOf(C, r) >= CFG.supply.busyMi
 // the least a country keeps when another one is pressing for something: its base stock plus its own demand
 const floorOf = (C, r) => Math.min(roomFor(C, r), CFG.supply.base[r] + demandOf(C, r));
 // what a country can give away: above its wish list, or (to someone pressing for it) above its floor
-const spareOf = (C, r, press) => Math.max(0, C.res[r] - (press ? floorOf(C, r) : supplyWish(C)[r]));
+const spareOf = (C, r, press, wish = supplyWish(C)) => Math.max(0, C.res[r] - (press ? floorOf(C, r) : wish[r]));
 // spending on buildings: it wants that much back in stock, and it no longer needs what it had asked for
 function noteSpend(C, cost) {
   if (!C.used) C.used = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
@@ -4870,7 +4867,7 @@ function needBeyond(src, dst) {
   const adj = new Map(), link = (a, b) => { if (!adj.has(a)) adj.set(a, new Set()); adj.get(a).add(b); };
   for (const L of game.links) {
     const A = countryAt(L.a), B = countryAt(L.b);
-    if (A && B && A !== B) { link(A, B); link(B, A); }
+    if (A && B && A !== B && A.player === B.player) { link(A, B); link(B, A); }   // (a captured end carries nothing across)
   }
   const seen = new Set([src, dst]), q = [dst], need = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0 }, press = {};
   for (let h = 0; h < q.length; h++) {
@@ -4885,14 +4882,14 @@ function needBeyond(src, dst) {
 }
 function loadAt(L, src, dst) {
   L.cargo = null; L.to = -1;
-  if (!src || !dst || src === dst) return;
+  if (!src || !dst || src === dst || src.player !== dst.player) return;
   const V = CFG.vehicles[L.kind], cargo = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0, from: src.id };
   const wish = supplyWish(src), need = needBeyond(src, dst);
   let room = V.cargo;
   for (const press of [true, false]) {             // goods someone down the line asked for first, then the rest
     const rs = CARGO_RES.filter(r => !!need.press[r] === press), want = {};
     let total = 0;
-    for (const r of rs) { want[r] = Math.min(need[r], spareOf(src, r, press)); total += want[r]; }
+    for (const r of rs) { want[r] = Math.min(need[r], spareOf(src, r, press, wish)); total += want[r]; }
     const k = total > room ? room / total : 1;     // a full hold is split across what's wanted
     for (const r of rs) { cargo[r] = Math.floor(want[r] * k); room -= cargo[r]; }
   }
@@ -5047,7 +5044,7 @@ function legTo(i, route) {
 function routePlan(i, type) {
   const kind = type === 'station' ? 'truck' : 'boat', C = countryAt(i);
   for (const r of game.routes) {
-    if (r.kind !== kind || r.home === i || building[r.home] !== BLD_CODE[type] || liveCountry(r.colony) !== C) continue;
+    if (r.kind !== kind || r.home === i || building[r.home] !== BLD_CODE[type] || liveCountry(r.colony) !== C || !isMine(r.home)) continue;
     const leg = legTo(i, r);
     if (!leg) continue;
     const path = [i];
@@ -5140,9 +5137,9 @@ function canBuild(i, type) {
         : type === 'rig' && !onMoon(i) ? "Mining rigs go on stone, iron or uranium, or on a miner's camp to upgrade it" : `${def.name}s go on stone, iron or uranium: put it on the rock`;
     // and not inside the reach of another one of yours (or a rig, which works everything): each works its own patch
     const R = CFG.collectorReach, x = i % W, y = (i / W) | 0;
-    const near = game.buildings.find(b => (b.type === type || b.type === 'rig') && owner[b.i] === owner[i]
+    const near = game.buildings.find(b => owner[b.i] === owner[i] && HARVESTS[b.type]?.some(t => HARVESTS[type].includes(t))
       && (b.i % W - x) ** 2 + (((b.i / W) | 0) - y) ** 2 <= R * R);
-    if (near) return `Too close to your ${CFG.buildings[near.type].name.toLowerCase()}: it already works the ${type === 'cabin' ? 'trees' : 'rock'} within ${R} tiles of it`;
+    if (near) return `Too close to your ${CFG.buildings[near.type].name.toLowerCase()}: it already works the ${type === 'cabin' ? 'trees' : type === 'extractor' ? 'helium-3' : 'rock'} within ${R} tiles of it`;
   } else if (depositOf[i] >= 0 && !(type === 'drill' && deposits[depositOf[i]].type === 'ice')) return "Can't build on a resource deposit";
   if (building[i]) {
     const have = buildingAt(i).type, steps = ladderSteps(type, have);
@@ -5727,13 +5724,14 @@ const COPYABLE = { solar: true, burner: true };   // collectors and rigs belong 
 let blueprint = null;                              // { items: [{dx, dy, type}] } relative to the selection's centre
 
 function finishSelection(ax, ay, bx, by) {
-  const [x0, y0] = toWorld(Math.min(ax, bx), Math.min(ay, by));
-  const [x1, y1] = toWorld(Math.max(ax, bx), Math.max(ay, by));
+  // (compared on screen: the Moon turns, and a corner of the box may be out in space)
+  const x0 = Math.min(ax, bx), y0 = Math.min(ay, by), x1 = Math.max(ax, bx), y1 = Math.max(ay, by);
   const inBox = b => {
-    const x = b.i % W + 0.5, y = ((b.i / W) | 0) + 0.5;
+    if (!isMine(b.i)) return false;
+    const [x, y] = toScreen(...tileCenter(b.i));
     return x >= x0 && x <= x1 && y >= y0 && y <= y1;
   };
-  const sel = game.buildings.filter(b => inBox(b) && COPYABLE[b.type] && owner[b.i]);
+  const sel = game.buildings.filter(b => COPYABLE[b.type] && inBox(b));
   if (!sel.length) { clearSelection(); return toast('Nothing to copy in that box (solar panels and burners can be copied)'); }
   setTool(null);
   game.selection = sel.map(b => b.i);
@@ -5751,11 +5749,13 @@ function finishSelection(ax, ay, bx, by) {
 function clearSelection() { game.selection = []; blueprint = null; }
 
 function pastePlan(tx, ty, items = blueprint.items) {
-  const tiles = [];
+  const tiles = [], taken = new Set();
   let cost = {}, fit = 0;
   for (const it of items) {
-    const x = tx + it.dx, y = ty + it.dy;
-    const ok = inb(x, y) && !canBuild(idx(x, y), it.type);
+    if (!it || !Object.hasOwn(COPYABLE, it.type) || !Number.isInteger(it.dx) || !Number.isInteger(it.dy)) continue;
+    const x = tx + it.dx, y = ty + it.dy, i = idx(x, y);
+    const ok = inb(x, y) && !taken.has(i) && isUnlocked(it.type) && !canBuild(i, it.type);
+    if (ok) taken.add(i);
     tiles.push({ x, y, type: it.type, ok });
     if (ok) { fit++; cost = addCost(cost, totalCost(it.type, null, idx(x, y))); }
   }
@@ -5763,15 +5763,17 @@ function pastePlan(tx, ty, items = blueprint.items) {
 }
 
 function pasteAt(tx, ty, items) {
-  if (!items || !items.length) return toast('Select some solar panels or burners first: hold left click and drag a box over them');
-  const plan = pastePlan(tx, ty, items.filter(it => CFG.buildings[it.type]));
+  if (!Array.isArray(items) || !items.length) return toast('Select some solar panels or burners first: hold left click and drag a box over them');
+  if (!Number.isInteger(tx) || !Number.isInteger(ty)) return;
+  const plan = pastePlan(tx, ty, items);
   const before = empireCap();
   let placed = 0, short = null;
   for (const o of plan.tiles) {
     if (!o.ok) continue;
     const C = countryAt(idx(o.x, o.y)), c = totalCost(o.type, null, idx(o.x, o.y)), miss = missingFor(c, C);
-    if (miss) { short = miss; break; }
+    if (miss) { short = miss; continue; }          // (a cheaper one further on may still fit)
     for (const [r, n] of Object.entries(c)) C.res[r] -= n;
+    noteSpend(C, c);
     placeBuilding(idx(o.x, o.y), o.type);
     placed++;
   }
