@@ -10670,8 +10670,8 @@ function bindTouchButtons() {
   $('dp-settle').addEventListener('click', () => { if (game.flying) act({ t: 'engine', id: game.flying.n }); else if (game.driving) act({ t: 'settle', id: game.driving.id }); });
   $('dp-park').addEventListener('click', () => cancelAll());
   $('tip').addEventListener('click', e => {
-    if (e.target.closest('.tip-x')) closeTip(false);
-    else if (e.target.closest('.tip-off')) closeTip(true);
+    if (e.target.closest('.tip-next')) closeTip(false);
+    else if (e.target.closest('.tip-x')) closeTip(true);
   });
   $('bm-tips').addEventListener('click', () => toggleTipBook(true));
   $('tb-onoff').addEventListener('click', () => toggleTips());
@@ -11440,7 +11440,7 @@ function currentTip() {
   tips.flash = null;
   const t = game.tool, fits = x => !t || t === x.icon;
   if (ev && ev.id === 'store' && fits(ev)) return { key: 'vstore', title: tipTitle(ev), icon: ev.icon, text: ev.text() };
-  if (s && (!s.when || s.when()) && fits(s)) return { key: 'e' + s.id, start: true, n: EARLY.filter(tipFits).indexOf(s) + 1, title: tipTitle(s), icon: s.icon, text: s.text(), hl: s.hl && s.hl() };
+  if (s && (!s.when || s.when()) && fits(s)) return { key: 'e' + s.id, start: true, info: s.info, n: EARLY.filter(tipFits).indexOf(s) + 1, title: tipTitle(s), icon: s.icon, text: s.text(), hl: s.hl && s.hl() };
   if (ev && fits(ev)) return { key: 'v' + ev.id, title: tipTitle(ev), icon: ev.icon, text: ev.text(), hl: ev.hl && ev.hl() };
   if (t && BUILD_TIPS[t] && !tipSeen.has(t)) return { key: 'b' + t, type: t, title: CFG.buildings[t].name, icon: t, text: BUILD_TIPS[t]() };
   return null;
@@ -11461,16 +11461,22 @@ function updateTips() {
       <div class="tip-main">
         <div class="tip-t"><span class="tip-n">${tip.start ? `Tip ${tip.n} of ${EARLY.filter(tipFits).length}` : tip.type ? 'How to build' : 'Tip'}</span>${tip.title}</div>
         <div class="tip-d">${tip.text}</div>
-        <button class="tip-off">Don't show tips again</button>
+        <div class="tip-btns">${tipButton(tip)}</div>
       </div>
-      <button class="tip-x" title="${tip.type ? 'Got it: don\'t show this tip again' : 'Got it'}">×</button>`;
+      <button class="tip-x" title="Hide tips (bring them back under ${say('Build menu', 'Menu')} → Tips)">×</button>`;
   box.dataset.key = tip.key;
+}
+// the tip's own button: read it and move on ("Next tip"), or skip a step you'd rather not do now. (× hides tips altogether)
+function tipButton(tip) {
+  const last = tip.start && tip.n >= EARLY.filter(tipFits).length;
+  return tip.start && !tip.info ? `<button class="tip-next quiet">Skip</button>`
+    : `<button class="tip-next">${tip.start && !last ? 'Next tip' : 'Got it'}</button>`;
 }
 function closeTip(all) {
   const key = $('tip').dataset.key || '';
   if (all) {
     tipStore.off = true; saveTips();
-    toast(`Tips are off. Turn them back on under ${say('Build menu', 'Menu')} → Tips.`);
+    toast(`Tips hidden. Bring them back any time: ${say('Build menu', 'Menu')} → Tips.`, { good: true });
   } else if (key[0] === 'e' || key[0] === 'v') { tipDone.add(key.slice(1)); saveTips(); }
   else if (key[0] === 'b') { tipSeen.add(key.slice(1)); saveTips(); }
   tips.shown = null; updateTips(); renderTipsButton();
