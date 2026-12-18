@@ -10882,10 +10882,30 @@ function flyToCountry(c) {
     viewMoonAt((x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5);
     return toast(`${c.full} · ${fmtNum(c.people)} people · ${c.tiles} tiles`);
   }
-  stopFollow();
+  stopFollow(); camRide = null;                   // (and let go of a station or the map view, so the camera stays on the land)
+  if (mapStage) { savedView = null; mapStage = 0; }
   const z = clamp(Math.min(cw / (x1 - x0 + 16), (ch - 230) / (y1 - y0 + 16)), 1.2, 24);
   flyCam((x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5, z);
   toast(`${c.full} · ${fmtNum(c.people)} people · ${c.tiles} tiles`);
+}
+// (screen only) the little arrow beside your country's name: a list of all your countries, on Earth and on the Moon.
+// Pick one to make it the one the HUD shows and fly there (onto the Moon, or back down to Earth)
+let countryListOpen = false;
+function toggleCountryList(force) {
+  countryListOpen = force === undefined ? !countryListOpen : force;
+  const box = $('country-list');
+  $('country-pick').classList.toggle('on', countryListOpen);
+  box.hidden = !countryListOpen;
+  if (!countryListOpen) return;
+  const C = activeCountry(), mine = myCountries();
+  box.innerHTML = '<div class="cl-head">Your countries</div>' + mine.map(c => {
+    const moon = c.box[1] >= MOON_Y0;
+    return `<button class="cl-item${c === C ? ' on' : ''}" data-id="${c.id}"><span class="cl-where" title="${moon ? 'On the Moon' : 'On Earth'}">${moon ? '🌙' : '🌍'}</span>`
+      + `<span class="cl-name">${esc(c.full)}</span><span class="cl-ppl">${fmtNum(c.people)} people</span></button>`;
+  }).join('');
+  const r = document.querySelector('#topbar .res.country').getBoundingClientRect();
+  box.style.top = Math.round(r.bottom + 6) + 'px';
+  box.style.left = Math.round(Math.max(6, Math.min(r.left, innerWidth - box.offsetWidth - 6))) + 'px';
 }
 // glide the camera to a spot and zoom: eased in and out, longer for a bigger change of scale
 function flyCam(x, y, z, dur) {
@@ -10999,6 +11019,16 @@ function renderBuildBar() {
 function buildMenu() {
   renderBuildBar();
   document.querySelector('#topbar .res.country').addEventListener('click', () => flyToCountry(activeCountry()));
+  $('country-pick').addEventListener('click', e => { e.stopPropagation(); toggleCountryList(); });
+  $('country-list').addEventListener('click', e => {
+    const b = e.target.closest('.cl-item'); if (!b) return;
+    const c = myCountries().find(c => c.id === +b.dataset.id);
+    toggleCountryList(false);
+    if (c) flyToCountry(c);
+  });
+  // a press anywhere else, or Esc, closes it
+  addEventListener('pointerdown', e => { if (countryListOpen && !e.target.closest('#country-list, #country-pick')) toggleCountryList(false); }, true);
+  addEventListener('keydown', e => { if (countryListOpen && e.key === 'Escape') { toggleCountryList(false); e.stopImmediatePropagation(); } }, true);
   // close on the press itself: on phones the click after a tap can get lost, so the X seemed to do nothing
   const closeCard = () => { if (camRide && camRide.o === inspected && !game.flying) camRide = null; inspect(null); };
   const ix = document.querySelector('#inspect .ix');
