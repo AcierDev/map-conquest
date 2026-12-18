@@ -9917,7 +9917,7 @@ function townDotCol(i) {
 // (missile silo) or the radiation sign (nuclear silo). From the zoom where the buildings stop showing their own
 // pictures down to about when most of the world is on screen; then they fade, gone by SILO_ICON.gone, so the whole
 // world isn't covered in them. Screen-only.
-const SILO_ICON = { gone: 0.85, full: 1.35 };
+const SILO_ICON = { gone: 0.85, full: 1.35, merge: 26 };   // merge: silos closer than this many pixels share an icon
 function siloSymMissile(g, r) {                    // a rocket pointing up: white body, red nose and fins, a flame
   g.save(); g.scale(r / 10, r / 10);
   g.fillStyle = '#f4f6f8'; g.strokeStyle = '#1b1f26'; g.lineWidth = 1;
@@ -9936,21 +9936,65 @@ function siloSymNuke(g, r) {                       // the radiation sign, black 
   }
   g.beginPath(); g.arc(0, 0, a, 0, Math.PI * 2); g.fill();
 }
+// Players build silos in clumps, so silos of one owner and one kind that sit close together on screen share one
+// icon with a count in its corner. Grouped in tiles (radius SILO_ICON.merge pixels at this zoom), so turning or
+// sliding the view changes nothing; the groups are worked out again only when the zoom moves by about a tenth,
+// a silo comes, goes or changes hands, or every couple of seconds.
+const SILO_GROUPS = { zb: NaN, sig: 0, at: -1e9, list: [] };
+function siloGroups(z) {
+  const G = SILO_GROUPS, zb = Math.round(Math.log(z) / Math.log(1.1)), now = performance.now();
+  let sig = 0;
+  const silos = [];
+  for (const b of game.buildings) {
+    if (b.type !== 'silo' && b.type !== 'nuke') continue;
+    const who = owner[b.i] ? owner[b.i] : aiOf[b.i] ? -aiOf[b.i] : 0;
+    if (!who) continue;
+    silos.push({ b, who });
+    sig = (Math.imul(sig, 31) + b.i * 7 + who * 13 + b.type.length) | 0;
+  }
+  if (zb === G.zb && sig === G.sig && now - G.at < 2000) return G.list;
+  const R = SILO_ICON.merge / Math.pow(1.1, zb), R2 = R * R, list = [];
+  for (const { b, who } of silos) {
+    const [x, y] = tileCenter(b.i);
+    let g = null;
+    for (const o of list) if (o.who === who && o.type === b.type && (o.x - x) ** 2 + (o.y - y) ** 2 <= R2) { g = o; break; }
+    if (g) { g.sx += x; g.sy += y; g.n++; g.x = g.sx / g.n; g.y = g.sy / g.n; }
+    else list.push({ who, type: b.type, x, y, sx: x, sy: y, n: 1 });
+  }
+  // an owner's missile group and nuke group on the same spot: pushed apart so both icons show
+  for (const m of list) if (m.type === 'silo') for (const k of list) {
+    if (k.type !== 'nuke' || k.who !== m.who) continue;
+    let dx = k.x - m.x, dy = k.y - m.y, d = Math.hypot(dx, dy);
+    if (d >= R * 0.9) continue;
+    if (d < 1e-6) { dx = 1; dy = 0; d = 1; }
+    const push = (R * 0.9 - d) / 2 / d;
+    k.x += dx * push; k.y += dy * push; m.x -= dx * push; m.y -= dy * push;
+  }
+  G.zb = zb; G.sig = sig; G.at = now; G.list = list;
+  return list;
+}
 function drawSiloIcons(z) {
   const A = SILO_ICON, alpha = clamp((z - A.gone) / (A.full - A.gone), 0, 1);
   if (alpha <= 0) return;
   const s = 9 + clamp((z - A.full) / (CFG.cityZoom - A.full), 0, 1) * 3;   // a little bigger as you come in
   ctx.save(); ctx.globalAlpha = alpha;
-  for (const b of game.buildings) {
-    if (b.type !== 'silo' && b.type !== 'nuke') continue;
-    const c = owner[b.i] ? playerCol(owner[b.i] - 1) : aiOf[b.i] ? game.nations[aiOf[b.i] - 1].col : null;
+  for (const g of siloGroups(z)) {
+    const c = g.who > 0 ? playerCol(g.who - 1) : game.nations[-g.who - 1]?.col;
     if (!c) continue;
-    const [sx, sy] = toScreen(...tileCenter(b.i));
-    if (sx < -s || sy < -s || sx > cw + s || sy > ch + s) continue;
+    const [sx, sy] = toScreen(g.x, g.y);
+    if (sx < -2 * s || sy < -2 * s || sx > cw + 2 * s || sy > ch + 2 * s) continue;
     ctx.save(); ctx.translate(sx, sy);
     ctx.fillStyle = 'rgba(12,16,24,0.92)'; ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = `rgb(${c[0]},${c[1]},${c[2]})`; ctx.lineWidth = s * 0.26; ctx.beginPath(); ctx.arc(0, 0, s * 0.84, 0, Math.PI * 2); ctx.stroke();
-    if (b.type === 'nuke') siloSymNuke(ctx, s * 0.66); else siloSymMissile(ctx, s * 0.66);
+    if (g.type === 'nuke') siloSymNuke(ctx, s * 0.66); else siloSymMissile(ctx, s * 0.66);
+    if (g.n > 1) {                                 // how many silos this icon stands for, in its top-right corner
+      const t = String(g.n), fs = Math.round(s * 0.95), bx = s * 0.8, by = -s * 0.8;
+      ctx.font = `800 ${fs}px 'Segoe UI', Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const w = Math.max(fs * 1.25, ctx.measureText(t).width + fs * 0.6), h = fs * 1.25;
+      ctx.fillStyle = '#f4f6f8'; ctx.strokeStyle = 'rgba(12,16,24,0.95)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(bx - w / 2, by - h / 2, w, h, h / 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#141820'; ctx.fillText(t, bx, by + fs * 0.05);
+    }
     ctx.restore();
   }
   ctx.restore();
