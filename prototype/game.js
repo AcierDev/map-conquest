@@ -164,7 +164,7 @@ const CFG = {
     extractor: { cat: 'Resources', name: 'Helium-3 extractor', cap: 0, unlock: 1500, moon: true, cost: { stone: 200, iron: 150 }, use: 2400, on: ['helium'],
                desc: 'Build it on a helium-3 deposit (only on the Moon): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant\'s worth. No power, no output.' },
     pad:     { cat: 'Transport', name: 'Launch pad', cap: 0, unlock: 800, cost: { stone: 80, iron: 60 }, store: { stone: 100, iron: 150 }, moonStore: { stone: 500, iron: 2500, uranium: 150 },
-               desc: 'Has its own depot (100 stone, 150 iron; on the Moon 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad to pause or resume it.' },
+               desc: 'Has its own depot (100 stone, 150 iron; on the Moon 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad for its card: Fly the rocket, or pause the pad.' },
   },
   // Rockets: a launch pad with no rocket builds one at once for `iron`, as soon as the country has that much on top of
   // `ironReserve` (kept back so your mortars keep firing). Then the ice drills on the pad's pipe network pump fuel into its
@@ -3205,8 +3205,10 @@ function flightHud() {
 // for you to fly again, and the shuttle waits at home.
 const shuttleOf = b => game.links.find(L => L.kind === 'rocket' && L.a === b.i) || null;
 const ferrying = b => !b.launch && !b.supply && !!shuttleOf(b);
-function padClick(b) {
-  if (rocketState(b) === 'ready' && !b.supply && !ferrying(b)) launchRocket(b); else togglePad(b);
+// can this pad's rocket be flown now (ready, and not kept for a station's or a colony's supply runs)?
+const canFly = b => !b.paused && rocketState(b) === 'ready' && !b.supply && !ferrying(b);
+function padClick(b) {                             // the card's "Fly the rocket" (or Space with the card open)
+  if (canFly(b)) launchRocket(b);
 }
 function togglePad(b) {
   b.paused = !b.paused;
@@ -9470,7 +9472,9 @@ function cardBuilding(b, ui) {
       row('Pipe network', `${drills} ice drill${drills === 1 ? '' : 's'}${net && net.pads.length > 1 ? ` · shared by ${net.pads.length} pads` : ''}`);
       if (on && st === 'fuelling' && !(b.useFuel > 0)) warn(drills ? 'Its ice drills have no power' : `No ice drills on its pipes: build some on polar ice within ${CFG.buildings.drill.reach} tiles`);
       else if (on && st === 'none') warn(`Needs ${R.iron + R.ironReserve} iron to build a rocket: ${c.short} has ${fmtNum(c.res.iron)}`);
-      else if (st === 'ready') note(b.supply || ferrying(b) ? 'Loading the supply rocket' : `${say('Click', 'Tap')} the pad to launch`);
+      else if (st === 'ready') note(b.supply || ferrying(b) ? 'Loading the supply rocket' : say('Ready: press Fly the rocket (or Space)', 'Ready: press Fly the rocket'));
+      if (canFly(b)) button('Fly the rocket', 'pad');
+      button(on ? 'Pause the pad' : 'Resume the pad', 'padpause');
       const sh = shuttleOf(b), shC = sh && countryAt(sh.b);
       if (sh && !b.supply) {                       // the colony this pad founded: supply it, or launch rockets instead
         if (ferrying(b)) { row('Supplying', shC ? shC.short : 'its colony', 'g'); note('Each full tank of fuel sends the shuttle up with goods and people'); button('Launch rockets instead', 'ferryoff'); }
@@ -9690,7 +9694,7 @@ function compactCard(o) {
         if (on && st === 'fuelling' && !(b.useFuel > 0)) stat('warn', pipeNetOf(b.i) && pipeNetOf(b.i).drills.length ? 'Drills unpowered' : 'No ice drills', 'r');
         const sh = shuttleOf(b), shC = sh && countryAt(sh.b);
         if (sh && !b.supply && ferrying(b)) stat('rocket', `Supplying ${shC ? shC.short : 'colony'}`, 'g');
-        if (mine && on && st === 'ready' && !b.supply && !ferrying(b)) button('Launch rocket', 'pad', 'gold');
+        if (mine && canFly(b)) button('Fly the rocket', 'pad', 'gold');
         else if (mine && sh && !b.supply) button(ferrying(b) ? 'Launch rockets instead' : `Supply ${shC ? shC.short : 'colony'}`, ferrying(b) ? 'ferryoff' : 'ferryon');
         break;
       }
@@ -10029,6 +10033,7 @@ function applyAs(pid, cmd) {
       case 'paste': return pasteAt(cmd.x, cmd.y, cmd.items);
       case 'upgrade': return own && b.type === 'settlement' ? upgradeCity(b) : own && b.type === 'turret' ? upgradeTurret(b) : undefined;
       case 'pad': return own && b.type === 'pad' ? padClick(b) : undefined;
+      case 'padpause': return own && b.type === 'pad' ? togglePad(b) : undefined;
       case 'demolish': return own ? demolish(b) : undefined;
       case 'ferry': {                              // a colony's home pad: supply it (on) or build rockets to fly (off)
         if (!own || b.type !== 'pad' || !shuttleOf(b)) return;
@@ -10120,7 +10125,6 @@ function clickAt(btn, x, y) {
       inspect(pb);
       if (kindOf(pb) === 'building') {             // a building: view its country too
         const c = countryAt(pb.i);
-        if (pb.type === 'pad' && cam.zoom >= CFG.cityZoom) act({ t: 'pad', i: pb.i });
         if (c && cam.zoom < CFG.cityZoom) flyToCountry(c);
         else if (c) game.active = c.id;
       }
@@ -10187,7 +10191,10 @@ window.addEventListener('keydown', e => {
     else if (!game.hotbar[slot]) toggleBuildMenu(true);
   }
   if (k === 'escape') cancelAll();
-  if ((k === ' ' || k === 'enter') && centreAim() && !game.driving && !game.flying) { e.preventDefault(); if (!e.repeat) launchAim(); }
+  if (k === ' ' && inspected && kindOf(inspected) === 'building' && inspected.type === 'pad' && isMine(inspected.i) && canFly(inspected) && !game.aiming && !game.driving && !game.flying) {
+    e.preventDefault(); if (!e.repeat) act({ t: 'pad', i: inspected.i }); return;   // a ready pad's card open: Space flies its rocket (engine still off)
+  }
+  else if ((k === ' ' || k === 'enter') && centreAim() && !game.driving && !game.flying) { e.preventDefault(); if (!e.repeat) launchAim(); }
   else if ((k === ' ' || k === 'enter') && !TOUCH && game.aiming && (game.aimKind || 'missile') === 'missile' && !game.driving && !game.flying) {
     e.preventDefault();                            // computers: Space fires a missile at the spot under the mouse
     const t = mouse.in ? hoverTile() : null;
@@ -10814,6 +10821,7 @@ function buildMenu() {
     else if ((what === 'ferryon' || what === 'ferryoff') && o.type === 'pad') act({ t: 'ferry', i: o.i, on: what === 'ferryon' });
     else if (what === 'launch' && (o.type === 'station' || o.type === 'port')) act({ t: 'build', i: o.i, type: o.type === 'port' ? 'boat' : 'truck' });
     else if (what === 'pad' && o.type === 'pad') act({ t: 'pad', i: o.i });
+    else if (what === 'padpause' && o.type === 'pad') act({ t: 'padpause', i: o.i });
     else if (what === 'settle' && game.driving === o) act({ t: 'settle', id: o.id });   // (phones: the truck card's Settle / Park / Drive)
     else if (what === 'park' && game.driving === o) return cancelAll();
     else if (what === 'wheel' && kindOf(o) === 'exp' && !o.done) { game.flying = null; takeWheel(o); }
@@ -11409,8 +11417,8 @@ function updateHoverTip() {
         const R = CFG.rocket, st = rocketState(hb), k = hb.rocket;
         info += st === 'none' ? ` · waiting for iron: a rocket costs ${R.iron} (it keeps ${R.ironReserve} back)`
           : st === 'fuelling' || st === 'building' ? ` · fuelling: ${Math.floor(k.fuel / R.tank * 100)}% (${Math.floor(k.fuel)} / ${R.tank}) at ${(hb.useFuel || 0).toFixed(2)} fuel/s from its pipe network`
-          : st === 'ready' ? ` · rocket ready: ${say('click', 'tap')} the pad to launch` : '';
-        if (st !== 'ready') info += hb.paused ? ` · paused: ${say('click', 'tap')} to resume` : ` · ${say('click', 'tap')} to pause`;
+          : st === 'ready' ? ` · rocket ready: ${say('click', 'tap')} the pad, then Fly the rocket` : '';
+        if (hb.paused) info += ' · paused';
       }
     }
     else if (depositOf[t.i] >= 0 && owner[t.i] && !isHarvested(t.i))
