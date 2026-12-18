@@ -92,7 +92,7 @@ const NET = (() => {
     }
     if (welcomed && performance.now() - lastTickAt > 9000) loseHost();
     if (!welcomed) return 0;
-    feedSteer();
+    feedSteer(); feedLaser();                      // (a warship's laser, held: its aim goes out as a command too)
     // run the steps that have come in, at the game's own pace, catching up quickly when far behind
     let n = 0;
     while (inq.length && n < 80 && ((acc >= step && n < 3) || inq.length > 6)) {
@@ -105,7 +105,7 @@ const NET = (() => {
     return acc;
   }
   function hostStep(step) {
-    feedSteer();
+    feedSteer(); feedLaser();
     for (const [pid, cmd] of inbox) { applyCommand(pid, cmd); queued.push([pid, cmd]); }
     inbox = [];
     const sync = joins.length || resyncs.length;

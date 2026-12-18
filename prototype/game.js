@@ -205,12 +205,17 @@ const CFG = {
   // `tank`: helium-3 it holds, filled from the country's stock at `refuel` a second, only while it sits on its dock.
   // `size`: how long it is, in tiles.
   // `flight`: how it flies, over the rocket's (CFG.rocket.flight): heavier when empty, its fuel a smaller share of it,
-  // and a fusion drive that throws it out far faster, so a full tank lasts ve x wet / thrust = 167 s at full throttle
-  // and is worth ve x ln(4/3) = 1150 tiles/s: the Moon to Earth orbit, down and back up, with fuel to spare.
+  // and a fusion drive that throws it out far faster, so a full tank lasts ve x wet / thrust = 270 s at full throttle
+  // and is worth ve x ln(4/3) = 1870 tiles/s: the Moon to low Earth orbit takes about half of it.
   // Its hull takes a harder landing than a rocket's (`land`), and it can set down on water.
   // heReserve: the helium-3 a dock leaves in its country for each fusion plant there: it refuels only from what's above that
-  warship: { dockR: 3, heReserve: 100, build: 600, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 0.5, size: 8.5,
-    flight: { dry: 3, wet: 1, ve: 4000, thrust: 24, turn: 1.5, land: { v: 4, vh: 4 } },
+  // intercept: a silo's shot at a warship in flight. It reaches a ship up to `reach` tiles from the silo (by weapon: far enough
+  // for low orbit over a silo near the rim, which is past 120 up), flies `speed` tiles a second and takes `min` to `max` seconds:
+  // time enough for its pilot, warned, to burn off course.
+  warship: { dockR: 3, heReserve: 100, intercept: { reach: { missile: 200, nuke: 300 }, speed: 60, min: { missile: 2.5, nuke: 3.5 }, max: 5 }, build: 600, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 0.5, size: 8.5,
+    // airBrake / sink: its broad hull catches the air far more than a rocket does (over the world only), so coming in from
+    // orbit the air takes the speed off and it settles slowly: you can steer it down instead of hitting the ground.
+    flight: { dry: 3, wet: 1, ve: 6500, thrust: 24, turn: 1.5, airBrake: 40, sink: 1.5, land: { v: 4, vh: 4 } },
     // The laser. It reaches the ground from low orbit (`alt` tiles above the rim at most) or flying over the world.
     // Held on, its spot sweeps after your aim at `sweep` tiles a second, burning a trench R tiles either side (the
     // Shock Furrow): a blast every `step` tiles it moves (or every `every` s standing still) that wipes out what it
@@ -2727,11 +2732,9 @@ function launchShip(b) {
 // A warship touching down: too fast and it's wrecked; gently on your own empty star dock, it docks (and refuels
 // there); anywhere else, on land or water, it just sits down, ready to lift off again.
 function shipTouch(f, moon, kind, at) {
-  if (kind === 'fast') {
+  if (kind === 'fast') {                           // wrecked: its reactor goes (a fusion blast over the world)
     floatSpace(f.x, f.y, 'Warship lost', '#ff7a6b');
-    tell(f.player ?? 0, `Warship ${f.sn} hit the ground too fast${moon ? ' on the Moon' : ''} and was wrecked.`);
-    game.blasts.push({ x: at[0], y: at[1], t: 0, R: 6, life: 1.6, big: true, seed: (at[0] * 31 + at[1] * 17) | 0 });
-    return endFlight(f);
+    return later(() => shipDies(f, `hit the ground too fast${moon ? ' on the Moon' : ''}`));
   }
   f.landed = true; f.h = 0; f.vh = 0; f.orbit = false;
   if (moon) { f.gvx = f.gvy = 0; } else { f.vx = f.vy = 0; }
@@ -2910,10 +2913,7 @@ function shipDies(f, why) {
   if (f.done) return;
   endFlight(f);
   const x = f.x, y = f.y;
-  if (f.over === FLY_HOME) {
-    asPlayer(SYS, () => toast(`Warship ${f.sn} ${why}: its reactor went up in a FUSION BLAST!`, { alert: true, at: [x, y] }));
-    return fusionBlast(x, y);
-  }
+  if (f.over === FLY_HOME) return fusionBlast(x, y, `Warship ${f.sn} ${why}: its reactor went up in a`);
   game.blasts.push({ x, y, t: 0, R: 16, life: 2.2, big: true, air: true, seed: (x * 31 + y * 17) | 0 });
   game.blasts.push({ x, y, t: 0, R: 7, life: 1.2, big: true, air: true, seed: (x * 13 + y * 7) | 0 });
   game.flash = Math.max(game.flash || 0, 0.55);
@@ -2921,12 +2921,12 @@ function shipDies(f, why) {
   asPlayer(SYS, () => toast(`Warship ${f.sn} ${why}: its reactor flashed out ${f.over === FLY_MOON ? 'over the Moon' : 'in space'}.`, { alert: true }));
 }
 // A fusion blast: a nuke's blast and crater but far bigger, and the sea in it boiled off down to scorched seabed.
-function fusionBlast(x, y) {
+function fusionBlast(x, y, lead) {
   const R = CFG.warship.blastR;
   CFG.weapons.fusion.radius = R;
   const k = DISK.R - 2, r = Math.hypot(x - DISK.cx, y - DISK.cy);   // (from just off the rim: on the rim)
   if (r > k) { x = DISK.cx + (x - DISK.cx) * k / r; y = DISK.cy + (y - DISK.cy) * k / r; }
-  explode(x, y, { w: 'fusion', x0: x, y0: y, x1: x, y1: y, ai: -1 });
+  explode(x, y, { w: 'fusion', x0: x, y0: y, x1: x, y1: y, ai: -1, lead: lead || '' });
   const cx = Math.floor(x), cy = Math.floor(y);
   (game.boiled || (game.boiled = [])).push([cx, cy, R]);
   boilSea(cx, cy, R);
@@ -2971,6 +2971,7 @@ function shipAhead(f, dur) {
   }
   return { x: s.x, y: s.y };
 }
+const AIMED_KIND = b => CFG.buildings[b.type].weapon;
 function fireAtShip(n, kind) {
   const f = game.flights.find(q => q.n === n && q.ship && !q.done);
   if (!f) return toast('That warship is gone');
@@ -2979,20 +2980,28 @@ function fireAtShip(n, kind) {
   const silos = silosOf(kind);
   if (!silos.length) return toast(`Build a ${CFG.buildings[AIMED[kind]].name.toLowerCase()} first`);
   const Wp0 = CFG.weapons[kind];
-  // the ready silo whose lead point is closest to it (within its reach)
+  // Landed, it's an ordinary shot at a spot. Flying, the silo fires an interceptor if the ship is in its reach right now:
+  // a fast one (`intercept`) at where the ship will be when it gets there, a few seconds on. Burn hard off that course and it misses.
   let best = null;
+  const I = CFG.warship.intercept;
   for (const b of silos) {
     if ((b.ready || 0) > game.time) continue;
-    const Wp = weaponOf(b), [sx, sy] = tileCenter(b.i);
-    let p = { x: f.x, y: f.y };
-    for (let k = 0; k < 3; k++) p = shipAhead(f, Math.max(Wp.minDur || 0.6, Math.hypot(p.x - sx, p.y - sy) / Wp.speed));
-    const d = Math.hypot(p.x - sx, p.y - sy);
-    if (d <= Wp.range && (!best || d < best.d)) best = { b, Wp, p, d };
+    const Wp = weaponOf(b), [sx, sy] = tileCenter(b.i), d0 = Math.hypot(f.x - sx, f.y - sy);
+    let p = { x: f.x, y: f.y }, dur = 0;
+    if (f.landed) {
+      for (let k = 0; k < 3; k++) p = shipAhead(f, Math.max(Wp.minDur || 0.6, Math.hypot(p.x - sx, p.y - sy) / Wp.speed));
+      if (Math.hypot(p.x - sx, p.y - sy) > Wp.range) continue;
+    } else {
+      if (d0 > (I.reach[AIMED_KIND(b)] || Wp.range)) continue;
+      for (let k = 0; k < 3; k++) { dur = clamp(Math.hypot(p.x - sx, p.y - sy) / I.speed, I.min[AIMED_KIND(b)] || 2.5, I.max); p = shipAhead(f, dur); }
+    }
+    if (!best || d0 < best.d) best = { b, Wp, p, d: d0, dur };
   }
   if (!best) {
     const wait = silos.filter(b => (b.ready || 0) > game.time);
     if (wait.length === silos.length) return toast(`Reloading: ${Math.ceil(Math.min(...wait.map(b => b.ready)) - game.time)}s`);
-    return toast(`Out of range: where Warship ${f.sn} will be is beyond your ${CFG.buildings[AIMED[kind]].name.toLowerCase()}s' ${Wp0.range} tiles. Wait for its orbit to bring it closer`);
+    const near = Math.min(...silos.map(b => Math.hypot(f.x - tileCenter(b.i)[0], f.y - tileCenter(b.i)[1])));
+    return toast(`Out of range: Warship ${f.sn} is ${Math.round(near)} tiles from your nearest ${CFG.buildings[AIMED[kind]].name.toLowerCase()}, which reaches ${f.landed ? Wp0.range : I.reach[kind] || Wp0.range} at a warship. Fire when it passes closer`);
   }
   const s = best.b, C = countryAt(s.i), price = shotCost(best.Wp, s.i), miss = missingFor(price, C);
   if (miss) return askFor(C, price, best.Wp.name.toLowerCase(), tileCenter(s.i));
@@ -3002,8 +3011,9 @@ function fireAtShip(n, kind) {
   launchShot(s, best.p.x, best.p.y, CFG.buildings[s.type].weapon);
   const m = game.missiles[game.missiles.length - 1];
   m.ship = f.n;
-  toast(`${best.Wp.name} fired at Warship ${f.sn}: it hits if the ship keeps its course`, { at: [best.p.x, best.p.y] });
-  tell(f.player ?? 0, `A ${best.Wp.name.toLowerCase()} is flying at Warship ${f.sn}! Change your orbit to dodge it.`, { alert: true });
+  if (best.dur) m.dur = best.dur;                  // (an interceptor: there in a few seconds)
+  toast(`${best.Wp.name} fired at Warship ${f.sn}: it hits${best.dur ? ` in ${best.dur.toFixed(1)}s` : ''} if the ship keeps its course`, { at: [best.p.x, best.p.y] });
+  tell(f.player ?? 0, `A ${best.Wp.name.toLowerCase()} is flying at Warship ${f.sn}${best.dur ? `, there in ${best.dur.toFixed(1)}s` : ''}! Burn the engine or turn to dodge it.`, { alert: true });
 }
 // A shot at a warship reaching its spot. Over the world, it's an ordinary blast there (and catches the ship if it's
 // still there: see explode). Out in space: a hit if the ship is within reach of the burst, else a miss in empty sky.
@@ -3028,6 +3038,11 @@ function toggleLaser() {
   if (!f || !f.ship) return;
   laserMode = !laserMode;
   if (!laserMode) { laserHeld = false; return; }
+  if (f.over !== FLY_HOME) {                       // the ground under it on screen too: back out till the rim below it shows
+    const r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), gap = Math.max(0, r - DISK.R) + 40;
+    const half = Math.min(innerWidth, innerHeight) * (TOUCH || innerWidth < 700 ? 0.22 : 0.4);   // (a phone: its buttons cover the bottom)
+    if (gap * cam.zoom > half) cam.zoom = clamp(half / gap, CFG.zoomMin, cam.zoom);
+  }
   toast(say('Laser: point at the ground and hold the left mouse button to fire · sweep to cut a trench · L to stop',
     'Laser: touch and hold the ground to fire, drag to sweep it · two fingers zoom · Laser again to stop'));
 }
@@ -3095,7 +3110,7 @@ function drawLasers(z) {
       hg.addColorStop(0, 'rgba(255,240,230,0.95)'); hg.addColorStop(1, 'rgba(255,40,20,0)');
       ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(hx, hy, w * 2, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
-    } else if (f === game.flying && laserMode) {   // aiming: a thin line and a target, red if it can fire there
+    } else if (f === game.flying && laserMode && (!TOUCH || laserAt)) {   // aiming: a thin line and a target, red if it can fire there
       const [ax, ay] = laserAim(), why = laserBlock(f, ax, ay), [ex, ey] = toScreen(ax, ay), col = why ? 'rgba(170,180,195,0.8)' : 'rgba(255,70,50,0.9)';
       ctx.save(); ctx.setLineDash([6, 6]); ctx.lineWidth = 1.5; ctx.strokeStyle = col;
       ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke(); ctx.setLineDash([]);
@@ -3114,7 +3129,10 @@ function drawLasers(z) {
       ctx.save(); ctx.strokeStyle = 'rgba(255,80,60,0.95)'; ctx.lineWidth = 2;
       for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(sx, sy, r, a + k * Math.PI / 2, a + k * Math.PI / 2 + 0.9); ctx.stroke(); }
       ctx.font = '700 12px system-ui, sans-serif'; ctx.fillStyle = '#ff8a7a'; ctx.textAlign = 'center';
-      ctx.fillText(`WARSHIP ${f.sn} · ${say('click', 'tap')} to fire`, sx, sy - r - 8);
+      const hud = document.getElementById('flight-hud'), hr = hud && hud.offsetParent !== null ? hud.getBoundingClientRect() : null;
+      const under = hr && sx + 90 > hr.left && sy - r - 22 < hr.bottom && sy - r > hr.top - 20;
+      ctx.textBaseline = under ? 'top' : 'alphabetic';
+      ctx.fillText(`WARSHIP ${f.sn} · ${say('click', 'tap')} to fire`, sx, under ? sy + r + 8 : sy - r - 8);
       ctx.restore();
     }
   }
@@ -3235,12 +3253,13 @@ function flyStep(s, h, t, tx, ty, tl) {
   if (s.over === FLY_HOME) {
     const g = homeG();
     if (s.landed) { if (tl <= g) return null; s.landed = false; s.vh = 0; }
-    const dens = Math.exp(-Math.max(0, s.h) / F.scaleH), v = Math.hypot(s.vx, s.vy);
+    const dens = Math.exp(-Math.max(0, s.h) / F.scaleH), v = Math.hypot(s.vx, s.vy), S = s.ship ? CFG.warship.flight : F;
     let ax = tx, ay = ty;
-    if (v > 0) { const d = F.drag * F.airBrake * dens * v / s.m; ax -= s.vx * d; ay -= s.vy * d; }
+    if (s.ship && s.h < 10) { const k = 0.25 + 0.075 * Math.max(0, s.h); ax *= k; ay *= k; }   // a warship near the ground: its drive mostly lifts
+    if (v > 0) { const d = F.drag * S.airBrake * dens * v / s.m; ax -= s.vx * d; ay -= s.vy * d; }
     s.vx += ax * h; s.vy += ay * h; s.x += s.vx * h; s.y += s.vy * h;
     let av = tl - g;
-    if (s.vh < 0) av -= s.vh * F.sink * dens;                           // coming down, the air holds it back
+    if (s.vh < 0) av -= s.vh * S.sink * dens;                           // coming down, the air holds it back
     s.vh += av * h; s.h += s.vh * h;
     if (s.h <= 0) return 'touch';
     const dx = s.x - DISK.cx, dy = s.y - DISK.cy;
@@ -5012,8 +5031,9 @@ function canBuild(i, type) {
     if (near) return `Too close to your ${CFG.buildings[near.type].name.toLowerCase()}: it already works the ${type === 'cabin' ? 'trees' : 'rock'} within ${R} tiles of it`;
   } else if (depositOf[i] >= 0 && !(type === 'drill' && deposits[depositOf[i]].type === 'ice')) return "Can't build on a resource deposit";
   if (building[i]) {
-    const have = buildingAt(i).type;
-    if (!ladderSteps(type, have)) return 'Something is already built here';
+    const have = buildingAt(i).type, steps = ladderSteps(type, have);
+    if (!steps) return 'Something is already built here';
+    if (!steps.length) return `This is already a ${CFG.buildings[have].name.toLowerCase()}`;
   }
   if (type === 'dock') {                          // the Moon only, on open ground (the warship lies across it), with fusion
     if (!onMoon(i)) return 'Star docks only go on the Moon';
@@ -6404,7 +6424,7 @@ function explodeOnce(x, y, m) {
     if (building[i] && Wp.wipe) {                  // a nuclear bomb: everything here is gone, cities and their people too
       const b = buildingAt(i);
       if (b.type === 'settlement') { hurtCity(b, b.pop || 0); citiesGone++; } else wrecked++;
-      if (b.type === 'fusion' && m.w === 'nuke') { const [fx, fy] = tileCenter(i); later(() => fusionBlast(fx, fy, 'A nuked fusion plant')); }
+      if (b.type === 'fusion' && m.w === 'nuke') { const [fx, fy] = tileCenter(i); later(() => fusionBlast(fx, fy, 'A nuked fusion plant went up in a')); }
       removeBuilding(i);
     } else if (building[i]) {
       const b = buildingAt(i);
@@ -6420,8 +6440,10 @@ function explodeOnce(x, y, m) {
   }
   if (!foe && !Wp.noBlame) for (const who of hit.keys()) if (who.col) provoke(who, owner[idx(Math.floor(m.x0), Math.floor(m.y0))] - 1);   // you shelled a nation: that's war
   // a warship over the world (landed or flying low) caught in it: a nuke or fusion blast destroys it, a missile damages it
+  let caught = 0;
   for (const f of game.flights) {
     if (!f.ship || f.done || f.over !== FLY_HOME || Math.hypot(f.x - x, f.y - y) > R + 1) continue;
+    caught++;
     if (Wp.wipe) later(() => shipDies(f, m.w === 'fusion' ? 'was caught in a fusion blast' : 'was hit by a nuclear bomb'));
     else if (m.w === 'missile') shipHit(f, 'missile');
   }
@@ -6449,8 +6471,8 @@ function explodeOnce(x, y, m) {
     if (waste.taken) parts.push(`${fmtNum(waste.taken)} tiles of land lost`);
     if (waste.deps) parts.push(`${waste.deps} resource tile${waste.deps === 1 ? '' : 's'} destroyed`);
     floatText(x, y - R - 2, parts.join(' · '), '#ffd36b');
-    if (m.w === 'fusion') asPlayer(SYS, () => toast(`FUSION BLAST: ${parts.join(', ')}.`, { alert: true, at: [x, y] }));
-    else toast(`Nuclear blast: ${parts.join(', ')}.`, { alert: true, at: [x, y] });
+    if (m.w === 'fusion') asPlayer(SYS, () => toast(`${m.lead ? m.lead + ' ' : ''}FUSION BLAST: ${parts.join(', ')}.`, { alert: true, at: [x, y] }));
+    else if (!caught) toast(`Nuclear blast: ${parts.join(', ')}.`, { alert: true, at: [x, y] });   // (a warship caught in it: its fusion blast says it all)
     return;
   }
   const big = m.w === 'missile';
@@ -11277,7 +11299,7 @@ window.addEventListener('keydown', e => {
   if (k === 'm') toggleMapView();
   // lock-on keys: L Moon, V Vulcan, R Aries, Z Zeus, P Poseidon, U Sun (press again to let go)
   if (!e.repeat) for (const en of LOCKABLE) {
-    if (en.key !== k) continue;
+    if (en.key !== k || (k === 'l' && game.flying && game.flying.ship)) continue;   // (flying a warship, L is its laser)
     if (cam.follow === en.id) { stopFollow(); toast(`Let go of ${en.name}`); } else followBody(en.id);
   }
   if (k === 'h') goHome();
@@ -11655,6 +11677,8 @@ function updateTouchButtons() {
     const padB = Math.round(innerHeight - y + 10);  // aiming a missile: the Fire button sits above all that, and messages above it
     if (padB !== barH.pad) { barH.pad = padB; document.body.style.setProperty('--pad-b', padB + 'px'); }
     if (!$('launchpad').hidden) y = Math.min(y, $('launchpad').getBoundingClientRect().top);
+    const dp = $('dpad');                          // flying or driving: above the steering buttons
+    if (dp && !dp.hidden && dp.offsetHeight) y = Math.min(y, dp.getBoundingClientRect().top);
     msgB = Math.round(innerHeight - y + 6);
   }
   if (bottomH !== barH.bottom) { barH.bottom = bottomH; document.body.style.setProperty('--bottom-h', bottomH + 'px'); }
@@ -11748,6 +11772,7 @@ function panKeys(dt) {
       const k = Math.exp(-dt * 5), [x, y] = ridePos(camRide.o);
       camRide.ox *= k; camRide.oy *= k;
       cam.x = x + camRide.ox; cam.y = y + camRide.oy;
+      if (game.flying && (TOUCH || innerWidth < 700)) cam.y += innerHeight * 0.075 / cam.zoom;   // a phone: the ship sits a little high, below its panel and above the messages and buttons
       if (game.flying) { fitLanding(dt); return; }   // flying: the keys fly
       if (['w', 'a', 's', 'd', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].some(q => keys.has(q))) camRide = null;   // panning lets go
       else return;
