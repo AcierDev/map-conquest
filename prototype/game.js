@@ -11810,10 +11810,16 @@ const ridePos = o => kindOf(o) === 'orbital' ? shownOrbit(o) : shownFlight(o);
 function fitLanding(dt) {
   const fp = flyPred, f = game.flying;
   if (!fp || fp.f !== f || !f.over || f.landed || fp.P.end !== 'land' || !fp.P.pts.length || zoomGoal) return;
+  if (f.vh > 0) return;                            // (still climbing: the X runs off ahead of a rocket going up, so leave the view be)
   const [px, py] = fp.P.pts[fp.P.pts.length - 1], [wx, wy] = fp.P.grid ? moonToWorld(px, py) : [px, py];
-  const [sx, sy] = toScreenRaw(wx, wy), m = 80, hud = document.getElementById('flight-hud');
+  const [sx, sy] = toScreenRaw(wx, wy), m = Math.min(80, cw * 0.12), hud = document.getElementById('flight-hud');
   const c = hud && hud.style.display !== 'none' ? hud.getBoundingClientRect() : null;   // (and not under the rocket card)
-  const underCard = c && sx > c.left - 200 && sy > c.top - 30 && sy < c.bottom + 30;
+  // (the card's own width plus a margin for the X's label: on a phone the card fills most of the screen's width, so a
+  // fixed 200px margin covered the whole screen and the camera backed out forever)
+  const underCard = c && sx > c.left - Math.min(200, c.left * 0.25) && sy > c.top - 30 && sy < c.bottom + 30;
+  // (an X right by the rocket stays by it however far you back out: zooming out can't help, so don't)
+  const [rx, ry] = toScreenRaw(...ridePos(f));
+  if (Math.hypot(sx - rx, sy - ry) < 60) return;
   if (sx < m || sy < m + 60 || sx > cw - m || sy > ch - m - 60 || underCard) cam.zoom = Math.max(CFG.zoomMin, cam.zoom * Math.exp(-dt * 2));
 }
 function panKeys(dt) {
