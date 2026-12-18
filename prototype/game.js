@@ -228,7 +228,7 @@ const CFG = {
       // ship against ship: the laser locks on to another player's warship up to `range` tiles away (not a truce
       // partner's) and burns `dps` of its hull a second: about 4 s from a whole hull, while heat builds as usual
       vsShip: { range: 180, dps: 0.25 } },
-    blastR: 40 },   // a fusion blast: a warship's reactor (or a nuked fusion plant) going off. A nuke's is 16.
+    blastR: 60 },   // a fusion blast: a warship's reactor (or a nuked fusion plant) going off. A nuke's is 16.
   power: { burnerWood: 0.25, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 },   // uranium a nuclear plant burns a second at full output
   // AI nations. Their land costs the same to claim as anyone's; their cities defend the land in their zones (CFG.settlement).
   // Their cities count as fully powered. A nation that is nearly full upgrades one of its cities, up to `maxLevel`
@@ -276,7 +276,7 @@ const CFG = {
     // `noIntercept`: air defense can't touch it
     nuke:    { name: 'Nuclear bomb', range: 220, reload: 90, radius: 16, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { iron: 200, uranium: 50 } },
     // not a weapon you fire: what a warship's reactor or a nuked fusion plant does. `noBlame`: no one started a war by it
-    fusion:  { name: 'Fusion blast', radius: 40, wipe: true, noIntercept: true, noBlame: true },
+    fusion:  { name: 'Fusion blast', radius: 60, wipe: true, noIntercept: true, noBlame: true },
   },
 
   // Bridges: tile k of water a bridge crosses costs `stone` + `grow` x (k - 1) stone, so a bridge of L tiles costs
@@ -3056,7 +3056,7 @@ function fusionBlast(x, y, lead) {
   const cx = Math.floor(x), cy = Math.floor(y);
   (game.boiled || (game.boiled = [])).push([cx, cy, R]);
   boilSea(cx, cy, R);
-  game.flash = Math.max(game.flash || 0, 1);
+  novas.push({ x, y, R, at: performance.now() });  // (drawing only: the supernova flash before the fireball, see drawNovas)
 }
 const seabedCol = (x, y) => (hash2(x, y, SEED + 31) < 0.08 ? [196, 200, 188]       // salt
   : mix([92, 70, 52], [128, 104, 78], hash2(x, y, SEED + 32)));
@@ -6906,7 +6906,7 @@ function explodeOnce(x, y, m) {
   const waste = Wp.wipe ? falloutLand(cx, cy, R) : null;   // a nuclear bomb: the land is no one's, and scarred for good
   const killed = Math.round(before - everyone()) + lost;
   if (Wp.wipe) {
-    nukeBlast(x, y, R);
+    nukeBlast(x, y, R, m.w === 'fusion');
     const parts = [`${fmtNum(killed)} killed`];
     if (citiesGone) parts.push(`${citiesGone} cit${citiesGone === 1 ? 'y' : 'ies'} wiped out`);
     if (wrecked) parts.push(`${wrecked} building${wrecked === 1 ? '' : 's'} destroyed`);
@@ -6938,13 +6938,13 @@ function floatText(x, y, text, color, space = false) { game.floats.push({ x, y, 
 const floatSpace = (x, y, text, color) => floatText(x, y, text, color, true);   // over a rocket or station
 // A nuclear blast, drawing only: a huge fireball and shockwave, a white flash over the whole screen, a mushroom
 // cloud of smoke climbing out of it, and a scorched, glowing crater that fades slowly (see drawFallout).
-function nukeBlast(x, y, R) {
-  game.blasts.push({ x, y, t: 0, R, life: 3.5, big: true, nuke: true, seed: (x * 31 + y * 17) | 0, debris: true });
+function nukeBlast(x, y, R, fusion) {
+  game.blasts.push({ x, y, t: 0, R, life: 3.5, big: true, nuke: true, fusion: !!fusion, seed: (x * 31 + y * 17) | 0, debris: true });
   game.blasts.push({ x, y, t: 0, R: R * 0.55, life: 2.2, big: true, seed: (x * 13 + y * 7) | 0 });
   game.scorch.push({ x, y, R: R * 1.05, t: 0 });
   game.fallout = game.fallout || [];
   game.fallout.push({ x, y, R, t: 0 });
-  game.flash = Math.max(game.flash || 0, 1);
+  if (!fusion) game.flash = Math.max(game.flash || 0, 1);   // (a fusion blast flashes blue-white instead: drawNovas)
   // (the mushroom cloud, its dust skirt and shockwave are drawn from game.fallout: see drawMushroom)
 }
 
@@ -9171,7 +9171,7 @@ function render() {
   for (const b of game.blasts) {
     if (b.air || !b.debris || b.t >= 0.3) continue;
     const [sx, sy] = toScreen(b.x, b.y);
-    if (sx > -150 && sy > -150 && sx < cw + 150 && sy < ch + 150) shake = Math.max(shake, (b.nuke ? 4 : b.big ? 1.15 : 0.22) * (1 - b.t / 0.3) ** 2);
+    if (sx > -150 && sy > -150 && sx < cw + 150 && sy < ch + 150) shake = Math.max(shake, (b.fusion ? 6 : b.nuke ? 4 : b.big ? 1.15 : 0.22) * (1 - b.t / 0.3) ** 2);
   }
   if (shake > 0) {
     const k = shake * clamp(2 + z * 0.2, 3, 9);
@@ -13811,6 +13811,51 @@ function drawMissiles(z) {
   }
   // a nuclear blast lights up the whole screen white for a moment
   if (game.flash > 0) { ctx.fillStyle = `rgba(255,252,240,${0.85 * game.flash ** 2})`; ctx.fillRect(0, 0, cw, ch); }
+  drawNovas(z);
+}
+// A fusion blast's flash, drawing only: unlike a nuke's warm white, a blue-white star bursts out of it, long spikes
+// across the screen and a sharp ring racing outward; the whole screen washes pale blue for under half a second, then it
+// all fades into the fireball under it. (A device set to reduce motion gets the burst without the full-screen wash.)
+const novas = [];
+const calmScreen = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function drawNovas(z) {
+  const now = performance.now();
+  for (let i = novas.length - 1; i >= 0; i--) if (now - novas[i].at > 1800) novas.splice(i, 1);
+  for (const n of novas) {
+    const a = (now - n.at) / 1000, [sx, sy] = toScreen(n.x, n.y), R = n.R * z, big = Math.max(cw, ch);
+    const I = a < 0.1 ? a / 0.1 : a < 0.45 ? 1 : Math.max(0, 1 - (a - 0.45) / 1.0);   // swells, holds, fades
+    // the screen washed pale blue: brief, never fully white, brightest round the star (drawn first: the star shows on it)
+    const wash = calmScreen ? 0 : a < 0.06 ? 0.62 * a / 0.06 : a < 0.4 ? 0.62 : Math.max(0, 0.62 * (1 - (a - 0.4) / 0.3));
+    if (wash > 0) {
+      const wg = ctx.createRadialGradient(sx, sy, 0, sx, sy, big * 1.2);
+      wg.addColorStop(0, `rgba(235,244,255,${Math.min(0.9, wash * 1.3)})`); wg.addColorStop(1, `rgba(150,185,255,${wash * 0.75})`);
+      ctx.fillStyle = wg; ctx.fillRect(0, 0, cw, ch);
+    }
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const gr = Math.max(R * 2.4, 90) * (0.8 + 0.4 * Math.min(1, a / 0.45));            // the star's glow
+    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, gr);
+    g.addColorStop(0, `rgba(255,255,255,${I})`); g.addColorStop(0.18, `rgba(215,235,255,${0.95 * I})`);
+    g.addColorStop(0.5, `rgba(120,170,255,${0.45 * I})`); g.addColorStop(1, 'rgba(60,90,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, gr, 0, Math.PI * 2); ctx.fill();
+    // star spikes: four long, four short, turning a little
+    const rot = 0.25 + a * 0.15;
+    for (let k = 0; k < 8; k++) {
+      const len = (k % 2 ? 0.35 : 0.75) * big * (0.6 + 0.4 * I) * I, w = (k % 2 ? 3 : 6) * (0.4 + I);
+      if (len < 2) continue;
+      ctx.save(); ctx.translate(sx, sy); ctx.rotate(rot + k * Math.PI / 4);
+      const sg = ctx.createLinearGradient(0, 0, len, 0);
+      sg.addColorStop(0, `rgba(255,255,255,${0.95 * I})`); sg.addColorStop(0.3, `rgba(190,220,255,${0.6 * I})`); sg.addColorStop(1, 'rgba(120,160,255,0)');
+      ctx.fillStyle = sg; ctx.beginPath(); ctx.moveTo(0, -w); ctx.lineTo(len, 0); ctx.lineTo(0, w); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+    const te = Math.min(1, a / 1.3);                 // the sharp ring, racing out well past the blast
+    if (te < 1) {
+      const rr = R * (0.3 + 3.2 * (1 - (1 - te) ** 3));
+      ctx.beginPath(); ctx.arc(sx, sy, rr, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(200,230,255,${0.9 * (1 - te)})`; ctx.lineWidth = 2 + 4 * (1 - te); ctx.stroke();
+    }
+  }
 }
 
 // ---------- missiles and nuclear bombs: drawing only ----------
