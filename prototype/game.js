@@ -1894,7 +1894,7 @@ function provoke(n, pid = PID) {
 // Two sides at truce can't attack each other: no troops into the other's land, no mortars, missiles or nukes,
 // and turrets hold fire. A side is a player ('p' + id) or an AI nation ('n' + index). A truce lasts until one side
 // breaks it, which everybody hears about. A nation decides an offer by a fixed rule (no dice), so every screen agrees.
-CFG.truce = { angrySec: 180, fear: 1.25, perTile: 2, perArm: 300, answerSec: 20, coolSec: 60 };
+CFG.truce = { angrySec: 60, fear: 1.25, crush: 3, perTile: 2, perArm: 300, answerSec: 20, coolSec: 60 };
 const tkey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const inTruce = (a, b) => !!(game.truces && game.truces.includes(tkey(a, b)));
 const truceNP = (k, pid) => inTruce('n' + k, 'p' + pid);   // nation k and player pid
@@ -1928,8 +1928,9 @@ function nationAnswer(n, pid) {
   if (ago < T.angrySec) return [false, `${Cap(n.full)} is still angry: you attacked it ${secs(ago)} ago`];
   const r = strengthOf('p' + pid) / Math.max(1, strengthOf('n' + n.id));
   if (r >= T.fear) return [true, `${Cap(n.full)} fears your strength and accepts a truce`];
-  if (r <= 1 / T.fear) return [false, `${Cap(n.full)} thinks it's winning, and refuses a truce`];
-  return n.hostile ? [false, `${Cap(n.full)} says you're evenly matched, and fights on`] : [true, `${Cap(n.full)} would rather keep the peace, and accepts a truce`];
+  // nations would much rather have peace: only one far stronger than you (crush times) turns you down
+  if (r <= 1 / T.crush) return [false, `${Cap(n.full)} is far stronger than you, and refuses a truce`];
+  return [true, `${Cap(n.full)} would rather keep the peace, and accepts a truce`];
 }
 function makeTruce(a, b) {
   if (inTruce(a, b)) return;
@@ -10333,7 +10334,7 @@ function cardRival(o, { row, note, button, warn, hero }) {
     button(ask ? 'Truce offered' : wait > 0 ? `Offer truce (wait ${Math.ceil(wait)} s)` : 'Offer truce', 'truce', !ask && wait <= 0);
     if (!nat && !war) button('Declare war', 'war');
     else if (war) note('At war: your mortars fire at their weapons and cities in range, and theirs at yours.');
-    note(nat ? 'A nation accepts if you are clearly stronger, or if it is not at war with you yet and you are evenly matched. It refuses for 3 minutes after you attack it.' : `${name} gets ${CFG.truce.answerSec} seconds to say yes or no.`);
+    note(nat ? 'A nation almost always accepts. It refuses only if it is far stronger than you (3 times), or for 1 minute after you attack it.' : `${name} gets ${CFG.truce.answerSec} seconds to say yes or no.`);
   }
   return [Cap(name), at ? 'truce' : broke ? 'trucebroken' : 'truce', nat ? 'Nation' : 'Player'];
 }
