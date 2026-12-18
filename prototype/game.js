@@ -907,6 +907,9 @@ let spawn = { x: 0, y: 0 };
 let capitalTile = 0;
 
 const BAR_START = ['station', 'port'];          // what the build bar's two recent slots hold before you've built anything else
+// the Moon has a bar of its own (no trees and no camps up there): Settlement, Mining rig and Solar panel fixed, then
+// your 2 latest Moon builds (an ice drill and a launch pad to start). Building on one world never touches the other's bar.
+const MOON_FIXED = ['settlement', 'rig', 'solar'], MOON_START = ['drill', 'pad'];
 const game = {
   countries: [],          // every country you have founded (merged ones stay, marked not alive)
   active: 0,              // the country the HUD is showing
@@ -922,6 +925,7 @@ const game = {
   nations: [],                     // AI nations
   hotbar: ['settlement', 'cabin', 'camp', ...BAR_START],   // the build bar, keys 1-5: three fixed slots, then your 2 latest other builds (a station and a port to start)
   barUsed: [0, 0, 0, 0, 0], useTick: 0,           // when each recent slot was last built from: something new takes the older one
+  moonBar: [...MOON_FIXED, ...MOON_START], moonUsed: [0, 0, 0, 0, 0],   // the same, for the bar shown on the Moon
   seenTech: new Set(),    // unlocked buildings you've looked at in the E menu (the rest show NEW)
   missiles: [], blasts: [], scorch: [], tracers: [], smoke: [], aiming: false,
   raids: [],                       // waves of a nation's soldiers pushing into your land
@@ -5097,6 +5101,7 @@ const costAt = (type, i) => { const d = CFG.buildings[type]; return i >= 0 && on
 function pricesOnMoon() {
   const t = mouse.in ? hoverTile() : null;
   if (t) return onMoon(t.i);
+  if (cam.follow === 'moon') return true;          // locked onto the Moon: its prices (and its build bar)
   return moonCountry(activeCountry());
 }
 // a weapon's price per shot fired from tile i (the Moon has its own for some: no wood up there)
@@ -5154,7 +5159,7 @@ function tryBuild(i, type) {
     if (had > 0) for (const b of from) b.pop -= (b.pop || 0) * Math.min(1, settlers / had);
     nb.pop = settlers;
   }
-  noteBuilt(type);
+  noteBuilt(type, i);
   popIn(i);
   if (plan && plan.path) layLink(i, type, plan);
   recomputeBuildings();
@@ -6017,7 +6022,7 @@ function saveGame() {
     for (const e of game.expeditions) { const c = liveCountry(e.from); if (c) { back[c.id].people += e.n; for (const r in e.kit) back[c.id][r] += e.kit[r]; } }
     const data = {
       v: SAVE_V, lv: 1, mv: game.moonV, seed: SEED, savedAt: Date.now(), time: game.time, active: game.active, peakPop: game.peakPop,
-      sendPct: game.sendPct, unlocked: [...game.unlocked], hotbar: game.hotbar, barUsed: game.barUsed, useTick: game.useTick, seenTech: [...game.seenTech],
+      sendPct: game.sendPct, unlocked: [...game.unlocked], hotbar: game.hotbar, barUsed: game.barUsed, useTick: game.useTick, moonBar: game.moonBar, moonUsed: game.moonUsed, seenTech: [...game.seenTech],
       countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, moon: c.moon, alive: c.alive, mergedInto: c.mergedInto,
         people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
       nations: game.nations.map(n => ({ people: n.people, alive: n.alive, hostile: !!n.hostile, iron: n.iron ?? CFG.iron.aiStart, hitBy: n.hitBy || null })),
@@ -6119,6 +6124,15 @@ function loadGame(sv) {
     game.useTick = Math.max(2, sv.useTick || 0);
     for (const k of [3, 4]) if (!game.hotbar[k]) game.hotbar[k] = BAR_START.find(t => !game.hotbar.includes(t)) || null;   // an empty slot gets a starter
   }
+  game.moonBar = [...MOON_FIXED, ...MOON_START]; game.moonUsed = [0, 0, 0, 0, 0];
+  if (Array.isArray(sv.moonBar) && sv.moonBar.length === 5) {
+    const ok = t => (t && fitsBar(t, true) && !MOON_FIXED.includes(t) ? t : null);
+    game.moonBar = [...MOON_FIXED, ok(sv.moonBar[3]), ok(sv.moonBar[4])];
+    if (Array.isArray(sv.moonUsed) && sv.moonUsed.length === 5) game.moonUsed = sv.moonUsed;
+    for (const k of [3, 4]) if (!game.moonBar[k]) game.moonBar[k] = MOON_START.find(t => !game.moonBar.includes(t)) || null;
+  }
+  // an Earth bar from before the Moon had its own: Moon-only builds leave it
+  for (const k of [3, 4]) if (game.hotbar[k] && !fitsBar(game.hotbar[k], false)) game.hotbar[k] = BAR_START.find(t => !game.hotbar.includes(t)) || null;
   game.seenTech = new Set(sv.seenTech || sv.unlocked);   // from before NEW tags: nothing is new
   if (sv.cheaters) game.cheaters = sv.cheaters;
   game.nuked = Array.isArray(sv.nuked) ? sv.nuked : [];
@@ -11463,8 +11477,9 @@ window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   const slot = SLOT_KEYS.indexOf(k);
   if (slot >= 0 && !e.repeat) {
-    if (game.hotbar[slot] && isUnlocked(game.hotbar[slot])) setTool(game.tool === game.hotbar[slot] ? null : game.hotbar[slot]);
-    else if (!game.hotbar[slot]) toggleBuildMenu(true);
+    const t = shownBar().slots[slot];               // the bar on show: the Moon's while it shows Moon prices
+    if (t && isUnlocked(t)) setTool(game.tool === t ? null : t);
+    else if (!t) toggleBuildMenu(true);
   }
   if (k === 'escape') cancelAll();
   if (k === ' ' && inspected && kindOf(inspected) === 'building' && inspected.type === 'pad' && isMine(inspected.i) && canFly(inspected) && !game.aiming && !game.driving && !game.flying) {
@@ -11636,10 +11651,12 @@ const DRAG_LIFT = 56;                              // the ghost sits this far ab
 let barDrag = null, barHints = 0;
 // a pick from the build menu: onto the first of the bar's two recent slots (unless it's on the bar already)
 function toBar(type) {
-  let k = game.hotbar.indexOf(type);
+  const { slots, used, moon } = shownBar();
+  let k = slots.indexOf(type);
+  if (k < 0 && !fitsBar(type, moon)) { renderBuildBar(); return; }   // (a dimmed card: no use on this world, so not on its bar)
   if (k < 0) {
-    game.hotbar[4] = game.hotbar[3]; game.barUsed[4] = game.barUsed[3];
-    game.hotbar[3] = type; game.barUsed[3] = ++game.useTick; k = 3;
+    slots[4] = slots[3]; used[4] = used[3];
+    slots[3] = type; used[3] = ++game.useTick; k = 3;
   }
   renderBuildBar();
   const el = $('build').children[k];
@@ -12117,6 +12134,12 @@ function iconFill() {
 // built from less recently, so the other one keeps its key. Empty, a slot opens the build menu.
 const SLOT_KEYS = ['1', '2', '3', '4', '5'];
 const FIXED_SLOTS = ['settlement', 'cabin', 'camp'];
+// which bar: the Moon's (MOON_FIXED) or home's, and what can go on each (nothing that can't be built on that world)
+const MOON_ONLY = { extractor: 'Only on the Moon', dock: 'Only on the Moon' };
+const fitsBar = (type, moon) => !!CFG.buildings[type] && !CFG.buildings[type].vehicle && !(moon ? NOT_ON_MOON[type] : MOON_ONLY[type]);
+const barOf = moon => moon ? { slots: game.moonBar, used: game.moonUsed, fixed: MOON_FIXED, moon }
+  : { slots: game.hotbar, used: game.barUsed, fixed: FIXED_SLOTS, moon };
+const shownBar = () => barOf(pricesOnMoon());
 // the E menu's tabs, each a few of the buildings' categories
 const BUILD_TABS = [
   { id: 'settle', name: 'Settle', cats: ['Housing'] },
@@ -12132,14 +12155,16 @@ const tabTypes = tab => Object.keys(CFG.buildings).filter(t => tab.cats.includes
 const isNewTech = type => isUnlocked(type) && (CFG.buildings[type].unlock || 0) > 0 && !game.seenTech.has(type);
 const newCount = types => types.filter(isNewTech).length;
 // something was just built from `type`: unless it has its own slot, it goes on one of the two recent slots
-function noteBuilt(type) {
+// (on the bar of the world it went up on: a Moon build on the Moon's bar, a home build on home's)
+function noteBuilt(type, i = -1) {
   if (!CFG.buildings[type] || PID !== ME) return;   // (a friend's build in a shared world: their bar, not this screen's)
   if (isNewTech(type)) { game.seenTech.add(type); renderNewBadges(); }
-  if (!FIXED_SLOTS.includes(type)) {
-    let k = game.hotbar.indexOf(type);
-    if (k < 3) k = !game.hotbar[3] ? 3 : !game.hotbar[4] ? 4 : game.barUsed[3] <= game.barUsed[4] ? 3 : 4;
-    game.hotbar[k] = type;
-    game.barUsed[k] = ++game.useTick;
+  const { slots, used, fixed, moon } = barOf(i >= 0 && onMoon(i));
+  if (!fixed.includes(type) && fitsBar(type, moon)) {
+    let k = slots.indexOf(type);
+    if (k < 3) k = !slots[3] ? 3 : !slots[4] ? 4 : used[3] <= used[4] ? 3 : 4;
+    slots[k] = type;
+    used[k] = ++game.useTick;
   }
   renderBuildBar();
 }
@@ -12150,12 +12175,12 @@ function renderBuildBar() {
   const wrap = $('build'), moon = pricesOnMoon();
   wrap.innerHTML = '';
   wrap.classList.toggle('moon', moon);
-  game.hotbar.forEach((type, k) => {
+  barOf(moon).slots.forEach((type, k) => {
     const el = document.createElement('div');
     if (!type || !CFG.buildings[type]) {           // nothing built here yet: a slot that opens the build menu
       el.className = 'bbtn empty';
       el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">+</div><div class="name">Build</div>`;
-      el.title = 'Your latest builds go here';
+      el.title = moon ? 'Your latest Moon builds go here' : 'Your latest builds go here';
       el.addEventListener('click', () => toggleBuildMenu(true));
       return wrap.appendChild(el);
     }
@@ -12287,7 +12312,7 @@ function renderBuildMenu() {
   sub.className = 'bm-catgrid';
   grid.appendChild(sub);
   for (const type of tabTypes(BUILD_TABS.find(t => t.id === menuTab) || BUILD_TABS[0])) {
-    const b = CFG.buildings[type], open = isUnlocked(type), slot = game.hotbar.indexOf(type);
+    const b = CFG.buildings[type], open = isUnlocked(type), slot = barOf(moon).slots.indexOf(type);
     const el = document.createElement('div');
     const off = offMoon(type, moon);
     el.className = 'bm-card' + (open ? '' : ' locked') + (off ? ' nomoon' : '') + (game.tool === type ? ' sel' : '') + (isNewTech(type) ? ' new' : '');
