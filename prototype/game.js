@@ -2323,28 +2323,33 @@ function buildRoads() {
       seen.add(key); made++;
       const at = [0];                              // distance along the road at each corner
       for (let q = 1; q < pts.length; q++) at.push(at[q - 1] + Math.abs(pts[q][0] - pts[q - 1][0]) + Math.abs(pts[q][1] - pts[q - 1][1]));
-      roads.push({ pts, at, len: at[at.length - 1], mine: pos[k][2] > 0, ph: hash2(b.i % 9973, S[j].i % 9973, 81), moon: onMoon(b.i) });
+      const x0 = Math.min(pos[k][0], pos[j][0]), x1 = Math.max(pos[k][0], pos[j][0]);   // (every bend lies in the box between the towns)
+      const y0 = Math.min(pos[k][1], pos[j][1]), y1 = Math.max(pos[k][1], pos[j][1]);
+      roads.push({ pts, at, x0, x1, y0, y1, len: at[at.length - 1], mine: pos[k][2] > 0, ph: hash2(b.i % 9973, S[j].i % 9973, 81), moon: onMoon(b.i) });
     }
   });
   roadsDirty = false; roadsAt = game.time;
 }
-function drawRoads(z) {
+// whether a tile box { x0, y0, x1, y1 } overlaps any of the tile ranges on screen (viewRanges), with `pad` tiles to spare
+const inView = (box, ranges, pad = 0) => ranges.some(v => box.x1 >= v.x0 - pad && box.x0 <= v.x1 + pad && box.y1 >= v.y0 - pad && box.y0 <= v.y1 + pad);
+function drawRoads(z, ranges = viewRanges()) {
   if (roadsDirty && Math.abs(game.time - roadsAt) > 1) buildRoads();   // at most once a second, however fast the border moves
   if (z < 1) return;
+  const visible = roads.filter(r => inView(r, ranges, 3));   // (only the roads on screen, and the trucks on them)
   const w = Math.max(1.3, z * 0.22);
   ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
   for (const pass of [0, 1]) {                    // a dark edge first, then the pale road on top
     ctx.beginPath();
-    for (const r of roads) if (!r.moon) r.pts.forEach((q, k) => { const [sx, sy] = toScreen(q[0] + 0.5, q[1] + 0.5); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+    for (const r of visible) if (!r.moon) r.pts.forEach((q, k) => { const [sx, sy] = toScreen(q[0] + 0.5, q[1] + 0.5); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
     ctx.strokeStyle = pass ? 'rgba(216,200,160,0.92)' : 'rgba(50,42,30,0.55)'; ctx.lineWidth = pass ? w : w + 1.6; ctx.stroke();
   }
-  drawMoonTracks(z);
+  drawMoonTracks(z, visible);
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
   if (z < 1.8) return;
   const dt = clamp(game.time - MOON_DUST.t, 0, 0.1); MOON_DUST.t = game.time;
   const dusty = z >= 5;
   drawMoonDust(z, dt, dusty);
-  for (const r of roads) {                        // trucks shuttling back and forth, turning at the corners
+  for (const r of visible) {                        // trucks shuttling back and forth, turning at the corners
     if (r.len < 1) continue;
     const n = r.len > 22 ? 2 : 1;
     for (let k = 0; k < n; k++) {
@@ -2383,8 +2388,8 @@ function roadSide(pts, o) {
     return [p[0] + 0.5 + nx * o, p[1] + 0.5 + ny * o];
   });
 }
-function drawMoonTracks(z) {
-  const moon = roads.filter(r => r.moon);
+function drawMoonTracks(z, visible = roads) {
+  const moon = visible.filter(r => r.moon);
   if (!moon.length) return;
   const line = (lines, col, width, dash) => {
     ctx.beginPath();
@@ -4107,7 +4112,7 @@ function flightHud() {
       if (b.dataset.act === 'park') parkRocket();
       if (b.dataset.act === 'laser') toggleLaser();
       if (b.dataset.act === 'station') act({ t: 'station', id: game.flying.n });
-      if (b.dataset.act === 'more') { hudMore = !hudMore; try { localStorage.setItem('mc.flightMore', hudMore ? '1' : '0'); } catch (err) { /* private mode */ } el.dataset.k = ''; }
+      if (b.dataset.act === 'more') { hudMore = !hudMore; try { localStorage.setItem('mc.flightMore', hudMore ? '1' : '0'); } catch (err) { /* private mode */ } el.dataset.html = ''; }
     });
   }
   const f = game.flying;
@@ -4136,7 +4141,7 @@ function flightHud() {
 ${f.ship ? laserHud(f, bar, btn) : ''}${settleNote(f)}
     ${f.orbit && !f.ship ? (TOUCH ? `<div style="display:flex;margin-top:6px">${btn('station', 'Make space station', true)}</div>` : '<div style="margin-top:4px;color:#7be08a">In orbit: <b>Enter</b> makes it a space station</div>') : ''}
     <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Stop flying (Esc)', 'Stop flying'), true)}${btn('more', hudMore ? 'Less ▴' : 'More ▾')}</div>${more}`;
-  if (el.dataset.k !== html) { el.innerHTML = html; el.dataset.k = html; }   // (unchanged: leave the buttons alone, so a press lands)
+  setHudHTML(el, html);                            // (unchanged: leave the buttons alone, so a press lands)
 }
 // over the Moon: whether it's slow enough to settle right here (Space / the Settle here button), or how much slower
 function settleNote(f) {
@@ -4312,9 +4317,17 @@ const pipeNetOf = i => { if (pipesDirty) buildPipes(); const e = pipeEdge.get(i)
 const drillRate = i => { const net = pipeNetOf(i); return net && net.drills.length ? net.flow / net.drills.length : 0; };
 // Cryogenic pipes: a frosted pale-blue line in a dark casing, thicker the more drills feed through it, with frosty
 // collars where pipes meet. The icy fuel rides along it as glowing blue drops, from the drills to the pads filling.
-function drawPipes(z) {
+function drawPipes(z, ranges = viewRanges()) {
   if (pipesDirty) buildPipes();
   if (!pipes.length || z < 0.6) return;
+  const visible = [], pad = 2 + 10 / z;
+  for (const v of ranges) for (const e of pipes) {
+    const a = e.pts[0], b = e.pts[e.pts.length - 1];
+    if ((a[1] >= MOON_Y0) !== v.moon) continue;
+    if (Math.max(a[0], b[0]) < v.x0 - pad || Math.min(a[0], b[0]) > v.x1 + pad || Math.max(a[1], b[1]) < v.y0 - pad || Math.min(a[1], b[1]) > v.y1 + pad) continue;
+    visible.push(e);
+  }
+  if (!visible.length) return;
   // which way the fuel goes along each piece: what its drills pump, less what its pads take (>0: towards the pad end)
   for (const net of pipeNets) {
     const per = net.drills.length ? net.flow / net.drills.length : 0;
@@ -4325,7 +4338,7 @@ function drawPipes(z) {
   const path = e => { ctx.beginPath(); e.pts.forEach((q, k) => { const [sx, sy] = toScreen(q[0] + 0.5, q[1] + 0.5); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); };
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const pass of [0, 1, 2]) {                 // dark casing, the frosted pipe, a cold shine down its middle
-    for (const e of pipes) {
+    for (const e of visible) {
       const w = wOf(e);
       path(e);
       ctx.strokeStyle = pass === 0 ? 'rgba(16,36,58,0.9)' : pass === 1 ? '#a6d6ec' : 'rgba(246,252,255,0.9)';
@@ -4336,7 +4349,7 @@ function drawPipes(z) {
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
   if (z >= 8) {                                    // frost rings around the pipe, every tile and a half
     ctx.strokeStyle = '#5f9ab8';
-    for (const e of pipes) {
+    for (const e of visible) {
       const h = wOf(e) * 0.5 + 0.5;
       ctx.lineWidth = Math.max(1, z * 0.07); ctx.beginPath();
       for (let k = 1; k < e.pts.length; k++) {
@@ -4353,7 +4366,7 @@ function drawPipes(z) {
     }
   }
   if (z >= 1.2) {                                  // frosty collars where a pipe joins another
-    for (const e of pipes) {
+    for (const e of visible) {
       if (e.link) continue;
       const [x, y] = e.pts[e.pts.length - 1], [sx, sy] = toScreen(x + 0.5, y + 0.5), r = wOf(e.up || e) * 0.5 + 1.5;
       ctx.fillStyle = 'rgba(18,34,52,0.85)'; ctx.fillRect(sx - r - 1, sy - r - 1, 2 * r + 2, 2 * r + 2);
@@ -4362,7 +4375,7 @@ function drawPipes(z) {
   }
   if (z < 2) return;
   const gap = 2.5, speed = 3;
-  for (const e of pipes) {
+  for (const e of visible) {
     if (Math.abs(e.q) < 1e-6 || e.len < 1) continue;
     const r = Math.max(1, wOf(e) * 0.32), dir = e.q > 0 ? 1 : -1;
     for (let s = (game.time * speed) % gap; s < e.len; s += gap) {
@@ -7139,7 +7152,7 @@ const cam = { x: 0, y: 0, zoom: CFG.startZoom, follow: null, offX: 0, offY: 0, r
 function setCamRot(r) { cam.rot = r; cam.cos = Math.cos(r); cam.sin = Math.sin(r); }
 // Phones draw 30 frames a second, except while the screen is being touched (see frame()): fingers down right now,
 // and when a finger last touched or moved, so a drag, a pinch, aiming or a button press stays smooth.
-const PHONE_FPS = 30, BUSY_AFTER_TOUCH = 500;   // (ms of full speed after the last touch)
+const PHONE_FPS = 30, TOUCH_FPS = 60, BUSY_AFTER_TOUCH = 500;   // (ms of full speed after the last touch)
 const touchesDown = new Set();
 let lastTouchAt = -1e9, drawnFrames = 0;
 addEventListener('pointerdown', e => { touchesDown.add(e.pointerId); lastTouchAt = performance.now(); }, { capture: true, passive: true });
@@ -8507,7 +8520,8 @@ function drawSprite(name, wx, wy, sizePx, alpha = 1) {
   const ras = RAS[name];
   if (!ras) return;
   const img = sizePx * dpr <= 44 ? ras[1] : ras[0];
-  const [sx, sy] = toScreen(wx, wy);
+  const [sx, sy] = toScreen(wx, wy), r = sizePx / 2 + 40;
+  if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) return;   // (off screen)
   if (alpha !== 1) ctx.globalAlpha = alpha;
   const smooth = ctx.imageSmoothingEnabled;
   if (PIXEL_ART.has(name)) ctx.imageSmoothingEnabled = sizePx * dpr < img.width;   // pixel art: hard edges when enlarged
@@ -8524,6 +8538,22 @@ function tracePath(path) {
   });
 }
 
+// A rail line's path never changes in place: work out once its box and its bends (the corners; straight runs
+// between them draw the same), then draw it only if the box is on screen.
+const railGeometry = new WeakMap();
+function drawRail(path, z, ranges) {
+  let r = railGeometry.get(path);
+  if (!r) {
+    r = { x0: W, y0: H, x1: 0, y1: 0, bends: [] };
+    for (let k = 0; k < path.length; k++) {
+      const t = path[k], x = t % W, y = (t / W) | 0;
+      r.x0 = Math.min(r.x0, x); r.x1 = Math.max(r.x1, x); r.y0 = Math.min(r.y0, y); r.y1 = Math.max(r.y1, y);
+      if (!k || k === path.length - 1 || t - path[k - 1] !== path[k + 1] - t) r.bends.push(t);
+    }
+    railGeometry.set(path, r);
+  }
+  if (inView(r, ranges, Math.max(2, 2 / z))) strokeRoute(r.bends, 'rail', z);
+}
 const MOON_SLEEPER = '#77736c';                   // no wood on the Moon: sleepers of grey regolith concrete
 function strokeRoute(path, kind, z, ghost = false) {
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -8552,7 +8582,8 @@ function strokeRoute(path, kind, z, ghost = false) {
 
 // a stone bridge from shore to shore: piers, a shadow on the water, the deck with its joints. Rail runs on top.
 function drawBridge(s, b, z, ghost = null) {
-  const [ax, ay] = toScreen(...tileCenter(s)), [bx, by] = toScreen(...tileCenter(b));
+  const [ax, ay] = toScreen(...tileCenter(s)), [bx, by] = toScreen(...tileCenter(b)), pad = z + 3;
+  if (Math.max(ax, bx) < -pad || Math.min(ax, bx) > cw + pad || Math.max(ay, by) < -pad || Math.min(ay, by) > ch + pad) return;   // (off screen)
   const seg = (ox = 0, oy = 0) => { ctx.beginPath(); ctx.moveTo(ax + ox, ay + oy); ctx.lineTo(bx + ox, by + oy); };
   ctx.lineCap = 'butt';
   if (ghost) {
@@ -8957,11 +8988,11 @@ function render() {
   for (const V of ranges) drawClaimFlash(z, V.x0, V.y0, V.x1, V.y1);
 
   drawBridges(z);
-  drawRoads(z);
-  drawPipes(z);
+  drawRoads(z, ranges);
+  drawPipes(z, ranges);
   drawUraniumGlow(z);
   // rail lines (sea routes aren't drawn: the ships sailing them are enough)
-  for (const L of game.links) if (L.kind === 'rail') strokeRoute(L.path, 'rail', z);
+  for (const L of game.links) if (L.kind === 'rail') drawRail(L.path, z, ranges);
 
   if (z >= CFG.detailZoom) for (const V of ranges) drawDetail(V, z);
   else {
@@ -9014,6 +9045,7 @@ function render() {
   // floating texts
   for (const f of game.floats) {
     const [sx, sy] = (f.space ? toScreenRaw : toScreen)(f.x, f.y);
+    if (sy < 0 || sy > ch + 100) continue;          // (off screen)
     ctx.globalAlpha = clamp(1.7 - f.t / 1.4, 0, 1);
     const pop = f.t < 0.25 ? 0.55 + 0.45 * easeOutBack(f.t / 0.25) : 1;   // pops in with a little overshoot
     pill(sx, sy - 18 - f.t * 22, f.text, { fg: f.color, size: 12 * pop });
@@ -9080,13 +9112,15 @@ function drawDetail(V, z) {
     paintDeposits(ctx, x0, y0, x1, y1, z, dpr, toScreen);
     ctx.restore();
   } else drawDepositsDetail(x0, y0, x1, y1, z);
+  const near = [];                                 // (the other buildings within the towns' 9-tile margin, in the same order)
   for (const b of game.buildings) {
     const x = b.i % W, y = (b.i / W) | 0;
-    if (b.type === 'settlement' && x >= x0 - 9 && x <= x1 + 9 && y >= y0 - 9 && y <= y1 + 9) drawSettlementDetail(b, z * popScale(b));
+    if (x < x0 - 9 || x > x1 + 9 || y < y0 - 9 || y > y1 + 9) continue;
+    if (b.type === 'settlement') drawSettlementDetail(b, z * popScale(b)); else near.push(b);
   }
-  for (const b of game.buildings) {
+  for (const b of near) {
     const x = b.i % W, y = (b.i / W) | 0;
-    if (b.type === 'settlement' || b.type === 'nuclear' || b.type === 'fusion' || x < x0 || x > x1 || y < y0 || y > y1) continue;
+    if (b.type === 'nuclear' || b.type === 'fusion' || x < x0 || x > x1 || y < y0 || y > y1) continue;
     const k = popScale(b);
     if (DEFENCE_TOPS[b.type]) { drawDefence(b, z * k); continue; }
     if (b.type === 'port' && RAS.portHouse) { drawPort(b, z, k); continue; }
@@ -9095,19 +9129,19 @@ function drawDetail(V, z) {
     if (b.type === 'dock') continue;               // (drawn with its warship: see drawDocks)
     drawSprite(skinOf(b.type, b.i), x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * spriteTiles(b.type));
   }
-  for (const b of game.buildings) {               // workers out on the tiles, then smoke on top of everything
+  for (const b of near) {                         // workers out on the tiles, then smoke on top of everything
     const x = b.i % W, y = (b.i / W) | 0;
     if (x < x0 - 5 || x > x1 + 5 || y < y0 - 5 || y > y1 + 5) continue;
     if (HARVESTS[b.type]) drawWorkers(b, z);
   }
-  for (const b of game.buildings) {
+  for (const b of near) {
     const x = b.i % W, y = (b.i / W) | 0;
     if (x < x0 || x > x1 || y < y0 - 2 || y > y1) continue;
     if (b.type === 'burner') drawBurnerSmoke(b, z * 1.25);
     else if (DRILL_ANIM[b.type]) drawDrill(b, z);
     else if (b.type === 'extractor') drawKiln(b, z * popScale(b));
   }
-  for (const b of game.buildings) {               // nuclear plants last: big, and their steam goes over everything
+  for (const b of near) {                         // nuclear plants last: big, and their steam goes over everything
     if (b.type !== 'nuclear' && b.type !== 'fusion') continue;
     const x = b.i % W, y = (b.i / W) | 0;
     if (x < x0 - 6 || x > x1 + 6 || y < y0 - 6 || y > y1 + 8) continue;
@@ -9125,6 +9159,7 @@ const ROCKS = { stone: ['rockA', 'rockB', 'rockC'], iron: ['oreA', 'oreB', 'oreC
 // Paint the deposits of tiles x0..x1, y0..y1 into context g: `s` = g pixels per tile, `devK` = device pixels per
 // g pixel, map(wx, wy) = where a world point lands in g. Used straight onto the screen, and for the chunk cache.
 function paintDeposits(g, x0, y0, x1, y1, s, devK, map) {
+  const hasDocks = game.buildings.some(b => b.type === 'dock');   // (most worlds have none: skip the search per tile)
   const ground = { forest: new Path2D(), stone: new Path2D(), iron: new Path2D(), uranium: new Path2D(), helium: new Path2D() };
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const dep = depositOf[idx(x, y)];
@@ -9144,7 +9179,7 @@ function paintDeposits(g, x0, y0, x1, y1, s, devK, map) {
   };
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {     // row by row, so nearer rows overlap the ones behind
     const i = idx(x, y), dep = depositOf[i];
-    if (dep < 0 || building[i] || underDock(x, y)) continue;
+    if (dep < 0 || building[i] || (hasDocks && underDock(x, y))) continue;
     const t = deposits[dep].type;
     if (t === 'ice') continue;
     if (t === 'helium') {                          // glitter dust: no rocks, just sparkling grains (they twinkle in drawUraniumGlow)
@@ -10341,8 +10376,16 @@ function reachRing(i, color, z, dash = [7, 6], R = CFG.settlement.reach) {
 // Many overlapping range circles drawn as ONE shape: the area they cover together, filled once, and only the
 // outer edge stroked (each circle's arcs that no other circle covers). circles = [[sx, sy, r], ...] on screen.
 function unionRings(circles, { color, dash = [7, 6], width = 1.8, fill = null }) {
-  const C = [];
-  for (const c of circles) if (c[2] > 0 && !C.some(o => Math.abs(o[0] - c[0]) < 0.5 && Math.abs(o[1] - c[1]) < 0.5 && Math.abs(o[2] - c[2]) < 0.5)) C.push(c);
+  const C = [], pad = width + 40;                  // (room for the screen shake)
+  for (const c of circles) {
+    const [x, y, r] = c;
+    if (r <= 0 || x + r < -pad || y + r < -pad || x - r > cw + pad || y - r > ch + pad) continue;   // wholly off screen: it can only hide arcs that are off screen too
+    if (Math.hypot(Math.max(x, cw - x), Math.max(y, ch - y)) + pad < r) {   // covers the whole screen: no edge on it
+      if (fill) { ctx.fillStyle = fill; ctx.fillRect(-pad, -pad, cw + 2 * pad, ch + 2 * pad); }
+      return;
+    }
+    if (!C.some(o => Math.abs(o[0] - x) < 0.5 && Math.abs(o[1] - y) < 0.5 && Math.abs(o[2] - r) < 0.5)) C.push(c);
+  }
   if (!C.length) return;
   if (fill) {                                      // all arcs wound the same way: the nonzero rule fills the union once
     ctx.beginPath();
@@ -10355,9 +10398,11 @@ function unionRings(circles, { color, dash = [7, 6], width = 1.8, fill = null })
     const cov = [];                                // the angles of this circle that lie inside another one
     for (let j = 0; j < C.length; j++) {
       if (j === k) continue;
-      const [x2, y2, r2] = C[j], d = Math.hypot(x2 - x, y2 - y);
+      const [x2, y2, r2] = C[j], d2 = (x2 - x) ** 2 + (y2 - y) ** 2;
+      if (d2 >= (r + r2) ** 2) continue;           // apart
+      const d = Math.sqrt(d2);
       if (d + r <= r2) return;                     // swallowed whole by a bigger circle: no edge of its own
-      if (d >= r + r2 || d + r2 <= r) continue;    // apart, or the other one sits inside this one
+      if (d + r2 <= r) continue;                   // the other one sits inside this one
       const mid = Math.atan2(y2 - y, x2 - x), half = Math.acos(clamp((r * r + d * d - r2 * r2) / (2 * r * d), -1, 1));
       let a = ((mid - half) % TAU + TAU) % TAU, b = a + 2 * half;
       if (b > TAU) { cov.push([a, TAU], [0, b - TAU]); } else cov.push([a, b]);
@@ -12958,6 +13003,16 @@ function showOnWay(C) {
     el.classList.toggle('on', !!text);
   }
 }
+// The HUD refreshes ten times a second: leave what hasn't changed alone (the storage bars, a button under a finger),
+// and patch what has in place (patchHTML, as the cards do). Compares the HTML we last put there, never reads it back.
+function setHudHTML(el, html, patch = true) {
+  if (el.dataset.html === html) return false;
+  if (patch) patchHTML(el, html); else el.innerHTML = html;
+  el.dataset.html = html;
+  return true;
+}
+const setHudText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+const setHudTitle = (el, v) => { if (el.title !== v) el.title = v; };
 let shownMoon = false;
 function updateHud() {
   const C = activeCountry();
@@ -12967,24 +13022,24 @@ function updateHud() {
   if (menuOpen) updateBuildMenu();
   updateTips();
   const mine = myCountries(), alive = mine.length;
-  $('val-country').textContent = C.full;
-  $('country-count').textContent = alive > 1 ? `${mine.indexOf(C) + 1} of ${alive}` : '';
+  setHudText($('val-country'), C.full);
+  setHudText($('country-count'), alive > 1 ? `${mine.indexOf(C) + 1} of ${alive}` : '');
   const inc = incomingTo(C);
   const fromTxt = [...inc.bySrc].map(([s, n]) => `${s.short} (${fmtNum(n)})`).join(', ');
   if (!TOUCH) showOnWay(C);
   for (const r of ['wood', 'stone', 'iron']) {
-    $('val-' + r).innerHTML = fmtNum(shownRes(C, r)) + (inc[r] >= 1 && TOUCH ? `<span class="incoming" title="On its way by ship or train${fromTxt ? ' from ' + fromTxt : ''}">+${fmtNum(inc[r])}</span>`
+    const amount = fmtNum(shownRes(C, r)) + (inc[r] >= 1 && TOUCH ? `<span class="incoming" title="On its way by ship or train${fromTxt ? ' from ' + fromTxt : ''}">+${fmtNum(inc[r])}</span>`
       : askOf(C, r) >= 1 ? `<span class="incoming" style="color:var(--bad)" title="${C.short} asked your empire for ${Math.ceil(askOf(C, r))} ${r}: ships and trains bring it as soon as a country can spare it">asked</span>` : '');
     {                                               // every store has a ceiling: show it, and how full it is
       $('val-' + r).style.whiteSpace = 'nowrap';
       const cap = C.store ? C.store[r] : CFG.storage[r].base, f = clamp(C.res[r] / cap, 0, 1);
-      $('val-' + r).innerHTML += `<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${cap >= 10000 ? (cap / 1000).toFixed(1) + 'k' : fmtNum(cap)}</span>
+      setHudHTML($('val-' + r), amount + `<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${cap >= 10000 ? (cap / 1000).toFixed(1) + 'k' : fmtNum(cap)}</span>
         <div title="Storage: grows with the people your settlements can house" style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
-        <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : { wood: '#56963f', stone: '#9aa1a8', iron: '#bd7b56' }[r]};border-radius:2px"></div></div>`;
+        <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : { wood: '#56963f', stone: '#9aa1a8', iron: '#bd7b56' }[r]};border-radius:2px"></div></div>`);
     }
     const rate = C.rates[r];
     const el = $('rate-' + r);
-    el.textContent = `${rate < 0 ? '' : '+'}${rate.toFixed(1)}/s`;
+    setHudText(el, `${rate < 0 ? '' : '+'}${rate.toFixed(1)}/s`);
     el.classList.toggle('zero', rate === 0);
     el.classList.toggle('neg', rate < 0);
   }
@@ -12994,11 +13049,11 @@ function updateHud() {
     if (show) {
       const cap = storeOf(C, 'helium'), f = cap ? clamp(u / cap, 0, 1) : 0;
       $('val-helium').style.whiteSpace = 'nowrap';
-      $('val-helium').innerHTML = `${u < 10 ? u.toFixed(2) : fmtNum(u)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(cap)}</span>
+      setHudHTML($('val-helium'), `${u < 10 ? u.toFixed(2) : fmtNum(u)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(cap)}</span>
         <div title="Helium-3: from the Moon's glittering deposits" style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
-        <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : '#dfe6f5'};border-radius:2px"></div></div>`;
+        <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : '#dfe6f5'};border-radius:2px"></div></div>`);
       const el = $('rate-helium');
-      el.textContent = `${rate < 0 ? '' : '+'}${rate.toFixed(3)}/s`;
+      setHudText(el, `${rate < 0 ? '' : '+'}${rate.toFixed(3)}/s`);
       el.classList.toggle('zero', Math.abs(rate) < 0.0005);
       el.classList.toggle('neg', rate < -0.0005);
     }
@@ -13009,11 +13064,11 @@ function updateHud() {
     if (show) {
       const cap = storeOf(C, 'uranium'), f = cap ? clamp(u / cap, 0, 1) : 0;
       $('val-uranium').style.whiteSpace = 'nowrap';
-      $('val-uranium').innerHTML = `${u < 10 ? u.toFixed(1) : fmtNum(u)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(cap)}</span>
+      setHudHTML($('val-uranium'), `${u < 10 ? u.toFixed(1) : fmtNum(u)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(cap)}</span>
         <div title="Uranium: mined from rare dark deposits, burned by nuclear plants" style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
-        <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : '#9dff7a'};border-radius:2px"></div></div>`;
+        <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : '#9dff7a'};border-radius:2px"></div></div>`);
       const el = $('rate-uranium');
-      el.textContent = `${rate < 0 ? '' : '+'}${rate.toFixed(2)}/s`;
+      setHudText(el, `${rate < 0 ? '' : '+'}${rate.toFixed(2)}/s`);
       el.classList.toggle('zero', Math.abs(rate) < 0.005);
       el.classList.toggle('neg', rate < -0.005);
     }
@@ -13026,34 +13081,34 @@ function updateHud() {
     const f = M.max ? clamp(M.need / M.max, 0, 1) : 1, bad = short || cityShort;
     const col = bad ? '#ff6b6b' : f > 0.85 ? '#f2c14e' : '#9dff7a';
     $('val-power').style.whiteSpace = 'nowrap';
-    $('val-power').innerHTML = `${fmtNum(M.need)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(M.max)} MW used</span>
+    setHudHTML($('val-power'), `${fmtNum(M.need)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(M.max)} MW used</span>
       <div style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
-      <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${col};border-radius:2px"></div></div>`;
-  } else $('val-power').textContent = '-';
-  $('val-power').title = `Using ${fmtNum(M.need)} of the ${fmtNum(M.max)} MW ${C.short} can make (machines ${fmtNum(M.machines || 0)}, cities ${fmtNum(M.city || 0)})`;
+      <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${col};border-radius:2px"></div></div>`);
+  } else setHudHTML($('val-power'), '-');
+  setHudTitle($('val-power'), `Using ${fmtNum(M.need)} of the ${fmtNum(M.max)} MW ${C.short} can make (machines ${fmtNum(M.machines || 0)}, cities ${fmtNum(M.city || 0)})`);
   $('val-power').classList.toggle('short', short || cityShort);
-  $('rate-power').textContent = short ? `${Math.round(C.sat * 100)}% POWERED` : cityShort ? `CITIES ${Math.round(poweredShare(C) * 100)}%` : M.max > M.need ? `${fmtNum(M.max - M.need)} SPARE` : M.need ? 'OK' : '';
+  setHudText($('rate-power'), short ? `${Math.round(C.sat * 100)}% POWERED` : cityShort ? `CITIES ${Math.round(poweredShare(C) * 100)}%` : M.max > M.need ? `${fmtNum(M.max - M.need)} SPARE` : M.need ? 'OK' : '');
   $('rate-power').classList.toggle('neg', short || cityShort);
-  $('val-terr').textContent = (game.ownedCount / game.landTiles * 100).toFixed(1) + '%';
-  $('val-time').textContent = fmtTime(game.time);
-  $('save-note').textContent = saveFailed ? 'FAILED' : game.savedAt != null && game.time - game.savedAt < 2.5 ? 'SAVED' : '';
+  setHudText($('val-terr'), (game.ownedCount / game.landTiles * 100).toFixed(1) + '%');
+  setHudText($('val-time'), fmtTime(game.time));
+  setHudText($('save-note'), saveFailed ? 'FAILED' : game.savedAt != null && game.time - game.savedAt < 2.5 ? 'SAVED' : '');
   $('save-note').classList.toggle('failed', saveFailed);
-  $('val-view').textContent = cam.follow ? (mapStage === 3 ? 'Solar system' : LOCK[cam.follow].short)
+  setHudText($('val-view'), cam.follow ? (mapStage === 3 ? 'Solar system' : LOCK[cam.follow].short)
     : cam.zoom < orbitZoom() * 0.6 ? 'Solar' : cam.zoom >= CFG.detailZoom ? 'Detail' : cam.zoom >= CFG.cityZoom ? 'Region'
-    : cam.zoom > fitZoom() * 0.8 ? 'Map' : 'Orbit';
-  $('people-lbl').textContent = alive > 1 ? `PEOPLE · EMPIRE ${fmtNum(game.population)}` : 'PEOPLE';
-  $('val-people').textContent = `${fmtNum(C.people)} / ${fmtNum(C.cap)}`;
-  $('val-people').title = `${C.short}'s ${C.pw.cities} ${C.pw.cities === 1 ? 'city houses' : 'cities house'} ${fmtNum(C.capBase)} without power, plus ${fmtNum(C.powCap || 0)} of up to ${fmtNum(C.pw.capPow)} more on power (${CFG.settlement.perMW} people per spare MW). Keeps a crew of ${fmtNum(crewOf(C))}: trains and ships bring people when it's short.`;
+    : cam.zoom > fitZoom() * 0.8 ? 'Map' : 'Orbit');
+  setHudText($('people-lbl'), alive > 1 ? `PEOPLE · EMPIRE ${fmtNum(game.population)}` : 'PEOPLE');
+  setHudText($('val-people'), `${fmtNum(C.people)} / ${fmtNum(C.cap)}`);
+  setHudTitle($('val-people'), `${C.short}'s ${C.pw.cities} ${C.pw.cities === 1 ? 'city houses' : 'cities house'} ${fmtNum(C.capBase)} without power, plus ${fmtNum(C.powCap || 0)} of up to ${fmtNum(C.pw.capPow)} more on power (${CFG.settlement.perMW} people per spare MW). Keeps a crew of ${fmtNum(crewOf(C))}: trains and ships bring people when it's short.`);
   $('people-fill').style.width = (C.cap ? clamp(C.people / C.cap, 0, 1) * 100 : 0) + '%';
-  $('people-rate').innerHTML = (inc.people >= 1 ? `<span class="incoming">+${fmtNum(inc.people)} arriving</span> ` : '') + (C.growth > 0 ? `+${C.growth.toFixed(1)} / sec` : C.growth < 0 ? `<span style="color:var(--bad)"><span class="rlbl">Overcrowded: </span>${C.growth.toFixed(1)} / sec</span>` : (C.people > C.cap + 0.5 ? 'Crew on hand' : C.people >= C.cap - 0.5 ? 'Full' : '')) + (C.fireCap > 0 ? ` <span class="rfire" style="color:var(--bad)">Under fire</span>` : '');
-  $('bar-note').textContent = C.pw.workers
+  setHudHTML($('people-rate'), (inc.people >= 1 ? `<span class="incoming">+${fmtNum(inc.people)} arriving</span> ` : '') + (C.growth > 0 ? `+${C.growth.toFixed(1)} / sec` : C.growth < 0 ? `<span style="color:var(--bad)"><span class="rlbl">Overcrowded: </span>${C.growth.toFixed(1)} / sec</span>` : (C.people > C.cap + 0.5 ? 'Crew on hand' : C.people >= C.cap - 0.5 ? 'Full' : '')) + (C.fireCap > 0 ? ` <span class="rfire" style="color:var(--bad)">Under fire</span>` : ''));
+  setHudText($('bar-note'), C.pw.workers
     ? `${fmtNum(Math.min(C.people, C.pw.workers))} at work${C.staff < 0.999 ? ` (need ${C.pw.workers})` : ''} · regrows fastest at half full`
-    : 'regrows fastest at half full';
+    : 'regrows fastest at half full');
   $('bar-note').classList.toggle('neg', C.staff < 0.999);
   document.querySelectorAll('.bbtn .cost span').forEach(el => {
     el.classList.toggle('no', C.res[el.dataset.r] < +el.dataset.n);
   });
-  updateHover();
+  updateHoverTip();
 }
 
 // the tooltip while the bridge tool is out: [html, bad]
@@ -13082,18 +13137,12 @@ function bridgeTip(t) {
   return [html, !!(p.why || miss)];
 }
 
-function updateHover() {
-  updateHoverTip();
-  if (TOUCH) touchTip();
-}
 // touch screens: the help next to what you're aiming or placing speaks of taps, and leaves out the keyboard keys
 const TAP_WORDS = { click: 'tap', clicks: 'taps', clicked: 'tapped', clicking: 'tapping' };
-function touchTip() {
-  const tip = $('tooltip');
-  if (tip.style.display === 'none' || tip.dataset.done === tip.innerHTML) return;
+function setTooltip(tip, html) {
+  if (!setHudHTML(tip, html, false) || !TOUCH) return;
   for (const d of tip.querySelectorAll('div:not(.t)')) if (/\bEsc\b|\bpress [A-Z0-9⌫]\b|right-click/i.test(d.textContent)) d.remove();
   tip.innerHTML = tip.innerHTML.replace(/\b(c)(lick(?:s|ed|ing)?)\b/gi, (m, c) => { const w = TAP_WORDS[m.toLowerCase()]; return c === 'C' ? w[0].toUpperCase() + w.slice(1) : w; });
-  tip.dataset.done = tip.innerHTML;
 }
 function updateHoverTip() {
   const tip = $('tooltip');
@@ -13101,18 +13150,18 @@ function updateHoverTip() {
     const [wx, wy] = toWorld(mouse.x, mouse.y);
     const body = bodyUnder(wx, wy);
     if (body) {
-      $('hover-info').textContent = body.info(wx, wy) + (cam.follow === body.id ? '' : ' · click to lock on');
+      setHudText($('hover-info'), body.info(wx, wy) + (cam.follow === body.id ? '' : ' · click to lock on'));
       tip.style.display = 'none';
       return;
     }
     if (worldLockable() && overWorld(wx, wy)) {
-      $('hover-info').textContent = 'Your world · click to lock on';
+      setHudText($('hover-info'), 'Your world · click to lock on');
       tip.style.display = 'none';
       return;
     }
   }
   const t = mouse.in ? hoverTile() : null;
-  if (!t) { $('hover-info').innerHTML = '&nbsp;'; tip.style.display = 'none'; return; }
+  if (!t) { setHudText($('hover-info'), '\u00a0'); tip.style.display = 'none'; return; }
   const b = biome[t.i];
   let info = nuked[t.i] ? 'Nuked wasteland' : onMoon(t.i) ? `Moon · ${MOON_BIOME_NAME[moonBiome[(((t.i / W) | 0) - MOON_Y0) * MOON_S + t.i % W - MOON_X0]] || 'Highlands'}` : BIOME_NAME[b];
   if (b === WALL) info += ' · the edge of the world';
@@ -13147,11 +13196,11 @@ function updateHoverTip() {
       info += ` · nobody works this tile: put a ${deposits[depositOf[t.i]].type === 'forest' ? "logger's cabin" : "miner's camp"} on this deposit`;
     if (owner[t.i]) { const c = countryAt(t.i); if (c) info += ` · ${c.full}`; }
   }
-  $('hover-info').textContent = info;
+  setHudText($('hover-info'), info);
 
   // `ring` [x, y, r] (screen): sit the card beside that ring, not on top of it (the other side if there's no room)
   const placeTip = (html, bad, ring) => {
-    tip.innerHTML = html;
+    setTooltip(tip, html);
     tip.classList.toggle('bad', bad);
     tip.style.display = 'block';
     if (ring) {
@@ -13211,7 +13260,7 @@ function updateHoverTip() {
   const have = !why && building[t.i] ? buildingAt(t.i).type : null;
   let html = `<div class="t">${bdef.vehicle ? `Launch a ${bdef.name.toLowerCase()}` : have ? `Upgrade ${CFG.buildings[have].name} → ${bdef.name}` : `Place ${bdef.name}`}</div>`;
   if (why) {                                       // can't go here: just say why, nothing about what it would have done
-    tip.innerHTML = html + `<div class="r">${why}</div>`;
+    setTooltip(tip, html + `<div class="r">${why}</div>`);
     tip.classList.add('bad'); tip.style.display = 'block';
     tip.style.left = Math.min(mouse.x + 18, cw - 290) + 'px';
     tip.style.top = Math.min(mouse.y + 18, ch - 120) + 'px';
@@ -13274,7 +13323,7 @@ function updateHoverTip() {
   html += `<div class="d">Cost: ${costTxt}${bdef.people ? ` · ${bdef.people} people` : ''}${plan && plan.extra ? ' (incl. track)' : ''}${TC ? ', paid by ' + TC.short : ''}</div>`;
   if (miss) html += `<div class="r">Not enough ${resWord(miss)}</div>`;
   else if (bdef.people && TC && freePeople(TC) < bdef.people) html += `<div class="r">Needs ${bdef.people} free people</div>`;
-  tip.innerHTML = html;
+  setTooltip(tip, html);
   tip.classList.toggle('bad', !!(why || miss));
   tip.style.display = 'block';
   tip.style.left = Math.min(mouse.x + 18, cw - 290) + 'px';
@@ -13945,7 +13994,7 @@ function start() {
     // phones: 30 frames a second (half the drawing on a 60 Hz screen, a quarter on 120 Hz: less heat and battery),
     // but every frame while a finger is on the screen, just after, or while the camera glides or zooms on its own.
     // The world's steps don't care: the next frame simply runs the steps it is owed.
-    if (TOUCH && now - lastDraw < 1000 / PHONE_FPS - 4 && !screenBusy(now)) return;
+    if (TOUCH && now - lastDraw < 1000 / (screenBusy(now) ? TOUCH_FPS : PHONE_FPS) - 4) return;   // (busy: 60, not 120 on a 120 Hz screen)
     lastDraw = now;
     drawnFrames++;
     try { frameBody(now); } catch (err) { reportError(err); }
