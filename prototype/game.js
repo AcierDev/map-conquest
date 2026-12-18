@@ -228,7 +228,7 @@ const CFG = {
       // ship against ship: the laser locks on to another player's warship up to `range` tiles away (not a truce
       // partner's) and burns `dps` of its hull a second: about 4 s from a whole hull, while heat builds as usual
       vsShip: { range: 180, dps: 0.25 } },
-    blastR: 60 },   // a fusion blast: a warship's reactor (or a nuked fusion plant) going off. A nuke's is 16.
+    blastR: 90 },   // a fusion blast: a warship's reactor (or a fusion plant hit by a missile or a nuke) going off. A nuke's is 16.
   power: { burnerWood: 0.25, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 },   // uranium a nuclear plant burns a second at full output
   // AI nations. Their land costs the same to claim as anyone's; their cities defend the land in their zones (CFG.settlement).
   // Their cities count as fully powered. A nation that is nearly full upgrades one of its cities, up to `maxLevel`
@@ -281,7 +281,7 @@ const CFG = {
     // `noIntercept`: air defense can't touch it
     nuke:    { name: 'Nuclear bomb', range: 220, reload: 90, radius: 16, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { iron: 200, uranium: 50 } },
     // not a weapon you fire: what a warship's reactor or a nuked fusion plant does. `noBlame`: no one started a war by it
-    fusion:  { name: 'Fusion blast', radius: 60, wipe: true, noIntercept: true, noBlame: true },
+    fusion:  { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true },
   },
 
   // Bridges: tile k of water a bridge crosses costs `stone` + `grow` x (k - 1) stone, so a bridge of L tiles costs
@@ -6978,7 +6978,11 @@ function explodeOnce(x, y, m) {
       removeBuilding(i);
     } else if (building[i]) {
       const b = buildingAt(i);
-      if (b.type === 'settlement') damageCity(b, Wp.kill, Wp.hpHit || 0);   // never destroyed: it loses hit points and people
+      if (b.type === 'fusion' && m.w === 'missile') {   // a missile in a fusion plant's lasers: it goes up like a warship's reactor
+        const [fx, fy] = tileCenter(i);
+        later(() => fusionBlast(fx, fy, 'A missile hit a fusion plant: it went up in a'));
+        removeBuilding(i); wrecked++;
+      } else if (b.type === 'settlement') damageCity(b, Wp.kill, Wp.hpHit || 0);   // never destroyed: it loses hit points and people
       else {
         b.dmg = (b.dmg || 0) + Wp.damage;
         b.hitFx = game.time;                       // it shudders where it stands
