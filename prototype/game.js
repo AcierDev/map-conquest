@@ -6223,7 +6223,9 @@ function loadGame(sv) {
   if (tiles === ND) { sv.runs.push(0, N - ND); tiles = N; }   // (saved before the Moon had tiles: its rows are nobody's)
   if (!Number.isFinite(sv.time) || tiles !== N || !sv.countries.length || !Array.isArray(sv.links) || !Array.isArray(sv.buildings) ||
       sv.buildings.some(b => !Array.isArray(b) || !Number.isInteger(b[0]) || b[0] < 0 || b[0] >= N || !CFG.buildings[b[1]])) throw new Error('save does not fit this version');
-  matchMoon(sv.mv);                                // (saved before the Moon's ores moved: its old ones)
+  // (saved before the Moon's ores moved: its old ones. A v2 Moon becomes v3: the same deposits plus the extra
+  // helium-3, laid after them, so nothing already there moves; the host then hands v3 to anyone who joins)
+  matchMoon(sv.mv === 2 ? 3 : sv.mv);
   owner.fill(0); countryOf.fill(-1); aiOf.fill(0); building.fill(0); frontier.clear(); pfront.clear();
   game.buildings = []; game.stations.length = 0; game.ports.length = 0; game.countries = []; game.ownedCount = 0;
   for (const sc of sv.countries) {
