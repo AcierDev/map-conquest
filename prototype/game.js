@@ -12930,6 +12930,10 @@ function noteBuilt(type, i = -1) {
   renderBuildBar();
 }
 // a build card's picture: the Moon one while the bar shows Moon prices (see MOON_CARD), and why a card is no use up there
+// phones: the bar's slots are narrow, so each shows a short name under its icon (PC shows the full one)
+const BAR_SHORT = { cabin: 'Logger', camp: 'Miner', rig: 'Mining rig', solar: 'Solar', burner: 'Burner', nuclear: 'Nuclear', fusion: 'Fusion',
+  turret: 'Turret', airdef: 'Air def.', silo: 'Missile', nuke: 'Nuke silo', extractor: 'Helium-3', pad: 'Launch pad' };
+const barShort = type => BAR_SHORT[type] || CFG.buildings[type].name;
 const cardIcon = (type, moon) => moon && MOON_CARD[type] && SVG[MOON_CARD[type]] || SVG[type];
 const offMoon = (type, moon) => moon && NOT_ON_MOON[type];
 function renderBuildBar() {
@@ -12940,7 +12944,7 @@ function renderBuildBar() {
     const el = document.createElement('div');
     if (!type || !CFG.buildings[type]) {           // nothing built here yet: a slot that opens the build menu
       el.className = 'bbtn empty';
-      el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">+</div><div class="name">Build</div>`;
+      el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">+</div><div class="name">Build</div><div class="sname">Build</div>`;
       el.title = moon ? 'Your latest Moon builds go here' : 'Your latest builds go here';
       el.addEventListener('click', () => toggleBuildMenu(true));
       return wrap.appendChild(el);
@@ -12952,7 +12956,7 @@ function renderBuildBar() {
     const cost = Object.entries(shownCost(type)).map(([r, n]) =>
       `<span data-r="${r}" data-n="${n}">${SVG[RES_ICON[r]]}${n}</span>`).join('');
     el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">${cardIcon(type, moon)}</div>
-      <div class="name">${b.name}</div>${off ? '<div class="cost off">Not on Moon</div>' : `<div class="cost">${cost}</div>`}`;
+      <div class="name">${b.name}</div><div class="sname">${barShort(type)}</div>${off ? '<div class="cost off">Not on Moon</div>' : `<div class="cost">${cost}</div>`}`;
     el.addEventListener('click', e => { if (!touchPick(e) || !isUnlocked(type)) setTool(game.tool === type ? null : type); });
     wrap.appendChild(el);
   });
