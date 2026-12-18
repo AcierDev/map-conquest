@@ -199,7 +199,7 @@ const CFG = {
       // `sink`, `airBrake`: how hard the air slows a fall, and a glide across the ground, at home (strong: re-entry is hot, and the
       // air takes most of the speed off a rocket coming in from space). Touching down faster than `land` is a crash: you have to
       // all but stop. Up to `close` times that shows gold (still a crash, but nearly there), beyond it red.
-      homeG: 1.5, moonG: 0.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } },
+      homeG: 1.5, moonG: 0.5, moonHold: 0.9, holdH: 20, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } },
   // The fusion warship, built at a star dock (see stepDocks). `build`: seconds it takes on full power; `cost`: what it
   // takes in all, paid a slice at a time as it goes up (it waits while the dock's country is short of any of it).
   // `tank`: helium-3 it holds, filled from the country's stock at `refuel` a second, only while it sits on its dock.
@@ -3242,7 +3242,12 @@ function flyStep(s, h, t, tx, ty, tl) {
       if (tl > F.moonG) { s.landed = false; s.vh = 0; }
       else { [s.x, s.y] = gridToWorldAt(s.gx, s.gy, M); s.vx = M.vx; s.vy = M.vy; return null; }
     }
-    const ax = tx * M.c + ty * M.s, ay = -tx * M.s + ty * M.c;         // the push, in the Moon's frame
+    // No air on the Moon to stop you sliding across it, and seen from above every push of the engine is partly sideways.
+    // So low down (under holdH) a burning engine's side jets hold it steady: most of its push lifts, and its speed
+    // across the ground bleeds away, the faster the harder it burns. Higher up it flies freely (to leave over the edge).
+    const low = s.h < F.holdH ? 0.2 + 0.8 * Math.max(0, s.h) / F.holdH : 1;
+    const ax = (tx * M.c + ty * M.s) * low, ay = (-tx * M.s + ty * M.c) * low;   // the push, in the Moon's frame
+    if (tl > 0 && s.h < F.holdH) { const d = Math.exp(-F.moonHold * tl * h); s.gvx *= d; s.gvy *= d; }
     s.gvx += ax * h; s.gvy += ay * h; s.gx += s.gvx * h; s.gy += s.gvy * h;
     s.vh += (tl - F.moonG) * h; s.h += s.vh * h;
     const lx = s.gx - moonGridX, ly = s.gy - moonGridY;
