@@ -2155,20 +2155,27 @@ function aiFire() {
   let yours = null;
   for (const b of game.buildings) {
     const k = aiOf[b.i], def = CFG.buildings[b.type];
-    if (!k || !def.weapon || (b.ready || 0) > game.time) continue;
+    // nations stock only iron and run only the weapons in reloadMult: a captured nuclear silo stays silent
+    if (!k || !A.reloadMult[def.weapon] || (b.ready || 0) > game.time) continue;
     const n = game.nations[k - 1], Wp = CFG.weapons[def.weapon];
     if (!n.alive || (def.weapon === 'missile' && !n.hostile)) continue;
     if ((n.iron || 0) < (shotCost(Wp, b.i).iron || 0)) continue;    // can't afford the shot: same price as yours
-    const bx = b.i % W + 0.5, by = ((b.i / W) | 0) + 0.5;
+    const bx = b.i % W + 0.5, by = ((b.i / W) | 0) + 0.5, side = 'n' + n.id;
     let tgt = null, bd = Wp.range;
-    for (const e of game.expeditions) { const d = Math.hypot(e.x - bx, e.y - by); if (!e.done && d < bd && !truceNP(n.id, e.player ?? 0)) { bd = d; tgt = [e.x, e.y]; } }
+    // the nearest target in range whose blast reaches no one the nation has a truce with
+    const consider = (x, y) => {
+      const d = Math.hypot(x - bx, y - by);
+      if (d >= bd || truceInBlast(x, y, def.weapon, side)) return;
+      bd = d; tgt = [x, y];
+    };
+    for (const e of game.expeditions) if (!e.done && !truceNP(n.id, e.player ?? 0)) consider(e.x, e.y);
     if (!tgt) {
       yours = yours || game.buildings.filter(q => owner[q.i]);
       const shell = def.weapon === 'shell';
-      for (const q of yours) { const d = tileDist(q.i, bx, by); if (d < bd && (!shell || isMilitary(q)) && !truceNP(n.id, owner[q.i] - 1)) { bd = d; tgt = tileCenter(q.i); } }
+      for (const q of yours) if ((!shell || isMilitary(q)) && !truceNP(n.id, owner[q.i] - 1)) consider(...tileCenter(q.i));
       if (!tgt && shell && n.hostile) {           // at war with no weapon of yours in range: it shells your cities' people
-        let bc = Wp.range;
-        for (const q of yours) { const d = tileDist(q.i, bx, by); if (q.type === 'settlement' && d < bc && shellable(q) && !truceNP(n.id, owner[q.i] - 1)) { bc = d; tgt = tileCenter(q.i); } }
+        bd = Wp.range;
+        for (const q of yours) if (q.type === 'settlement' && shellable(q) && !truceNP(n.id, owner[q.i] - 1)) consider(...tileCenter(q.i));
       }
     }
     if (!tgt) continue;
@@ -2996,49 +3003,43 @@ function shipAhead(f, dur) {
   }
   return { x: s.x, y: s.y };
 }
-const AIMED_KIND = b => CFG.buildings[b.type].weapon;
 function fireAtShip(n, kind) {
   const f = game.flights.find(q => q.n === n && q.ship && !q.done);
   if (!f) return toast('That warship is gone');
   if ((f.player ?? 0) === PID) return toast('That is your own warship');
+  const side = 'p' + PID, target = 'p' + (f.player ?? 0);
+  if (inTruce(side, target)) return toast(`Break your truce with ${sideName(target)} before attacking their warship`);
   if (f.over === FLY_MOON) return toast('It is over the Moon: no silo of yours can reach it there');
-  const silos = silosOf(kind);
-  if (!silos.length) return toast(`Build a ${CFG.buildings[AIMED[kind]].name.toLowerCase()} first`);
-  const Wp0 = CFG.weapons[kind];
+  // only silos on Earth: the Moon's grid sits below the disk, so its tile spots aren't where it really is
+  const silos = silosOf(kind).filter(b => !onMoon(b.i)), name = CFG.buildings[AIMED[kind]].name.toLowerCase();
+  if (!silos.length) return toast(`Build a ${name} on Earth first`);
   // Landed, it's an ordinary shot at a spot. Flying, the silo fires an interceptor if the ship is in its reach right now:
   // a fast one (`intercept`) at where the ship will be when it gets there, a few seconds on. Burn hard off that course and it misses.
-  let best = null;
-  const I = CFG.warship.intercept;
-  for (const b of silos) {
-    if ((b.ready || 0) > game.time) continue;
-    const Wp = weaponOf(b), [sx, sy] = tileCenter(b.i), d0 = Math.hypot(f.x - sx, f.y - sy);
-    let p = { x: f.x, y: f.y }, dur = 0;
-    if (f.landed) {
-      for (let k = 0; k < 3; k++) p = shipAhead(f, Math.max(Wp.minDur || 0.6, Math.hypot(p.x - sx, p.y - sy) / Wp.speed));
-      if (Math.hypot(p.x - sx, p.y - sy) > Wp.range) continue;
-    } else {
-      if (d0 > (I.reach[AIMED_KIND(b)] || Wp.range)) continue;
-      for (let k = 0; k < 3; k++) { dur = clamp(Math.hypot(p.x - sx, p.y - sy) / I.speed, I.min[AIMED_KIND(b)] || 2.5, I.max); p = shipAhead(f, dur); }
-    }
-    if (!best || d0 < best.d) best = { b, Wp, p, d: d0, dur };
+  const Wp = CFG.weapons[kind], I = CFG.warship.intercept, range = f.landed ? Wp.range : I.reach[kind] || Wp.range;
+  const byDistance = silos.map(b => { const [sx, sy] = tileCenter(b.i); return { b, sx, sy, d: Math.hypot(f.x - sx, f.y - sy) }; })
+    .sort((a, b) => a.d - b.d);
+  const inRange = byDistance.filter(o => o.d <= range);
+  if (!inRange.length) return toast(`Out of range: Warship ${f.sn} is ${Math.round(byDistance[0].d)} tiles from your nearest ${name}, which reaches ${range} at a warship. Fire when it passes closer`);
+  const best = preferStocked(inRange.filter(o => (o.b.ready || 0) <= game.time));
+  if (!best) return toast(`Reloading: ${Math.ceil(Math.min(...inRange.map(o => o.b.ready)) - game.time)}s`);
+  const { b, sx, sy } = best;
+  let p = { x: f.x, y: f.y }, dur = 0;
+  if (!f.landed) for (let k = 0; k < 3; k++) { dur = clamp(Math.hypot(p.x - sx, p.y - sy) / I.speed, I.min[kind] || 2.5, I.max); p = shipAhead(f, dur); }
+  if (Math.hypot(p.x - DISK.cx, p.y - DISK.cy) < DISK.R - 1) {   // over the world: the blast lands there too
+    const partner = truceInBlast(p.x, p.y, kind, side);
+    if (partner) return toast(`That would hit ${sideName(partner)}: break the truce first`);
   }
-  if (!best) {
-    const wait = silos.filter(b => (b.ready || 0) > game.time);
-    if (wait.length === silos.length) return toast(`Reloading: ${Math.ceil(Math.min(...wait.map(b => b.ready)) - game.time)}s`);
-    const near = Math.min(...silos.map(b => Math.hypot(f.x - tileCenter(b.i)[0], f.y - tileCenter(b.i)[1])));
-    return toast(`Out of range: Warship ${f.sn} is ${Math.round(near)} tiles from your nearest ${CFG.buildings[AIMED[kind]].name.toLowerCase()}, which reaches ${f.landed ? Wp0.range : I.reach[kind] || Wp0.range} at a warship. Fire when it passes closer`);
-  }
-  const s = best.b, C = countryAt(s.i), price = shotCost(best.Wp, s.i), miss = missingFor(price, C);
-  if (miss) return askFor(C, price, best.Wp.name.toLowerCase(), tileCenter(s.i));
+  const C = countryAt(b.i), price = shotCost(Wp, b.i);
+  if (missingFor(price, C)) return askFor(C, price, Wp.name.toLowerCase(), [sx, sy]);
   for (const [r, k] of Object.entries(price)) C.res[r] -= k;
-  s.rd = best.Wp.reload / (CFG.buildings[s.type].use ? Math.max(0.25, C.sat) : 1);
-  s.ready = game.time + s.rd; s.shots = (s.shots || 0) + 1;
-  launchShot(s, best.p.x, best.p.y, CFG.buildings[s.type].weapon);
+  b.rd = Wp.reload / (CFG.buildings[b.type].use ? Math.max(0.25, C.sat) : 1);
+  b.ready = game.time + b.rd; b.shots = (b.shots || 0) + 1;
+  launchShot(b, p.x, p.y, kind);
   const m = game.missiles[game.missiles.length - 1];
   m.ship = f.n;
-  if (best.dur) m.dur = best.dur;                  // (an interceptor: there in a few seconds)
-  toast(`${best.Wp.name} fired at Warship ${f.sn}: it hits${best.dur ? ` in ${best.dur.toFixed(1)}s` : ''} if the ship keeps its course`, { at: [best.p.x, best.p.y] });
-  tell(f.player ?? 0, `A ${best.Wp.name.toLowerCase()} is flying at Warship ${f.sn}${best.dur ? `, there in ${best.dur.toFixed(1)}s` : ''}! Burn the engine or turn to dodge it.`, { alert: true });
+  if (dur) m.dur = dur;                            // (an interceptor: there in a few seconds)
+  toast(`${Wp.name} fired at Warship ${f.sn}: it hits${dur ? ` in ${dur.toFixed(1)}s` : ''} if the ship keeps its course`, { at: [p.x, p.y] });
+  tell(f.player ?? 0, `A ${Wp.name.toLowerCase()} is flying at Warship ${f.sn}${dur ? `, there in ${dur.toFixed(1)}s` : ''}! Burn the engine or turn to dodge it.`, { alert: true });
 }
 // A shot at a warship reaching its spot. Over the world, it's an ordinary blast there (and catches the ship if it's
 // still there: see explode). Out in space: a hit if the ship is within reach of the burst, else a miss in empty sky.
@@ -3047,7 +3048,7 @@ function shotInSpace(m) {
   const f = game.flights.find(q => q.n === m.ship && !q.done), reach = LZ().hitR[m.w] || 4;
   const hit = f && f.over !== FLY_MOON && Math.hypot(f.x - m.x1, f.y - m.y1) <= reach;
   game.blasts.push({ x: m.x1, y: m.y1, t: 0, R: m.w === 'nuke' ? 9 : 3, life: m.w === 'nuke' ? 2 : 1.1, big: true, air: true, seed: (m.x1 * 31 + m.y1 * 17) | 0 });
-  const shooter = owner[idx(Math.floor(m.x0), Math.floor(m.y0))] - 1;
+  const shooter = shotPlayer(m);
   if (hit) {
     const was = boomQ; boomQ = [];
     try { shipHit(f, m.w); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
@@ -4965,21 +4966,23 @@ function checkAwaiting() {
 }
 
 // which of your countries is closest to a spot (measured to its border)
+// (the frontier holds every player's border; pfront the borders between players. A push starts at your nearest one
+// on the same world as the spot, so a Moon colony never sends troops to Earth or back; none there: no country)
 function nearestCountryTo(tx, ty) {
-  let best = -1, bd = Infinity;
-  for (const i of frontier) {
-    const d = (i % W - tx) ** 2 + (((i / W) | 0) - ty) ** 2;
-    if (d < bd) { bd = d; best = i; }
-  }
-  if (best >= 0) {
-    const x = best % W, y = (best / W) | 0;
+  const moon = onMoon(idx(tx, ty));
+  let country = null, tile = -1, bd = Infinity;
+  for (const edge of [frontier, pfront]) for (const i of edge) {
+    if (isMine(i) || onMoon(i) !== moon) continue;
+    const x = i % W, y = (i / W) | 0, d = (x - tx) ** 2 + (y - ty) ** 2;
+    if (d >= bd) continue;
     for (const [dx, dy] of DIRS4) {
       const nx = x + dx, ny = y + dy;
-      if (inb(nx, ny) && isMine(idx(nx, ny))) { const c = countryAt(idx(nx, ny)); if (c) return { country: c, tile: best }; }
+      if (!inb(nx, ny) || !isMine(idx(nx, ny))) continue;
+      const c = countryAt(idx(nx, ny));
+      if (c) { country = c; tile = i; bd = d; break; }
     }
   }
-  const own = PID === ME && !NET.on ? activeCountry() : game.countries.find(c => c.alive && c.player === PID);
-  return { country: own, tile: best >= 0 ? best : idx(spawn.x, spawn.y) };
+  return { country, tile };
 }
 
 // ---------- unlocks: your empire's peak population opens up new buildings ----------
@@ -5342,16 +5345,18 @@ const pctNow = () => cmdPct ?? game.sendPct;
 const sendFrom = (C, pct = pctNow()) => Math.floor((C ? freePeople(C) : 0) * pct / 100);
 
 function startPush(tx, ty, pct = pctNow()) {
-  const b = biome[idx(tx, ty)];
+  if (!Number.isInteger(tx) || !Number.isInteger(ty) || !inb(tx, ty)) return;
+  const target = idx(tx, ty), b = biome[target];
   if (b === OCEAN) return toast(`Can't expand into water. Build a port and launch a boat from it.`);
   if (b === WALL || b === VOID) return toast('Nothing to claim there: that is the edge of the world.');
-  if (!frontier.size) return toast('Nowhere left to expand');
-  const { country: src } = nearestCountryTo(tx, ty);
-  if (!src) return;
+  if (truceAt(target, PID)) return toast(`You have a truce with ${sideName(rivalAt(target, PID))}: break it first to attack`);
+  const { country: src, tile } = nearestCountryTo(tx, ty);
+  if (!src) return toast('No border of yours to expand from on this world');
   const n = sendFrom(src, pct);
   if (n < 1) return toast(`${src.short} doesn't have enough people. Wait for them to regrow.`);
   src.people -= n;
-  game.pushes.push({ id: pushId++, country: src.id, tx, ty, budget: n, start: n, work: 0, mx: null, my: null, lx: null, ly: null });
+  const [lx, ly] = tileCenter(tile);
+  game.pushes.push({ id: pushId++, country: src.id, tx, ty, budget: n, start: n, work: 0, mx: null, my: null, lx, ly });
 }
 
 // stop every advance of yours: the people not used up yet walk back home and count as free again
@@ -5370,7 +5375,7 @@ const myPushes = () => game.pushes.some(p => !p.done && liveCountry(p.country)?.
 
 function stepPush(p, dt) {
   const owner0 = liveCountry(p.country);           // follow merges
-  if (!owner0) { p.done = true; return; }
+  if (!owner0 || truceAt(idx(p.tx, p.ty), owner0.player)) { p.done = true; return; }   // (a truce since: the push stops)
   const cid = p.country = owner0.id;
   p.work += CFG.pushWorkPerSec(p.budget) * dt;
   const grassCost = CFG.tileCost.grass;
@@ -5379,11 +5384,15 @@ function stepPush(p, dt) {
   // Inside the band, pick randomly (preferring tiles already hugged by territory),
   // so the border advances as a wide, slightly ragged front instead of a spike.
   let minD = Infinity;
+  const band = 4 + Math.sqrt(p.start) * 1.3;
   const mine = [], me1 = owner0.player + 1;
   for (const i of pfront) if (!owner[i]) pfront.delete(i);   // (stale: no one's now. Our own border tiles stay: they're where the other player pushes into us)
-  for (const i of [...frontier, ...pfront]) {
+  // (same order as before without copying both sets each step; a tile already further than the band in x or y
+  // can never make the front, since the closest distance only shrinks)
+  for (const edge of [frontier, pfront]) for (const i of edge) {
     if (owner[i] === me1) continue;
     const x = i % W, y = (i / W) | 0;
+    if (Math.abs(x - p.tx) > minD + band || Math.abs(y - p.ty) > minD + band) continue;
     let on = 0, ours = false;
     for (const [dx, dy] of DIRS4) {
       const nx = x + dx, ny = y + dy;
@@ -5396,9 +5405,8 @@ function stepPush(p, dt) {
     mine.push({ i, d, on });
     if (d < minD) minD = d;
   }
-  const band = 4 + Math.sqrt(p.start) * 1.3;
   const cands = [];
-  for (const m of mine) if (m.d <= minD + band) cands.push({ i: m.i, s: (m.d - minD) / band * 1.2 - m.on * 0.45 + pushRand() });
+  for (const m of mine) if (m.d <= minD + band && !truceAt(m.i, owner0.player)) cands.push({ i: m.i, s: (m.d - minD) / band * 1.2 - m.on * 0.45 + pushRand() });
   cands.sort((a, b) => a.s - b.s);
   const cities = allCities(), fought = new Set(), guns = turretsNow(), slow = CFG.turret.slow;
   let guarded = 0;
@@ -5407,7 +5415,6 @@ function stepPush(p, dt) {
   logFront(p, false);                              // (screen only: the glow along the land it takes)
   for (const c of cands) {
     if (owner[c.i] === me1) continue;             // (another player's land can be taken: that's war between you)
-    if (truceAt(c.i, owner0.player)) continue;     // (but not the land of anyone you have a truce with)
     // inside a city's zone: its people stand in the way, and fall one for one with your troops until none are left
     const g = guardAt(c.i, cid + 1, cities);
     if (g) {
@@ -5446,7 +5453,8 @@ function stepPush(p, dt) {
     for (const t of took) { const d = (t % W - ax) ** 2 + (((t / W) | 0) - ay) ** 2; if (d < bd) { bd = d; best = t; } }
     p.lx = best % W + 0.5; p.ly = ((best / W) | 0) + 0.5;
   }
-  const cheapest = cands.length ? Math.min(...cands.slice(0, 40).map(c => tileCost(c.i))) : Infinity;
+  let cheapest = Infinity;
+  for (let j = 0; j < Math.min(cands.length, 40); j++) cheapest = Math.min(cheapest, tileCost(cands[j].i));
   if (!cands.length || p.budget < 0.5 || (!guarded && p.budget < Math.max(cheapest, grassCost))) p.done = true;
 }
 
@@ -5517,6 +5525,7 @@ function launchExpedition(tx, ty) {
   const t = idx(tx, ty);
   if (owner[t] || !isLand(t) || aiOf[t]) return;
   const src = activeCountry() || nearestCountryTo(tx, ty).country;
+  if (!src) return;
   const tile = borderTileOf(src, tx, ty);
   const n = sendFrom(src);
   if (n < 2) return;
@@ -6317,7 +6326,8 @@ function launchState() {
   const c = aimCentre(), sh = shipAt(...aimScreen(), 1.6);
   if (sh) return { c, ok: true, inR: true, msg: `Warship ${sh.sn} in the crosshair: Fire leads it`, btn: 'Fire', ship: sh };
   if (!inb(c.x, c.y)) return { c, ok: false, inR: false, msg: 'Off the map', btn: 'Fire' };
-  if (truceAt(idx(c.x, c.y), ME)) return { c, ok: false, inR: false, msg: `Truce with ${sideName(rivalAt(idx(c.x, c.y)))}: break it first to attack`, btn: 'Truce' };
+  const partner = truceInBlast(c.x, c.y, 'missile', 'p' + ME);
+  if (partner) return { c, ok: false, inR: false, msg: `Truce with ${sideName(partner)}: break it first to attack`, btn: 'Truce' };
   const { inR, ready } = pickWeapon(c.x, c.y, 'missile');
   if (!inR.length) return { c, ok: false, inR: false, msg: `Out of range: silos reach ${CFG.weapons.missile.range} tiles`, btn: 'Out of range' };
   const o = ready || inR[0], C = countryAt(o.b.i), cost = Object.entries(shotCost(o.Wp, o.b.i));
@@ -6353,7 +6363,7 @@ $('launchdone').addEventListener('click', () => setAiming(false));
 function drawMyTargets(z) {
   const R = CFG.weapons.missile.radius, spots = [];
   for (const m of game.missiles) {
-    if (m.done || m.ai >= 0 || m.w !== 'missile' || owner[idx(Math.floor(m.x0), Math.floor(m.y0))] !== ME + 1) continue;
+    if (m.done || m.ai >= 0 || m.w !== 'missile' || shotPlayer(m) !== ME) continue;
     const sp = spots.find(q => Math.hypot(q.x - m.x1, q.y - m.y1) <= R);
     if (sp) sp.n++; else spots.push({ x: m.x1, y: m.y1, n: 1 });
   }
@@ -6375,22 +6385,27 @@ function drawMyTargets(z) {
 }
 // F / K: start aiming that weapon, switch to it, or stop if you're already aiming it
 const toggleAim = kind => setAiming(!(game.aiming && (game.aimKind || 'missile') === kind), kind);
-// which of your weapons would fire at a spot: the lightest one in range that's loaded
+const stockedSilo = b => !missingFor(shotCost(weaponOf(b), b.i), countryAt(b.i));
+// of the loaded ones, the first that can pay for its shot; if none can, the first (it asks for supplies)
+const preferStocked = loaded => loaded.find(o => stockedSilo(o.b)) || loaded[0];
+// which of your weapons would fire at a spot: the lightest one in range that's loaded (and stocked, if one is)
 function pickWeapon(tx, ty, kind) {
   const inR = silosOf(kind).map(b => ({ b, Wp: weaponOf(b), d: tileDist(b.i, tx, ty) })).filter(o => o.d <= o.Wp.range)
     .sort((p, q) => p.Wp.range - q.Wp.range || p.d - q.d);
-  return { inR, ready: inR.find(o => (o.b.ready || 0) <= game.time) };
+  return { inR, ready: preferStocked(inR.filter(o => (o.b.ready || 0) <= game.time)) };
 }
 // Air defense: a shot in the back half of its flight is knocked down by the other side's air defense, if one covers
 // its target, is loaded and can pay. It bursts in the air and does nothing.
 function tryIntercept(m) {
   if (CFG.weapons[m.w].noIntercept) return;
-  const A = CFG.airDefense, byYou = m.ai < 0, tx = Math.floor(m.x1), ty = Math.floor(m.y1);
+  const A = CFG.airDefense, shooter = shotPlayer(m), tx = Math.floor(m.x1), ty = Math.floor(m.y1);
   for (const b of game.buildings) {
     if (b.type !== 'airdef' || (b.ready || 0) > game.time) continue;
-    if (byYou ? !aiOf[b.i] : !owner[b.i]) continue;               // only the side being shot at defends
+    // a nation's battery stops players' shots; a player's stops nations' and other players' (never its own player's,
+    // even if the launcher changed hands while the shot was in the air)
+    if (aiOf[b.i] ? m.ai >= 0 : !owner[b.i] || owner[b.i] === shooter + 1) continue;
     if (tileDist(b.i, tx, ty) > A.range) continue;
-    if (byYou) {
+    if (aiOf[b.i]) {
       const n = game.nations[aiOf[b.i] - 1];
       if ((n.iron || 0) < A.cost.iron) continue;
       n.iron -= A.cost.iron; b.rd = A.reload;
@@ -6405,7 +6420,8 @@ function tryIntercept(m) {
     const air = { s: f.s, H: f.H };                // how high up it was
     game.blasts.push({ x: gx, y: gy, t: 0, R: 0.4, life: 0.8, big: false, seed: (gx * 13 + gy * 7) | 0, air });
     game.tracers.push({ x0: b.i % W + 0.5, y0: ((b.i / W) | 0) + 0.5, x1: gx, y1: gy, air, t: 0 });
-    floatText(gx, gy - 2.5, byYou ? 'Shot down' : 'Intercepted', byYou ? '#ff7a6b' : '#7bd389');
+    const defending = owner[b.i] === ME + 1;
+    floatText(gx, gy - 2.5, defending ? 'Intercepted' : 'Shot down', defending ? '#7bd389' : '#ff7a6b');
     m.done = true;
     return;
   }
@@ -6426,6 +6442,7 @@ function yourMortars() {
     for (const q of theirs) {
       if (aiOf[q.i] ? truceNP(aiOf[q.i] - 1, C.player) : owner[q.i] - 1 === C.player || !game.pwar[tkey('p' + C.player, 'p' + (owner[q.i] - 1))] || inTruce('p' + C.player, 'p' + (owner[q.i] - 1))) continue;   // a truce, or a player you're not at war with: hold fire
       const d = tileDist(q.i, bx, by);
+      if (d <= Wp.range && truceInBlast(...tileCenter(q.i), 'shell', 'p' + C.player)) continue;
       if (q.type === 'settlement') { if (d <= bestC && shellable(q)) { bestC = d; city = q; } }
       else if (d <= best) { best = d; tgt = q; }
     }
@@ -6509,10 +6526,13 @@ function upgradeTurret(b) {
   ringBurst(x, y, nx.range, '#f2c14e');
   floatText(x, y - 2, `Now a ${nx.name}: ${nx.kills} soldiers a second, ${nx.range} tiles`, '#f2c14e');
 }
+// who fired a shot: its launcher's player when it went up (kept even if the launcher's tile is lost); -1 for a nation's.
+// (Shots saved before this was kept fall back to whoever owns the launch tile.)
+const shotPlayer = m => m.ai >= 0 ? -1 : m.player ?? (owner[idx(Math.floor(m.x0), Math.floor(m.y0))] - 1);
 function launchShot(b, x1, y1, w, nation = null) {
   const Wp = CFG.weapons[w], [x0, y0] = tileCenter(b.i);
   b.aim = [x1, y1]; b.fire = game.time;            // a mortar's tube swings to face it (drawDefence)
-  game.missiles.push({ x0, y0, x1, y1, t: 0, dur: Math.max(Wp.minDur || 0.6, Math.hypot(x1 - x0, y1 - y0) / Wp.speed), w, ai: nation ? nation.id : -1 });
+  game.missiles.push({ x0, y0, x1, y1, t: 0, dur: Math.max(Wp.minDur || 0.6, Math.hypot(x1 - x0, y1 - y0) / Wp.speed), w, ai: nation ? nation.id : -1, player: owner[b.i] - 1 });
   // the launch kicks up smoke round the launcher: a big billow under a missile, a puff from a mortar's tube
   const big = isRocketShot(w), n = big ? (w === 'nuke' ? 24 : 12) : 4, seed = (x0 * 31 + y0 * 17 + game.time * 7) | 0;
   for (let j = 0; j < n; j++) {
@@ -6543,7 +6563,8 @@ function addSmoke(x, y, s, H, big, o = {}) {
 }
 function fireMissile(tx, ty, kind = 'missile') {
   if (!AIMED[kind]) return;
-  if (inb(tx, ty) && truceAt(idx(tx, ty), PID)) return toast(`You have a truce with ${sideName(rivalAt(idx(tx, ty), PID))}: break it first to attack`);
+  const partner = truceInBlast(tx, ty, kind, 'p' + PID);
+  if (partner) return toast(`You have a truce with ${sideName(partner)}: break it first to attack`);
   const { inR, ready } = pickWeapon(tx, ty, kind);
   if (!inR.length) return toast(`Out of range: ${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles`);
   if (!ready) return toast(`Reloading: ${Math.ceil(Math.min(...inR.map(o => o.b.ready)) - game.time)}s`);
@@ -6596,15 +6617,30 @@ function explode(x, y, m) {
   const was = boomQ; boomQ = [];
   try { explodeOnce(x, y, m); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
 }
+// The tiles a blast covers. The truce check at launch uses the same footprint as the impact, so aiming just
+// outside a truce partner's border can't hit their land. (Shots already in the air still land.)
+function* blastTiles(cx, cy, Wp) {
+  const R = Wp.radius, reach = Wp.wipe ? blastReach(R) : Math.ceil(R);
+  for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
+    if (!inb(cx + dx, cy + dy)) continue;
+    if (Wp.wipe ? inBlast(cx, cy, R, dx, dy) : dx * dx + dy * dy <= R * R + 0.5) yield idx(cx + dx, cy + dy);
+  }
+}
+// a side (other than `side` itself) that `side` has a truce with, with land in the blast of weapon w at x, y (or null)
+function truceInBlast(x, y, w, side) {
+  if (!game.truces.length) return null;
+  for (const i of blastTiles(Math.floor(x), Math.floor(y), CFG.weapons[w])) {
+    const holder = rivalAt(i, -1);                 // every player's land, this screen's too
+    if (holder && holder !== side && inTruce(side, holder)) return holder;
+  }
+  return null;
+}
 function explodeOnce(x, y, m) {
   const Wp = CFG.weapons[m.w], R = Wp.radius, cx = Math.floor(x), cy = Math.floor(y), before = everyone();
   const foe = m.ai >= 0 ? game.nations[m.ai] : null;
   const hit = new Map();                           // nation or country -> tiles hit
   let wrecked = 0, damaged = 0, citiesGone = 0;
-  const reach = Wp.wipe ? blastReach(R) : Math.ceil(R);
-  for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
-    if (!(Wp.wipe ? inBlast(cx, cy, R, dx, dy) : dx * dx + dy * dy <= R * R + 0.5) || !inb(cx + dx, cy + dy)) continue;
-    const i = idx(cx + dx, cy + dy);
+  for (const i of blastTiles(cx, cy, Wp)) {
     if (building[i] && Wp.wipe) {                  // a nuclear bomb: everything here is gone, cities and their people too
       const b = buildingAt(i);
       if (b.type === 'settlement') { hurtCity(b, b.pop || 0); citiesGone++; } else wrecked++;
@@ -6622,7 +6658,7 @@ function explodeOnce(x, y, m) {
     const who = nationAt(i) || countryAt(i);
     if (who) hit.set(who, (hit.get(who) || 0) + 1);
   }
-  if (!foe && !Wp.noBlame) for (const who of hit.keys()) if (who.col) provoke(who, owner[idx(Math.floor(m.x0), Math.floor(m.y0))] - 1);   // you shelled a nation: that's war
+  if (!foe && !Wp.noBlame) for (const who of hit.keys()) if (who.col) provoke(who, shotPlayer(m));   // you shelled a nation: that's war
   // a warship over the world (landed or flying low) caught in it: a nuke or fusion blast destroys it, a missile damages it
   let caught = 0;
   for (const f of game.flights) {
@@ -13353,7 +13389,7 @@ function drawMissiles(z) {
     const [tx, ty] = toScreen(m.x1, m.y1), rr = Math.max(7, Wp.radius * z), foe = m.ai >= 0;
     const blink = mt > 0.8 && Math.floor(game.time * 8) % 2 === 0;
     if (nuke) drawNukeWarning(m, mt, tx, ty, z);   // a nuke: hazard ring, quickening pulse, countdown
-    else if (m.w === 'missile' && !foe && owner[idx(Math.floor(m.x0), Math.floor(m.y0))] === ME + 1) {}   // yours: drawMyTargets marks it
+    else if (m.w === 'missile' && !foe && shotPlayer(m) === ME) {}   // yours: drawMyTargets marks it
     else {
       ctx.lineWidth = blink ? 2.5 : 1.5; ctx.strokeStyle = foe ? 'rgba(255,90,70,0.95)' : 'rgba(255,122,107,0.7)';
       ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(tx, ty, rr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
