@@ -1743,7 +1743,8 @@ function recomputeNations() {
   for (const n of game.nations) {
     if (n.tiles) { n.lx = n.sx / n.tiles + 0.5; n.ly = n.sy / n.tiles + 0.5; }
     n.people = Math.min(n.people, n.cap);          // lost land or settlements: the people who lived there are gone
-    if (n.alive && !n.tiles) { n.alive = false; n.people = 0; }
+    // (a nation with no land or no city left is wiped out by checkEliminations on the next step, which clears what's
+    // left of it and tells everyone: it isn't just marked dead here, or its leftovers would stay on the map)
   }
 }
 const nationAt = i => (aiOf[i] ? game.nations[aiOf[i] - 1] : null);
@@ -1752,23 +1753,65 @@ const nationAt = i => (aiOf[i] ? game.nations[aiOf[i] - 1] : null);
 // Checked every step, inside the shared sim, so every screen drops the same empire at the same moment (and a world
 // saved with a dead empire's land still lying about cleans itself up on its first step). Settlements of every size
 // count, on the disk, on other worlds and on the Moon; space stations, vehicles and rockets don't keep an empire alive.
+// People live in settlements, so:
+// - an AI nation with no city, or no people left (and no soldiers out to come home), is wiped out: land, buildings,
+//   raids, name and all;
+// - a player's country with no settlement of its own has nowhere for its people to live: they're gone, and so is the
+//   country (its land goes back to free land). The player plays on with their other countries; if that was their
+//   last settlement anywhere, they're eliminated.
 function checkEliminations() {
   if (!game.started) return;
-  const natCity = new Uint8Array(game.nations.length), pCity = [];
+  const natCity = new Uint8Array(game.nations.length), pCity = [], cCity = new Uint8Array(game.countries.length);
   for (const b of game.buildings) {
     if (b.type !== 'settlement') continue;
     if (aiOf[b.i]) natCity[aiOf[b.i] - 1] = 1;
-    else if (owner[b.i]) pCity[owner[b.i] - 1] = 1;
+    else if (owner[b.i]) { pCity[owner[b.i] - 1] = 1; const c = countryAt(b.i); if (c) cCity[c.id] = 1; }
   }
-  for (const n of game.nations) if (n.alive && !natCity[n.id]) eliminate(n, -1);
+  for (const n of game.nations) {
+    if (!n.alive) { if (n.tiles > 0) eliminate(n, -1, true); continue; }   // (marked dead with land still lying about: clear it)
+    if (!natCity[n.id] || !n.tiles || (n.people < 0.5 && !game.raids.some(r => r.n === n.id && !r.done && r.budget > 0))) eliminate(n, -1);
+  }
   const out = new Set();
   for (const c of game.countries) if (c.alive && c.tiles && !pCity[c.player]) out.add(c.player);
   for (const p of [...out].sort((a, b) => a - b)) eliminate(null, p);
+  // (only once the countries are counted again: while netDirty, a piece cut off may still be filed under its old country)
+  if (!game.netDirty) for (const c of game.countries) if (c.alive && c.tiles && !cCity[c.id]) abandonCountry(c);
+}
+// A player's country with no settlement left: its people had nowhere to live and are gone, troops out on its pushes
+// disband, and its land, with everything built on it, goes back to being free land. Shots in the air still land.
+function abandonCountry(c) {
+  const tiles = [];
+  let sx = 0, sy = 0;
+  for (let i = 0; i < N; i++) if (owner[i] && countryOf[i] === c.id) { tiles.push(i); sx += i % W; sy += (i / W) | 0; }
+  const at = tiles.length ? [sx / tiles.length + 0.5, sy / tiles.length + 0.5] : [c.lx, c.ly];
+  const lost = Math.round(c.people);
+  for (const i of tiles) { owner[i] = 0; countryOf[i] = -1; game.ownedCount--; }   // (the land first: see eliminate)
+  for (const i of tiles) if (building[i]) removeBuilding(i);
+  for (const w of game.pushes) if (liveCountry(w.country) === c) { w.budget = 0; w.done = true; }
+  game.routes = game.routes.filter(r => liveCountry(r.colony) !== c);
+  c.alive = false; c.people = 0;
+  if (game.active === c.id) { const o = myCountries(c.player)[0]; if (o) game.active = o.id; }
+  rebuildFrontiers();
+  for (const i of tiles) {                         // the freed land and the borders around it
+    const x = i % W, y = (i / W) | 0;
+    paintTerr(i);
+    for (const [dx, dy] of DIRS4) {
+      if (!inb(x + dx, y + dy)) continue;
+      const k = idx(x + dx, y + dy);
+      if (owner[k] || aiOf[k]) paintTerr(k);
+    }
+  }
+  buildFronts();
+  const p = c.player;
+  asPlayer(SYS, () => toast(p === ME ? `${c.full} lost its last settlement: its ${fmtNum(lost)} people had nowhere to live, and its land is free again`
+    : `${Cap(playerName(p))}'s ${c.full} lost its last settlement and is gone: its land is free for the taking`, p === ME ? { alert: true, at } : { good: true, at }));
+  recomputeNetwork();
+  game.landDirty = game.bldDirty = true;
 }
 // An eliminated empire's land goes back to being free land, and everything on it is gone: its buildings, its
 // rail lines and sea lanes, its vehicles on the road and at sea, its soldiers on the march, its rockets and its
 // space stations. (Shots already in the air still land.) Its truces end by themselves (see stepTruces).
-function eliminate(n, p) {
+function eliminate(n, p, quiet = false) {
   const mine = n ? i => aiOf[i] === n.id + 1 : i => owner[i] === p + 1;
   const tiles = [];
   let sx = 0, sy = 0;
@@ -1804,7 +1847,7 @@ function eliminate(n, p) {
   }
   scanNationTiles(); buildFronts(); recomputeNations();
   const name = n ? n.full : playerName(p);
-  if (n || p !== ME) asPlayer(SYS, () => toast(`${Cap(name)} ${n ? 'has been wiped out' : 'was eliminated'}: ${n ? 'its' : 'their'} land is free for the taking`, { good: true, at }));
+  if (!quiet && (n || p !== ME)) asPlayer(SYS, () => toast(`${Cap(name)} ${n ? 'has been wiped out: its people are gone, and its' : 'was eliminated: their'} land is free for the taking`, { good: true, at }));
   recomputeNetwork();                              // the player's countries have no land left: they're gone (and if it's you, you're out)
   game.landDirty = game.bldDirty = true;
 }
@@ -5701,6 +5744,12 @@ function arriveAs(e) {
     if (d >= sd || !inb(x, y)) continue;
     const t = idx(x, y);
     if (owner[t] && countryOf[t] === col.id && depositOf[t] < 0 && !building[t]) { site = t; sd = d; }
+  }
+  if (site < 0) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {   // all ore: then on the ore (it isn't worked there)
+    const x = cx + dx, y = cy + dy, d = dx * dx + dy * dy;
+    if (d >= sd || !inb(x, y)) continue;
+    const t = idx(x, y);
+    if (owner[t] && countryOf[t] === col.id && !building[t]) { site = t; sd = d; }
   }
   if (site >= 0) { placeBuilding(site, 'settlement'); popIn(site); }
   recomputeNetwork();
