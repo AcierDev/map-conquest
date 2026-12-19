@@ -10993,38 +10993,37 @@ function siloGroups(z) {
   G.zb = zb; G.sig = sig; G.at = now; G.list = list;
   return list;
 }
-// Your buildings short of power: a little bolt badge at the top-left of each (clear of the hit-point bars, which sit
-// above, and their numbers, to the right). Amber: getting some of what it needs. Red, crossed out and softly pulsing:
-// next to nothing. Machines only up close; cities from the middle view. Drawing only.
+// Your buildings short of power: a big lightning bolt standing on top of each machine (and beside each city's tower),
+// so a new player can't miss it. Amber: getting some of the power it needs. Red, softly pulsing and bobbing: next to
+// none. Shown from the middle view in. Drawing only.
 function drawLowPower(z) {
   if (z < CFG.cityZoom * 0.5) return;
-  const pulse = 0.8 + 0.2 * Math.sin(performance.now() / 260);
+  const t = performance.now() / 1000, beat = 0.5 + 0.5 * Math.sin(t * 5);
   for (const b of game.buildings) {
     const city = b.type === 'settlement';
-    if (!city && (!(CFG.buildings[b.type]?.use > 0) || z < CFG.cityZoom * 0.8)) continue;
+    if (!city && !(CFG.buildings[b.type]?.use > 0)) continue;
     if (!owner[b.i]) continue;
     const c = countryAt(b.i);
     if (!c || c.player !== ME) continue;
     const L = lowPowerOf(b, c);
     if (!L) continue;
     const [cx, cy] = toScreen(...tileCenter(b.i));
-    const lvl = city ? cityLevel(b) : 0, r = city ? clamp(z * 0.3, 7, 15) : clamp(z * 0.22, 6, 12);
-    const sx = cx - (city ? Math.max(11, z * (0.75 + lvl * 0.12)) : Math.max(8, z * spriteTiles(b.type) * 0.42));
-    const sy = cy - (city ? Math.max(9, z * (1 + lvl * 0.12)) : Math.max(7, z * spriteTiles(b.type) * 0.45));
-    if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
-    const red = L.f < 0.05, col = red ? '#fff4f2' : '#f2c14e';
-    ctx.save(); ctx.translate(sx, sy); ctx.globalAlpha = red ? pulse : 1;
-    ctx.fillStyle = 'rgba(12,16,24,0.92)'; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = red ? '#e5392c' : 'rgba(12,16,24,0.92)'; ctx.beginPath(); ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2); ctx.fill();
-    if (!red) { ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, r * 0.16); ctx.beginPath(); ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2); ctx.stroke(); }
-    const k = r * 0.62;                            // the bolt
-    ctx.fillStyle = col; ctx.beginPath();
-    ctx.moveTo(0.2 * k, -1 * k); ctx.lineTo(-0.55 * k, 0.15 * k); ctx.lineTo(-0.05 * k, 0.15 * k);
-    ctx.lineTo(-0.25 * k, 1 * k); ctx.lineTo(0.55 * k, -0.2 * k); ctx.lineTo(0.05 * k, -0.2 * k); ctx.closePath(); ctx.fill();
-    if (red) {                                     // no power: crossed out
-      ctx.strokeStyle = '#e5392c'; ctx.lineWidth = r * 0.36; ctx.beginPath(); ctx.moveTo(-r * 0.55, -r * 0.55); ctx.lineTo(r * 0.55, r * 0.55); ctx.stroke();
-      ctx.strokeStyle = col; ctx.lineWidth = r * 0.14; ctx.stroke();
-    }
+    const red = L.f < 0.05, h = city ? clamp(z * 0.9, 20, 40) : clamp(z * 1.25, 26, 56);
+    const sx = city ? cx - Math.max(12, z * (0.75 + cityLevel(b) * 0.12)) : cx;
+    // a machine's bolt stands on its roof, or on its hit-point bar when that shows
+    const foot = b.dmg && z >= CFG.cityZoom ? z * 0.95 + 4 : z * spriteTiles(b.type) * 0.45;
+    const sy = (city ? cy - Math.max(9, z * (0.9 + cityLevel(b) * 0.12)) : cy - foot - h * 0.5)
+      - (red ? beat * h * 0.08 : 0);              // red: a little bob
+    if (sx < -h || sy < -h || sx > cw + h || sy > ch + h) continue;
+    const k = h / 2 * (red ? 1 + beat * 0.08 : 1), col = red ? '#ff3b30' : '#ffc233';
+    ctx.save(); ctx.translate(sx, sy);
+    ctx.beginPath();                               // the bolt
+    ctx.moveTo(0.22 * k, -1 * k); ctx.lineTo(-0.62 * k, 0.12 * k); ctx.lineTo(-0.06 * k, 0.12 * k);
+    ctx.lineTo(-0.26 * k, 1 * k); ctx.lineTo(0.62 * k, -0.18 * k); ctx.lineTo(0.06 * k, -0.18 * k); ctx.closePath();
+    ctx.shadowColor = red ? 'rgba(255,40,30,0.9)' : 'rgba(255,190,40,0.7)'; ctx.shadowBlur = red ? 6 + beat * 8 : 6;
+    ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(14,16,22,0.95)'; ctx.lineWidth = Math.max(3, k * 0.22); ctx.stroke();
+    ctx.shadowBlur = 0; ctx.fillStyle = col; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = Math.max(1, k * 0.06); ctx.stroke();
     ctx.restore();
   }
 }
