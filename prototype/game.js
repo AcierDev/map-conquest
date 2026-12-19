@@ -5110,7 +5110,7 @@ function rocketAlarms() {
     st.eta = game.time + t; st.what = P.entry && P.entry.t > 0.5 ? (P.entry.moon ? 'Moon' : 'Re-entry') : P.kind === 'ok' ? 'Landing' : 'Crash';
     if (st.warned === key) continue;
     st.warned = key;
-    toast(`${vName(f)} ${what} in ${Math.max(1, Math.round(t))} s! ${say('Click Drive (or press X) to fly it.', 'Tap Drive to fly it.')}`, { alert: true, at: [f.x, f.y], go: () => canPilot(f) && takeRocket(f), goText: 'Drive ›' });
+    toast(`${vName(f)} ${what} in ${Math.max(1, Math.round(t))} s! ${say('Click Drive (or press X) to fly it.', 'Tap Drive to fly it.')}`, { alert: true, urgent: true, cat: 'space', at: [f.x, f.y], go: () => canPilot(f) && takeRocket(f), goText: 'Drive ›' });
   }
 }
 // the rocket of yours that's next to reach something (the Moon, home's air, the ground) within ALARM_S seconds, and
@@ -14252,8 +14252,9 @@ function bindTouchButtons() {
     const open = $('topbar').classList.toggle('open');
     $('mt-expand').classList.toggle('on', open);
   });
-  $('logbtn')?.addEventListener('click', () => toggleLog());
-  $('mtabs').addEventListener('click', e => { if (e.target.closest('button[data-act]')) onAct(e); });
+  $('msgbtn').addEventListener('click', () => toggleLog());
+  // a click or tap anywhere else closes the history
+  document.addEventListener('pointerdown', e => { if (logOpen && !e.target.closest('#loglist, #msgbtn, #toast')) toggleLog(false); }, true);
   $('loglist').addEventListener('click', onLogClick);
   $('buildbtn').addEventListener('click', () => toggleBuildMenu());
   $('haltbtn').addEventListener('click', () => { act({ t: 'halt' }); $('haltbtn').hidden = true; });
@@ -14334,6 +14335,8 @@ function setAimButton(id, show, wait) {
 // computers: Fire, Nuke and Drive in a column at the right, under Build / Chat / Leave game, each only while it makes
 // sense (the keys F, K and X still work)
 function updatePcButtons() {
+  const bb = Math.round(innerHeight - $('build').getBoundingClientRect().top);   // the bubble sits just above the build bar
+  if (bb !== barH.build) { barH.build = bb; document.body.style.setProperty('--build-b', bb + 'px'); }
   const bottomH = $('bottom').offsetHeight, topH = $('topbar').offsetHeight;   // (read first: the menu fits between the bars)
   if (bottomH !== barH.bottom) { barH.bottom = bottomH; document.body.style.setProperty('--bottom-h', bottomH + 'px'); }
   if (topH !== barH.top) { barH.top = topH; document.body.style.setProperty('--top-h', topH + 'px'); }
@@ -14352,6 +14355,8 @@ function updatePcButtons() {
 // which buttons make sense right now
 let barH = { bottom: -1, top: -1 };
 function updateTouchButtons() {
+  const bb = Math.round(innerHeight - $('build').getBoundingClientRect().top);   // (tablets: the bubble sits just above the build bar)
+  if (bb !== barH.build) { barH.build = bb; document.body.style.setProperty('--build-b', bb + 'px'); }
   // Runs 10 times a second. Read the bar heights first, while the layout is still clean, and only write
   // what changed: a write followed by a read (or any change to a style on <body>) makes the browser redo
   // the layout and styles of the whole page.
@@ -15218,7 +15223,7 @@ function goToLastAlert() {
 function renderLog() {
   const list = $('loglist');
   if (!list) return;
-  for (const btn of document.querySelectorAll('#logbtn, [data-act="log"]')) {
+  for (const btn of document.querySelectorAll('#msgbtn')) {
     const n = btn.querySelector('.logn');
     if (n) n.textContent = logUnseen ? (logUnseen > 99 ? '99+' : String(logUnseen)) : '';
     btn.classList.toggle('hot', logHot && logUnseen > 0);
@@ -15267,7 +15272,7 @@ function onLogClick(ev) {
     return renderLog();
   }
   if (!e.at && !e.go) return;
-  if (TOUCH) toggleLog(false);                     // phones: out of the way, so you see the place
+  toggleLog(false);                                // out of the way, so you see the place
   if (e.go) e.go(); else flyToSpot(e.at);
 }
 function toggleLog(on = !logOpen) {
