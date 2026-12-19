@@ -311,6 +311,7 @@ const CFG = {
   },
   outpostRadius: 5,            // land claimed on arrival
   settleGap: 4,                // tiles between a new colony's station (or port), where the vehicle stopped, and its town
+  joinReach: 8,               // a new station (port) this close to one of yours that's on a rail line (sea lane) joins that line
   routeReach: 40,              // a colony's first station or port joins its vehicle's route if it is within this many tiles of it
   railReach: 150,              // a colony with no line home and no truck road left: its new station lays track to your nearest station this close
   railPerTile: { stone: 1 },   // what that new track costs, per tile
@@ -5837,11 +5838,43 @@ function routePlan(i, type) {
     const home = countryAt(r.home);
     return { path, to: r.home, tiles: path.length, extra: null, route: r, homeName: home ? home.short : 'home' };
   }
+  const join = joinPlan(i, type, C);             // next to a station (port) of yours that's on a line: join that line
+  if (join) return join;
   // no road left to follow (a colony from an old save, or a bot's): if this country has no way home at all yet
   // (no rail, sea lane or shuttle, and no truck road or boat course whose station or port still stands),
   // a new station lays fresh track to the nearest station of yours in another country, paid per tile
   if (type !== 'station' || !C || !cutOff(C)) return null;
   return railHome(i, C);
+}
+// A new station (port) within CFG.joinReach tiles of one of yours that's on a rail line (sea lane) joins that line: a
+// short spur to its track (rail paid per tile; at sea the water is free), then along it to the line's far end, with a
+// train (ship) of its own. The nearest such station (port) wins; a line whose far end is in this same country doesn't count.
+function joinPlan(i, type, C) {
+  if (!C) return null;
+  const kind = type === 'station' ? 'rail' : 'sea', x = i % W, y = (i / W) | 0, near = [];
+  for (const L of game.links) {
+    if (L.kind !== kind) continue;
+    for (const [n, far] of [[L.a, L.b], [L.b, L.a]]) {
+      if (n === i || building[n] !== BLD_CODE[type] || !isMine(n) || building[far] !== BLD_CODE[type]) continue;
+      const F = countryAt(far);
+      if (!F || F === C || F.player !== C.player) continue;
+      const d = Math.hypot(n % W - x, ((n / W) | 0) - y);
+      if (d <= CFG.joinReach) near.push({ L, far, d });
+    }
+  }
+  near.sort((p, q) => p.d - q.d);                  // (a stable sort: ties keep the lines' order, the same on every screen)
+  for (const { L, far } of near) {
+    const P = L.a === far ? L.path : [...L.path].reverse();   // far end first
+    const leg = legTo(i, { kind: kind === 'rail' ? 'truck' : 'boat', path: P.slice(1) });
+    if (!leg) continue;
+    const path = [i];
+    for (const t of [...leg.path, ...P.slice(1).slice(0, leg.k).reverse(), far]) if (path[path.length - 1] !== t) path.push(t);
+    let extra = null;
+    if (kind === 'rail') { extra = {}; for (const [r, n] of Object.entries(CFG.railPerTile)) extra[r] = Math.ceil(n * leg.path.length); }
+    const F = countryAt(far);
+    return { path, to: far, tiles: path.length, extra, route: null, joined: L, spur: leg.path.length, homeName: F ? F.short : 'home' };
+  }
+  return null;
 }
 const cutOff = C => !game.links.some(L => countryAt(L.a) === C || countryAt(L.b) === C)
   && !game.routes.some(r => building[r.home] && liveCountry(r.colony) === C);
@@ -6000,7 +6033,7 @@ function placeBuilding(i, type) {
 function layLink(i, type, plan) {
   game.links.push({ kind: type === 'station' ? 'rail' : 'sea', a: i, b: plan.to, path: plan.path, t: 0, dir: 1 });
   if (plan.route) game.routes.splice(game.routes.indexOf(plan.route), 1);   // the way home is laid now
-  floatText(i % W + 0.5, (i / W) | 0, plan.route ? `${type === 'station' ? 'Rail along your truck\'s road' : 'Shipping lane along your boat\'s course'}: ${plan.tiles} tiles to ${plan.homeName}`
+  floatText(i % W + 0.5, (i / W) | 0, plan.joined ? `Joined the ${type === 'station' ? 'rail line' : 'shipping lane'} to ${plan.homeName}${plan.spur ? ` (${plan.spur} tiles of ${type === 'station' ? 'new track' : 'water'} to it)` : ''}` : plan.route ? `${type === 'station' ? 'Rail along your truck\'s road' : 'Shipping lane along your boat\'s course'}: ${plan.tiles} tiles to ${plan.homeName}`
     : type === 'station' ? `Rail link: ${plan.tiles} tiles` : `Sea route: ${plan.tiles} tiles`, '#7bd389');
 }
 function tryBuild(i, type) {
@@ -14486,6 +14519,9 @@ function updateHoverTip() {
     html += `<div class="g">A village: ${bdef.people} settlers move in from your other cities, and it houses ${V.housing}${TC ? ' in ' + TC.short : ''}</div>`;
     html += `<div class="d">Stores ${fmtNum(CFG.storage.wood.city * V.store)} wood and stone, ${fmtNum(CFG.storage.iron.city * V.store)} iron. Protects the land within ${V.zone} tiles while it has people.</div>`;
     html += `<div class="d">${say('Click', 'Tap')} it later to upgrade it: Town, then City and up.</div>`;
+  } else if (plan && plan.joined) {
+    html += `<div class="g">Joins the ${type === 'station' ? 'rail line' : 'shipping lane'} to ${plan.homeName}, with its own ${type === 'station' ? 'train' : 'ship'}${plan.spur ? `: ${plan.spur} tiles of ${type === 'station' ? 'new track' : 'water'} to it` : ''}</div>`;
+    html += `<div class="d">Demolish it to take it off the line.</div>`;
   } else if (plan) {
     html += type === 'station'
       ? `<div class="g">Rail along the road your truck took: ${plan.tiles} tiles to ${plan.homeName}</div>`
