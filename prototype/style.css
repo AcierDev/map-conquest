@@ -306,7 +306,7 @@ body:has(#dpad.show) #tip { display: none; }   /* touch: no tip while you steer 
 
 /* the card of the building you clicked */
 #inspect {
-  position: fixed; top: 110px; left: 14px; width: 280px; z-index: 4; padding: 14px 16px 12px;
+  position: fixed; top: 122px; left: 14px; width: 280px; z-index: 4; padding: 14px 16px 12px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); border-color: rgba(242, 193, 78, 0.35);
   opacity: 0; transform: translateX(-16px) scale(0.98); pointer-events: none;
   transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -386,18 +386,18 @@ body:has(#dpad.show) #tip { display: none; }   /* touch: no tip while you steer 
    ones on its corner. New messages pop out beside it, small, 3 at most, and fade (a hint slot first); a click opens the
    history (#loglist) under it. (A building's card starts below it.) */
 #msgbtn {
-  position: fixed; z-index: 9; left: 14px; top: 70px; width: 32px; height: 32px; padding: 0;
-  display: grid; place-items: center; border-radius: 9px; cursor: pointer;
+  position: fixed; z-index: 9; left: 14px; top: 70px; width: 44px; height: 44px; padding: 0;
+  display: grid; place-items: center; border-radius: 11px; cursor: pointer;
   background: rgba(20, 26, 37, 0.94); border: 1px solid #3a4560;
 }
-#msgbtn svg { width: 19px; height: 19px; }
+#msgbtn svg { width: 26px; height: 26px; }
 #msgbtn:hover, #msgbtn.on { border-color: var(--accent); }
 #msgbtn.hot { border-color: var(--bad); }
-#msgbtn .logn:not(:empty) { position: absolute; top: -7px; right: -9px; margin: 0; }
+#msgbtn .logn:not(:empty) { position: absolute; top: -8px; right: -9px; margin: 0; min-width: 20px; font-size: 12px; line-height: 20px; border-radius: 10px; }
 body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open: everything is in it) */
-@media not all and (max-width: 760px) { body:has(#inspect.open) #toast { left: 306px; top: 110px; } }   /* (a building's card is open under the bubble: beside it) */
+@media not all and (max-width: 760px) { body:has(#inspect.open) #toast { left: 306px; top: 122px; } }   /* (a building's card is open under the bubble: beside it) */
 #toast {
-  position: fixed; left: 56px; top: 70px; z-index: 9;
+  position: fixed; left: 66px; top: 70px; z-index: 9;
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none;
   width: 290px; max-width: calc(100vw - 80px);
 }
@@ -431,7 +431,7 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
 #tbar button.hot { color: var(--bad); border-color: var(--bad); }
 .logn:not(:empty) { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; line-height: 17px; text-align: center; }
 #loglist {
-  position: fixed; left: 14px; top: 110px; width: 360px; max-width: calc(100vw - 24px); max-height: min(60vh, calc(100vh - 250px)); overflow-y: auto;
+  position: fixed; left: 14px; top: 122px; width: 360px; max-width: calc(100vw - 24px); max-height: min(60vh, calc(100vh - 262px)); overflow-y: auto;
   z-index: 9; padding: 6px; display: none; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
 #loglist.show { display: block; }
@@ -564,20 +564,19 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
   body:has(#buildmenu.show) #tbar, body:has(#techtree.show) #tbar, body:has(#tipbook.show) #tbar { display: none; }   /* (the menus close with All or their x) */
   /* messages: small, at the left under the top bar (clear of the buttons on the right and the bottom sheet); they
      never take a tap from the map: Messages in the tabs keeps them all, a tap there flies to the place */
-  #msgbtn { left: 6px; top: calc(var(--top-h, 40px) + 8px); width: 40px; height: 40px; }
-  #msgbtn svg { width: 22px; height: 22px; }
-  #toast { left: 52px; top: calc(var(--top-h, 40px) + 8px); width: min(220px, calc(100vw - 160px)); }
-  body:has(#tooltip[style*="block"]) #toast { top: calc(var(--top-h, 40px) + 72px); }   /* (aiming or placing: its help sits beside the bubble, the messages under it) */
+  #msgbtn { left: 6px; top: calc(var(--top-h, 40px) + 8px); width: 44px; height: 44px; }
+  #toast { left: 58px; top: calc(var(--top-h, 40px) + 8px); width: min(220px, calc(100vw - 166px)); }
+  body:has(#tooltip[style*="block"]) #toast { top: calc(var(--top-h, 40px) + 76px); }   /* (aiming or placing: its help sits beside the bubble, the messages under it) */
   .tmsg { font-size: 11px; padding: 3px 8px; }
   #toast .tmsg.alert, #toast .tmsg.good { pointer-events: none; }
   #toast .tgo { display: none; }
   /* the list of alerts (menu > Alerts), and the menu button's dot while some are unread */
-  #loglist { left: 6px; right: 6px; width: auto; max-width: none; top: calc(var(--top-h, 40px) + 54px); max-height: calc(100% - var(--top-h, 40px) - var(--bottom-h, 150px) - 66px); z-index: 12; }
+  #loglist { left: 6px; right: 6px; width: auto; max-width: none; top: calc(var(--top-h, 40px) + 58px); max-height: calc(100% - var(--top-h, 40px) - var(--bottom-h, 150px) - 70px); z-index: 12; }
   .lhead { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 6px 8px; font-size: 14px; }
   .lhead .lx { width: 36px; height: 36px; border: 0; border-radius: 8px; background: #2a3348; color: var(--text); font-size: 20px; line-height: 1; }
   #mt-more { position: relative; }
   /* aiming or placing: the help sits under the top bar, clear of the buttons on the right: what it is, and what's wrong */
-  #tooltip { left: 52px !important; right: 86px; top: calc(var(--top-h, 40px) + 6px) !important; max-width: none; padding: 6px 10px; }
+  #tooltip { left: 58px !important; right: 86px; top: calc(var(--top-h, 40px) + 6px) !important; max-width: none; padding: 6px 10px; }
   #tooltip .d { display: none; }
 
   /* the bottom sheet: people meter, then the open tab (build bar, players or menu), then the tabs */
