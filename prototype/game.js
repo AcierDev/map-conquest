@@ -1552,8 +1552,37 @@ const PLAYER_COL = [[47, 125, 225], [226, 74, 74], [54, 186, 96], [236, 190, 48]
 const playerCol = p => (game.players && game.players[p] && game.players[p].col) || PLAYER_COL[p % PLAYER_COL.length];
 const playerName = p => (game.players && game.players[p] && game.players[p].name) || `Player ${p + 1}`;
 
-function paintTerr(i) {
-  landTouch(i);                                    // every change of hands repaints the tile: the land recompute only redoes these
+// Truce borders: where your land meets the land of a side you have a truce with (a nation or a player), the border
+// on both sides is a bright mint green instead of the owners' colours, on your screen only (each player sees their own
+// truces). TRUCE_SEEN holds those sides as tile owners: p, owner values (player + 1); n, nation values (aiOf).
+const TRUCE_COL = [118, 255, 178];
+const TRUCE_SEEN = { key: '', p: new Set(), n: new Set() };
+const trucePartner = j => owner[j] ? TRUCE_SEEN.p.has(owner[j]) : !!aiOf[j] && TRUCE_SEEN.n.has(aiOf[j]);
+function truceEdge(i, x, y) {                      // (a border tile) does it face the other side of one of your truces?
+  if (!TRUCE_SEEN.key) return false;
+  const mine = owner[i] === ME + 1;
+  if (!mine && !trucePartner(i)) return false;
+  for (const [dx, dy] of DIRS4) {
+    const nx = x + dx, ny = y + dy;
+    if (!inb(nx, ny)) continue;
+    const j = idx(nx, ny);
+    if (mine ? trucePartner(j) : owner[j] === ME + 1) return true;
+  }
+  return false;
+}
+// each frame: when your truces change, repaint the border pixels of your land and theirs (rare: a truce made or broken)
+function syncTruceBorders() {
+  const me = 'p' + ME, mine = (game.truces || []).filter(k => k.split('|').includes(me)).sort();
+  const key = mine.length ? ME + ':' + mine.join(',') : '';
+  if (key === TRUCE_SEEN.key) return;
+  const P = new Set(), Nn = new Set();
+  for (const k of mine) { const s = k.split('|').find(q => q !== me); if (s[0] === 'p') P.add(+s.slice(1) + 1); else Nn.add(+s.slice(1) + 1); }
+  const touched = new Set([...TRUCE_SEEN.p, ...P]), touchedN = new Set([...TRUCE_SEEN.n, ...Nn]);
+  TRUCE_SEEN.key = key; TRUCE_SEEN.p = P; TRUCE_SEEN.n = Nn;
+  for (let i = 0; i < owner.length; i++) if (owner[i] ? owner[i] === ME + 1 || touched.has(owner[i]) : aiOf[i] && touchedN.has(aiOf[i])) paintTerr(i, true);
+}
+function paintTerr(i, quiet = false) {             // (quiet: only the colours changed, not who owns it)
+  if (!quiet) landTouch(i);                        // every change of hands repaints the tile: the land recompute only redoes these
   const o = i * 4, f = fillLayer.img.data, b = borderLayer.img.data;
   const x = i % W, y = (i / W) | 0;
   markDirty(fillLayer, x, y); markDirty(borderLayer, x, y);
@@ -1567,7 +1596,8 @@ function paintTerr(i) {
       if (!inb(nx, ny) || aiOf[idx(nx, ny)] !== a) { edge = true; break; }
     }
     f[o] = col[0]; f[o + 1] = col[1]; f[o + 2] = col[2]; f[o + 3] = 78;
-    if (edge) { b[o] = col[0] * 0.75; b[o + 1] = col[1] * 0.75; b[o + 2] = col[2] * 0.75; b[o + 3] = 235; } else b[o + 3] = 0;
+    if (edge && truceEdge(i, x, y)) { b[o] = TRUCE_COL[0]; b[o + 1] = TRUCE_COL[1]; b[o + 2] = TRUCE_COL[2]; b[o + 3] = 255; }
+    else if (edge) { b[o] = col[0] * 0.75; b[o + 1] = col[1] * 0.75; b[o + 2] = col[2] * 0.75; b[o + 3] = 235; } else b[o + 3] = 0;
     return;
   }
   let border = false;
@@ -1579,6 +1609,7 @@ function paintTerr(i) {
   let fc = COL.fill, bc = COL.border;
   if (me > 1) { const p = playerCol(me - 1); fc = [p[0], p[1], p[2], 80]; bc = [p[0] * 0.8, p[1] * 0.8, p[2] * 0.8, 235]; }
   f[o] = fc[0]; f[o + 1] = fc[1]; f[o + 2] = fc[2]; f[o + 3] = fc[3];
+  if (border && truceEdge(i, x, y)) bc = [TRUCE_COL[0], TRUCE_COL[1], TRUCE_COL[2], 255];
   if (border) { b[o] = bc[0]; b[o + 1] = bc[1]; b[o + 2] = bc[2]; b[o + 3] = bc[3]; } else b[o + 3] = 0;
 }
 
@@ -9623,6 +9654,7 @@ function drawFronts() {
 }
 
 function render() {
+  syncTruceBorders();                              // (before the Moon or the world draws the border layer)
   const z = cam.zoom;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // a missile landing on screen shakes the picture for a moment (a mortar shell, just a little)
@@ -9757,7 +9789,7 @@ function viewRanges() {
 function drawBorderLines(V, z) {
   const { x0, y0, x1, y1 } = V, [ox, oy] = toScreen(x0, y0), [ax, ay] = toScreen(x0 + 1, y0), [bx, by] = toScreen(x0, y0 + 1);
   const ux = ax - ox, uy = ay - oy, vx = bx - ox, vy = by - oy;
-  const paths = { blue: new Path2D() };
+  const paths = { blue: new Path2D() }, truce = TRUCE_SEEN.key ? new Path2D() : null, me = ME + 1;
   const edges = (q, x, y, left, right, top, bottom) => {
     const sx = ox + (x - x0) * ux + (y - y0) * vx, sy = oy + (x - x0) * uy + (y - y0) * vy;
     if (left) { q.moveTo(sx, sy); q.lineTo(sx + vx, sy + vy); }
@@ -9771,11 +9803,22 @@ function drawBorderLines(V, z) {
       const a = aiOf[i];
       if (!a) continue;
       const q = paths['n' + a] || (paths['n' + a] = new Path2D());
-      edges(q, x, y, x === 0 || aiOf[i - 1] !== a, x === W - 1 || aiOf[i + 1] !== a, y === 0 || aiOf[i - W] !== a, y === H - 1 || aiOf[i + W] !== a);
+      let l = x === 0 || aiOf[i - 1] !== a, r = x === W - 1 || aiOf[i + 1] !== a, t = y === 0 || aiOf[i - W] !== a, d = y === H - 1 || aiOf[i + W] !== a;
+      if (truce && TRUCE_SEEN.n.has(a)) {          // edges facing your land, in a truce: green (yours draws the same line)
+        const tl = l && x > 0 && owner[i - 1] === me, tr = r && x < W - 1 && owner[i + 1] === me, tt = t && y > 0 && owner[i - W] === me, td = d && y < H - 1 && owner[i + W] === me;
+        if (tl || tr || tt || td) { edges(truce, x, y, tl, tr, tt, td); l = l && !tl; r = r && !tr; t = t && !tt; d = d && !td; }
+      }
+      edges(q, x, y, l, r, t, d);
       continue;
     }
     const o = owner[i], p = o === 1 ? paths.blue : paths['p' + o] || (paths['p' + o] = new Path2D());   // each player's border in their colour
-    edges(p, x, y, x === 0 || owner[i - 1] !== o, x === W - 1 || owner[i + 1] !== o, y === 0 || owner[i - W] !== o, y === H - 1 || owner[i + W] !== o);
+    let l = x === 0 || owner[i - 1] !== o, r = x === W - 1 || owner[i + 1] !== o, t = y === 0 || owner[i - W] !== o, d = y === H - 1 || owner[i + W] !== o;
+    if (truce && (o === me || TRUCE_SEEN.p.has(o))) {   // your land against a truce partner's (or theirs against yours): green
+      const f = o === me ? trucePartner : j => owner[j] === me;
+      const tl = l && x > 0 && f(i - 1), tr = r && x < W - 1 && f(i + 1), tt = t && y > 0 && f(i - W), td = d && y < H - 1 && f(i + W);
+      if (tl || tr || tt || td) { edges(truce, x, y, tl, tr, tt, td); l = l && !tl; r = r && !tr; t = t && !tt; d = d && !td; }
+    }
+    edges(p, x, y, l, r, t, d);
   }
   const lw = Math.min(4, 1.5 + z * 0.12);
   // On the Moon the tiles' outer edges are cut off at its round rim (see clipMoon): where land reaches the rim, its
@@ -9804,6 +9847,10 @@ function drawBorderLines(V, z) {
   ctx.strokeStyle = '#1c62d6'; ctx.stroke(paths.blue);
   for (const key in paths) if (key[0] === 'p') { const c = playerCol(+key.slice(1) - 1); ctx.strokeStyle = `rgb(${c.map(v => Math.round(v * 0.8)).join(',')})`; ctx.stroke(paths[key]); }
   for (const key in paths) if (key[0] === 'n') { ctx.strokeStyle = game.nations[+key.slice(1) - 1].hex; ctx.stroke(paths[key]); }
+  if (truce) {                                     // a truce border: a soft mint glow under a bright mint line
+    ctx.lineWidth = lw * 3.2; ctx.strokeStyle = 'rgba(118,255,178,0.22)'; ctx.stroke(truce);
+    ctx.lineWidth = lw * 1.3; ctx.strokeStyle = 'rgb(118,255,178)'; ctx.stroke(truce);
+  }
   ctx.lineCap = 'butt';
 }
 // detail view: every deposit tile and building in range V as a sprite (the Moon's deposits are drawn directly:
