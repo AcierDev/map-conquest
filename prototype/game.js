@@ -6015,15 +6015,21 @@ function needBeyond(src, dst) {
     const A = countryAt(L.a), B = countryAt(L.b);
     if (A && B && A !== B && A.player === B.player) { link(A, B); link(B, A); }   // (a captured end carries nothing across)
   }
-  const seen = new Set([src, dst]), q = [dst], need = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0 }, press = {};
+  const seen = new Set([src, dst]), q = [dst], need = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0 }, press = {}, ordered = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
   for (let h = 0; h < q.length; h++) {
     const C = q[h], w = supplyWish(C), inc = incomingTo(C);
-    // (an order is wanted on top: the goods still to come, plus whatever the stock is short of its wish list)
-    for (const r of CARGO_RES) { const o = orderOf(C, r); need[r] += (o > 0 ? Math.max(0, w[r] - (C.res[r] || 0)) + o : w[r] - (C.res[r] || 0)) - inc[r]; if (pressing(C, r)) press[r] = true; }
+    // (an order is wanted on top: the goods still to come, plus whatever the stock is short of its wish list. It's
+    // counted apart, so a country further down the line holding more than it wants can't cancel it out)
+    for (const r of CARGO_RES) {
+      const o = orderOf(C, r);
+      if (o > 0) ordered[r] += Math.max(0, Math.max(0, w[r] - (C.res[r] || 0)) + o - inc[r]);
+      else need[r] += w[r] - (C.res[r] || 0) - inc[r];
+      if (pressing(C, r)) press[r] = true;
+    }
     need.people += w.people - C.people - inc.people;   // a country with more than its crew passes the rest on
     for (const n of adj.get(C) || []) if (!seen.has(n)) { seen.add(n); q.push(n); }
   }
-  for (const r in need) need[r] = Math.max(0, need[r]);
+  for (const r in need) need[r] = Math.max(0, need[r]) + (ordered[r] || 0);
   need.press = press;                              // goods someone down the line is pressing for
   return need;
 }
