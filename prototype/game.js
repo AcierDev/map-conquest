@@ -1863,6 +1863,50 @@ function abandonCountry(c) {
   recomputeNetwork();
   game.landDirty = game.bldDirty = true;
 }
+// Land no settlement holds goes back to being free land. A player's land already works this way: each piece of it is
+// a country of its own, and a country with no settlement is abandoned (above). A nation's land is all one nation, so
+// a piece of it cut off from every one of its cities (by a push, a raid, a blast) is let go here: no city of theirs
+// can reach it, so no one holds it. What's built on it goes too; ruins stay, with what they hold.
+// Part of the shared sim: it runs every CUT_EVERY seconds of game time (the same steps on every screen, and a saved
+// world cleans itself up on its first check after loading). One pass over the map and a flood from each nation city:
+// a few milliseconds.
+const CUT_EVERY = 2;
+const cutMark = new Uint8Array(N);
+function releaseCutLand(dt) {
+  if (!game.started || !game.nations.length) return 0;
+  if (Math.floor(game.time / CUT_EVERY) === Math.floor((game.time - dt) / CUT_EVERY)) return 0;
+  cutMark.fill(0);
+  const stack = netStack;
+  let sp = 0;
+  for (const b of game.buildings) if (b.type === 'settlement' && aiOf[b.i] && !cutMark[b.i]) { cutMark[b.i] = 1; stack[sp++] = b.i; }
+  while (sp) {
+    const i = stack[--sp], x = i % W, a = aiOf[i];
+    let n;
+    if (x > 0 && aiOf[n = i - 1] === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
+    if (x < W - 1 && aiOf[n = i + 1] === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
+    if (i >= W && aiOf[n = i - W] === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
+    if (i < N - W && aiOf[n = i + W] === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
+    if (bridgeEnd[i]) for (const n of bridgeEndsOf(i)) if (aiOf[n] === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }   // over a bridge
+  }
+  const freed = [];
+  for (let i = 0; i < N; i++) if (aiOf[i] && !cutMark[i]) freed.push(i);
+  if (!freed.length) return 0;
+  for (const i of freed) aiOf[i] = 0;              // (the land first: see eliminate)
+  for (const i of freed) if (building[i] && building[i] !== BLD_CODE.ruin) removeBuilding(i);
+  rebuildFrontiers();
+  for (const i of freed) {                         // the freed land and the borders around it
+    const x = i % W, y = (i / W) | 0;
+    paintTerr(i);
+    for (const [dx, dy] of DIRS4) {
+      if (!inb(x + dx, y + dy)) continue;
+      const k = idx(x + dx, y + dy);
+      if (owner[k] || aiOf[k]) paintTerr(k);
+    }
+  }
+  scanNationTiles(); buildFronts(); recomputeNations();
+  game.landDirty = game.bldDirty = true;
+  return freed.length;
+}
 // An eliminated empire's land goes back to being free land, and everything on it is gone: its buildings, its
 // rail lines and sea lanes, its vehicles on the road and at sea, its soldiers on the march, its rockets and its
 // space stations. (Shots already in the air still land.) Its truces end by themselves (see stepTruces).
@@ -6424,6 +6468,7 @@ function tick(dt) {
   else if (game.bldDirty || (game.landDirty && landTimer > 0.3)) { recomputeBuildings(); landTimer = 0; }   // the border moved: settlements hold more (or less)
   regrowCities(dt);                                // damaged cities mend (if CFG.cityHp.regrow says so)
   stepRuins();                                     // ruins someone took come back as their city; plunder changes hands
+  releaseCutLand(dt);                              // a nation's land cut off from all its cities is let go
   checkEliminations();                             // an empire with no settlement left is out
   if (game.started && !game.over && game.players && game.players[ME] && !myCountries().length) youDied();
 
