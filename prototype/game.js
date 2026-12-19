@@ -1964,6 +1964,29 @@ function releaseCutLand(dt) {
     aiOf[i] = 0;
   }
   for (const i of freed) if (building[i] && building[i] !== BLD_CODE.ruin) removeBuilding(i);
+  // A freed pocket closed in by one player's land (and the sea), like a speck in a notch of your coast, is theirs:
+  // a hole in their land they could only fill tile by tile otherwise. A pocket that touches anyone else, or free land,
+  // stays free. (cutMark: 2 = freed, 3 = already looked at; in ascending tile order, so every screen does the same.)
+  for (const i of freed) cutMark[i] = 2;
+  const pocket = [];
+  for (const s0 of freed) {
+    if (cutMark[s0] !== 2) continue;
+    pocket.length = 0; cutMark[s0] = 3; pocket.push(s0);
+    let by = 0, cid = -1, open = false;
+    for (let q = 0; q < pocket.length; q++) {
+      const i = pocket[q], x = i % W, y = (i / W) | 0;
+      for (const [dx, dy] of DIRS4) {
+        if (!inb(x + dx, y + dy)) continue;
+        const n = idx(x + dx, y + dy);
+        if (cutMark[n] === 2) { cutMark[n] = 3; pocket.push(n); continue; }
+        if (cutMark[n] === 3) continue;
+        if (owner[n]) { if (!by) { by = owner[n]; cid = countryOf[n]; } else if (owner[n] !== by) open = true; }
+        else if (aiOf[n] || isLand(n)) open = true;   // a nation, or free land: not closed in
+      }
+    }
+    const c = !open && by ? liveCountry(cid) : null;
+    if (c && c.player === by - 1) for (const i of [...pocket].sort((p1, p2) => p1 - p2)) claim(i, c.id);
+  }
   rebuildFrontiers();
   for (const i of freed) {                         // the freed land and the borders around it
     const x = i % W, y = (i / W) | 0;
