@@ -661,7 +661,7 @@ const NET = (() => {
     addBotButton();
   }
   // the host adds computer players (aiplayer.js): a button on the HUD (mouse) and the touch bar (tablets); phones
-  // have it in the Players tab. Each takes one of the world's 8 seats and plays a country by the same rules as you.
+  // have it in the Players tab. They don't take any of the 8 seats people join in (up to 32 of them: aiplayer.js) and play a country by the same rules as you.
   function addBotButton() {
     if (typeof addBot !== 'function') return;
     const bar = document.getElementById('hudbtns');
@@ -696,7 +696,7 @@ const NET = (() => {
       return `<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:13px"><i style="width:10px;height:10px;border-radius:50%;background:${rgb(game.players[B.pid].col)}"></i>${nm} ${meter(B.skill)}${out ? ' <span style="opacity:0.55;color:#ff8a8a">out</span>' : ''}</div>`;
     }).join('');
     p = el(`<div id="mp-bots"><div class="mp-card"><h2 style="font-size:16px">AI players</h2>
-      <p>Computer players start as small as you and play by the same rules: they gather wood and stone, race for iron, and build weapons. They take a seat each (8 in a world).</p>
+      <p>Computer players start as small as you and play by the same rules: they gather wood and stone, race for iron, and build weapons. They don't use up seats: friends can still join (up to 32 AI players in a world).</p>
       ${rows ? `<div style="margin:0 0 10px">${rows}</div>` : ''}
       <div style="display:flex;flex-direction:column;gap:6px">${BOT.names.map((n, k) => `<button data-skill="${k + 1}" style="display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px solid rgba(255,255,255,0.16);border-radius:9px;background:rgba(255,255,255,0.06);color:#e8edf5;font-weight:700;font-size:13px;cursor:pointer;text-align:left">${meter(k + 1)}<span>Add ${n}<br><span style="font-weight:400;opacity:0.6;font-size:11px">${SKILL_TXT[k]}</span></span></button>`).join('')}</div>
       <div class="mp-st" id="mp-bots-st" style="margin-top:6px;font-size:12px"></div>

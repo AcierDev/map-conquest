@@ -25,17 +25,24 @@ const BOT = {
   names: ['Novice', 'Learner', 'Player', 'Veteran', 'Expert'],
 };
 
-// a new AI player in this world, at a free start of its own. Returns its player id, or -1. It takes one of the
-// world's 8 seats (a seat anyone ever played in stays theirs, so it comes back to them).
-const BOT_SEATS = 8;
+// a new AI player in this world, at a free start of its own. Returns its player id, or -1. AI players don't take
+// any of the 8 seats people join in (mp.js): theirs are player ids BOT_FIRST and up, BOT_MAX of them, each with a
+// colour of its own (the golden angle round the colour wheel, so neighbours in the list never look alike).
+const BOT_FIRST = 8, BOT_MAX = 32;
+function botCol(k) {
+  const h = (k * 137.508 + 20) % 360, s = 0.55, l = k % 2 ? 0.42 : 0.56;
+  const f = n => { const q = (n + h / 30) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(q - 3, 9 - q, 1)))); };
+  return [f(0), f(8), f(4)];
+}
 function addBot(skill = 3, at) {
   skill = clamp(Math.round(skill), 1, 5);
   const used = new Set((game.players || []).map((p, k) => p ? k : -1));
   for (const c of game.countries) used.add(c.player);
-  let pid = 1;
-  while (used.has(pid) && pid < BOT_SEATS) pid++;
-  if (pid >= BOT_SEATS) { asPlayer(SYS, () => toast('This world is full: no seat left for another player')); return -1; }
-  const c = joinPlayer(pid, { name: `AI ${BOT.names[skill - 1]} ${pid}` }, at);
+  let pid = BOT_FIRST;
+  while (used.has(pid) && pid < BOT_FIRST + BOT_MAX) pid++;
+  if (pid >= BOT_FIRST + BOT_MAX) { asPlayer(SYS, () => toast(`This world has its ${BOT_MAX} AI players already`)); return -1; }
+  const k = (game.bots || []).length + 1;
+  const c = joinPlayer(pid, { name: `AI ${BOT.names[skill - 1]} ${k}`, col: botCol(pid - BOT_FIRST) }, at);
   if (!c) { if (game.players && game.players[pid] && !myCountries(pid).length) game.players[pid] = null; return -1; }
   (game.bots || (game.bots = [])).push({ pid, skill, next: game.time + simRand() * 2, firstIron: null, iron: 0, stats: {} });
   return pid;
