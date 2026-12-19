@@ -1731,7 +1731,7 @@ function retitle(c, quiet) {
   const old = c.full;
   c.full = titleFor(c);
   if (grew && !quiet && old !== c.full) {
-    floatText(c.lx, c.ly - 3, `Now ${c.full}`, '#f2c14e');
+    floatText(c.lx, c.ly - 3, `Now ${c.full}`, '#f2c14e', false, c.player);
   }
 }
 // ---------- AI nations (v1: static civilizations in their own colours) ----------
@@ -1880,7 +1880,7 @@ function abandonCountry(c) {
   }
   buildFronts();
   const p = c.player;
-  asPlayer(SYS, () => toast(p === ME ? `${c.full} lost its last settlement: its ${fmtNum(lost)} ${lost === 1 ? 'person' : 'people'} had nowhere to live, and its land is free again`
+  if (p === ME || p < BOT_FIRST) asPlayer(SYS, () => toast(p === ME ? `${c.full} lost its last settlement: its ${fmtNum(lost)} ${lost === 1 ? 'person' : 'people'} had nowhere to live, and its land is free again`
     : `${Cap(playerName(p))}'s ${c.full} lost its last settlement and is gone: its land is free for the taking${tiles.some(i => building[i] === BLD_CODE.ruin) ? ', and its ruins hold its goods' : ''}`, p === ME ? { alert: true, at } : { good: true, at }));
   recomputeNetwork();
   game.landDirty = game.bldDirty = true;
@@ -2170,7 +2170,8 @@ function makeTruce(a, b) {
   aiNote(`Truce: ${sideName(a)} and ${sideName(b)}`, null);
   game.offers = game.offers.filter(o => !(tkey('p' + o.from, 'p' + o.to) === tkey(a, b)));
   const at = s => s[0] === 'n' ? [game.nations[+s.slice(1)].lx, game.nations[+s.slice(1)].ly] : null;
-  asPlayer(SYS, () => toast(`Truce: ${sideName(a)} and ${sideName(b)} won't attack each other`, { good: true, at: at(a) || at(b) }));
+  // (yours, or between people: not every truce two AI players make)
+  if (heardBy(a, b)) asPlayer(SYS, () => toast(`Truce: ${sideName(a)} and ${sideName(b)} won't attack each other`, { good: true, at: at(a) || at(b) }));
 }
 function offerTruce(to) {                          // (as PID)
   const me = 'p' + PID, T = CFG.truce;
@@ -2202,7 +2203,7 @@ function breakTruce(to) {                          // (as PID)
   if (typeof to !== 'string' || !inTruce(me, to)) return;
   game.truces = game.truces.filter(k => k !== tkey(me, to));
   game.truceBroken[tkey(me, to)] = me;
-  asPlayer(SYS, () => toast(`${Cap(sideName(me))} broke the truce with ${sideName(to)}`, { alert: true }));
+  if (heardBy(me, to)) asPlayer(SYS, () => toast(`${Cap(sideName(me))} broke the truce with ${sideName(to)}`, { alert: true }));
   if (to[0] === 'p') game.pwar[tkey(me, to)] = 1;  // breaking a truce with a player is war: mortars open fire
   else {                                           // a nation you betray remembers it, and goes to war with you
     const n = game.nations[+to.slice(1)];
@@ -2210,12 +2211,15 @@ function breakTruce(to) {                          // (as PID)
   }
 }
 // declare war on another player: both sides' mortars fire at each other from now on (until a truce)
+// news between two sides (wars, truces): everyone hears it when it's theirs or between people; two AI players'
+// dealings with each other stay off your screen (with 20 of them it would never stop)
+const heardBy = (a, b) => [a, b].includes('p' + ME) || [a, b].every(s => s[0] === 'p' && +s.slice(1) < BOT_FIRST);
 function declareWar(to) {                          // (as PID)
   const me = 'p' + PID;
   if (typeof to !== 'string' || to[0] !== 'p' || to === me || inTruce(me, to) || game.pwar[tkey(me, to)] || !sideAlive(to)) return;
   game.pwar[tkey(me, to)] = 1;
   const them = +to.slice(1), who = PID;
-  asPlayer(SYS, () => toast(`⚔ ${playerName(who)} has declared war on ${playerName(them)}!`, { alert: true }));   // (everyone hears it)
+  if (heardBy(me, to)) asPlayer(SYS, () => toast(`⚔ ${playerName(who)} has declared war on ${playerName(them)}!`, { alert: true }));   // (everyone hears it, but not AI players' wars with each other)
 }
 // offers nobody answered in time lapse (and truces with a side that's gone are dropped)
 function stepTruces() {
@@ -2460,7 +2464,7 @@ function stepRaid(r, dt) {
       guarded++;
       if (fought.has(g)) continue;
       fought.add(g);
-      const fell = fightCity(g, Math.min(r.budget, r.work), r.p === ME);
+      const fell = fightCity(g, Math.min(r.budget, r.work), r.p === ME, r.p);
       r.work -= fell; r.budget -= fell; r.hit.push(c.f); r.fightAt = game.time;
       if (foeN && foeN.alive) warStat(foeN, key).pain += fell;
       r.lx = c.f % W + 0.5; r.ly = ((c.f / W) | 0) + 0.5;
@@ -2820,7 +2824,7 @@ const rocketState = b => !b.rocket ? 'none' : b.rocket.iron < CFG.rocket.iron ? 
 function stepRockets(c, dt) {
   const R = CFG.rocket;
   let ironUse = 0;
-  const ready = b => floatText(b.i % W + 0.5, ((b.i / W) | 0) - 1.5, b.supply || ferrying(b) ? 'Supply rocket ready' : 'Rocket ready', '#f2c14e');
+  const ready = b => floatText(b.i % W + 0.5, ((b.i / W) | 0) - 1.5, b.supply || ferrying(b) ? 'Supply rocket ready' : 'Rocket ready', '#f2c14e', false, c.player);
   for (const b of c.pw.padList) {
     b.useIron = 0; b.useFuel = 0;                  // what it's taking right now, for its card
     if (b.supply && !canSupplyStation(stationByN(b.supply), c)) b.supply = null;   // a captured pad, or a station that's gone
@@ -2829,7 +2833,7 @@ function stepRockets(c, dt) {
       if (c.res.iron - R.iron < R.ironReserve) continue;
       c.res.iron -= R.iron; ironUse += R.iron;
       b.rocket = { iron: R.iron, fuel: 0 };
-      floatText(b.i % W + 0.5, ((b.i / W) | 0) - 1.5, `Rocket built: -${R.iron} iron`, '#f2c14e');
+      floatText(b.i % W + 0.5, ((b.i / W) | 0) - 1.5, `Rocket built: -${R.iron} iron`, '#f2c14e', false, c.player);
     }
     if (b.rocket.iron < R.iron) b.rocket.iron = R.iron;   // a half-built rocket from an older save: finish it
   }
@@ -3088,7 +3092,7 @@ function stepDocks(c, dt) {
       k.built += f;
       if (k.built >= 1 - 1e-9) {
         k.built = 1;
-        floatText(b.i % W + 0.5, ((b.i / W) | 0) - 3, `Warship ${k.n} built`, '#ff8a2a');
+        floatText(b.i % W + 0.5, ((b.i / W) | 0) - 3, `Warship ${k.n} built`, '#ff8a2a', false, c.player);
         tell(c.player, `Warship ${k.n} is built at ${c.short}'s star dock. It is filling its tank with helium-3.`);
       }
       continue;
@@ -3097,7 +3101,7 @@ function stepDocks(c, dt) {
       const keep = heKeep(c), take = Math.min(S.refuel * dt, S.tank - k.fuel, Math.max(0, (c.res.helium || 0) - keep));
       if (take > 0) { k.fuel += take; c.res.helium -= take; b.useHe = dt > 0 ? take / dt : 0; }
       else b.stall = keep > 0 && (c.res.helium || 0) > 0.5 ? 'reserve' : 'helium';
-      if (k.fuel >= S.tank - 1e-6) { k.fuel = S.tank; floatText(b.i % W + 0.5, ((b.i / W) | 0) - 3, `Warship ${k.n} fuelled`, '#ff8a2a'); }
+      if (k.fuel >= S.tank - 1e-6) { k.fuel = S.tank; floatText(b.i % W + 0.5, ((b.i / W) | 0) - 3, `Warship ${k.n} fuelled`, '#ff8a2a', false, c.player); }
     }
   }
 }
@@ -3361,14 +3365,14 @@ function flushLaser() {
   if (killed > 0) parts.push(`${fmtNum(killed)} killed`);
   if (Z.cities) parts.push(`${Z.cities} cit${Z.cities === 1 ? 'y' : 'ies'} wiped out`);
   if (Z.wrecked) parts.push(`${Z.wrecked} building${Z.wrecked === 1 ? '' : 's'} destroyed`);
-  if (parts.length) floatText(Z.x, Z.y - 6, parts.join(' · '), '#ff8a7a');
+  if (parts.length) floatText(Z.x, Z.y - 6, parts.join(' · '), '#ff8a7a', false, [Z.pid, ...new Set(Z.tiles.map(i => owner[i] - 1))]);
 }
 // ---------- the warship hit, and destroyed ----------
 function shipHit(f, w) {
   if (f.done) return;
   if (w === 'nuke') return later(() => shipDies(f, 'was hit by a nuclear bomb'));
   f.hp = Math.max(0, (f.hp ?? 1) - LZ().missileHp);
-  floatSpace(f.x, f.y - 5, f.hp > 0 ? `HULL ${Math.round(f.hp * 100)}%` : 'HULL BREACHED', '#ff7a6b');
+  floatSpace(f.x, f.y - 5, f.hp > 0 ? `HULL ${Math.round(f.hp * 100)}%` : 'HULL BREACHED', '#ff7a6b', f.player ?? 0);
   if (f.hp <= 0) return later(() => shipDies(f, 'was shot down by missiles'));
   tell(f.player ?? 0, `Warship ${f.sn} was hit by a missile: hull at ${Math.round(f.hp * 100)}%. Change orbit to dodge the next one.`, { alert: true });
 }
@@ -3381,8 +3385,8 @@ function shipDies(f, why) {
   game.blasts.push({ x, y, t: 0, R: 16, life: 2.2, big: true, air: true, seed: (x * 31 + y * 17) | 0 });
   game.blasts.push({ x, y, t: 0, R: 7, life: 1.2, big: true, air: true, seed: (x * 13 + y * 7) | 0 });
   game.flash = Math.max(game.flash || 0, 0.55);
-  floatSpace(x, y - 8, 'WARSHIP DESTROYED', '#ffd36b');
-  asPlayer(SYS, () => toast(`Warship ${f.sn} ${why}: its reactor flashed out ${f.over === FLY_MOON ? 'over the Moon' : 'in space'}.`, { alert: true }));
+  floatSpace(x, y - 8, 'WARSHIP DESTROYED', '#ffd36b', f.player ?? 0);
+  if ((f.player ?? 0) === ME) asPlayer(SYS, () => toast(`Warship ${f.sn} ${why}: its reactor flashed out ${f.over === FLY_MOON ? 'over the Moon' : 'in space'}.`, { alert: true }));
 }
 // A fusion blast: a nuke's blast and crater but far bigger, and the sea in it boiled off down to scorched seabed.
 // A fusion plant that is destroyed, however it happens (a bomb, a missile, shelling, a warship's laser, another
@@ -4434,7 +4438,7 @@ function launchSupply(b, c, st) {
   const [fx, fy] = tileCenter(b.i);
   game.supplyRuns.push({ st: st.n, t: 0, T: S.trip, fx, fy, cargo });
   b.rocket = null;                                 // the next one is built (and fuelled) for the next run
-  floatText(fx, fy - 1.5, `Supply rocket to Station ${st.n}`, '#f2c14e');
+  floatText(fx, fy - 1.5, `Supply rocket to Station ${st.n}`, '#f2c14e', false, c.player);
   return true;
 }
 function stepSupplyRuns(dt) {
@@ -5166,7 +5170,7 @@ function razeCity(b, m) {
   const i = b.i, c = countryAt(i), n = nationAt(i), died = Math.round(hurtCity(b, b.pop || 0)), name = cityName(b);
   const how = m.w === 'missile' ? 'by missiles' : 'by shelling', [x, y] = tileCenter(i), pid = shotPlayer(m);
   ruinCity(b);
-  floatText(x, y - 2.5, `${name} in ruins`, '#ff7a6b');
+  floatText(x, y - 2.5, `${name} in ruins`, '#ff7a6b', false, [c && c.player, pid]);
   const dead = died ? `: ${fmtNum(died)} people died` : '';
   if (c) tell(c.player, `A ${name} in ${c.full} was destroyed ${how}${dead}. Its ruins house no one, and whoever takes that land gets it as a city, with a share of ${c.short}'s goods`, { alert: true, at: [x, y] });
   if (n && pid >= 0) tell(pid, `You destroyed a ${name} of ${n.full}${dead}. Take its land and the ruins become your city, with a share of their iron`, { at: [x, y] });
@@ -5235,8 +5239,9 @@ function takeSpoils(b, h, back, L) {
     delete b.loot; delete b.lootFrom;
   }
   game.bldDirty = true;
-  if (back) floatText(x, y - 2.5, `${name} rebuilt`, '#f2c14e');
-  if (got.length) floatText(x, y - 1.6, `+ ${got.join(', ')}`, '#f2c14e');
+  const whose = countryAt(b.i)?.player ?? -1;     // (the one who took it)
+  if (back) floatText(x, y - 2.5, `${name} rebuilt`, '#f2c14e', false, whose);
+  if (got.length) floatText(x, y - 1.6, `+ ${got.join(', ')}`, '#f2c14e', false, whose);
   if (h[0] === 'p') {
     const what = back ? `You took the ruins of a ${name}: it's your city now, and your people will move in` : `You took a ${name}`;
     if (back || got.length) tell(+h.slice(1), `${what}${got.length ? `. You carried off ${got.join(', ')}${from ? ` from ${holderName(from)}` : ''}` : ''}`, { good: true, at: [x, y] });
@@ -5351,7 +5356,7 @@ function guardAt(i, atk, cities) {
 const allCities = () => game.buildings.filter(b => b.type === 'settlement');
 // troops at a city's zone fight its people one for one: up to k on each side fall. Returns how many fell.
 // `mine` = the city is yours (so its losses show in red).
-function fightCity(b, k, mine) {
+function fightCity(b, k, mine, atk) {           // (atk: the attacking player, for whose screens the numbers show on)
   const fell = hurtCity(b, k);
   if (fell <= 0) return 0;
   b.hitAt = game.time;                             // a city being fought doesn't regrow
@@ -5359,7 +5364,7 @@ function fightCity(b, k, mine) {
   b.acc = (b.acc || 0) + fell;
   if (b.pop < 0.5 || (b.acc >= 5 && game.time - (b.accAt ?? -9) >= 0.8)) {   // one number every so often, not a pile
     const [x, y] = tileCenter(b.i);
-    floatText(x, y - 1.6, b.pop < 0.5 ? 'Defenders gone: the city can be taken' : `-${Math.round(b.acc)} defenders`, mine ? '#ff7a6b' : '#7bd389');
+    floatText(x, y - 1.6, b.pop < 0.5 ? 'Defenders gone: the city can be taken' : `-${Math.round(b.acc)} defenders`, mine ? '#ff7a6b' : '#7bd389', false, [owner[b.i] - 1, atk]);
     b.acc = 0; b.accAt = game.time;
   }
   return fell;
@@ -6148,7 +6153,7 @@ function stepPush(p, dt) {
       fought.add(g);
       const foe = nationAt(g.i);
       if (foe) provoke(foe, owner0.player);
-      const fell = fightCity(g, Math.min(p.budget, p.work), false);
+      const fell = fightCity(g, Math.min(p.budget, p.work), false, liveCountry(p.country)?.player);
       if (foe && foe.alive) warStat(foe, owner0.player).pain += fell;   // its defenders falling: a hard war for it
       p.work -= fell; p.budget -= fell;
       p.hit.push(c.i);
@@ -6702,7 +6707,7 @@ function tick(dt) {
       p.rocket.fuel = 0;
       if (L.wait || !L.cargo) { if (L.cargo) unloadAt(L, A); loadAt(L, A, B); }
       L.wait = false;
-      floatText(L.a % W + 0.5, ((L.a / W) | 0) - 1.5, 'Supply shuttle away', '#f2c14e');
+      floatText(L.a % W + 0.5, ((L.a / W) | 0) - 1.5, 'Supply shuttle away', '#f2c14e', false, owner[L.a] - 1);
     }
     L.t += speed * dt * L.dir;
     const end = L.path.length - 1;
@@ -7204,7 +7209,7 @@ function tryIntercept(m) {
     game.blasts.push({ x: gx, y: gy, t: 0, R: 0.4, life: 0.8, big: false, seed: (gx * 13 + gy * 7) | 0, air });
     game.tracers.push({ x0: b.i % W + 0.5, y0: ((b.i / W) | 0) + 0.5, x1: gx, y1: gy, air, t: 0 });
     const defending = owner[b.i] === ME + 1;
-    floatText(gx, gy - 2.5, defending ? 'Intercepted' : 'Shot down', defending ? '#7bd389' : '#ff7a6b');
+    floatText(gx, gy - 2.5, defending ? 'Intercepted' : 'Shot down', defending ? '#7bd389' : '#ff7a6b', false, [owner[b.i] - 1, shooter]);
     m.done = true;
     return;
   }
@@ -7276,7 +7281,7 @@ function gunStep(dt) {
     b.fire = game.time; b.aim = [tgt.lx ?? bx, tgt.ly ?? by];
     b.acc = (b.acc || 0) + kill;
     if (game.time - (b.accT ?? game.time) >= 1 - 1e-6 || tgt.budget <= 0) {
-      if (tgt.lx != null && b.acc >= 1) floatText(tgt.lx, tgt.ly - 1.2, `-${Math.round(b.acc)}`, P != null ? '#7bd389' : '#ff7a6b');
+      if (tgt.lx != null && b.acc >= 1) floatText(tgt.lx, tgt.ly - 1.2, `-${Math.round(b.acc)}`, P != null ? '#7bd389' : '#ff7a6b', false, [P, tgt.p ?? liveCountry(tgt.country)?.player]);
       b.acc = 0; b.accT = game.time;
     }
   }
@@ -7511,8 +7516,15 @@ function explodeOnce(x, y, m) {
   if (parts.length) floatText(x, y - R - 1.5, parts.join(' · '), '#ff7a6b');
 }
 
-function floatText(x, y, text, color, space = false) { game.floats.push({ x, y, text, color, t: 0, space }); }
-const floatSpace = (x, y, text, color) => floatText(x, y, text, color, true);   // over a rocket or station
+// who: the player(s) it's about, for what happens in the step on its own (a city levelling up, a rocket ready):
+// it shows only on their screen. A player's own action (PID) shows on that player's screen only, like a toast.
+const aboutMe = who => (Array.isArray(who) ? who : [who]).includes(ME);
+function floatText(x, y, text, color, space = false, who) {
+  if (PID !== ME && PID !== SYS) return;           // another player's (or AI player's) action: their screen, not yours
+  if (who !== undefined && !aboutMe(who)) return;
+  game.floats.push({ x, y, text, color, t: 0, space });
+}
+const floatSpace = (x, y, text, color, who) => floatText(x, y, text, color, true, who);   // over a rocket or station
 // A nuclear blast, drawing only: a huge fireball and shockwave, a white flash over the whole screen, a mushroom
 // cloud of smoke climbing out of it, and a scorched, glowing crater that fades slowly (see drawFallout).
 function nukeBlast(x, y, R, fusion) {
