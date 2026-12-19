@@ -12736,7 +12736,7 @@ function textImage(text, weight, size, spacing, lw, color) {
   const key = textKey(text, weight, size, spacing, lw, color);
   let im = TEXT_IMG.get(key);
   if (im) return im;
-  if (TEXT_IMG.size > 400) TEXT_IMG.clear();        // the population numbers keep changing: forget old ones now and then
+  if (TEXT_IMG.size > 1500) TEXT_IMG.clear();        // the population numbers keep changing: forget old ones now and then
   const font = `${weight} ${size}px 'Segoe UI', Inter, Arial, sans-serif`;
   ctx.save(); ctx.font = font; ctx.letterSpacing = `${spacing}px`;
   const w = Math.ceil(ctx.measureText(text).width + spacing + lw * 2 + 4), h = Math.ceil(size * 1.5 + lw * 2);
@@ -12772,11 +12772,43 @@ function stampLabel(text, weight, size, spacing, lw, color, x, y) {
   const im = textImage(text, weight, q, Math.round(q * spacing), lw, color), k = size / q;
   ctx.drawImage(im.c, x - im.w * k / 2, y - im.h * k / 2, im.w * k, im.h * k);
 }
-// a name that fits across the screen: the full name if there's room, else the short one, made smaller if it still won't fit
-function fitName(full, short, useFull, size) {
-  const room = cw - 16, wide = (t, s) => t.length * s * 0.82;
-  const text = (useFull && wide(full, size) <= room ? full : short).toUpperCase();
-  return [text, wide(text, size) > room ? Math.max(8, room / (text.length * 0.82)) : size];
+// ---------- the names on the map ----------
+// Each name sits at its land's visual centre (the spot deepest inside it, not the middle of its outline), sized to the
+// room there: the full title only where it fits, else the short name, smaller if it must. Names never overlap: your own
+// country goes first, then the bigger ones; a name with no room loses its people count, then its player's name, then
+// shrinks, then moves up or down inside its land, and only then hides. Far out only the names show; closer in, the
+// player and the people under them.
+const LABEL_MIN = 10;                              // the smallest name drawn (px)
+const LABEL_SPOT = new WeakMap();                  // country/nation -> { x, y, hw, hh, tiles, at }: the centre, and the room there (tiles)
+// the spot deepest inside a piece of land: on a grid over it, the tile with the most room around it, a name being
+// about four times as wide as it is tall (screen-side only: worked out again every few seconds, a few a frame)
+function labelSpot(o, inside) {
+  const n = Math.max(1, o.tiles), R = Math.ceil(Math.sqrt(n) * 0.8) + 2, cx = Math.floor(o.lx), cy = Math.floor(o.ly);
+  const step = Math.max(1, Math.round(R / 7)), far = Math.ceil(Math.sqrt(n) * 1.6) + 4, jump = Math.max(1, Math.round(step / 3));
+  const ray = (x, y, dx, dy) => {                // (a gap of a tile or two, a lake or a hill nobody owns, doesn't end it)
+    let d = jump, last = 0;
+    for (; d < far && d - last <= 2 + jump; d += jump) if (inside(x + dx * d, y + dy * d)) last = d;
+    return last + jump / 2;
+  };
+  let best = null, bs = -Infinity;
+  for (let y = cy - R; y <= cy + R; y += step) for (let x = cx - R; x <= cx + R; x += step) {
+    if (!inside(x, y)) continue;
+    const hw = Math.min(ray(x, y, -1, 0), ray(x, y, 1, 0)), hh = Math.min(ray(x, y, 0, -1), ray(x, y, 0, 1));
+    const s = Math.min(hw, hh * 4) - Math.hypot(x - o.lx, y - o.ly) * 0.05;
+    if (s > bs) { bs = s; best = { x: x + 0.5, y: y + 0.5, hw, hh }; }
+  }
+  return best || { x: o.lx, y: o.ly, hw: Math.sqrt(n) / 2, hh: Math.sqrt(n) / 2 };
+}
+const LABEL_W = new Map();
+function labelWidth(text, size, spacing = 0.12, lw = 4) {   // how wide a stamped label is on screen (bold)
+  let w = LABEL_W.get(text);
+  if (w == null) {
+    ctx.save(); ctx.font = "800 20px 'Segoe UI', Inter, Arial, sans-serif"; ctx.letterSpacing = '0px';
+    w = ctx.measureText(text).width / 20; ctx.restore();
+    if (LABEL_W.size > 3000) LABEL_W.clear();
+    LABEL_W.set(text, w);
+  }
+  return size * (w + spacing * text.length) + lw * 2 + 4;
 }
 // next to the name of a side you have a truce with: a green shield; once the truce is broken, a red one split in half
 const truceMarkOf = side => inTruce(side, 'p' + ME) ? 'ok' : game.truceBroken && game.truceBroken[tkey(side, 'p' + ME)] ? 'broken' : null;
@@ -12786,7 +12818,7 @@ function shieldPath() {
 }
 function truceMark(x, y, size, kind) {
   if (!kind) return;
-  const k = clamp(size / 11, 1, 2);
+  const k = clamp(size / 14, 0.8, 1.5);
   ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.lineJoin = 'round';
   const face = (fill, edge) => { shieldPath(); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = edge; ctx.lineWidth = 1.6; ctx.stroke(); };
   if (kind === 'ok') {
@@ -12810,15 +12842,6 @@ function truceMark(x, y, size, kind) {
 let cardClosedAt = -1e9;                           // when a card's X was last pressed
 // where each rival's name was drawn this frame: a click or tap on it opens that rival's card (truce, or break it)
 let LABEL_HITS = [];
-// `top`: a screen y the box reaches up to as well (the settlement drawn just above the name, zoomed out: tapping it is
-// tapping the name, not sending troops at it). The people count under the name counts too.
-function addLabelHit(side, sx, sy, text, size, above, top) {
-  const w = text.length * size * 0.68, pad = TOUCH ? 6 : 4;
-  let y0 = sy - size * (above ? 1.6 : 0.7) - pad, y1 = sy + size * 0.55 + Math.max(10, size * 0.6) * 1.2 + pad;
-  if (top != null) y0 = Math.min(y0, top - pad);
-  if (y1 - y0 < 44 && TOUCH) { const m = (y0 + y1) / 2; y0 = m - 22; y1 = m + 22; }
-  LABEL_HITS.push({ side, x0: sx - w / 2 - size * 1.9 - pad, x1: sx + w / 2 + pad, y0, y1 });
-}
 function labelHit(x, y) {
   for (let k = LABEL_HITS.length - 1; k >= 0; k--) { const h = LABEL_HITS[k]; if (x >= h.x0 && x <= h.x1 && y >= h.y0 && y <= h.y1) return h.side; }
   return null;
@@ -12827,46 +12850,105 @@ function drawCountryLabels(z) {
   LABEL_HITS = [];
   if (z !== labelZ) { labelZ = z; labelZAt = performance.now(); }
   if (z < 0.15) return;
-  const under = (who, people, sx, sy, size, color) => {   // the population, in smaller type under the name
-    // the number changes nearly every tick: show a new one twice a second, so its image isn't redrawn 20 times a second
-    const now = performance.now(), shown = POP_SHOWN.get(who);
-    let txt = shown ? shown.txt : null;
-    if (!shown || (now - shown.at > 500 && shown.n !== Math.floor(people))) {
-      txt = `${fmtNum(people)} people`; POP_SHOWN.set(who, { txt, n: Math.floor(people), at: now });
-    }
-    const s2 = Math.max(10, size * 0.6);
-    stampLabel(txt, 700, s2, 0, 3, color, sx, sy + size * 0.55 + s2 * 0.7);
+  const now = performance.now(), items = [], todo = [];
+  const popText = (who, people) => {               // the population: a new number twice a second, so its image isn't redrawn 20 times a second
+    const shown = POP_SHOWN.get(who);
+    if (shown && (now - shown.at <= 500 || shown.n === Math.floor(people))) return shown.txt;
+    const txt = `${fmtNum(people)} people`;
+    POP_SHOWN.set(who, { txt, n: Math.floor(people), at: now });
+    return txt;
   };
-  for (const c of game.countries) {
+  const turned = Math.abs(cam.sin) > 0.3;          // (a turned map: rows of tiles don't run across the screen)
+  const consider = (o, inside, it) => {
+    const span = Math.sqrt(o.tiles) * z;           // rough on-screen size of its land
+    if (span < 18) return false;
+    const sp = LABEL_SPOT.get(o), s = sp || { x: o.lx, y: o.ly, hw: Math.sqrt(o.tiles) / 2, hh: Math.sqrt(o.tiles) / 2 };
+    const [sx, sy] = toScreen(s.x, s.y);
+    if (sx < -400 || sy < -200 || sx > cw + 400 || sy > ch + 200) return true;   // (off the screen: nothing to draw)
+    if (!sp || now - sp.at > 5000 || Math.abs(o.tiles - sp.tiles) > sp.tiles * 0.06 + 4) todo.push([o, inside, !sp]);
+    const hw = turned ? Math.min(s.hw, s.hh) : s.hw, hh = turned ? hw : s.hh;
+    items.push(Object.assign(it, { o, span, sx, sy, roomW: Math.min(cw - 16, Math.max(2 * hw * z, span) + 24), roomH: Math.max(2 * hh * z, span * 0.5) + 12 }));
+    return true;
+  };
+  for (let k = 0; k < game.countries.length; k++) {
+    const c = game.countries[k];
     if (!c.alive || !c.tiles) continue;
-    const span = Math.sqrt(c.tiles) * z;           // rough on-screen size of the country
-    if (span < 18) continue;
-    const [sx, sy0] = toScreen(c.lx, c.ly);
-    if (sx < -300 || sy0 < -150 || sx > innerWidth + 300 || sy0 > innerHeight + 150) continue;   // (off the screen: nothing to draw)
-    const [text, size] = fitName(c.full, c.short, span > 140, clamp(span * 0.16, 11, 26));
-    const sy = sy0 + (z < CFG.detailZoom ? 14 + size * 0.6 : z * 3.2);   // sit below the settlement at the centre
-    const pc = c.player !== ME ? playerCol(c.player) : null;   // another player's country: their name over it, in their colour
-    if (pc) { truceMark(sx - text.length * size * 0.4 - size * 0.9, sy - size * 0.1, size, truceMarkOf('p' + c.player)); addLabelHit('p' + c.player, sx, sy, text, size, true, z < CFG.detailZoom ? sy0 - 12 : null); }
-    if (pc) stampLabel(playerName(c.player).toUpperCase(), 800, size * 0.7, 0.12, 4, `rgb(${pc.map(v => Math.round(v * 0.5 + 128)).join(',')})`, sx, sy - size * 1.05);
-    stampLabel(text, 800, size, 0.12, 4, pc ? `rgb(${pc.map(v => Math.round(v * 0.4 + 150)).join(',')})` : c.id === game.active ? '#ffffff' : 'rgba(214,228,255,0.88)', sx, sy);
-    under(c, c.people, sx, sy, size, '#f2c14e');
+    const pc = c.player !== ME ? playerCol(c.player) : null;   // another player's country: their name on it too, in their colour
+    consider(c, (x, y) => x >= 0 && y >= 0 && x < W && y < H && countryOf[y * W + x] === k && owner[y * W + x] > 0, {
+      mine: !pc, side: pc ? 'p' + c.player : null, who: pc ? playerName(c.player).toUpperCase() : null,
+      col: pc ? `rgb(${pc.map(v => Math.round(v * 0.4 + 150)).join(',')})` : c.id === game.active ? '#ffffff' : 'rgba(214,228,255,0.88)',
+      whoCol: pc ? `rgb(${pc.map(v => Math.round(v * 0.5 + 128)).join(',')})` : null, popCol: '#f2c14e', max: 26 });
   }
-  for (const n of game.nations) {
+  for (let k = 0; k < game.nations.length; k++) {
+    const n = game.nations[k];
     if (!n.alive) continue;
-    const span = Math.sqrt(n.tiles) * z;
-    if (span < 18) {                               // too small for its name: just the shield (if any), which opens its card too
-      const mk = n.tiles && truceMarkOf('n' + n.id);
-      if (mk) { const [fx, fy] = toScreen(n.lx, n.ly); truceMark(fx, fy - 16, 12, mk); LABEL_HITS.push({ side: 'n' + n.id, x0: fx - 20, x1: fx + 20, y0: fy - 38, y1: fy + 4 }); }
-      continue;
-    }
-    const [sx, sy0] = toScreen(n.lx, n.ly);
-    const [text, size] = fitName(n.full, n.short, span > 160, clamp(span * 0.14, 10, 22));
-    const sy = sy0 + (z < CFG.cityZoom ? 14 + size * 0.6 : 0);
     const [r, g, b] = n.col;
-    stampLabel(text, 800, size, 0.12, 4, `rgb(${Math.min(255, r + 60)},${Math.min(255, g + 60)},${Math.min(255, b + 60)})`, sx, sy);
-    truceMark(sx - text.length * size * 0.4 - size * 0.9, sy - size * 0.1, size, truceMarkOf('n' + n.id));
-    addLabelHit('n' + n.id, sx, sy, text, size, false, z < CFG.cityZoom ? sy0 - 12 : null);
-    under(n, n.people, sx, sy, size, 'rgba(255,255,255,0.85)');
+    if (n.tiles && consider(n, (x, y) => x >= 0 && y >= 0 && x < W && y < H && aiOf[y * W + x] === k + 1, {
+      side: 'n' + n.id, col: `rgb(${Math.min(255, r + 60)},${Math.min(255, g + 60)},${Math.min(255, b + 60)})`, popCol: 'rgba(255,255,255,0.85)', max: 22 })) continue;
+    // too small for its name: just the shield (if any), which opens its card too
+    const mk = n.tiles && truceMarkOf('n' + n.id);
+    if (mk) { const [fx, fy] = toScreen(n.lx, n.ly); truceMark(fx, fy - 16, 12, mk); LABEL_HITS.push({ side: 'n' + n.id, x0: fx - 20, x1: fx + 20, y0: fy - 38, y1: fy + 4 }); }
+  }
+  // the deepest spots, worked out a few a frame (ones with none yet first)
+  todo.sort((a, b) => b[2] - a[2]);
+  for (const [o, inside, none] of todo) {
+    if (!none && performance.now() - now > 1.5) break;
+    if (none && performance.now() - now > 4) break;
+    const s = labelSpot(o, inside);
+    s.tiles = o.tiles; s.at = now - Math.random() * 1500;   // (spread out, so they don't all come due on one frame)
+    LABEL_SPOT.set(o, s);
+  }
+  // each name's lines and size, then placed biggest first so none overlaps another
+  items.sort((a, b) => (b.mine - a.mine) || (b.span - a.span));
+  const placed = [], far = z < 1.2;               // far out: the names alone
+  const hits = (x0, y0, x1, y1) => placed.some(p => x0 < p.x1 + 3 && x1 > p.x0 - 3 && y0 < p.y1 + 2 && y1 > p.y0 - 2);
+  for (const it of items) {
+    const o = it.o, full = o.full.toUpperCase(), short = o.short.toUpperCase(), mark = it.side && truceMarkOf(it.side);
+    // the name at a size: the full title where it fits (not far out, not small), else the short one, smaller if it must
+    const fit = (size, shortOnly) => {
+      if (!far && !shortOnly && size >= 15 && labelWidth(full, size) <= it.roomW) return [full, size];
+      const w = labelWidth(short, size);
+      if (w <= it.roomW) return [short, size];
+      const s2 = size * it.roomW / w;
+      return s2 >= LABEL_MIN || it.mine || it.span > 60 ? [short, Math.max(LABEL_MIN, s2)] : null;
+    };
+    const lines = (size, withWho, withPop, shortOnly) => {
+      const f = fit(size, shortOnly);
+      if (!f) return null;
+      const [text, s] = f, small = Math.max(9, s * 0.55), L = [{ t: text, s, col: it.col, h: s * 1.12 }];
+      if (withWho && it.who) L.push({ t: it.who, s: small, col: it.whoCol, h: small * 1.25 });
+      if (withPop) { const t = popText(o, o.people); L.push({ t, s: small, col: it.popCol, h: small * 1.25 }); }
+      return L;
+    };
+    const size = clamp(Math.min(it.span * 0.2, it.roomH * 0.42), LABEL_MIN, it.max);
+    const tries = [];
+    if (!far && size >= 13) tries.push(lines(size, size >= 15, true));
+    if (!far && size >= 13 && it.who) tries.push(lines(size, true, false));
+    tries.push(lines(size, false, false), lines(size, false, false, true), lines(size * 0.8, false, false, true));
+    let done = false;
+    const T = tries.filter(Boolean);
+    for (const L of T) {
+      const tw = Math.max(...L.map(l => labelWidth(l.t, l.s))), ms = mark ? L[0].s * 1.4 : 0, H = L.reduce((a, l) => a + l.h, 0);
+      if (L.length > 1 && H > it.roomH * 1.15) continue;   // (no room for the lines under it inside its land)
+      // (a name near the screen's edge slides in, as far as its land allows)
+      const slack = Math.max(0, (it.roomW - tw - ms) / 2, it.span * 0.45), w2 = (tw + ms) / 2;
+      const x = clamp(clamp(it.sx, 4 + w2, cw - 4 - w2), it.sx - slack, it.sx + slack);
+      const room = Math.max(0, it.roomH / 2 - H / 2);
+      // (under the bar along the top: down a little, as far as its land allows)
+      const cy = clamp(Math.max(it.sy, (TOUCH ? 96 : 66) + H / 2), it.sy - room, it.sy + room);
+      for (const dy of [0, -Math.min(room, H * 0.9), Math.min(room, H * 0.9)]) {
+        const y0 = cy + dy - H / 2, x0 = x - w2, x1 = x + w2, y1 = y0 + H;
+        if ((x0 < 0 || x1 > cw) && !(it.mine && L === T[T.length - 1])) break;   // (cut off by the screen's edge: shorter, or not at all)
+        if (hits(x0, y0, x1, y1)) { if (!room) break; continue; }
+        placed.push({ x0, y0, x1, y1 });
+        let y = y0;
+        for (const l of L) { stampLabel(l.t, 800, l.s, l === L[0] ? 0.12 : 0.08, l === L[0] ? 4 : 3, l.col, x + ms / 2, y + l.h / 2); y += l.h; }
+        if (mark) truceMark(x0 + ms * 0.45, y0 + L[0].h / 2, L[0].s, mark);
+        if (it.side) LABEL_HITS.push({ side: it.side, x0: x0 - 4, x1: x1 + 4, y0: Math.min(y0 - 4, TOUCH ? (y0 + y1) / 2 - 22 : y0 - 4), y1: Math.max(y1 + 4, TOUCH ? (y0 + y1) / 2 + 22 : y1 + 4) });
+        done = true; break;
+      }
+      if (done) break;
+    }
   }
 }
 
