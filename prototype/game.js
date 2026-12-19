@@ -244,7 +244,11 @@ const CFG = {
       // warship it's locked on to (not a truce partner's) loses `ship` x strength of its hull a second, at any distance.
       // These defaults: 4 tiles at 300 (a whole hull in 4 s), 9 tiles and 18% across the world (still burns),
       // 16 tiles and 6% in high orbit (ships only), 29 tiles and 2% from Earth to the Moon (about 3.5 min a hull).
-      beam: { focus: 300, R: 4, spread: 0.012, ground: 2000, ship: 0.25, min: 0.12 } },
+      // What it does to the ground by strength: `strong` and up, a crater (everything in it gone, the land burned and
+      // no one's, as a nuke leaves it); from `min` to `strong`, a burn: buildings and cities lose hit points and may
+      // live, troops in it lose that share of their people, the land keeps its owner and only browns for a while;
+      // under `min`, nothing (a faint red wash where the beam lands).
+      beam: { focus: 300, R: 4, spread: 0.012, ground: 2000, ship: 0.25, min: 0.12, strong: 0.6 } },
     blastR: 90 },   // a fusion blast: a warship's reactor (or a fusion plant hit by a missile or a nuke) going off. A nuke's is 16.
   power: { burnerWood: 0.25, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 },   // uranium a nuclear plant burns a second at full output
   // AI nations. Their land costs the same to claim as anyone's; their cities defend the land in their zones (CFG.settlement).
@@ -3370,7 +3374,7 @@ function stepLasers(dt) {
       if (!B.lb || Math.hypot(B.x - B.lb[0], B.y - B.lb[1]) >= L.step || game.time - B.lt >= L.every) {
         // what this burn does: the beam's strength where it lands, over the time since the last one (half a second at most)
         const d = beamDist(f, B.x, B.y), I = beamI(d);
-        if (I >= L.beam.min) laserBurn(f, B.x, B.y, Math.round(beamR(d) * 10) / 10, L.beam.ground * I * Math.min(L.every, game.time - B.lt));
+        if (I >= L.beam.min) laserBurn(f, B.x, B.y, Math.round(beamR(d) * 10) / 10, I >= L.beam.strong ? Infinity : L.beam.ground * I * Math.min(L.every, game.time - B.lt), I);
         B.lb = [B.x, B.y]; B.lt = game.time;
       }
       if (f.heat >= 1) {
@@ -3386,16 +3390,16 @@ function stepLasers(dt) {
   const Z = game.lz;
   if (Z && (game.time - Z.at >= L.flush || !game.flights.some(f => f.ship && f.las && f.las.on))) flushLaser();
 }
-// One burn of the furrow at (x, y), R tiles round: `hp` hit points of damage on every tile of it. A building that
-// runs out of hit points is gone, a city (and everyone in it) when its hit points do; the land is burned, no one's,
-// like a nuke's (it hits anyone: no war needed, truces don't stop it). The map's borders, networks and nations catch
-// up a moment later, all at once (flushLaser), so a long sweep stays quick.
-function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity) {
-  const cx = Math.floor(x), cy = Math.floor(y), pid = f.player ?? 0;
+// One burn of the furrow at (x, y), R tiles round, by a beam of strength I: `hp` hit points of damage on every tile
+// of it. A building that runs out of hit points is gone, a city (and everyone in it) when its hit points do. A strong
+// beam (CFG.warship.laser.beam.strong) burns a crater, the land no one's, like a nuke's; a weaker one leaves the land
+// to its owner and only scorches it for a while. It hits anyone: no war needed, truces don't stop it. The map's
+// borders, networks and nations catch up a moment later, all at once (flushLaser), so a long sweep stays quick.
+function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
+  const cx = Math.floor(x), cy = Math.floor(y), pid = f.player ?? 0, crater = I >= LZ().beam.strong;
   const Z = game.lz || (game.lz = { at: game.time, before: everyone(), tiles: [], spots: [], lost: 0, cities: 0, wrecked: 0, hit: new Set(), x, y, pid });
   Z.x = x; Z.y = y;
-  (game.nuked || (game.nuked = [])).push([cx, cy, R]);
-  Z.spots.push([cx, cy, R]);
+  if (crater) { (game.nuked || (game.nuked = [])).push([cx, cy, R]); Z.spots.push([cx, cy, R]); }
   const reach = blastReach(R);
   let water = 0;
   const plants = [];                               // fusion and nuclear plants it cuts through: they go up once this blast is done
@@ -3418,29 +3422,35 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity) {
     if (who) Z.hit.add(who);
     if (biome[i] === OCEAN) water++;
   }
-  for (const i of scarLand(cx, cy, R).tiles) {
+  if (crater) for (const i of scarLand(cx, cy, R).tiles) {
     if (owner[i]) { owner[i] = 0; countryOf[i] = -1; game.ownedCount--; }
     if (aiOf[i]) aiOf[i] = 0;
     Z.tiles.push(i);
   }
-  for (const e of game.expeditions) {              // anyone in its way
+  for (const e of game.expeditions) {              // anyone in its way: all of them in a crater, a share of them in a burn
     if (e.done || !inBlast(cx, cy, R, Math.floor(e.x) - cx, Math.floor(e.y) - cy)) continue;
-    e.done = true; Z.lost += Math.floor(e.n);
-    if (game.driving === e) game.driving = null;
-    tell(e.player ?? 0, 'Your expedition was burned up by a warship\'s laser.', { alert: true, at: [e.x, e.y] });
+    const k = crater ? e.n : Math.ceil(e.n * I);
+    if (k >= e.n) {
+      e.done = true; Z.lost += Math.floor(e.n);
+      if (game.driving === e) game.driving = null;
+      tell(e.player ?? 0, 'Your expedition was burned up by a warship\'s laser.', { alert: true, at: [e.x, e.y] });
+    } else { e.n -= k; Z.lost += k; }
   }
   for (const w of [...game.raids, ...game.pushes]) {
     if (w.done || w.lx == null || !inBlast(cx, cy, R, Math.floor(w.lx) - cx, Math.floor(w.ly) - cy)) continue;
-    Z.lost += Math.floor(w.budget || 0); w.budget = 0; w.done = true;
+    const k = crater ? w.budget || 0 : Math.ceil((w.budget || 0) * I);
+    Z.lost += Math.floor(k); w.budget = (w.budget || 0) - k;
+    if (w.budget <= 0) { w.budget = 0; w.done = true; }
   }
   // drawing: the bulldozer of explosions rolling along the trench, and steam where it cuts through water
-  const sd = (cx * 31 + cy * 17 + Math.floor(game.time * 10)) | 0;
-  for (let j = 0; j < 3; j++) {
+  // (a weaker burn: smaller blasts, a lighter scorch, less smoke)
+  const sd = (cx * 31 + cy * 17 + Math.floor(game.time * 10)) | 0, pow = crater ? 1 : 0.45 + 0.55 * I;
+  for (let j = 0; j < (crater ? 3 : 2); j++) {
     const a = hash2(sd, j, 3) * 6.283, r = hash2(sd, j, 4) * R * 0.8;
-    game.blasts.push({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, t: 0, R: 1.6 + hash2(sd, j, 5) * 2.2, life: 0.7 + hash2(sd, j, 6) * 0.5, big: j === 0, seed: sd + j, debris: j === 0 });
+    game.blasts.push({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, t: 0, R: (1.6 + hash2(sd, j, 5) * 2.2) * pow, life: 0.7 + hash2(sd, j, 6) * 0.5, big: crater && j === 0, seed: sd + j, debris: crater && j === 0 });
   }
-  game.scorch.push({ x, y, R: R * 0.9, t: 0 });
-  if (game.smoke.length < 700) for (let j = 0; j < (water ? 4 : 2); j++) {
+  game.scorch.push(crater ? { x, y, R: R * 0.9, t: 0 } : { x, y, R: R * 0.9, t: 0, light: Math.min(1, I / LZ().beam.strong) });
+  if (game.smoke.length < 700) for (let j = 0; j < (water ? 4 : crater ? 2 : 1); j++) {
     const a = hash2(sd, j, 7) * 6.283;
     addSmoke(x + Math.cos(a) * R * 0.6, y + Math.sin(a) * R * 0.4, 0, 0, true, { life: 2.4, size: water ? 2.2 : 1.6, rise: 8, dark: water ? 0 : 1, vx: Math.cos(a) * 0.3, vy: Math.sin(a) * 0.2 });
   }
@@ -3948,8 +3958,14 @@ function drawLasers(z) {
       drawBeam(hx, hy, ex, ey, dT, z, fl);
       const Ie = beamI(dT), gr = Math.max(14 + 12 * Math.sqrt(Ie), z * beamR(dT) * 2.2) * fl, gl = ctx.createRadialGradient(ex, ey, 0, ex, ey, gr);
       const ga = 0.3 + 0.7 * Math.sqrt(Ie);         // the spot: blinding at the focus, a dim red wash far off
-      gl.addColorStop(0, `rgba(255,255,240,${0.95 * ga})`); gl.addColorStop(0.25, `rgba(255,150,80,${0.8 * ga})`); gl.addColorStop(0.6, `rgba(255,50,20,${0.35 * ga})`); gl.addColorStop(1, 'rgba(255,0,0,0)');
-      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(ex, ey, gr, 0, Math.PI * 2); ctx.fill();
+      if (!tg && !beamBurns(dT)) {                 // too weak to burn: only a faint shimmering wash where it lands
+        const wr = Math.max(12, z * beamR(dT)) * (0.95 + 0.05 * Math.sin(t * 9)), wg = ctx.createRadialGradient(ex, ey, 0, ex, ey, wr);
+        wg.addColorStop(0, `rgba(255,90,60,${0.16 + 0.05 * Math.sin(t * 13)})`); wg.addColorStop(1, 'rgba(255,40,20,0)');
+        ctx.fillStyle = wg; ctx.beginPath(); ctx.arc(ex, ey, wr, 0, Math.PI * 2); ctx.fill();
+      } else {
+        gl.addColorStop(0, `rgba(255,255,240,${0.95 * ga})`); gl.addColorStop(0.25, `rgba(255,150,80,${0.8 * ga})`); gl.addColorStop(0.6, `rgba(255,50,20,${0.35 * ga})`); gl.addColorStop(1, 'rgba(255,0,0,0)');
+        ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(ex, ey, gr, 0, Math.PI * 2); ctx.fill();
+      }
       const hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, w * 2);
       hg.addColorStop(0, 'rgba(255,240,230,0.95)'); hg.addColorStop(1, 'rgba(255,40,20,0)');
       ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(hx, hy, w * 2, 0, Math.PI * 2); ctx.fill();
@@ -15448,6 +15464,13 @@ function drawMissiles(z) {
   // burnt ground where something landed, fading over time
   for (const sc of game.scorch) {
     const [sx, sy] = toScreen(sc.x, sc.y), r = Math.max(5, sc.R * z * 0.95);
+    if (sc.light != null) {                        // a laser's weaker burn: browned, heat-tinted ground, not a crater
+      if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
+      const a = Math.min(1, (1 - sc.t) * 1.6), hot = Math.max(0, 1 - sc.t * 15);   // (glows red for its first few seconds)
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${Math.round(60 + 140 * hot)},${Math.round(38 + 10 * hot)},24,${(0.1 + 0.22 * sc.light) * a})`; ctx.fill();
+      continue;
+    }
     if (FX.scorch) {                               // a crater with soot streaks, each one turned its own way
       drawFx(FX.scorch, 0, sx, sy, r * 2.4, 0.5, hash2(Math.floor(sc.x * 7), Math.floor(sc.y * 7), 66) * 6.283, 0.9 * Math.min(1, (1 - sc.t) * 1.6));
       continue;
