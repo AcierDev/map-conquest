@@ -12728,6 +12728,7 @@ function drawRings(z) {
 function inspect(o) {
   if (o && o.rival && o !== inspected) { o.wasAt = undefined; o.sentAt = 0; o.calmUntil = 0; }   // (a rival's card starts fresh)
   inspected = kindOf(o) === 'flight' ? null : o;   // a rocket has its own readout while you fly it
+  if (inspected && logOpen) toggleLog(false);      // a card and the Messages history never stay open together
   updateInspect();
   if (inspected && innerWidth <= 760) keepAboveCard(inspected);
 }
@@ -15369,6 +15370,7 @@ function onLogClick(ev) {
   if (e.go) e.go(); else flyToSpot(e.at);
 }
 function toggleLog(on = !logOpen) {
+  if (on && inspected) inspect(null);           // the history closes any open card
   logOpen = on; logUnseen = 0; logHot = false;
   $('loglist').classList.toggle('show', on);
   renderLog();
