@@ -5681,7 +5681,7 @@ function unloadAt(L, C) {
     // an order fills with what lands above the country's ordinary wish list (orders come on top of the usual resupply)
     if (w) {
       for (const r of CARGO_RES) if (O.left[r] > 0) {
-        O.left[r] -= Math.min(O.left[r], L.cargo[r] || 0, Math.max(0, C.res[r] - (w[r] - O.left[r])));   // (only this load counts)
+        O.left[r] -= Math.min(O.left[r], L.cargo[r] || 0, Math.max(0, C.res[r] - w[r]));   // (only this load counts)
         if (O.left[r] < 0.5) O.left[r] = 0;
       }
       if (CARGO_RES.every(r => !O.left[r])) C.orders = null;   // all delivered
@@ -5714,8 +5714,8 @@ function supplyWish(C) {
 const storeOf = (C, r) => C.store ? C.store[r] : CFG.storage[r].base;
 // how much of a good a country can be supplied with: its storage, or more when it asked for more to build
 // something, or a weapon of its needs more per shot (goods shipped in don't need storage room)
-const roomFor = (C, r) => Math.max(storeOf(C, r), askOf(C, r), (C.pw && C.pw.ammo && C.pw.ammo[r]) || 0) + orderOf(C, r);
-// goods ordered and not yet delivered (see addOrder): wanted on top of everything else, storage room or not
+const roomFor = (C, r) => Math.max(storeOf(C, r), askOf(C, r), (C.pw && C.pw.ammo && C.pw.ammo[r]) || 0);
+// goods ordered and not yet delivered (see addOrder): wanted on top of the wish list, storage room or not (needBeyond)
 const orderOf = (C, r) => (C.orders && C.orders.left[r]) || 0;
 // (while a request is live, i.e. its ask hasn't faded out, it never counts for less than the build's whole cost, `cost`:
 // a fading ask would leave the wish a fraction under it, and a big build would wait forever for its last unit)
@@ -5726,7 +5726,7 @@ function padIronNeed(C) {
   for (const b of C.pw.padList || []) if (!b.paused) n += Math.max(0, CFG.rocket.iron - (b.rocket ? b.rocket.iron : 0));
   return n;
 }
-const demandOf = (C, r) => askOf(C, r) + orderOf(C, r) + usedOf(C, r) + (r === 'iron' ? padIronNeed(C) : 0) + dockNeed(C, r);
+const demandOf = (C, r) => askOf(C, r) + usedOf(C, r) + (r === 'iron' ? padIronNeed(C) : 0) + dockNeed(C, r);
 // is a country pressing for this resource: it asked for it, or it's busy building with it?
 const pressing = (C, r) => askOf(C, r) >= 1 || orderOf(C, r) >= 1 || usedOf(C, r) >= CFG.supply.busyMin;
 // the least a country keeps when another one is pressing for something: its base stock plus its own demand
@@ -5765,7 +5765,8 @@ function needBeyond(src, dst) {
   const seen = new Set([src, dst]), q = [dst], need = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0 }, press = {};
   for (let h = 0; h < q.length; h++) {
     const C = q[h], w = supplyWish(C), inc = incomingTo(C);
-    for (const r of CARGO_RES) { need[r] += w[r] - (C.res[r] || 0) - inc[r]; if (pressing(C, r)) press[r] = true; }
+    // (an order is wanted on top: the goods still to come, plus whatever the stock is short of its wish list)
+    for (const r of CARGO_RES) { const o = orderOf(C, r); need[r] += (o > 0 ? Math.max(0, w[r] - (C.res[r] || 0)) + o : w[r] - (C.res[r] || 0)) - inc[r]; if (pressing(C, r)) press[r] = true; }
     need.people += w.people - C.people - inc.people;   // a country with more than its crew passes the rest on
     for (const n of adj.get(C) || []) if (!seen.has(n)) { seen.add(n); q.push(n); }
   }
@@ -5816,7 +5817,7 @@ function incomingTo(C) {
 // what T is short of right now: its wish list less what it holds and what's on its way
 function shortOf(T) {
   const w = supplyWish(T), inc = incomingTo(T), s = {};
-  for (const r of CARGO_RES) s[r] = Math.max(0, w[r] - T.res[r] - inc[r]);
+  for (const r of CARGO_RES) { const o = orderOf(T, r); s[r] = Math.max(0, (o > 0 ? Math.max(0, w[r] - T.res[r]) + o : w[r] - T.res[r]) - inc[r]); }
   return s;
 }
 // A build failed for lack of goods: the country asks for them, and its supply lines bring what's asked first.
