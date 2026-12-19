@@ -235,9 +235,10 @@ const CFG = {
     // Furrow): a burn every `step` tiles it moves (or every `every` s standing still) that hurts what it hits, cities too,
     // and leaves scorched land no one owns. A burn along a sweep hurts as much as `step` / `sweep` seconds on the spot
     // (up to `sweepBurns` burns a step; a longer swing spaces them out). It burns `fuel` helium-3 a second, heats up over `heatUp` seconds of firing and
-    // cools in `cool`; overheated, it shuts off until the heat is down to `reset`.
+    // cools in `cool`; overheated, it shuts off until the heat is down to `reset`. It never draws the tank below `reserve`
+    // (of a full tank): that much is kept to fly home to the dock.
     // A missile that hits the ship takes `missileHp` of its hull; a nuke destroys it. They hit within `hitR` tiles.
-    laser: { sweep: 14, sweepBurns: 80, step: 2, every: 0.5, fuel: 1.2, heatUp: 12, cool: 7, reset: 0.35, flush: 0.5,
+    laser: { reserve: 0.05, sweep: 14, sweepBurns: 80, step: 2, every: 0.5, fuel: 1.2, heatUp: 12, cool: 7, reset: 0.35, flush: 0.5,
       missileHp: 0.34, hitR: { missile: 4, nuke: 9 },
       // The beam, d tiles from the ship: radius sqrt(R^2 + (spread x (d - focus))^2), sharpest (R) at `focus`; its
       // strength is (R / radius)^2 of the focus's (1 at the focus, fading but never quite gone). The ground takes
@@ -3295,9 +3296,14 @@ const flyH = f => f.over === FLY_HOME ? Math.max(0, f.h || 0) : 0;
 const beamDist = (f, x, y) => Math.hypot(x - f.x, y - f.y, flyH(f));
 const beamToShip = (f, g) => Math.hypot(g.x - f.x, g.y - f.y, flyH(f) - flyH(g));
 // why the laser can't fire now, or '' if it can (it aims anywhere)
+const lasKeep = f => tankOf(f) * LZ().reserve;    // helium-3 the laser leaves in the tank, for the flight home
+const LAS_RESERVE = 'Fuel reserve: return to dock';
+const lasReserveMsg = f => `Warship ${f.sn}: helium-3 down to ${Math.round(LZ().reserve * 100)}%. The laser is off: the rest is kept to fly back to the dock.`;
+// the reserve is reached: said once (again only after a refuel above it)
+function lasReserveTell(f) { if (!f.lasRes) { f.lasRes = true; tell(f.player ?? 0, lasReserveMsg(f), { alert: true }); } }
 function laserBlock(f) {
   if (f.hot) return 'The laser is overheated: it fires again once it cools';
-  if (f.fuel <= 0) return 'No helium-3 left to fire the laser';
+  if (f.fuel <= lasKeep(f)) return LAS_RESERVE;
   return '';
 }
 // what an aim point is: 'm' a Moon tile (x, y in the Moon's grid), 'e' ground of your world, 's' space
@@ -3352,7 +3358,7 @@ function shipLaserBlock(f, g) {
   if (a === b) return 'That warship is yours';
   if (inTruce('p' + a, 'p' + b)) return `A truce with ${playerName(b)}: their warships are off limits`;
   if (f.hot) return 'The laser is overheated: it fires again once it cools';
-  if (f.fuel <= 0) return 'No helium-3 left to fire the laser';
+  if (f.fuel <= lasKeep(f)) return LAS_RESERVE;
   return '';
 }
 const shipByN = n => game.flights.find(q => q.n === n && q.ship && !q.done);
@@ -3364,7 +3370,8 @@ function laserCmd(cmd) {
     const g = shipByN(+cmd.ship), why = shipLaserBlock(f, g);
     if (why) {
       if (f.las) f.las.on = false;
-      if (game.time - (f.lasMsg ?? -9) > 3) { f.lasMsg = game.time; tell(PID, why); }
+      if (why === LAS_RESERVE) lasReserveTell(f);
+      else if (game.time - (f.lasMsg ?? -9) > 3) { f.lasMsg = game.time; tell(PID, why); }
       return;
     }
     if (f.las && f.las.on && f.las.ship === g.n) return;
@@ -3376,7 +3383,8 @@ function laserCmd(cmd) {
   const why = laserBlock(f);
   if (why) {
     if (f.las) f.las.on = false;
-    if (game.time - (f.lasMsg ?? -9) > 3) { f.lasMsg = game.time; tell(PID, why); }
+    if (why === LAS_RESERVE) lasReserveTell(f);
+    else if (game.time - (f.lasMsg ?? -9) > 3) { f.lasMsg = game.time; tell(PID, why); }
     return;
   }
   const B = f.las;
@@ -3394,12 +3402,13 @@ function stepLasers(dt) {
   let dead = null;                                 // warships shot down this step: they go after the loop
   for (const f of game.flights) {
     if (!f.ship || f.done) continue;
+    if (f.lasRes && f.fuel > lasKeep(f)) f.lasRes = false;
     const on = !!(f.las && f.las.on);
     if (on && f.las.ship != null) {               // on another warship: its hull burns down
       const g = shipByN(f.las.ship), why = shipLaserBlock(f, g);
-      if (why) { f.las.on = false; if (g && !g.done && (g.hp ?? 1) > 0) tell(f.player ?? 0, why); continue; }
+      if (why) { f.las.on = false; if (why === LAS_RESERVE) lasReserveTell(f); else if (g && !g.done && (g.hp ?? 1) > 0) tell(f.player ?? 0, why); continue; }
       f.heat = Math.min(1, (f.heat || 0) + dt / L.heatUp);
-      f.fuel = Math.max(0, f.fuel - L.fuel * dt);
+      f.fuel = Math.max(Math.min(f.fuel, lasKeep(f)), f.fuel - L.fuel * dt);   // (never below the reserve)
       f.las.x = f.las.tx = g.x; f.las.y = f.las.ty = g.y;
       if (laserHurt(f, g, beamToShip(f, g), dt, fn => (dead || (dead = [])).push(fn))) {
         f.las.on = false;
@@ -3411,9 +3420,9 @@ function stepLasers(dt) {
     }
     if (on) {
       const why = laserBlock(f);
-      if (why) { f.las.on = false; tell(f.player ?? 0, why); continue; }
+      if (why) { f.las.on = false; if (why === LAS_RESERVE) lasReserveTell(f); else tell(f.player ?? 0, why); continue; }
       f.heat = Math.min(1, (f.heat || 0) + dt / L.heatUp);
-      f.fuel = Math.max(0, f.fuel - L.fuel * dt);
+      f.fuel = Math.max(Math.min(f.fuel, lasKeep(f)), f.fuel - L.fuel * dt);   // (never below the reserve)
       const B = f.las, px = B.x, py = B.y, sw = Math.hypot(B.tx - px, B.ty - py);
       B.x = B.tx; B.y = B.ty;                      // the spot is right where you aim, however fast you swing it
       if (sw >= L.step && B.lb) {                  // a swing across the ground: burn the tiles it swept on the way
@@ -4174,7 +4183,7 @@ function drawShipLock(g, why, firing, z) {
 // the warship's part of the flight panel: the laser, its heat and the hull, and the Laser button
 function laserHud(f, bar, btn) {
   const L = LZ(), why = laserBlock(f, DISK.cx, DISK.cy).replace(/^Aim the laser.*/, '');
-  const st = f.las && f.las.on ? ['FIRING', '#ff5a4a'] : f.hot ? ['OVERHEATED', '#ff9a3c'] : why ? ['NO HELIUM-3', '#97a3b6'] : ['READY', '#7be08a'];
+  const st = f.las && f.las.on ? ['FIRING', '#ff5a4a'] : f.hot ? ['OVERHEATED', '#ff9a3c'] : why ? ['FUEL RESERVE', '#ffb347'] : ['READY', '#7be08a'];
   const hp = f.hp ?? 1;
   return `<div style="margin-top:4px;display:flex;justify-content:space-between"><span>LASER <b style="color:${st[1]}">${st[0]}</b></span><span style="opacity:0.75">heat ${Math.round((f.heat || 0) * 100)}%</span></div>${bar(f.heat || 0, f.hot ? '#ff9a3c' : '#ff5a4a')}
     <div style="display:flex;justify-content:space-between;opacity:0.75"><span>HULL</span><span>${Math.round(hp * 100)}%</span></div>${bar(hp, hp > 0.5 ? '#7be08a' : '#ff7a6b')}
@@ -4182,11 +4191,16 @@ function laserHud(f, bar, btn) {
     <div style="display:flex;gap:6px;margin-top:4px">${laserBtn(f)}</div>
     ${laserMode ? `<div style="display:flex;gap:6px;margin-top:4px">${btn('lview', `View: ${laserView === 'earth' ? 'Earth' : 'Ship'}${say(' (V)', '')}`, false)}</div>` : ''}`;
 }
+// a warship's helium-3 bar, with a line at the laser's reserve (amber once it's down to it)
+function fuelBarShip(f) {
+  const v = clamp(f.fuel / tankOf(f), 0, 1), r = LZ().reserve, low = f.fuel <= lasKeep(f);
+  return `<div style="position:relative;height:6px;background:rgba(255,255,255,0.12);border-radius:3px;margin:2px 0 5px"><div style="height:100%;width:${(v * 100).toFixed(0)}%;background:${low ? '#ffb347' : '#c9d0e0'};border-radius:3px"></div><div title="Laser reserve: kept to fly home" style="position:absolute;left:${(r * 100).toFixed(1)}%;top:-2px;width:2px;height:10px;background:#ffb347;border-radius:1px"></div></div>`;
+}
 // The Laser button: red. Outlined while off, solid while on, pulsing bright while it fires; grey when it can't fire
 // (overheated, or out of helium-3).
 function laserBtn(f) {
-  const small = TOUCH || innerWidth < 700, firing = !!(f.las && f.las.on), dead = f.hot || f.fuel <= 0;
-  const txt = dead ? (f.hot ? 'Laser: overheated' : 'Laser: no helium-3') : firing ? 'FIRING' : laserMode ? say('Laser on (L)', 'Laser on') : say('Laser (L)', 'Laser');
+  const small = TOUCH || innerWidth < 700, firing = !!(f.las && f.las.on), dead = f.hot || f.fuel <= lasKeep(f);
+  const txt = dead ? (f.hot ? 'Laser: overheated' : LAS_RESERVE) : firing ? 'FIRING' : laserMode ? say('Laser on (L)', 'Laser on') : say('Laser (L)', 'Laser');
   const p = firing ? 0.55 + 0.35 * Math.sin(performance.now() / 110) : 0;
   const [bd, bg, fg] = dead ? ['rgba(150,158,170,0.5)', 'rgba(120,128,140,0.18)', '#9aa3b0']
     : firing ? ['#ff8a7a', `rgba(255,${Math.round(60 + 60 * p)},${Math.round(40 + 40 * p)},${(0.7 + 0.3 * p).toFixed(2)})`, '#fff']
@@ -5198,7 +5212,7 @@ function flightHud() {
     <div style="opacity:0.6;font-size:11px;margin-top:4px">${TOUCH ? 'Engine on / off · ▲ ▼ throttle · ◀ ▶ turn · tap a rocket to fly it again' : 'Space engine on / off · E / Q throttle · A / D turn · Shift full throttle · Esc stop flying · click a rocket (or X) to fly it again'}</div></div>`;
   const html = `<div style="font-size:${small ? 12 : 13}px;letter-spacing:0.04em">${vName(f).toUpperCase()} · <span style="color:${stCol}">${st.toUpperCase()}</span></div>
     <div style="margin-top:3px;display:flex;justify-content:space-between"><span>ENGINE <b style="color:${f.engine ? (f.fuel > 0 ? '#ff9a3c' : '#ff7a6b') : '#97a3b6'}">${f.engine ? (f.fuel > 0 ? 'ON' : 'NO FUEL') : 'OFF'}</b></span><span style="opacity:0.75">${Math.round(f.throttle * 100)}%</span></div>${bar(f.throttle, f.engine ? '#ff9a3c' : 'rgba(255,154,60,0.35)')}
-    <div style="display:flex;justify-content:space-between;opacity:0.75"><span>${f.ship ? 'HELIUM-3' : 'FUEL'}</span><span>${Math.round(f.fuel / tankOf(f) * 100)}%</span></div>${bar(f.fuel / tankOf(f), f.ship ? '#c9d0e0' : '#5fc4f0')}${landMeters(f)}
+    <div style="display:flex;justify-content:space-between;opacity:0.75"><span>${f.ship ? 'HELIUM-3' : 'FUEL'}</span><span>${Math.round(f.fuel / tankOf(f) * 100)}%</span></div>${f.ship ? fuelBarShip(f) : bar(f.fuel / tankOf(f), '#5fc4f0')}${landMeters(f)}
 ${f.ship ? laserHud(f, bar, btn) : ''}${settleNote(f)}
     ${f.orbit && !f.ship ? (TOUCH ? `<div style="display:flex;margin-top:6px">${btn('station', 'Make space station', true)}</div>` : '<div style="margin-top:4px;color:#7be08a">In orbit: <b>Enter</b> makes it a space station</div>') : ''}
     <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Stop flying (Esc)', 'Stop flying'), true)}${btn('more', hudMore ? 'Less ▴' : 'More ▾')}</div>${more}`;
