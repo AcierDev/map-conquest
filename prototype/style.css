@@ -496,14 +496,14 @@ body:has(#dpad.show) #tip { display: none; }   /* touch: no tip while you steer 
   #topbar:not(.open) .res.main .val > span[style]:not(.incoming) { font-size: 11px !important; opacity: 0.6 !important; }
   #topbar:not(.open) .val .incoming { display: inline; font-size: 10px; margin-left: 2px; }
   #topbar:not(.open) .ic { width: 18px; height: 18px; }
-  /* folded: power is just a bolt in a chip, coloured by how it's doing: green spare, amber nearly all used, red short
+  /* folded: power is just a bolt in a chip, coloured like the power bar: green all powered, orange over half, red under half
      (tap the bar to open the numbers). No power buildings and no need yet: no chip. */
   #topbar:not(.open) #res-power[data-pw="ok"], #topbar:not(.open) #res-power[data-pw="warn"], #topbar:not(.open) #res-power[data-pw="bad"] {
     display: flex !important; flex: none; align-self: center; width: 28px; height: 22px; padding: 0; justify-content: center;
     border-radius: 11px; border: 1.5px solid var(--pw); background: color-mix(in srgb, var(--pw) 22%, transparent); margin-right: 2px; }
   #topbar:not(.open) #res-power > div { display: none; }
   #topbar:not(.open) #res-power .ic { width: 15px; height: 15px; }
-  #res-power[data-pw="ok"] { --pw: #9dff7a; } #res-power[data-pw="warn"] { --pw: #f2c14e; } #res-power[data-pw="bad"] { --pw: #ff6b6b; }
+  #res-power[data-pw="ok"] { --pw: #9dff7a; } #res-power[data-pw="warn"] { --pw: #ffa94d; } #res-power[data-pw="bad"] { --pw: #ff6b6b; }
   #topbar:not(.open) #res-power[data-pw="bad"] { animation: pwblink 1.2s ease-in-out infinite; }
   @keyframes pwblink { 50% { background: color-mix(in srgb, var(--pw) 55%, transparent); } }
   @media (prefers-reduced-motion: reduce) { #topbar:not(.open) #res-power[data-pw="bad"] { animation: none; } }

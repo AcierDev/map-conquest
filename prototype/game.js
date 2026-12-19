@@ -6583,7 +6583,10 @@ function tick(dt) {
     const made = solar + fromFus + fromNuke + fromBurn;
     c.sat = need > 0 ? Math.min(1, made / need) : 1;
     c.mw = { gen: Math.min(need + cityMW, made), max: solar + burnMax + nukeMax + fusMax, need: need + cityMW, burn, burnU, burnHe, nuke: fromNuke, fusion: fromFus,
-             machines: need, city: Math.max(0, Math.min(cityMW, made - need)) };
+             machines: need, city: Math.max(0, Math.min(cityMW, made - need)),
+             // (for the power bar: what it can make right now, fuel allowing, and what it needs to run every machine
+             // and light all the cities' powered housing)
+             can: solar + fusCan + nukeCan + burnCan, want: need + P.capPow / S.perMW };
     c.cap = c.capBase + c.powCap;
     if (c.tier + 1 < TITLE_TIERS.length && c.cap >= TITLE_TIERS[c.tier + 1].cap) retitle(c);
     c.store = {};                                  // how much of each resource this country can hold
@@ -14154,23 +14157,28 @@ function updateHud() {
   }
   flightHud();
   const M = C.mw, short = M.machines > 0 && C.sat < 0.999;
-  let pwState = '';                                // '' no power at all yet, 'ok' spare, 'warn' over 85% used, 'bad' short
   const cityShort = C.pw.capPow > 0.5 && poweredShare(C) < 0.995;
-  // Shown as "used / can make" with a fill bar, and the spare MW beside the label, so 4 / 48 reads as plenty, not a shortage.
-  if (M.need || M.max || C.pw.capPow > 0.5) {
-    const f = M.max ? clamp(M.need / M.max, 0, 1) : 1, bad = short || cityShort;
-    const col = bad ? '#ff6b6b' : f > 0.85 ? '#f2c14e' : '#9dff7a';
-    pwState = bad ? 'bad' : f > 0.85 ? 'warn' : 'ok';   // (phones: the bolt's colour while the top bar is folded)
+  // Shown as "made / needed": what the country can make (fuel allowing) over what its machines and cities' powered
+  // housing need, with a bar filled by made ÷ needed (full when nothing needs power): red under half, orange up to
+  // just under all of it, green when everything is powered. 100 / 20 = plenty to spare, 10 / 20 = half powered.
+  const made = M.can ?? M.max, want = M.want ?? M.need, f = want > 0 ? clamp(made / want, 0, 1) : 1;
+  const ok = !short && !cityShort && made >= want - 0.01;
+  const pwState = !(M.need || M.max || C.pw.capPow > 0.5) ? '' : ok ? 'ok' : f >= 0.5 ? 'warn' : 'bad';   // (phones: the chip's colour)
+  if (pwState) {
+    const col = pwState === 'ok' ? '#9dff7a' : pwState === 'warn' ? '#ffa94d' : '#ff6b6b';
     $('val-power').style.whiteSpace = 'nowrap';
-    setHudHTML($('val-power'), `${fmtNum(M.need)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(M.max)} MW used</span>
+    setHudHTML($('val-power'), `${fmtNum(made)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(want)} MW</span>
       <div style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
-      <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${col};border-radius:2px"></div></div>`);
+      <div style="height:100%;width:${(ok ? 100 : Math.min(99, f * 100)).toFixed(0)}%;background:${col};border-radius:2px;transition:width .4s,background-color .4s"></div></div>
+      <div class="pw-key" style="font-size:9px;font-weight:600;opacity:0.55;letter-spacing:0.04em;margin-top:1px">MADE / NEEDED</div>`);
   } else setHudHTML($('val-power'), '-');
   if ($('res-power').dataset.pw !== pwState) $('res-power').dataset.pw = pwState;
-  setHudTitle($('val-power'), `Using ${fmtNum(M.need)} of the ${fmtNum(M.max)} MW ${C.short} can make (machines ${fmtNum(M.machines || 0)}, cities ${fmtNum(M.city || 0)})`);
-  $('val-power').classList.toggle('short', short || cityShort);
-  setHudText($('rate-power'), short ? `${pctShort(C.sat)}% POWERED${cityShort ? ` · CITIES ${pctShort(poweredShare(C))}%` : ''}` : cityShort ? `CITIES ${pctShort(poweredShare(C))}%` : M.max > M.need ? `${fmtNum(M.max - M.need)} SPARE` : M.need ? 'OK' : '');
-  $('rate-power').classList.toggle('neg', short || cityShort);
+  setHudTitle($('val-power'), `${C.short} makes ${fmtNum(made)} MW and needs ${fmtNum(want)} MW (machines ${fmtNum(M.machines || 0)}, cities' powered housing ${fmtNum(Math.max(0, want - (M.machines || 0)))})`);
+  $('val-power').classList.toggle('short', pwState === 'bad');
+  setHudText($('rate-power'), !pwState || ok ? '' : `${pctShort(f)}%`);
+  $('rate-power').classList.toggle('neg', pwState === 'bad');
+  const warnCol = pwState === 'warn' ? '#ffa94d' : '';   // (orange: over half powered)
+  if ($('val-power').dataset.col !== warnCol) { $('val-power').dataset.col = warnCol; $('val-power').style.color = warnCol; $('rate-power').style.color = warnCol; }
   setHudText($('val-terr'), (game.ownedCount / game.landTiles * 100).toFixed(1) + '%');
   setHudText($('val-time'), fmtTime(game.time));
   setHudText($('save-note'), saveFailed ? 'FAILED' : game.savedAt != null && game.time - game.savedAt < 2.5 ? 'SAVED' : '');
