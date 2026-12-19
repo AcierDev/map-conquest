@@ -180,7 +180,7 @@ const CFG = {
                store: { stone: 3000, iron: 6000, uranium: 300, helium: 300 },
                desc: 'The late-game goal. Only on the Moon, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (it waits when you run short). The dock then fills the warship\'s tank with helium-3: the only place a warship can refuel. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.' },
     pad:     { cat: 'Transport', name: 'Launch pad', cap: 0, unlock: 800, cost: { stone: 80, iron: 60 }, store: { stone: 100, iron: 150 }, moonStore: { stone: 500, iron: 2500, uranium: 150 },
-               desc: 'Has its own depot (100 stone, 150 iron; on the Moon 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad for its card: Fly the rocket, or pause the pad.' },
+               desc: 'Has its own depot (100 stone, 150 iron; on the Moon 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad for its card: Fly the rocket, or pause the pad.' },
   },
   // Rockets: a launch pad with no rocket builds one at once for `iron`, as soon as the country has that much on top of
   // `ironReserve` (kept back so your mortars keep firing). Then the ice drills on the pad's pipe network pump fuel into its
@@ -4366,7 +4366,7 @@ function drawFlights(z) {
     // points at it (on a phone, never: tapping it takes the controls), so a fleet sitting about doesn't clutter the map
     const shipR = f.ship ? Math.max(shipUnit(z, f) * 50, 24) : 0;
     if (!mine && (f.player ?? 0) === ME && (!f.ship
-      || (!TOUCH && mouse.in && mouse.down < 0 && !game.tool && !game.aiming && Math.hypot(mouse.x - sx, mouse.y - sy) < shipR))) {
+      || (!TOUCH && mouse.in && mouse.down < 0 && !game.tool && !game.aiming && !laserMode && Math.hypot(mouse.x - sx, mouse.y - sy) < shipR))) {
       const pr = f.ship ? Math.max(shipR * 0.8, 16) + Math.sin(performance.now() / 300) * 2 : Math.max(size * 0.75, 16) + Math.sin(performance.now() / 300) * 2;
       ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(242,193,78,0.85)'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(sx, sy, pr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
@@ -5102,6 +5102,17 @@ const hpShare = b => Math.max(cityHp(b), CFG.settlement.shellFloor);
 // How short of power one of your buildings is: null when it has all it needs (or needs none), else { have, need } in MW
 // and f, the share it gets. Machines all get their country's share (c.sat); a city from City up gets the power its
 // powered housing can draw (the same numbers its card shows). Drawing and cards only.
+// the power a country's ice drills would draw while they have nothing to fill (no rocket filling on their pipes, or
+// no pipe to a pad at all): they stand still, so they draw none (see the power step)
+function idleDrillMW(c) {
+  const use = CFG.buildings.drill.use || 0, tank = CFG.rocket.tank;
+  if (!c.pw || !c.pw.drills || !use) return 0;
+  if (pipesDirty) buildPipes();
+  let busy = 0;
+  for (const net of pipeNets) if (net.c === c && net.pads.some(b => !b.paused && b.rocket && b.rocket.fuel < tank - 1e-6)) busy += net.drills.length;
+  return Math.max(0, c.pw.drills - busy) * use;
+}
+const drillIdle = b => { const net = pipeNetOf(b.i), tank = CFG.rocket.tank; return !net || !net.pads.some(p => !p.paused && p.rocket && p.rocket.fuel < tank - 1e-6); };
 function lowPowerOf(b, c = countryAt(b.i)) {
   if (!c || !c.pw) return null;
   if (b.type === 'settlement') {
@@ -5113,8 +5124,10 @@ function lowPowerOf(b, c = countryAt(b.i)) {
     return { have: powered / S, need: maxPow / S, f: powered / maxPow };
   }
   const use = CFG.buildings[b.type]?.use, f = c.sat ?? 1;
+  if (b.type === 'drill' && drillIdle(b)) return null;   // (standing still: it draws nothing)
   return use > 0 && f < 0.995 ? { have: use * f, need: use, f } : null;
 }
+const pctShort = f => f >= 0.9995 ? 100 : Math.min(99, Math.round(f * 100));   // a percentage that never shows 100 while it's short
 const fmtMW = v => v < 10 ? (Math.round(v * 10) / 10).toString() : fmtNum(v);
 const lowPowerText = L => `Low power: ${fmtMW(L.have)} of ${fmtMW(L.need)} MW`;
 // the people a city may not be shelled below (only troops finish it): the floor of its housing when healthy
@@ -5865,6 +5878,16 @@ function pricesOnMoon() {
 const shotCost = (Wp, i) => i >= 0 && onMoon(i) && Wp.moonCost || Wp.cost;
 // is this country on the Moon? (a country is all on one world)
 const moonCountry = C => !!C && C.tiles > 0 && C.box[1] >= MOON_Y0;
+// a building's description as this screen should read it: touch names for the weapon keys, and a weapon's Moon price
+// on the Moon (no wood up there)
+function descOf(type) {
+  const b = CFG.buildings[type];
+  let d = b.desc || '';
+  if (TOUCH) d = d.replace('Press F, then click', 'Tap Fire, then tap').replace('Press K, then click', 'Tap Nuke, then tap');
+  const Wp = b.weapon && CFG.weapons[b.weapon], list = c => Object.entries(c).map(([r, n]) => `${n} ${r}`).join(' and ');
+  if (Wp && Wp.moonCost && pricesOnMoon()) d = d.replace(list(Wp.cost), `${list(Wp.moonCost)} (its price on the Moon)`);
+  return d;
+}
 const shownCost = type => { const d = CFG.buildings[type]; return pricesOnMoon() && d.moonCost || d.cost; };
 // cost to put `type` on tile i: the ladder steps from whatever is there now, plus any track
 function totalCost(type, plan, i = -1) {
@@ -6042,7 +6065,18 @@ function startPush(tx, ty, pct = pctNow()) {
   if (n < 1) return toast(`${src.short} doesn't have enough people. Wait for them to regrow.`);
   src.people -= n;
   const [lx, ly] = tileCenter(tile);
-  game.pushes.push({ id: pushId++, country: src.id, tx, ty, budget: n, start: n, work: 0, mx: null, my: null, lx, ly });
+  // `calm`: sent onto land that's no one's. It spreads up to a neighbour you're at peace with and stops there: only
+  // clicking (or tapping) their land itself starts a war (see calmBlock)
+  const calm = rivalAt(target, PID) ? undefined : 1;
+  game.pushes.push({ id: pushId++, country: src.id, tx, ty, budget: n, start: n, work: 0, mx: null, my: null, lx, ly, calm });
+}
+// a side you're not at war with, whose land is tile i: a calm push stops there (null: go ahead). (A city's zone only
+// guards its own side's land, so stopping at the land is enough.)
+function calmBlock(i, pid) {
+  const r = rivalAt(i, pid);
+  if (!r) return null;
+  const war = r[0] === 'n' ? atWar(game.nations[+r.slice(1)], pid) : !!game.pwar[tkey('p' + pid, r)] && !inTruce('p' + pid, r);
+  return war ? null : r;
 }
 
 // stop every advance of yours: the people not used up yet walk back home and count as free again
@@ -6091,10 +6125,15 @@ function stepPush(p, dt) {
     mine.push({ i, d, on });
     if (d < minD) minD = d;
   }
-  const cands = [];
-  for (const m of mine) if (m.d <= minD + band && !truceAt(m.i, owner0.player)) cands.push({ i: m.i, s: (m.d - minD) / band * 1.2 - m.on * 0.45 + pushRand() });
+  const cands = [], cities = allCities();
+  for (const m of mine) {
+    if (m.d > minD + band || truceAt(m.i, owner0.player)) continue;
+    const r = p.calm ? calmBlock(m.i, owner0.player) : null;
+    if (r) { if (!p.stopped) { p.stopped = 1; tell(owner0.player, `Your advance stopped at the border of ${sideName(r)}: you're at peace. ${TOUCH ? 'Tap' : 'Click'} their land to attack them.`, { at: [m.i % W + 0.5, ((m.i / W) | 0) + 0.5] }); } continue; }
+    cands.push({ i: m.i, s: (m.d - minD) / band * 1.2 - m.on * 0.45 + pushRand() });
+  }
   cands.sort((a, b) => a.s - b.s);
-  const cities = allCities(), fought = new Set(), guns = turretsNow(), slow = CFG.turret.slow;
+  const fought = new Set(), guns = turretsNow(), slow = CFG.turret.slow;
   let guarded = 0;
   const took = [];
   p.hit = [];                                      // the front this step: what turrets in reach shoot at
@@ -6525,25 +6564,26 @@ function tick(dt) {
     // fusion plants before them: a trickle of helium-3 makes the most of all
     const fusMax = (P.fusions || 0) * B.fusion.gen, HE = CFG.power.fusionHelium;
     const fusCan = (c.res.helium || 0) > 0.01 ? fusMax : Math.min(fusMax, (c.prod?.helium || 0) / HE * B.fusion.gen);
-    const spare = Math.max(0, solar + fusCan + nukeCan + burnCan - P.need);
+    const need = P.need - idleDrillMW(c);          // the machines' power: every one, but ice drills with nothing to fill
+    const spare = Math.max(0, solar + fusCan + nukeCan + burnCan - need);
     c.powCap = Math.min(P.capPow, spare * S.perMW);
     const cityMW = clamp(c.people - c.capBase, 0, c.powCap) / S.perMW;   // power the cities use right now
-    let fromFus = Math.min(Math.max(0, P.need + cityMW - solar), fusCan);
+    let fromFus = Math.min(Math.max(0, need + cityMW - solar), fusCan);
     let burnHe = fusMax ? fromFus / B.fusion.gen * HE : 0;   // helium-3 per second
     if (burnHe * dt > (c.res.helium || 0)) { const k = burnHe ? (c.res.helium || 0) / (burnHe * dt) : 0; burnHe *= k; fromFus *= k; }
     c.res.helium = Math.max(0, (c.res.helium || 0) - burnHe * dt);
-    let fromNuke = Math.min(Math.max(0, P.need + cityMW - solar - fromFus), nukeCan);
+    let fromNuke = Math.min(Math.max(0, need + cityMW - solar - fromFus), nukeCan);
     let burnU = nukeMax ? fromNuke / B.nuclear.gen * U : 0;   // uranium per second
     if (burnU * dt > (c.res.uranium || 0)) { const k = burnU ? (c.res.uranium || 0) / (burnU * dt) : 0; burnU *= k; fromNuke *= k; }
     c.res.uranium = Math.max(0, (c.res.uranium || 0) - burnU * dt);
-    let fromBurn = Math.min(Math.max(0, P.need + cityMW - solar - fromFus - fromNuke), burnMax);
+    let fromBurn = Math.min(Math.max(0, need + cityMW - solar - fromFus - fromNuke), burnMax);
     let burn = burnMax ? fromBurn / B.burner.gen * CFG.power.burnerWood : 0;   // wood per second
     if (burn * dt > c.res.wood) { const k = burn ? c.res.wood / (burn * dt) : 0; burn *= k; fromBurn *= k; }
     c.res.wood -= burn * dt;
     const made = solar + fromFus + fromNuke + fromBurn;
-    c.sat = P.need > 0 ? Math.min(1, made / P.need) : 1;
-    c.mw = { gen: Math.min(P.need + cityMW, made), max: solar + burnMax + nukeMax + fusMax, need: P.need + cityMW, burn, burnU, burnHe, nuke: fromNuke, fusion: fromFus,
-             machines: P.need, city: Math.max(0, Math.min(cityMW, made - P.need)) };
+    c.sat = need > 0 ? Math.min(1, made / need) : 1;
+    c.mw = { gen: Math.min(need + cityMW, made), max: solar + burnMax + nukeMax + fusMax, need: need + cityMW, burn, burnU, burnHe, nuke: fromNuke, fusion: fromFus,
+             machines: need, city: Math.max(0, Math.min(cityMW, made - need)) };
     c.cap = c.capBase + c.powCap;
     if (c.tier + 1 < TITLE_TIERS.length && c.cap >= TITLE_TIERS[c.tier + 1].cap) retitle(c);
     c.store = {};                                  // how much of each resource this country can hold
@@ -7018,7 +7058,7 @@ function setAiming(on, kind = 'missile') {
   // can't be aimed as well (its Space-to-fire would start the engine). Stop flying first.
   if (on && (game.flying || game.driving)) return toast(game.flying ? say('Your silos can\'t be aimed while you fly: Esc to stop flying first', 'Your silos can\'t be aimed while you fly: press Stop flying first') : say('Your silos can\'t be aimed while you drive: Esc to park first', 'Your silos can\'t be aimed while you drive: press Park first'));
   if (on && !silosOf(kind).length) {
-    if (kind === 'nuke') return toast(isUnlocked('nuke') ? 'Build a nuclear silo first (Military tab), then press K to aim a nuclear bomb' : `Nuclear silos unlock at ${fmtNum(def.unlock)} people.`);
+    if (kind === 'nuke') return toast(isUnlocked('nuke') ? `Build a nuclear silo first (Military tab), then ${say('press K', 'tap Nuke')} to aim a nuclear bomb` : `Nuclear silos unlock at ${fmtNum(def.unlock)} people.`);
     return toast(isUnlocked('silo') ? 'Build a missile silo first: silos are the weapon you aim (mortars and turrets fire by themselves)' : `You aim missile silos, which unlock at ${def.unlock} people. Mortars and turrets fire by themselves.`);
   }
   game.aiming = on;
@@ -7731,7 +7771,7 @@ function buildingCard(b) {
         else line('d', `${def.workers} of ${c.short}'s people at work here`);
       }
       if (c && b.type === 'rig') {
-        if (c.sat < 0.999) { line('r', `${lowPowerText(lowPowerOf(b, c) || { have: def.use * c.sat, need: def.use })}: running at ${Math.round(c.sat * 100)}%`); bad = true; }
+        if (c.sat < 0.999) { line('r', `${lowPowerText(lowPowerOf(b, c) || { have: def.use * c.sat, need: def.use })}: running at ${pctShort(c.sat)}%`); bad = true; }
         else line('d', `Fully powered · ${def.use} MW`);
       }
     }
@@ -7743,7 +7783,7 @@ function buildingCard(b) {
     } else if (c.res.wood < 1 && c.mw.need > c.mw.gen) { line('r', 'Out of wood: the fire is out'); bad = true; }
     else line('d', 'Idle: nothing needs its power right now');
   } else if (b.type === 'solar') line('g', `Making ${def.gen} MW from the sun, for free`);
-  else if (def.desc) line('d', def.desc.split('. ')[0] + '.');
+  else if (def.desc) line('d', descOf(b.type).split('. ')[0] + '.');
   return [rows.join(''), bad];
 }
 // "+2 wood" popping up over the tile a collector works, each time it has brought in a few more
@@ -7972,12 +8012,30 @@ function worldToMoon(wx, wy) {
   const F = moonFrame(), dx = wx - F.x, dy = wy - F.y;
   return [moonGridX + dx * F.c + dy * F.s, moonGridY - dx * F.s + dy * F.c];
 }
-const toScreen = (wx, wy) => (wy >= MOON_Y0 - 1 && inMoonGrid(wx, wy) ? toScreenRaw(...moonToWorld(wx, wy)) : toScreenRaw(wx, wy));
+// The screen is drawn a little ahead of the last step (`lead`, see frameBody), and the Moon moves about a tile a step:
+// a click or tap between frames has to use the Moon where it was DRAWN, or it lands on the tile next to the one shown.
+// How far (seconds) the picture runs ahead of the last sim step; 0 except while a frame is drawn (see frame()).
+let lead = 0;
+let drawnTime = null, drawing = false;            // the game time the last frame was drawn at; a frame being drawn now
+function viewMoonFrame() {
+  if (drawing || drawnTime == null || Math.abs(drawnTime - game.time) > 0.5) return moonFrame();   // (drawing now: game.time carries the lead already; or a world just loaded)
+  const t = game.time;
+  game.time = drawnTime;
+  try { const F = moonFrame(); return { x: F.x, y: F.y, c: F.c, s: F.s }; } finally { game.time = t; }
+}
+const toScreen = (wx, wy) => {
+  if (!(wy >= MOON_Y0 - 1 && inMoonGrid(wx, wy))) return toScreenRaw(wx, wy);
+  const F = viewMoonFrame(), lx = wx - moonGridX, ly = wy - moonGridY;
+  return toScreenRaw(F.x + lx * F.c - ly * F.s, F.y + lx * F.s + ly * F.c);
+};
 // Locked onto the Moon, a point on it is its tile. Anywhere else, a point that happens to fall where the Moon's
 // tiles sit in the grid is just space: pushed off the map, so no tile answers it.
 const toWorld = (sx, sy) => {
   const p = toWorldRaw(sx, sy);
-  if (cam.follow === 'moon') { const F = moonFrame(); if (Math.hypot(p[0] - F.x, p[1] - F.y) <= MOON.r + 1) return worldToMoon(p[0], p[1]); }
+  if (cam.follow === 'moon') {
+    const F = viewMoonFrame(), dx = p[0] - F.x, dy = p[1] - F.y;
+    if (Math.hypot(dx, dy) <= MOON.r + 1) return [moonGridX + dx * F.c + dy * F.s, moonGridY - dx * F.s + dy * F.c];
+  }
   if (inMoonGrid(p[0], p[1])) p[1] += 1e6;
   return p;
 };
@@ -11346,7 +11404,7 @@ function drawSettlementHover(z) {
   if (!best) return;
   const b = best.b, foe = nationAt(b.i), who = foe || countryAt(b.i), cap = settlementCap(b), pop = b.pop || 0;
   const r = ringGeom(b, z)[2] + 2;                 // just below the ring the pointer puts round it
-  const pw = !foe && owner[b.i] && poweredHousing(cityLevel(b)) > 0 ? ` (${Math.round(poweredShare(who) * 100)}% powered)` : '';
+  const pw = !foe && owner[b.i] && poweredHousing(cityLevel(b)) > 0 ? ` (${pctShort(poweredShare(who))}% powered)` : '';
   if (z >= CFG.cityZoom * 0.5 && b !== inspected) reachRing(b.i, foe ? foe.hex : 'rgba(242,193,78,0.7)', z, [5, 6], zoneOf(b));   // the land it protects
   pill(best.sx, best.sy + r + 16, `${cityName(b)}${pw} · ${fmtNum(pop)} / ${Math.round(cap)} people${b.harm > 0.005 ? ` · ${hpText(b)} hit points` : ''}${underFire(b) ? ` · under attack, not growing (${fireLeft(b)}s)` : ''}`, { dot: foe ? foe.hex : OWN_HEX, size: 11 });
 }
@@ -11612,7 +11670,11 @@ function cardRivalRows(o, { row, note, button, warn, hero }) {
     button(ask ? 'Truce offered' : wait > 0 ? `Offer truce (wait ${Math.ceil(wait)} s)` : sent ? 'Offering truce…' : 'Offer truce', 'truce', !ask && wait <= 0 && !sent);
     if (!nat && !war) button('Declare war', 'war');
     else if (war) note('At war: your mortars fire at their weapons and cities in range, and theirs at yours.');
-    note(nat ? 'A nation almost always accepts. It refuses only if it is far stronger than you (3 times), or for 1 minute after you attack it.' : `${name} gets ${CFG.truce.answerSec} seconds to say yes or no.`);
+    const T = CFG.truce, mins = v => v % 60 ? `${v} seconds` : `${v / 60} minute${v === 60 ? '' : 's'}`;
+    note(!nat ? `${name} gets ${T.answerSec} seconds to say yes or no.`
+      : (n && atWar(n, ME) ? `At war, a nation accepts once the war has cost it enough. It refuses while it's winning (${T.winRatio} times your strength, and taking more land than it loses) or breaking into one of your cities.`
+        : `At peace, a nation almost always accepts: it refuses only if it is ${T.crush} times stronger than you.`)
+      + ` It won't talk at all for ${mins(T.trustSec)} after you break a truce with it, or ${mins(T.nukeSec)} after your nuclear bomb. After a no, wait ${mins(T.coolSec)} to ask again.`);
   }
   o.wasAt = at;
   return [Cap(name), at ? 'truce' : broke ? 'trucebroken' : 'truce', nat ? 'Nation' : 'Player'];
@@ -11706,6 +11768,14 @@ function cardBuilding(b, ui) {
     hero('People', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}`, '',
       underFire(b) ? `<span class="r">Under attack · ${fireLeft(b)}s</span>` : full ? 'Full' : growing ? '<span class="g">Growing</span>' : 'Waiting for people');
     bar(cap > 0 ? pop / cap : 0);
+    // people of the country waiting outside its cities (none had room, or the one that does is under attack and can't
+    // take them in): say so, or an empty town beside a country of 101 reads as a mistake
+    if (c) {
+      let inCities = 0;
+      for (const q of game.buildings) if (q.type === 'settlement' && countryAt(q.i) === c) inCities += q.pop || 0;
+      const out = Math.floor(c.people - inCities);
+      if (out >= 1) note(`${fmtNum(out)} of ${c.short}'s people are outside its cities, waiting to move in: ${underFire(b) ? 'they come in once the attack here stops' : 'they move into any city with room'}.`);
+    }
     if (b.harm > 0.005) {                            // shelled: it houses, stores and draws power for its hit points' share
       const hp = cityHp(b), lost = Math.round(settlementCap(b, true) - cap), R = CFG.cityHp.regrow;
       row('Hit points', `${hpText(b)} · ${hpPct(b)}`, hp > 0.5 ? '' : 'r');
@@ -11860,7 +11930,7 @@ function cardBuilding(b, ui) {
       else for (const q of game.orbitals.filter(q => canSupplyStation(q, c))) button(`Supply Space Station ${q.n} with it`, 'supply', true, q.n);
       for (const L of game.links.filter(L => L.kind === 'rocket' && (L.a === b.i || L.b === b.i))) {   // its shuttle to a colony
         const other = countryAt(L.a === b.i ? L.b : L.a), here = L.a === b.i ? 0 : 1, toHere = (L.dir > 0 ? 1 : 0) === here;
-        row(`Shuttle to ${other ? other.short : '?'}`, L.wait && L.t <= 0 ? (here === 0 ? 'waiting here for fuel' : 'waiting for fuel at home') : `${toHere ? 'here in' : 'there in'} ${secs(Math.abs((toHere ? here : 1 - here) - L.t) / linkSpeed(L))}`);
+        row(`Shuttle to ${other ? other.short : '?'}`, L.wait && L.t <= 0 ? (here === 0 ? (b.paused ? 'waiting here: this pad is paused' : !ferrying(b) ? 'waiting here: this pad launches rockets' : 'waiting here for fuel') : 'waiting for fuel at home') : `${toHere ? 'here in' : 'there in'} ${secs(Math.abs((toHere ? here : 1 - here) - L.t) / linkSpeed(L))}`);
       }
       break;
     }
@@ -12020,7 +12090,7 @@ function compactCard(o) {
           stat('route', `${other ? other.short : '?'}: ${toHere ? 'here' : 'there'} in ${secs(eta)}`, 'd');
         }
         const asks = CARGO_RES.filter(r => pressing(c, r));
-        if (asks.length) stat('warn', `Needs ${asks.join(', ')}`, 'r');
+        if (asks.length) stat('route', `Asks its routes for ${asks.join(', ')}`, 'd');   // (a trade request, not something stopping it)
         if (mine) {
           const V = { ...CFG.buildings[veh], cost: costAt(veh, b.i) }, miss = missingFor(V.cost, c), crew = crewFor(c);
           if (miss) button(`Ask for ${fmtNum(Math.ceil(V.cost[miss] - (c.res[miss] || 0)))} ${miss}`, 'launch', 'ask', costChips(V.cost, c));
@@ -12272,9 +12342,12 @@ function truceMark(x, y, size, kind) {
 let cardClosedAt = -1e9;                           // when a card's X was last pressed
 // where each rival's name was drawn this frame: a click or tap on it opens that rival's card (truce, or break it)
 let LABEL_HITS = [];
-function addLabelHit(side, sx, sy, text, size, above) {
-  const w = text.length * size * 0.68, pad = TOUCH ? 6 : 4;   // (the name itself, not the people count under it)
-  let y0 = sy - size * (above ? 1.6 : 0.7) - pad, y1 = sy + size * 0.7 + pad;
+// `top`: a screen y the box reaches up to as well (the settlement drawn just above the name, zoomed out: tapping it is
+// tapping the name, not sending troops at it). The people count under the name counts too.
+function addLabelHit(side, sx, sy, text, size, above, top) {
+  const w = text.length * size * 0.68, pad = TOUCH ? 6 : 4;
+  let y0 = sy - size * (above ? 1.6 : 0.7) - pad, y1 = sy + size * 0.55 + Math.max(10, size * 0.6) * 1.2 + pad;
+  if (top != null) y0 = Math.min(y0, top - pad);
   if (y1 - y0 < 44 && TOUCH) { const m = (y0 + y1) / 2; y0 = m - 22; y1 = m + 22; }
   LABEL_HITS.push({ side, x0: sx - w / 2 - size * 1.9 - pad, x1: sx + w / 2 + pad, y0, y1 });
 }
@@ -12304,7 +12377,7 @@ function drawCountryLabels(z) {
     const [text, size] = fitName(c.full, c.short, span > 140, clamp(span * 0.16, 11, 26));
     const sy = sy0 + (z < CFG.detailZoom ? 14 + size * 0.6 : z * 3.2);   // sit below the settlement at the centre
     const pc = c.player !== ME ? playerCol(c.player) : null;   // another player's country: their name over it, in their colour
-    if (pc) { truceMark(sx - text.length * size * 0.4 - size * 0.9, sy - size * 0.1, size, truceMarkOf('p' + c.player)); addLabelHit('p' + c.player, sx, sy, text, size, true); }
+    if (pc) { truceMark(sx - text.length * size * 0.4 - size * 0.9, sy - size * 0.1, size, truceMarkOf('p' + c.player)); addLabelHit('p' + c.player, sx, sy, text, size, true, z < CFG.detailZoom ? sy0 - 12 : null); }
     if (pc) stampLabel(playerName(c.player).toUpperCase(), 800, size * 0.7, 0.12, 4, `rgb(${pc.map(v => Math.round(v * 0.5 + 128)).join(',')})`, sx, sy - size * 1.05);
     stampLabel(text, 800, size, 0.12, 4, pc ? `rgb(${pc.map(v => Math.round(v * 0.4 + 150)).join(',')})` : c.id === game.active ? '#ffffff' : 'rgba(214,228,255,0.88)', sx, sy);
     under(c, c.people, sx, sy, size, '#f2c14e');
@@ -12323,7 +12396,7 @@ function drawCountryLabels(z) {
     const [r, g, b] = n.col;
     stampLabel(text, 800, size, 0.12, 4, `rgb(${Math.min(255, r + 60)},${Math.min(255, g + 60)},${Math.min(255, b + 60)})`, sx, sy);
     truceMark(sx - text.length * size * 0.4 - size * 0.9, sy - size * 0.1, size, truceMarkOf('n' + n.id));
-    addLabelHit('n' + n.id, sx, sy, text, size, false);
+    addLabelHit('n' + n.id, sx, sy, text, size, false, z < CFG.cityZoom ? sy0 - 12 : null);
     under(n, n.people, sx, sy, size, 'rgba(255,255,255,0.85)');
   }
 }
@@ -12416,6 +12489,7 @@ window.addEventListener('mouseup', e => {
   mouse.x = e.clientX; mouse.y = e.clientY;
   if (wasSel) { finishSelection(mouse.sx, mouse.sy, e.clientX, e.clientY); return; }
   if (wasDrag || e.target !== canvas) return;
+  if (btn === 0 && closeRivalCard(e.clientX, e.clientY)) return;
   clickAt(btn, e.clientX, e.clientY);
 });
 // ======================================================================
@@ -12542,7 +12616,10 @@ function clickAt(btn, x, y) {
   }
   // a rival's name on the map (or its shield): its card, to offer a truce or break one
   if ((btn === 0 || btn === 2) && !game.tool && !blueprint && !game.over) {
-    const s = labelHit(x, y);
+    let s = labelHit(x, y);
+    // a right-click (or long press) on a rival's land is about that land: its owner's card, even under the long name
+    // of the country next door (a plain click or tap on a name still opens the name's card, never an attack)
+    if (s && btn === 2) { const ht = hoverTile(), r = ht && rivalAt(ht.i, ME); if (r && r !== s && sideAlive(r)) s = r; }
     if (s && performance.now() - cardClosedAt < 400) return;   // the tap that just closed its card
     if (s && sideAlive(s)) { inspect(rivalObj(s)); return; }
   }
@@ -12797,6 +12874,13 @@ canvas.addEventListener('lostpointercapture', e => liftFinger(e, true));   // (a
 // (and wherever else a finger is lifted: a capture that didn't take sends its lift to whatever is under it)
 window.addEventListener('pointerup', e => { if (e.target !== canvas) liftFinger(e, true); }, true);
 window.addEventListener('pointercancel', e => { if (e.target !== canvas) liftFinger(e, true); }, true);
+// a rival's card is open: a tap or click anywhere on the map but a name just closes it (it never sends troops), so
+// the card is easy to get rid of. Another rival's name opens that one's card instead.
+function closeRivalCard(x, y) {
+  if (!inspected || !inspected.rival || game.tool || game.aiming || labelHit(x, y)) return false;
+  inspect(null); cardClosedAt = performance.now();
+  return true;
+}
 function touchTap(x, y) {
   if (game.aiming && !centreAim()) { const sh = shipAt(x, y); if (sh) { tch.pending = null; act({ t: 'fire', ship: sh.n, w: game.aimKind || 'missile' }); return; } }
   const [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy);
@@ -12815,7 +12899,7 @@ function touchTap(x, y) {
     return;
   }
   tch.pending = null;
-  if (inspected && inspected.rival && !game.tool && !game.aiming && labelHit(x, y) !== inspected.rival) { inspect(null); cardClosedAt = performance.now(); return; }
+  if (closeRivalCard(x, y)) return;
   clickAt(0, x, y);
   mouse.in = !!(game.tool || game.aiming);
 }
@@ -12904,9 +12988,12 @@ function stepBarDrag(dt) {
   const d = barDrag;
   if (!d || !d.moved) return;
   const [top, bot] = mapBand(), E = 44, gy = d.fy - DRAG_LIFT;
-  const push = (gap) => gap < E ? (1 - Math.max(0, gap) / E) : 0;
+  // gentle: a short pause at the edge before it moves, then slowly, faster only right at the edge (it used to run off
+  // at 520 px a second the moment a finger came near the edge, too fast to place anything there)
+  const push = (gap) => gap < E ? (1 - Math.max(0, gap) / E) ** 2 : 0;
   const vx = push(cw - d.fx) - push(d.fx), vy = push(gy - top) * -1 + (d.out ? push(bot - d.fy) : 0);
-  if ((vx || vy) && mouse.in) { const sp = 520 * dt / cam.zoom; nudgeScreen(vx * sp, vy * sp); camRide = null; }   // (a Moon lock stays: the scroll moves the view across the Moon, which keeps following it)
+  d.edgeT = (vx || vy) && mouse.in ? (d.edgeT || 0) + dt : 0;
+  if (d.edgeT > 0.35) { const sp = 260 * Math.min(1, (d.edgeT - 0.35) / 0.5) * dt / cam.zoom; nudgeScreen(vx * sp, vy * sp); camRide = null; }   // (a Moon lock stays: the scroll moves the view across the Moon, which keeps following it)
   barDragAim();
 }
 // let go on the map: build it there, or say why not
@@ -13036,6 +13123,7 @@ function weaponReach(kind) {
   return { show: st.on, wait: st.on && reach && !ready };
 }
 function setAimButton(id, show, wait) {
+  show = show && !game.flying && !game.driving;     // (flying or driving: F and K are the vehicle's, and the card sits there)
   for (const el of document.querySelectorAll(`#tbar [data-act="${id}"]`)) {
     if (el.hidden !== !show) el.hidden = !show;
     if (el.classList.contains('wait') !== wait) el.classList.toggle('wait', wait);
@@ -13512,7 +13600,7 @@ function renderBuildMenu() {
       `<span data-r="${r}" data-n="${n}" class="${C && C.res[r] < n ? 'no' : ''}">${SVG[RES_ICON[r]]}${n}</span>`).join('');
     el.innerHTML = `<div class="tile">${cardIcon(type, moon)}</div>
       <div class="bm-body"><div class="bm-name">${b.name}${isNewTech(type) ? ' <span class="tag-new">NEW</span>' : ''}${slot >= 0 ? ` <span class="bm-key" title="on your bar">${SLOT_KEYS[slot]}</span>` : ''}</div>
-      <div class="bm-desc">${TOUCH ? (b.desc || '').replace('Press F, then click', 'Tap Fire, then tap') : b.desc || ''}</div>
+      <div class="bm-desc">${descOf(type)}</div>
       <div class="bm-foot"><div class="cost">${cost}</div>
       <div class="bm-status">${off ? `Not on the Moon · ${off}` : open ? (type === 'settlement' ? `houses ${CFG.settlement.levels[0].housing} · ${b.people} settlers` : b.gen ? `+${b.gen} MW` : b.workers ? `${b.workers} workers` : 'Unlocked') : bmToGo(b)}</div></div></div>`;
     if (open) el.addEventListener('click', e => { if (touchPick(e)) toBar(type); else setTool(type); toggleBuildMenu(false); });
@@ -13551,6 +13639,7 @@ function renderTechTree() {
     const types = Object.keys(B).filter(t => t !== 'ruin' && (B[t].unlock || 0) === u);
     const row = document.createElement('div');
     row.className = 'tt-row' + (reached ? ' done' : isNext ? ' next' : '');
+    if (isNext) { row.dataset.u = u; row.dataset.prev = prev; }
     row.innerHTML = `<div class="tt-rail"><div class="tt-dot"></div>${nextU === undefined ? '' : `<div class="tt-line"><i style="height:${fill}%"></i></div>`}</div>
       <div class="tt-main"><div class="tt-pop">${u ? `${fmtNum(u)} people` : 'Start'}
         <span class="tt-state">${reached ? '✓ Unlocked' : isNext ? `${fmtNum(Math.ceil(u - peak))} more people` : '🔒 Locked'}</span></div>
@@ -13569,7 +13658,7 @@ function renderTechTree() {
       d.className = 'tt-detail';
       const cost = Object.entries(shownCost(techSel)).map(([r, n]) => `<span>${SVG[RES_ICON[r]]}${n}</span>`).join('');
       d.innerHTML = `<div class="tt-dhead"><b>${b.name}</b><span class="tt-tab">${tabOf(techSel).name} tab</span></div>
-        <div>${TOUCH ? (b.desc || '').replace('Press F, then click', 'Tap Fire, then tap') : b.desc || ''}</div>
+        <div>${descOf(techSel)}</div>
         <div class="tt-dfoot"><div class="cost">${cost}</div>${isUnlocked(techSel, ME) ? '<button class="tt-go">Build it</button>' : ''}</div>`;
       const go = d.querySelector('.tt-go');
       if (go) go.addEventListener('click', () => { const t = techSel; toggleTechTree(false); setTool(t); });
@@ -13978,7 +14067,16 @@ function updateHud() {
   const moonPrices = pricesOnMoon();               // Earth or Moon prices: redraw the bar (and menu) when that flips
   if (moonPrices !== shownMoon) { shownMoon = moonPrices; renderBuildBar(); if (menuOpen) renderBuildMenu(); }
   if (menuOpen) updateBuildMenu();
-  if (techOpen) { const t = ttSub(); if ($('tt-sub').textContent !== t) $('tt-sub').textContent = t; }   // the open tree's peak keeps up
+  if (techOpen) {
+    const t = ttSub(); if ($('tt-sub').textContent !== t) $('tt-sub').textContent = t;
+    const nx = document.querySelector('#tt-list .tt-row.next[data-u]');   // the next tier's "N more people" and its bar keep up too
+    if (nx) {
+      const u = +nx.dataset.u, prev = +nx.dataset.prev, peak = game.peakPop, st = nx.querySelector('.tt-state'), bar = nx.querySelector('.tt-bar i');
+      const txt = `${fmtNum(Math.max(0, Math.ceil(u - peak)))} more people`;
+      if (st && st.textContent !== txt) st.textContent = txt;
+      if (bar) bar.style.width = clamp((peak - prev) / (u - prev), 0, 1) * 100 + '%';
+    }
+  }   // the open tree's peak keeps up
   updateTips();
   const mine = myCountries(), alive = mine.length;
   setHudText($('val-country'), C.full);
@@ -14049,7 +14147,7 @@ function updateHud() {
   if ($('res-power').dataset.pw !== pwState) $('res-power').dataset.pw = pwState;
   setHudTitle($('val-power'), `Using ${fmtNum(M.need)} of the ${fmtNum(M.max)} MW ${C.short} can make (machines ${fmtNum(M.machines || 0)}, cities ${fmtNum(M.city || 0)})`);
   $('val-power').classList.toggle('short', short || cityShort);
-  setHudText($('rate-power'), short ? `${Math.round(C.sat * 100)}% POWERED` : cityShort ? `CITIES ${Math.round(poweredShare(C) * 100)}%` : M.max > M.need ? `${fmtNum(M.max - M.need)} SPARE` : M.need ? 'OK' : '');
+  setHudText($('rate-power'), short ? `${pctShort(C.sat)}% POWERED${cityShort ? ` · CITIES ${pctShort(poweredShare(C))}%` : ''}` : cityShort ? `CITIES ${pctShort(poweredShare(C))}%` : M.max > M.need ? `${fmtNum(M.max - M.need)} SPARE` : M.need ? 'OK' : '');
   $('rate-power').classList.toggle('neg', short || cityShort);
   setHudText($('val-terr'), (game.ownedCount / game.landTiles * 100).toFixed(1) + '%');
   setHudText($('val-time'), fmtTime(game.time));
@@ -14143,7 +14241,7 @@ function updateHoverTip() {
       const hc = owner[t.i] ? countryAt(t.i) : null;
       if (hb.type === 'drill' && hc) {
         const net = pipeNetOf(t.i), rate = drillRate(t.i);
-        info += net ? (rate > 0 ? ` · pumping ${rate.toFixed(2)} fuel/s${hc.sat < 0.999 ? ` (${Math.round(hc.sat * 100)}% powered)` : ''}` : ' · waiting for a rocket to fuel') + ` · on a pipe network of ${net.drills.length} drills and ${net.pads.length} pad${net.pads.length === 1 ? '' : 's'}`
+        info += net ? (rate > 0 ? ` · pumping ${rate.toFixed(2)} fuel/s${hc.sat < 0.999 ? ` (${pctShort(hc.sat)}% powered)` : ''}` : ' · waiting for a rocket to fuel') + ` · on a pipe network of ${net.drills.length} drills and ${net.pads.length} pad${net.pads.length === 1 ? '' : 's'}`
           : ` · no launch pad or pipe within ${CFG.buildings.drill.reach} tiles: build one and the pipe lays itself`;
       }
       if (hb.type === 'pad' && hc) {
@@ -14179,14 +14277,14 @@ function updateHoverTip() {
   if (centreAim()) { tip.style.display = 'none'; return; }
   if (game.aiming) {
     const kind = game.aimKind || 'missile', nuke = kind === 'nuke';
-    const { inR, ready } = pickWeapon(t.x, t.y, kind), o = ready || inR[0], foe = nationAt(t.i), mine = countryAt(t.i);
+    const { inR, ready } = pickWeapon(t.x, t.y, kind), o = ready || inR[0], foe = nationAt(t.i), mine = isMine(t.i), rival = !foe && !mine && countryAt(t.i);
     // your own cities anywhere in the blast, not just under the aim point (a target next to one still hits it)
     const ownBlast = ownCitiesInBlast(t.x, t.y, kind);
     const cost = o ? Object.entries(shotCost(o.Wp, o.b.i)).map(([r, n]) => `${n} ${r}`).join(' · ') : '';
     placeTip(`<div class="t">${o ? 'Fire a ' + o.Wp.name.toLowerCase() : 'Fire'}: click</div>
       <div class="${ready ? 'g' : 'r'}">${ready ? `${Math.round(o.d)} tiles from your ${CFG.buildings[o.b.type].name.toLowerCase()}` : o ? `Reloading: ${Math.ceil(o.b.ready - game.time)}s` : `Out of range (${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles)`}</div>
       ${nuke ? `<div class="r">Destroys everything within ${CFG.weapons.nuke.radius} tiles: cities, people, buildings. Air defense can't stop it.</div>` : ''}
-      ${foe ? `<div class="d">Target: ${foe.full} · ${fmtNum(foe.people)} people${atWar(foe, ME) ? '' : ' · not at war with you yet'}</div>` : mine ? `<div class="r">That's your own land!</div>` : ''}
+      ${foe ? `<div class="d">Target: ${foe.full} · ${fmtNum(foe.people)} people${atWar(foe, ME) ? '' : ' · not at war with you yet'}</div>` : mine ? `<div class="r">That's your own land!</div>` : rival ? `<div class="d">Target: ${rival.full} (${playerName(rival.player)}) · ${fmtNum(rival.people || 0)} people</div>` : ''}
       ${ownBlast ? `<div class="r">Your own ${ownBlast} inside the blast!</div>` : ''}
       ${o ? `<div class="d">Cost: ${cost} · blast radius ${o.Wp.radius}</div>` : ''}
       <div class="d">${nuke ? 'K' : 'F'} or Esc to stop aiming${!nuke && silosOf('nuke').length ? ' · K for a nuclear bomb' : ''}</div>`, !ready);
@@ -14957,8 +15055,7 @@ let PREVIEW_B = null;                              // the would-be plant the pla
 // ======================================================================
 // main loop
 // ======================================================================
-// How far (seconds) the picture runs ahead of the last sim step; 0 except while a frame is drawn (see frame()).
-let lead = 0;
+// (`lead`, how far the picture runs ahead of the last sim step, is declared with the Moon's view frame: see viewMoonFrame)
 // where an expedition is on screen: carried on from its last step by its own speed, so it glides between steps
 function shownPos(e) {
   if (!lead || e.done) return [e.x, e.y];
@@ -15051,7 +15148,7 @@ function start() {
     // (game.time moved forward just for the drawing), so the sun, moon, planets, trucks and trains glide
     // instead of hopping 20 times a second. Ticks never see this: game.time goes back right after.
     const simTime = game.time;
-    lead = acc; game.time = simTime + lead;
+    lead = acc; game.time = simTime + lead; drawing = true;
     try {
       panKeys(dt);
       stepCamAnim(dt);
@@ -15061,7 +15158,7 @@ function start() {
       stepHold();
       render();
       drawHold();
-    } finally { game.time = simTime; lead = 0; }
+    } finally { game.time = simTime; drawnTime = simTime + lead; lead = 0; drawing = false; }
     hudT += dt;
     // touch buttons first: they read the layout, which is only clean before the HUD writes into the page
     if (hudT > 0.1) { updateLaunchPad(); if (TOUCH) updateTouchButtons(); else updatePcButtons(); updateHaltButtons(); updateHud(); checkAwaiting(); updateInspect(); truceAskUI(); hudT = 0; }

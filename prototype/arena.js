@@ -145,7 +145,7 @@
   const fly = at => { if (at && typeof flyToSpot === 'function') flyToSpot(at); };
   box.querySelector('#ar-pause').onclick = () => { paused = !paused; draw(); };
   for (const b of box.querySelectorAll('[data-s]')) b.onclick = () => { speed = +b.dataset.s; paused = false; draw(); };
-  box.querySelector('#ar-min').onclick = () => box.classList.toggle('min');
+  box.querySelector('#ar-min').onclick = e => { e.currentTarget.textContent = box.classList.toggle('min') ? '+' : '–'; };   // (+: it opens again)
   box.querySelector('#ar-rep').onclick = () => {
     const r = report(), text = JSON.stringify(r, null, 1);
     console.log('Arena report', r);
