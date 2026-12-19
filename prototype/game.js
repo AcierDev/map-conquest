@@ -227,12 +227,15 @@ const CFG = {
   // for low orbit over a silo near the rim, which is past 120 up), flies `speed` tiles a second and takes `min` to `max` seconds:
   // time enough for its pilot, warned, to burn off course.
   warship: { dockR: 3, heReserve: 0.5, intercept: { reach: { missile: 200, nuke: 300 }, speed: 40, min: { missile: 5, nuke: 7 }, max: 9 }, build: 60, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 2.5, size: 8.5,
-    // what a missile or a nuke does to it. `r`: how close the shot must come to the ship's middle to go off, checked
-    // along the whole stretch it flew each step (so a fast or glancing shot can't slip through between steps). A
-    // missile needs a direct hit: the ship itself, half its length (`size`). A nuke has a proximity fuse: it goes off
-    // once within `r.nuke`, and its blast takes every warship within `nukeBlast` of where it went off (its own
-    // player's and truce partners' spared). `damage`: the share of the hull a hit takes (1: destroyed outright).
-    hit: { r: { missile: 4.25, nuke: 12 }, nukeBlast: 16, damage: { missile: 1, nuke: 1 } },
+    // what a missile or a nuke does to it, sized to how it looks zoomed out to the orbit view (Earth filling about
+    // half the screen, zoom 0.4: the ship is drawn at its 60px floor there, about 1.5 tiles a sprite unit). Fixed
+    // world sizes, the same on every screen. `r`: how close the shot must come to the ship's middle to go off,
+    // checked along the whole stretch it flew each step (so a fast shot can't slip through between steps). A missile
+    // must hit the core (the glowing reactor, its ring about 16 units from the middle, a little generous); a nuke just has to
+    // touch the ship's icon (about 40 units round its middle). A nuke's blast then takes every warship within
+    // `nukeBlast` or `r.nuke` (whichever is bigger) of where it went off (its own player's and truce partners'
+    // spared). `damage`: the share of the hull a hit takes (1: destroyed outright).
+    hit: { r: { missile: 25, nuke: 60 }, nukeBlast: 16, damage: { missile: 1, nuke: 1 } },
     // airBrake / sink: its broad hull catches the air far more than a rocket does (over the world only), so coming in from
     // orbit the air takes the speed off and it settles slowly: you can steer it down instead of hitting the ground.
     flight: { dry: 3, wet: 1, ve: 6500, thrust: 24, turn: 1.5, airBrake: 40, sink: 1.5, land: { v: 4, vh: 4 } },
@@ -3653,7 +3656,7 @@ function shotNearShip(m, ax, ay, bx, by, dt) {
 // a nuke going off out in space at (x, y): every warship there within its blast (CFG.warship.hit.nukeBlast) is hit,
 // but not its own player's or a truce partner's. The ships it caught.
 function nukeShips(m, x, y) {
-  const R = CFG.warship.hit.nukeBlast, hit = shipsInReach(shotPlayer(m)).filter(f => Math.hypot(f.x - x, f.y - y) <= R);
+  const R = Math.max(CFG.warship.hit.nukeBlast, shipHitR('nuke')) + 0.5, hit = shipsInReach(shotPlayer(m)).filter(f => Math.hypot(f.x - x, f.y - y) <= R);
   const was = boomQ; boomQ = [];
   try { for (const f of hit) shipHit(f, 'nuke'); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
   return hit;
