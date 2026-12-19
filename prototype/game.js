@@ -4994,6 +4994,24 @@ const cityHp = b => 1 - clamp(b.harm || 0, 0, 1);
 const hpPct = b => `${Math.round(cityHp(b) * 100)}%`;
 // the share of its housing (and storage, and power) a city has right now: its hit points, down to the shell floor
 const hpShare = b => Math.max(cityHp(b), CFG.settlement.shellFloor);
+// How short of power one of your buildings is: null when it has all it needs (or needs none), else { have, need } in MW
+// and f, the share it gets. Machines all get their country's share (c.sat); a city from City up gets the power its
+// powered housing can draw (the same numbers its card shows). Drawing and cards only.
+function lowPowerOf(b, c = countryAt(b.i)) {
+  if (!c || !c.pw) return null;
+  if (b.type === 'settlement') {
+    const lvl = cityLevel(b), maxPow = poweredHousing(lvl) * hpShare(b);
+    if (maxPow <= 0) return null;
+    const powered = Math.max(0, settlementCap(b) - unpoweredHousing(lvl) * hpShare(b) - (b.garrison || 0));
+    if (maxPow - powered <= 0.5) return null;
+    const S = CFG.settlement.perMW;
+    return { have: powered / S, need: maxPow / S, f: powered / maxPow };
+  }
+  const use = CFG.buildings[b.type]?.use, f = c.sat ?? 1;
+  return use > 0 && f < 0.995 ? { have: use * f, need: use, f } : null;
+}
+const fmtMW = v => v < 10 ? (Math.round(v * 10) / 10).toString() : fmtNum(v);
+const lowPowerText = L => `Low power: ${fmtMW(L.have)} of ${fmtMW(L.need)} MW`;
 // the people a city may not be shelled below (only troops finish it): the floor of its housing when healthy
 const shellFloor = b => CFG.settlement.shellFloor * settlementCap(b, true);
 // a shell or missile lands on a city: `frac` of its people die, it loses `hit` of its hit points, and whoever no longer
@@ -7588,7 +7606,7 @@ function buildingCard(b) {
         else line('d', `${def.workers} of ${c.short}'s people at work here`);
       }
       if (c && b.type === 'rig') {
-        if (c.sat < 0.999) { line('r', `Short of power: running at ${Math.round(c.sat * 100)}%`); bad = true; }
+        if (c.sat < 0.999) { line('r', `${lowPowerText(lowPowerOf(b, c) || { have: def.use * c.sat, need: def.use })}: running at ${Math.round(c.sat * 100)}%`); bad = true; }
         else line('d', `Fully powered · ${def.use} MW`);
       }
     }
@@ -9656,6 +9674,7 @@ function render() {
   drawLasers(z);
   drawStations(z);
   if (z < CFG.cityZoom) drawSiloIcons(z);   // over the towns: an AI's silo stands right by its city
+  drawLowPower(z);                                 // your buildings and cities short of power
   drawBuildPreview(z);
   drawReachHover(z);
   drawRings(z);
@@ -10971,6 +10990,41 @@ function siloGroups(z) {
   G.zb = zb; G.sig = sig; G.at = now; G.list = list;
   return list;
 }
+// Your buildings short of power: a little bolt badge at the top-left of each (clear of the hit-point bars, which sit
+// above, and their numbers, to the right). Amber: getting some of what it needs. Red, crossed out and softly pulsing:
+// next to nothing. Machines only up close; cities from the middle view. Drawing only.
+function drawLowPower(z) {
+  if (z < CFG.cityZoom * 0.5) return;
+  const pulse = 0.8 + 0.2 * Math.sin(performance.now() / 260);
+  for (const b of game.buildings) {
+    const city = b.type === 'settlement';
+    if (!city && (!(CFG.buildings[b.type]?.use > 0) || z < CFG.cityZoom * 0.8)) continue;
+    if (!owner[b.i]) continue;
+    const c = countryAt(b.i);
+    if (!c || c.player !== ME) continue;
+    const L = lowPowerOf(b, c);
+    if (!L) continue;
+    const [cx, cy] = toScreen(...tileCenter(b.i));
+    const lvl = city ? cityLevel(b) : 0, r = city ? clamp(z * 0.3, 7, 15) : clamp(z * 0.22, 6, 12);
+    const sx = cx - (city ? Math.max(11, z * (0.75 + lvl * 0.12)) : Math.max(8, z * spriteTiles(b.type) * 0.42));
+    const sy = cy - (city ? Math.max(9, z * (1 + lvl * 0.12)) : Math.max(7, z * spriteTiles(b.type) * 0.45));
+    if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
+    const red = L.f < 0.05, col = red ? '#fff4f2' : '#f2c14e';
+    ctx.save(); ctx.translate(sx, sy); ctx.globalAlpha = red ? pulse : 1;
+    ctx.fillStyle = 'rgba(12,16,24,0.92)'; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = red ? '#e5392c' : 'rgba(12,16,24,0.92)'; ctx.beginPath(); ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2); ctx.fill();
+    if (!red) { ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, r * 0.16); ctx.beginPath(); ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2); ctx.stroke(); }
+    const k = r * 0.62;                            // the bolt
+    ctx.fillStyle = col; ctx.beginPath();
+    ctx.moveTo(0.2 * k, -1 * k); ctx.lineTo(-0.55 * k, 0.15 * k); ctx.lineTo(-0.05 * k, 0.15 * k);
+    ctx.lineTo(-0.25 * k, 1 * k); ctx.lineTo(0.55 * k, -0.2 * k); ctx.lineTo(0.05 * k, -0.2 * k); ctx.closePath(); ctx.fill();
+    if (red) {                                     // no power: crossed out
+      ctx.strokeStyle = '#e5392c'; ctx.lineWidth = r * 0.36; ctx.beginPath(); ctx.moveTo(-r * 0.55, -r * 0.55); ctx.lineTo(r * 0.55, r * 0.55); ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = r * 0.14; ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
 function drawSiloIcons(z) {
   const A = SILO_ICON, alpha = clamp((z - A.gone) / (A.full - A.gone), 0, 1);
   if (alpha <= 0) return;
@@ -11469,7 +11523,7 @@ function launchPanel(b, c) {
 function cardBuilding(b, ui) {
   const { row, bar, note, button, hero, warn, raw } = ui;
   const c = countryAt(b.i), def = CFG.buildings[b.type], S = CFG.settlement;
-  const powerWarn = () => { if (c.sat < 0.999) warn(`Short of power: running at ${Math.round(c.sat * 100)}%`); };
+  const powerWarn = () => { const L = lowPowerOf(b, c); if (L) warn(`${lowPowerText(L)}: running at ${Math.round(c.sat * 100)}%`); };
   if (b.type === 'settlement') {
     const lvl = cityLevel(b), D = levelDef(lvl), cap = settlementCap(b), pop = b.pop || 0, ST = CFG.storage;
     const unp = unpoweredHousing(lvl) * hpShare(b), maxPow = poweredHousing(lvl) * hpShare(b), powered = Math.max(0, cap - unp - (b.garrison || 0));   // (a damaged city: its hit points' share)
@@ -11488,7 +11542,7 @@ function cardBuilding(b, ui) {
       const need = maxPow / S.perMW, have = powered / S.perMW;
       row('Power', `${fmtNum(have)} / ${fmtNum(need)} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');
       bar(powered / maxPow, 'power');
-      if (maxPow - powered > 0.5) warn(`Short of power: ${fmtNum(Math.round(maxPow - powered))} homes stay empty. Build burners or solar in ${c.short}.`);
+      if (maxPow - powered > 0.5) warn(`Low power: ${fmtMW(have)} of ${fmtMW(need)} MW, so ${fmtNum(Math.round(maxPow - powered))} homes stay empty. Build burners or solar in ${c.short}.`);
     }
     raw(`<div class="ichips"><span>Protects ${D.zone} tiles</span><span>Stores ${fmtNum(ST.wood.city * D.store * hpShare(b))} wood and stone</span></div>`);
     raw(upgradePanel(b, c));
@@ -11740,7 +11794,7 @@ function compactCard(o) {
     if (left > 0.05 && b.rd) { if (!quiet) stat('clock', `Reloading ${left.toFixed(1)}s`, 'a'); return { left, f: 1 - left / b.rd }; }
     stat('check', 'Loaded', 'g'); return null;
   };
-  const lowPower = () => { if (c.sat < 0.999) stat('bolt', `${pct(c.sat)} power`, 'r'); };
+  const lowPower = () => { const L = lowPowerOf(b, c); if (L) stat('bolt', lowPowerText(L), 'r'); };
   if (b.type === 'settlement') {
     const lvl = cityLevel(b), cap = settlementCap(b), pop = b.pop || 0, S2 = CFG.settlement;
     const unp = unpoweredHousing(lvl) * hpShare(b), maxPow = poweredHousing(lvl) * hpShare(b), powered = Math.max(0, cap - unp - (b.garrison || 0));   // (a damaged city: its hit points' share)
