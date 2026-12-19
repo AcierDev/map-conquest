@@ -698,11 +698,15 @@ const NET = (() => {
     p = el(`<div id="mp-bots"><div class="mp-card"><h2 style="font-size:16px">AI players</h2>
       <p>Computer players start as small as you and play by the same rules: they gather wood and stone, race for iron, and build weapons. They don't use up seats: friends can still join (up to 32 AI players in a world).</p>
       ${rows ? `<div style="margin:0 0 10px">${rows}</div>` : ''}
+      <div style="font-size:12px;opacity:0.7;margin:0 0 4px">How keen they are on war</div>
+      <div style="display:flex;gap:6px;margin:0 0 4px">${Object.keys(MOODS).map(m => `<button data-mood="${m}" style="flex:1;padding:7px 4px;border:1px solid ${botMood() === m ? '#f2c14e' : 'rgba(255,255,255,0.16)'};border-radius:9px;background:${botMood() === m ? 'rgba(242,193,78,0.18)' : 'rgba(255,255,255,0.06)'};color:#e8edf5;font-weight:700;font-size:13px;cursor:pointer">${MOODS[m]}</button>`).join('')}</div>
+      <div style="font-size:11px;opacity:0.6;margin:0 0 10px">${MOODS[botMood()]}: ${MOOD_TXT[botMood()]}. Any AI player warns you a minute before it attacks, and leaves new players alone for their first 4 minutes.</div>
       <div style="display:flex;flex-direction:column;gap:6px">${BOT.names.map((n, k) => `<button data-skill="${k + 1}" style="display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px solid rgba(255,255,255,0.16);border-radius:9px;background:rgba(255,255,255,0.06);color:#e8edf5;font-weight:700;font-size:13px;cursor:pointer;text-align:left">${meter(k + 1)}<span>Add ${n}<br><span style="font-weight:400;opacity:0.6;font-size:11px">${SKILL_TXT[k]}</span></span></button>`).join('')}</div>
       <div class="mp-st" id="mp-bots-st" style="margin-top:6px;font-size:12px"></div>
       <button class="mp-go" style="background:rgba(255,255,255,0.1);color:#e8edf5;margin-top:10px">Close</button></div></div>`);
     document.body.appendChild(p);
     p.querySelector('.mp-go').addEventListener('click', () => p.remove());
+    for (const b of p.querySelectorAll('[data-mood]')) b.addEventListener('click', () => { act({ t: 'botmood', mood: b.dataset.mood }); toggleBots(true); });
     for (const b of p.querySelectorAll('[data-skill]')) b.addEventListener('click', () => {
       const pid = act({ t: 'addbot', skill: +b.dataset.skill });
       if (pid >= 0) { const c = myCountries(pid)[0]; renderPlayers(); toggleBots(true); if (c) flyCam(c.lx, c.ly, cam.zoom); }

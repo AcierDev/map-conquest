@@ -1345,6 +1345,7 @@ function spawnFree(x, y, pd) {                     // could a home be founded ri
   return '';
 }
 function foundHome(pid, at) {
+  if (game.players && game.players[pid]) game.players[pid].since = game.time;   // (AI players leave a newcomer alone for a while: aiplayer.js)
   const R = CFG.startRadius, Rb = R + 3;
   const GAP = SPAWN_GAP, MIN_GAP = SPAWN_MIN_GAP, pd = playerDistance();
   const near = at && Number.isFinite(at.x) && Number.isFinite(at.y) && at.y >= 0 && at.y < DISK_H ? at : null;
@@ -6732,7 +6733,7 @@ function saveGame() {
       orbitals: game.orbitals.map(st => [st.n, st.x, st.y, st.vx, st.vy, st.home, st.pad, st.people, st.level, st.res.wood, st.res.stone, st.res.iron, st.runs, stationPlayer(st)]),
       supplyRuns: game.supplyRuns.map(r => [r.st, r.t, r.T, r.fx, r.fy, r.cargo.people, r.cargo.wood, r.cargo.stone, r.cargo.iron]),
       runs, cam: { x: cam.x, y: cam.y, zoom: cam.zoom, follow: cam.follow, offX: cam.offX, offY: cam.offY, a0: cam.a0 },
-      players: game.players || null, bots: game.bots || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null, boiled: game.boiled || null, moonIn: game.moonIn || null, shipN: game.shipN || 0,   // a shared world's players
+      players: game.players || null, bots: game.bots || null, botMood: game.botMood || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null, boiled: game.boiled || null, moonIn: game.moonIn || null, shipN: game.shipN || 0,   // a shared world's players
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     game.savedAt = game.time;
@@ -6856,6 +6857,7 @@ function loadGame(sv) {
   game.shipN = Math.max(sv.shipN || 0, ...game.buildings.map(b => (b.ship && b.ship.n) || 0));
   scarCraters();                                   // the nuked wasteland, and the deposits it took
   if (sv.players) { game.players = sv.players; game.peaks = sv.peaks || [sv.peakPop]; game.rs = sv.rs ?? 1; }
+  game.botMood = ['peaceful', 'easy', 'hard'].includes(sv.botMood) ? sv.botMood : 'easy';   // how keen AI players are on war
   game.bots = Array.isArray(sv.bots) ? sv.bots : [];   // computer players (aiplayer.js) carry on where they were
   scanNationTiles();
   buildFronts();
@@ -12320,6 +12322,7 @@ function applyAs(pid, cmd) {
       case 'untruce': return breakTruce(cmd.to);
       case 'join': return joinPlayer(PID, cmd);   // (only the host makes these: mp.js drops one sent by a guest)
       case 'addbot': return PID === 0 ? addBot(+cmd.skill || 3) : undefined;   // a computer player (aiplayer.js): the host's to add
+      case 'botmood': return PID === 0 ? setBotMood(cmd.mood) : undefined;   // how keen AI players are on war: the host's to set
       case 'rejoin': return rejoin(PID, spotOf(cmd));   // out of the game: a fresh start in the same world (where they tapped)
       case 'spawn': return spawnPlayer(PID, spotOf(cmd));   // a player who just joined: their start, where they tapped
       case 'name': {                               // a player's name in a shared world

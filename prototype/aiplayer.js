@@ -44,7 +44,7 @@ function addBot(skill = 3, at) {
   const k = (game.bots || []).length + 1;
   const c = joinPlayer(pid, { name: `AI ${BOT.names[skill - 1]} ${k}`, col: botCol(pid - BOT_FIRST) }, at);
   if (!c) { if (game.players && game.players[pid] && !myCountries(pid).length) game.players[pid] = null; return -1; }
-  (game.bots || (game.bots = [])).push({ pid, skill, next: game.time + simRand() * 2, firstIron: null, iron: 0, stats: {} });
+  (game.bots || (game.bots = [])).push({ pid, skill, born: game.time, next: game.time + simRand() * 2, firstIron: null, iron: 0, stats: {} });
   return pid;
 }
 
@@ -74,8 +74,11 @@ function botThink(B) {
   if (ironIn > 0 && B.firstIron == null) { B.firstIron = game.time; aiNote(`${playerName(pid)} has its first iron at ${secs(game.time)}`, [mine[0].lx, mine[0].ly]); }
   B.iron += ironIn * BOT.think[S];
 
+  // war and peace: truces asked and answered, a war it warned of, a push at a foe (see botWar)
+  const foes = botWar(B, mine);
   // a push of its heading for someone else's land now (a nation grew that way since): call it back, as you would
-  if (game.pushes.some(p => { const C = liveCountry(p.country); return C && C.player === pid && !p.done && foreignNear(C, p.tx, p.ty, pushBand(p.start)); }))
+  // (unless it's a foe's: that one is meant)
+  if (game.pushes.some(p => { const C = liveCountry(p.country); return C && C.player === pid && !p.done && foreignNear(C, p.tx, p.ty, pushBand(p.start), foes); }))
     applyCommand(pid, { t: 'halt' });
   // at war with a nation (skill 2+): ask it for a truce now and then, as you would. (It says yes when the war hurts
   // it, or it isn't winning: see nationAnswer.) A refusal makes it wait before asking again.
@@ -122,9 +125,11 @@ function botThink(B) {
       }
     }
     // 3) weapons, once iron comes in: a mortar and a gun turret on the side facing the nearest rival, then more
+    // (at war: two more of each, on the side facing the foe)
     if (BOT.arms[S] && ironIn > 0) {
-      const want = ['turret', 'mortar', 'silo', 'airdef'].find(t => unlocked(t) && built(C, t).length < Math.min(4, 1 + Math.floor(C.tiles / 600)) && afford(C, CFG.buildings[t].cost, 50));
-      if (want) { const s = botEdgeSpot(C, pid, want, BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: want }); }
+      const extra = foes.size ? 2 : 0, face = botFoeAt(C, foes);
+      const want = ['turret', 'mortar', 'silo', 'airdef'].find(t => unlocked(t) && built(C, t).length < Math.min(4, 1 + Math.floor(C.tiles / 600)) + extra && afford(C, CFG.buildings[t].cost, foes.size ? 20 : 50));
+      if (want) { const s = botEdgeSpot(C, pid, want, BOT.look[S], face); if (s >= 0) cmd({ t: 'build', i: s, type: want }); }
     }
     // 4) a new settlement wherever a good patch of its land has none in reach
     if (afford(C, CFG.buildings.settlement.cost) && freePeople(C) >= CFG.buildings.settlement.people + 10) {
@@ -135,7 +140,8 @@ function botThink(B) {
     const starved = S >= 1 && (!((C.prod || {}).wood > 0) || !((C.prod || {}).stone > 0));
     if (freePeople(C) >= 30 && C.people >= Math.max(60, C.cap * (starved ? 0.5 : BOT.pushAt[S])) && !game.pushes.some(p => liveCountry(p.country) === C)) {
       const t = botPushTarget(C, B);
-      if (t) cmd({ t: 'push', x: t.x, y: t.y });
+      if (t) { B.stuck = 0; cmd({ t: 'push', x: t.x, y: t.y }); }
+      else B.stuck = (B.stuck || 0) + 1;            // (no free land in reach: boxed in, see botWar)
     }
   }
   // 6) iron it can't walk to (skill 3+): a truck from a station, or a boat from a port, to the nearest free iron
@@ -204,12 +210,12 @@ function landPath(C, x, y) {
 // someone else's land within r tiles of (x, y)? A push's front is wide (its band: see stepPush), and pushing into a
 // nation's land or a city's reach is an attack: war. (16 directions at four distances)
 const pushBand = n => 4 + Math.sqrt(Math.max(0, n)) * 1.3 + 6;
-function foreignNear(C, x, y, r) {
+function foreignNear(C, x, y, r, foes) {          // (foes: players whose land doesn't count)
   for (const f of [0.25, 0.5, 0.75, 1]) for (let a = 0; a < 16; a++) {
     const px = Math.round(x + Math.cos(a * Math.PI / 8) * r * f), py = Math.round(y + Math.sin(a * Math.PI / 8) * r * f);
     if (!inb(px, py)) continue;
     const i = idx(px, py);
-    if (aiOf[i] || (owner[i] && owner[i] !== C.player + 1)) return true;
+    if (aiOf[i] || (owner[i] && owner[i] !== C.player + 1 && !(foes && foes.has(owner[i] - 1)))) return true;
   }
   return false;
 }
@@ -239,11 +245,15 @@ function botSpot(C, pid, type, look) {
   }
   return -1;
 }
-// a free tile for a weapon: on the side of the country that faces its nearest rival (a nation, or another player)
-function botEdgeSpot(C, pid, type, look) {
+// a free tile for a weapon: on the side of the country that faces its foe (face: [x, y]), or else its nearest rival
+// (a nation, or another player)
+function botEdgeSpot(C, pid, type, look, face) {
   let fx = 0, fy = 0, fd = Infinity;
-  for (const n of game.nations) if (n.alive && n.tiles) { const d = Math.hypot(n.lx - C.lx, n.ly - C.ly); if (d < fd) { fd = d; fx = n.lx; fy = n.ly; } }
-  for (const o of game.countries) if (o.alive && o.tiles && o.player !== pid) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < fd) { fd = d; fx = o.lx; fy = o.ly; } }
+  if (face) { fx = face[0]; fy = face[1]; fd = Math.max(1, Math.hypot(fx - C.lx, fy - C.ly)); }
+  else {
+    for (const n of game.nations) if (n.alive && n.tiles) { const d = Math.hypot(n.lx - C.lx, n.ly - C.ly); if (d < fd) { fd = d; fx = n.lx; fy = n.ly; } }
+    for (const o of game.countries) if (o.alive && o.tiles && o.player !== pid) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < fd) { fd = d; fx = o.lx; fy = o.ly; } }
+  }
   if (fd === Infinity) return botSpot(C, pid, type, look);
   const r = Math.sqrt(C.tiles / Math.PI), ux = (fx - C.lx) / fd, uy = (fy - C.ly) / fd;
   for (let k = 0; k < look; k++) {
@@ -254,6 +264,174 @@ function botEdgeSpot(C, pid, type, look) {
     if (countryAt(i) === C && !building[i] && depositOf[i] < 0 && asPlayer(pid, () => !canBuild(i, type))) return i;
   }
   return botSpot(C, pid, type, look);
+}
+
+// ---------- war and peace ----------
+// How keen AI players are on war is the world's setting (game.botMood, the host's to change in the AI players card):
+//  peaceful: they never start a war, take any truce offered and ask for one when attacked; only their weapons fire back
+//  easy: they fight back when attacked, and start a war only when boxed in, against a neighbour no stronger than them
+//  hard: they also pick on a neighbour much weaker than them, push harder, and turn truces down while they're winning
+// Skill decides too: a Novice never pushes into anyone, a Learner only fights back, a Player and up may start a war.
+// Before a war it warns its target (WAR.warnSec ahead), so you can offer a truce or get ready, and it leaves alone a
+// player who started less than WAR.newSec ago, or one it made peace with less than WAR.peaceSec ago.
+// Its truce answers follow the nations' rule (nationAnswer), with its own losses in the war as the pain.
+const MOODS = { peaceful: 'Peaceful', easy: 'Easy', hard: 'Hard' };
+const MOOD_TXT = { peaceful: 'they never start a war, and only their weapons fire back',
+  easy: 'they fight back, and attack only when boxed in', hard: 'they also pick on weaker neighbours, and push harder' };
+const WAR = { warnSec: 60, newSec: 240, peaceSec: 300, settleSec: 300, boxedThinks: 6, near: 12, reach: 70,
+  send: [0, 40, 50, 60, 70],                        // send-% on a push at a foe, by skill (hard: 10 more)
+  weakRatio: [99, 99, 2.5, 2, 1.5],                 // hard: how much stronger than a neighbour it must be to pick on it
+  weakChance: 0.05, boxedRatio: { easy: 1, hard: 0.6 } };
+const botMood = () => MOODS[game.botMood] ? game.botMood : 'easy';
+function setBotMood(m) {
+  if (!MOODS[m] || botMood() === m) return;
+  game.botMood = m;
+  if (m === 'peaceful') for (const B of game.bots || []) B.warn = null;
+  asPlayer(SYS, () => toast(`AI players are now ${MOODS[m]}: ${MOOD_TXT[m]}`));
+}
+const botLandOf = k => myCountries(k).reduce((a, C) => a + C.tiles, 0);
+
+// once a think: returns the set of players it's at war with
+function botWar(B, mine) {
+  const pid = B.pid, S = B.skill - 1, me = 'p' + pid, mood = botMood(), T = CFG.truce;
+  const myLand = mine.reduce((a, C) => a + C.tiles, 0);
+  const wars = B.wars || (B.wars = {}), peace = B.peace || (B.peace = {});
+  // the wars it's in: whoever started them (an attack on it is war at once: see stepPush)
+  for (const key in game.pwar) {
+    if (!game.pwar[key]) continue;
+    const [a, b] = key.split('|');
+    if (a !== me && b !== me) continue;
+    const k = +(a === me ? b : a).slice(1);
+    if (!wars[k]) wars[k] = { since: game.time, t0: myLand, e0: botLandOf(k) };
+  }
+  for (const k in wars) if (!game.pwar[tkey(me, 'p' + k)] || !sideAlive('p' + k)) { delete wars[k]; peace[k] = game.time; if (B.fight === +k) B.fight = null; }
+  const foes = new Set(Object.keys(wars).map(Number));
+  const score = k => { const w = wars[k]; return { lost: Math.max(0, w.t0 - myLand), took: Math.max(0, w.e0 - botLandOf(k)) }; };
+  const hard = k => score(k).lost >= Math.max(T.hardMin, 0.05 * wars[k].t0);
+  const ratio = k => strengthOf('p' + k) / Math.max(1, strengthOf(me));   // (theirs over its own)
+
+  // 1) truce offers to it: its answer, as a nation would give it
+  for (const o of game.offers.filter(q => q.to === pid)) {
+    const k = o.from, r = ratio(k);
+    let yes = true;
+    if (mood !== 'peaceful') {
+      if (!wars[k]) yes = !(B.warn && B.warn.k === k && mood === 'hard' && r < T.fear) && !(mood === 'hard' && r <= 1 / T.crush);
+      else {
+        const s = score(k), age = game.time - wars[k].since;
+        if (hard(k) || r >= T.fear) yes = true;
+        // it's winning: easy, it settles once it has taken a good bite (or after 3 minutes); hard, after 6 minutes
+        else if (r <= 1 / T.winRatio && s.took > s.lost + 3) yes = mood === 'easy' ? s.took >= 0.15 * wars[k].e0 || age > 180 : age > 360;
+        else if (mood === 'hard' && wars[k].ours && game.time - wars[k].since < 90) yes = false;   // it only just started this
+      }
+    }
+    if (yes && B.warn && B.warn.k === k) B.warn = null;
+    applyCommand(pid, { t: 'truceAns', from: k, yes });
+  }
+  // 2) at war: it asks for a truce once the war hurts, or the foe is much stronger (peaceful: at once). A war it
+  // started it gives a minute at least, and only losing land ends it early (land it loses counts whoever takes it)
+  for (const k of foes) {
+    if ((game.truceCool[me + '>p' + k] || 0) > game.time || game.offers.some(o => o.from === pid && o.to === k)) continue;
+    const w = wars[k], ours = w.ours && mood !== 'peaceful';
+    if (ours && game.time - w.since < 60) continue;
+    if (mood === 'peaceful' || (ours ? score(k).lost >= Math.max(30, 0.1 * w.t0) : hard(k) || ratio(k) >= T.winRatio)) applyCommand(pid, { t: 'truce', to: 'p' + k });
+  }
+  // 3) a war it warned of: it starts now (or is called off: a truce, the foe gone, peaceful now)
+  if (B.warn) {
+    const k = B.warn.k, s = 'p' + k;
+    if (mood === 'peaceful' || inTruce(me, s) || !sideAlive(s) || wars[k]) B.warn = null;
+    else if (game.time >= B.warn.at + WAR.warnSec) {
+      B.warn = null;
+      applyCommand(pid, { t: 'war', to: s });
+      if (game.pwar[tkey(me, s)]) { wars[k] = { since: game.time, t0: myLand, e0: botLandOf(k), ours: 1 }; foes.add(k); B.fight = k; }
+    }
+  } else if (!foes.size && S >= 2 && mood !== 'peaceful' && game.time - (B.born ?? -1e9) > WAR.settleSec) {
+    // 4) pick a war: boxed in (no free land left in reach), or (hard) a neighbour far weaker than it
+    const boxed = (B.stuck || 0) >= WAR.boxedThinks, myS = strengthOf(me);
+    let pick = null;
+    for (const [k, C] of botNeighbours(mine, pid)) {
+      const P = game.players && game.players[k];
+      if (inTruce(me, 'p' + k) || (P && P.since != null && game.time - P.since < WAR.newSec) || game.time - (peace[k] ?? -1e9) < WAR.peaceSec) continue;
+      const r = myS / Math.max(1, strengthOf('p' + k));
+      let why = null;
+      if (boxed && r >= WAR.boxedRatio[mood]) why = 'boxed';
+      else if (mood === 'hard' && r >= WAR.weakRatio[S] && simRand() < WAR.weakChance) why = 'weak';
+      if (why && (!pick || r > pick.r)) pick = { k, r, why, C };
+    }
+    if (pick) {
+      const k = pick.k, at = [mine[0].lx, mine[0].ly];
+      B.warn = { k, at: game.time, why: pick.why };
+      const why = pick.why === 'boxed' ? 'it has no room left to grow' : 'it thinks you are weak';
+      tell(k, `${playerName(pid)} is massing troops on your border: ${why}. Offer it a truce, or get ready (war in ${WAR.warnSec} s).`, { alert: true, at });
+      aiNote(`${playerName(pid)} is massing troops on the border of ${playerName(k)} (${pick.why === 'boxed' ? 'boxed in' : 'a weaker neighbour'})`, at);
+    }
+  }
+  // 5) push at a foe: the one it attacks, else the nearest; at its nearest city (a Learner and up, not when peaceful)
+  if (foes.size && mood !== 'peaceful' && S >= 1 && !game.pushes.some(p => !p.done && liveCountry(p.country)?.player === pid)) {
+    let k = B.fight != null && foes.has(B.fight) ? B.fight : null;
+    if (k == null) { let bd = Infinity; for (const f of foes) for (const C of mine) for (const o of myCountries(f)) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < bd) { bd = d; k = f; } } }
+    const t = k != null && botWarTarget(mine, pid, k);
+    if (t) {
+      const src = mine.reduce((a, C) => (!a || Math.hypot(C.lx - t.x, C.ly - t.y) < Math.hypot(a.lx - t.x, a.ly - t.y) ? C : a), null);
+      if (src && freePeople(src) >= 40 && src.people >= src.cap * 0.5)
+        applyCommand(pid, { t: 'push', x: t.x, y: t.y, pct: Math.min(85, WAR.send[S] + (mood === 'hard' ? 10 : 0)) });
+    }
+  }
+  return foes;
+}
+// the players whose land is next to its own: Map of player -> their nearest country
+function botNeighbours(mine, pid) {
+  const out = new Map();
+  for (const o of game.countries) {
+    if (!o.alive || !o.tiles || o.player === pid || o.player >= SYS) continue;
+    for (const C of mine) {
+      const gap = Math.hypot(o.lx - C.lx, o.ly - C.ly) - Math.sqrt(C.tiles / Math.PI) - Math.sqrt(o.tiles / Math.PI);
+      if (gap <= WAR.near) { out.set(o.player, o); break; }
+    }
+  }
+  return out;
+}
+// where a foe is, for the weapons it builds: the centre of the foe's country nearest to C
+function botFoeAt(C, foes) {
+  let best = null, bd = Infinity;
+  for (const k of foes) for (const o of myCountries(k)) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < bd) { bd = d; best = [o.lx, o.ly]; } }
+  return best;
+}
+// where to push at foe k: its city nearest to one of its own countries (in reach, over land that is its own, the
+// foe's or free: a push through a third side's land would start another war), else the foe's land on the way there
+function botWarTarget(mine, pid, k) {
+  let best = null, bd = Infinity;
+  for (const b of game.buildings) {
+    if (b.type !== 'settlement' || owner[b.i] !== k + 1) continue;
+    const x = b.i % W, y = (b.i / W) | 0;
+    for (const C of mine) {
+      const d = Math.hypot(x - C.lx, y - C.ly);
+      if (d < bd && d < Math.sqrt(C.tiles / Math.PI) + WAR.reach && warPath(C, x, y, k)) { bd = d; best = { x, y }; }
+    }
+  }
+  if (best) return best;
+  for (const C of mine) for (const o of myCountries(k)) {    // no city in reach: the near edge of its land
+    const n = Math.ceil(Math.hypot(o.lx - C.lx, o.ly - C.ly));
+    for (let s = 1; s <= n; s++) {
+      const x = Math.round(C.lx + (o.lx - C.lx) * s / n), y = Math.round(C.ly + (o.ly - C.ly) * s / n);
+      if (!inb(x, y)) break;
+      if (owner[idx(x, y)] === k + 1) {
+        const d = Math.hypot(x - C.lx, y - C.ly);
+        if (d < bd && d < Math.sqrt(C.tiles / Math.PI) + WAR.reach && warPath(C, x, y, k)) { bd = d; best = { x, y }; }
+        break;
+      }
+    }
+  }
+  return best;
+}
+function warPath(C, x, y, k) {
+  const n = Math.ceil(Math.hypot(x - C.lx, y - C.ly) / 2);
+  for (let s = 1; s <= n; s++) {
+    const px = Math.floor(C.lx + (x - C.lx) * s / n), py = Math.floor(C.ly + (y - C.ly) * s / n);
+    if (!inb(px, py)) return false;
+    const i = idx(px, py);
+    if (biome[i] === OCEAN || aiOf[i] || (owner[i] && owner[i] !== C.player + 1 && owner[i] !== k + 1)) return false;
+  }
+  return true;
 }
 
 // ---------- trucks and boats ----------
