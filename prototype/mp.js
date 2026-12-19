@@ -364,11 +364,12 @@ const NET = (() => {
   function startHosting(code) {
     if (S.role) return;
     S.role = 'host'; S.on = true; S.room = code || newRoom();
-    if (!game.players) {                            // the world becomes shared: you're player 1 (id 0)
-      game.players = [{ name: localName() || 'Host', col: PLAYER_COL[0] }];
-      game.peaks = [game.peakPop];
-      game.rs = (crypto.getRandomValues(new Uint32Array(1))[0] | 0) || 1;
-    } else if (game.players[0] && localName()) game.players[0].name = localName();
+    if (!game.players || !game.players[0]) {       // the world becomes shared: you're player 1 (id 0)
+      // (a new world already lists its AI players, from player id 8 on: you join them)
+      (game.players || (game.players = []))[0] = { name: localName() || 'Host', col: PLAYER_COL[0] };
+      if (!game.peaks) game.peaks = [game.peakPop];
+      if (game.rs == null) game.rs = (crypto.getRandomValues(new Uint32Array(1))[0] | 0) || 1;
+    } else if (localName()) game.players[0].name = localName();
     useSharedRandom();
     try { tokens = JSON.parse(localStorage.getItem('mf-mp-tokens-' + S.room)) || {}; } catch (e) { tokens = {}; }
     history.replaceState(null, '', `${location.pathname}?seed=${SEED}&host=${S.room}`);

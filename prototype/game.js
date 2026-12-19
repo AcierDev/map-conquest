@@ -6615,16 +6615,16 @@ function tick(dt) {
     (game.moonIn || (game.moonIn = []))[c.player] = 1;
     if (c.player === ME) checkUnlocks();
   }
-  if (game.peaks) {                               // a shared world: every player's people and peak, each on their own
+  // every player's people and peak, each on their own (AI players too: a solo world has them, and their people are
+  // never yours). A world from before keeps the peak it had as yours.
+  if (!game.peaks) { game.peaks = []; game.peaks[ME] = game.peakPop; }
+  {
     const pp = [];
     for (const c of game.countries) if (c.alive) pp[c.player] = (pp[c.player] || 0) + c.people;
     for (const st of game.orbitals) { const p = stationPlayer(st); pp[p] = (pp[p] || 0) + st.people; }
     for (let p = 0; p < pp.length; p++) if ((pp[p] || 0) > (game.peaks[p] || 0) + 0.5) game.peaks[p] = pp[p];
     game.population = pp[ME] || 0;
     if ((game.peaks[ME] || 0) > game.peakPop) { game.peakPop = game.peaks[ME]; checkUnlocks(); }
-  } else {
-    game.population = pop;
-    if (pop > game.peakPop + 0.5) { game.peakPop = pop; checkUnlocks(); }
   }
 
   for (const p of game.pushes) stepPush(p, dt);
@@ -7004,8 +7004,19 @@ function loadGame(sv) {
   game.shipN = Math.max(sv.shipN || 0, ...game.buildings.map(b => (b.ship && b.ship.n) || 0));
   scarCraters();                                   // the nuked wasteland, and the deposits it took
   if (sv.players) { game.players = sv.players; game.peaks = sv.peaks || [sv.peakPop]; game.rs = sv.rs ?? 1; }
+  else if (Array.isArray(sv.peaks)) game.peaks = sv.peaks;   // a solo world keeps each player's peak too
   game.botMood = ['peaceful', 'easy', 'hard'].includes(sv.botMood) ? sv.botMood : 'easy';   // how keen AI players are on war
   game.bots = Array.isArray(sv.bots) ? sv.bots : [];   // computer players (aiplayer.js) carry on where they were
+  // A world with AI players saved without each player's peak (v301-v303's new worlds, or AI players added to a solo
+  // world) counted their people as yours: your peak, and what it unlocked, were theirs. Yours again: your people now,
+  // and only what that unlocks (what's left of the rest locks again).
+  if (game.bots.length && !sv.peaks) {
+    let mine = 0;
+    for (const c of game.countries) if (c.alive && c.player === ME) mine += c.people || 0;
+    for (const st of game.orbitals || []) if (stationPlayer(st) === ME) mine += st.people || 0;
+    game.peakPop = Math.round(mine); game.peaks = []; game.peaks[ME] = game.peakPop;
+    game.unlocked = new Set([...game.unlocked].filter(t => CFG.buildings[t] && isUnlocked(t, ME)));
+  }
   scanNationTiles();
   buildFronts();
   recomputeNetwork();
