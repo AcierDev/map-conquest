@@ -11291,6 +11291,7 @@ function updateInspect() {
   const raw = h => rows.push(h);
   const ui = { row, bar, note, sep, button, hero, warn, raw };
   const kind = kindOf(o);
+  if (el.classList.contains('rival') !== (kind === 'rival')) el.classList.toggle('rival', kind === 'rival');
   const [title, icon, sub] = kind === 'rival' ? cardRival(o, ui) : kind === 'orbital' ? cardStation(o, ui) : kind === 'exp' ? cardExpedition(o, ui) : kind === 'link' ? cardLink(o, ui) : kind === 'bridge' ? cardBridge(o, ui) : cardBuilding(o, ui);
   const key = `${kind}:${o.i ?? ''}:${icon}`;
   if (el.dataset.key !== key) {                    // something new (or a settlement that levelled up): redo the icon
@@ -11346,7 +11347,21 @@ const RIVALS = {};
 const rivalObj = s => RIVALS[s] || (RIVALS[s] = { rival: s });
 SVG.truce = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-15 -15 30 30" width="64" height="64"><path d="M0 -11 L9 -7.5 V0 Q8.5 7.5 0 12 Q-8.5 7.5 -9 0 V-7.5 Z" fill="#3fae5a" stroke="#1d5a2c" stroke-width="1.8" stroke-linejoin="round"/><path d="M-4 0.5 L-1 3.8 L4.5 -3" fill="none" stroke="#eafbe9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 SVG.trucebroken = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-15 -15 30 30" width="64" height="64"><defs><clipPath id="tbL"><path d="M-14 -14 H0.5 L-1.5 -6 L1.5 -1 L-1 4 L1 14 H-14 Z"/></clipPath><clipPath id="tbR"><path d="M14 -14 H0.5 L-1.5 -6 L1.5 -1 L-1 4 L1 14 H14 Z"/></clipPath></defs><g transform="translate(-2 0.5) rotate(-8)"><path clip-path="url(#tbL)" d="M0 -11 L9 -7.5 V0 Q8.5 7.5 0 12 Q-8.5 7.5 -9 0 V-7.5 Z" fill="#d9453a" stroke="#6e1a14" stroke-width="1.8" stroke-linejoin="round"/></g><g transform="translate(2 -0.5) rotate(8)"><path clip-path="url(#tbR)" d="M0 -11 L9 -7.5 V0 Q8.5 7.5 0 12 Q-8.5 7.5 -9 0 V-7.5 Z" fill="#d9453a" stroke="#6e1a14" stroke-width="1.8" stroke-linejoin="round"/></g></svg>`;
-function cardRival(o, { row, note, button, warn, hero }) {
+function cardRival(o, ui) {
+  const phone = innerWidth <= 760;
+  // phones: one line of numbers and small buttons side by side, instead of a row each and full-width slabs
+  let line = null, btns = null, after = null;
+  const note = phone ? (t, cls = 'd') => after.push(`<div class="in ${cls}">${t}</div>`) : ui.note;
+  const warn = phone ? t => line.push(`<span class="r">${t}</span>`) : ui.warn;
+  const row = phone ? (k, v, cls = '') => line.push(`<span class="${cls}">${k === 'People' ? `${v} people` : k === 'Strength' ? v : `${k} ${v}`}</span>`) : ui.row;
+  const hero = phone ? (k, v, cls = '') => line.push(`<b class="${cls}">${v}</b>`) : ui.hero;
+  const button = phone ? (label, act, ok = true) => btns.push(`<button class="ibtn" data-act="${act}"${ok ? '' : ' disabled'}>${label}</button>`) : ui.button;
+  if (phone) { line = []; btns = []; after = []; }
+  const r = cardRivalRows(o, { row, note, button, warn, hero });
+  if (phone) ui.raw(`<div class="rv-line">${line.join('<i>·</i>')}</div><div class="rv-btns">${btns.join('')}</div>${after.join('')}`);
+  return r;
+}
+function cardRivalRows(o, { row, note, button, warn, hero }) {
   const s = o.rival, me = 'p' + ME, nat = s[0] === 'n', n = nat ? game.nations[+s.slice(1)] : null;
   const name = nat ? n.full : playerName(+s.slice(1)), at = inTruce(me, s);
   const ys = strengthOf(me), ts = strengthOf(s);
@@ -12024,11 +12039,12 @@ function truceMark(x, y, size, kind) {
   }
   ctx.restore();
 }
+let cardClosedAt = -1e9;                           // when a card's X was last pressed
 // where each rival's name was drawn this frame: a click or tap on it opens that rival's card (truce, or break it)
 let LABEL_HITS = [];
 function addLabelHit(side, sx, sy, text, size, above) {
-  const w = text.length * size * 0.8, pad = TOUCH ? 10 : 4;
-  let y0 = sy - size * (above ? 1.7 : 0.8) - pad, y1 = sy + size * 1.6 + pad;
+  const w = text.length * size * 0.68, pad = TOUCH ? 6 : 4;   // (the name itself, not the people count under it)
+  let y0 = sy - size * (above ? 1.6 : 0.7) - pad, y1 = sy + size * 0.7 + pad;
   if (y1 - y0 < 44 && TOUCH) { const m = (y0 + y1) / 2; y0 = m - 22; y1 = m + 22; }
   LABEL_HITS.push({ side, x0: sx - w / 2 - size * 1.9 - pad, x1: sx + w / 2 + pad, y0, y1 });
 }
@@ -12294,7 +12310,11 @@ function clickAt(btn, x, y) {
     if (!body && !onLockedBody(wx, wy) && worldLockable() && overWorld(wx, wy)) { lockWorld(); return; }
   }
   // a rival's name on the map (or its shield): its card, to offer a truce or break one
-  if ((btn === 0 || btn === 2) && !game.tool && !blueprint && !game.over) { const s = labelHit(x, y); if (s && sideAlive(s)) { inspect(rivalObj(s)); return; } }
+  if ((btn === 0 || btn === 2) && !game.tool && !blueprint && !game.over) {
+    const s = labelHit(x, y);
+    if (s && performance.now() - cardClosedAt < 400) return;   // the tap that just closed its card
+    if (s && sideAlive(s)) { inspect(rivalObj(s)); return; }
+  }
   const t = hoverTile();
   let pb = null;
   if (!t) return;
@@ -12544,6 +12564,7 @@ function touchTap(x, y) {
     return;
   }
   tch.pending = null;
+  if (inspected && inspected.rival && !game.tool && !game.aiming && labelHit(x, y) !== inspected.rival) { inspect(null); cardClosedAt = performance.now(); return; }
   clickAt(0, x, y);
   mouse.in = !!(game.tool || game.aiming);
 }
@@ -12557,7 +12578,8 @@ function touchTap(x, y) {
 // report a finger tap's click as a mouse click, which sent menu picks down the mouse path, so a building only reached
 // the bar's recent slots once you had built it, and the expensive ones like the nuclear plant or silo never did.
 let pressType = TOUCH ? 'touch' : 'mouse';
-addEventListener('pointerdown', e => { pressType = e.pointerType || pressType; }, true);
+addEventListener('pointerdown', e => { pressType = e.pointerType || pressType; if (e.pointerType && e.pointerType !== 'mouse') lastTouch = performance.now(); }, true);
+addEventListener('pointerup', e => { if (e.pointerType && e.pointerType !== 'mouse') lastTouch = performance.now(); }, true);   // (the copy comes after the finger lifts)
 const touchPick = e => TOUCH && (e.type === 'click' ? pressType : e.pointerType) !== 'mouse';
 const DRAG_LIFT = 56;                              // the ghost sits this far above the finger, so the finger doesn't hide it
 let barDrag = null, barHints = 0;
@@ -13128,7 +13150,7 @@ function buildMenu() {
   addEventListener('pointerdown', e => { if (countryListOpen && !e.target.closest('#country-list, #country-pick')) toggleCountryList(false); }, true);
   addEventListener('keydown', e => { if (countryListOpen && e.key === 'Escape') { toggleCountryList(false); e.stopImmediatePropagation(); } }, true);
   // close on the press itself: on phones the click after a tap can get lost, so the X seemed to do nothing
-  const closeCard = () => { if (camRide && camRide.o === inspected && !game.flying) camRide = null; inspect(null); };
+  const closeCard = () => { if (camRide && camRide.o === inspected && !game.flying) camRide = null; inspect(null); cardClosedAt = performance.now(); };
   const ix = document.querySelector('#inspect .ix');
   ix.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); closeCard(); });
   ix.addEventListener('click', closeCard);         // keyboard (Enter on the focused X)

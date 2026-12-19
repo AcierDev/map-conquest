@@ -658,6 +658,21 @@ canvas#game.building { cursor: copy; }
   #inspect .iact .duo button { flex: 1; justify-content: center; }
   #inspect .iact .duo .gold { flex: 2; }
   #inspect .iact button:disabled { opacity: 0.45; cursor: default; }
+  /* a rival's card (truce): name, one line of numbers, small buttons side by side; Details shows the notes */
+  #inspect.rival { padding: 8px 10px 4px; }
+  #inspect.rival .ih { margin-bottom: 2px; gap: 8px; padding-right: 28px; }
+  #inspect.rival .iicon { width: 30px; height: 30px; border-radius: 7px; }
+  #inspect.rival .iicon svg { width: 24px; height: 24px; }
+  #inspect.rival .it { font-size: 14.5px; line-height: 1.2; }
+  #inspect.rival .isub { font-size: 10.5px; }
+  #inspect .rv-line { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; font-size: 12px; color: var(--dim); }
+  #inspect .rv-line b { font-size: 13px; font-weight: 800; color: var(--text); }
+  #inspect .rv-line i { font-style: normal; opacity: 0.6; }
+  #inspect .rv-line span:not(.g):not(.r) { color: var(--text); }
+  #inspect .rv-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  #inspect .rv-btns .ibtn { display: inline-block; width: auto; flex: 0 1 auto; min-height: 36px; margin: 0 0 4px; padding: 0 16px; font-size: 13px; border-radius: 9px; }
+  #inspect .rv-btns .ibtn[data-act="war"] { --f1: #4a5775; --f2: #36425c; --sh: #1f2638; --txt: #eef2f8; background: linear-gradient(var(--f1), var(--f2)); box-shadow: 0 4px 0 var(--sh), 0 6px 12px rgba(0, 0, 0, 0.3); color: var(--txt); }
+  #inspect.rival .imore { margin-top: 2px; padding: 4px 10px; font-size: 11.5px; }
   #dpad.oncard { bottom: var(--pad-b, 200px); }
   #dpad.oncard .dp-mid { display: none; }
 }
