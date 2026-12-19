@@ -4656,20 +4656,49 @@ const ALARM_S = 20, alarmOf = new WeakMap();
 function rocketAlarms() {
   const now = performance.now();
   for (const f of game.flights) {
-    if (f.done || f.landed || f === game.flying || (f.player ?? 0) !== ME) continue;
+    if (f.done || f.landed || f === game.flying || (f.player ?? 0) !== ME) { const s0 = alarmOf.get(f); if (s0) { s0.eta = null; s0.next = 0; } continue; }
     let st = alarmOf.get(f);
     if (!st) alarmOf.set(f, st = { next: 0, warned: null });
     if (now < st.next) continue;
     st.next = now + 1000;                          // (the path ahead is worked out once a second per rocket)
     const P = predictPath(f);
     let t = null, what = null;
+    st.eta = null;
     if (P.entry && P.entry.t > 0.5) { t = P.entry.t; what = P.entry.moon ? 'reaches the Moon' : 'comes back down over home'; }
     else if (P.end === 'land') { t = P.t; what = P.kind === 'ok' ? 'touches down' : 'is about to hit the ground too fast'; }
     if (t == null || t > ALARM_S) continue;
     const key = what + '|' + (f.over || 0);
+    st.eta = game.time + t; st.what = P.entry && P.entry.t > 0.5 ? (P.entry.moon ? 'Moon' : 'Re-entry') : P.kind === 'ok' ? 'Landing' : 'Crash';
     if (st.warned === key) continue;
     st.warned = key;
-    toast(`${vName(f)} ${what} in ${Math.max(1, Math.round(t))} s! ${say('Click it (or press X) to fly it.', 'Tap it to fly it.')}`, { alert: true, at: [f.x, f.y] });
+    toast(`${vName(f)} ${what} in ${Math.max(1, Math.round(t))} s! ${say('Click Drive (or press X) to fly it.', 'Tap Drive to fly it.')}`, { alert: true, at: [f.x, f.y], go: () => canPilot(f) && takeRocket(f), goText: 'Drive ›' });
+  }
+}
+// the rocket of yours that's next to reach something (the Moon, home's air, the ground) within ALARM_S seconds, and
+// how long it has: the Drive button shows it, counting down, and takes you to it. Screen-only: it reads the path ahead.
+function rocketAlarm() {
+  let best = null;
+  for (const f of game.flights) {
+    if (f === game.flying || !canPilot(f) || f.landed) continue;
+    const st = alarmOf.get(f);
+    if (!st || st.eta == null) continue;
+    const left = st.eta - game.time;
+    if (left <= 0 || left > ALARM_S + 1) { if (left <= 0) st.eta = null; continue; }
+    if (!best || left < best.left) best = { f, left, what: st.what };
+  }
+  return best;
+}
+// the Drive buttons: with a rocket about to arrive, they say where and count down, and glow
+let driveAlarm = '';
+function updateDriveAlarm() {
+  const A = rocketAlarm(), txt = A ? `${A.what} in ${Math.max(1, Math.ceil(A.left))}s` : '';
+  if (txt === driveAlarm) return;
+  driveAlarm = txt;
+  for (const el of document.querySelectorAll('[data-act="drive"]')) {
+    el.classList.toggle('alarm', !!A);
+    let e = el.querySelector('.eta');
+    if (A && !e) { e = document.createElement('span'); e.className = 'eta'; el.appendChild(e); }
+    if (e) { if (A) e.textContent = txt; else e.remove(); }
   }
 }
 // Over the ground: how high, and how fast it's falling and moving across, each against the safe landing speed
@@ -4685,7 +4714,7 @@ function landMeters(f) {
     row('FALLING', down, L.vh) + row('ACROSS', across, L.v) + `<div style="opacity:0.55;font-size:10px;margin:-2px 0 3px">white mark: safe landing speed (${L.v}): slow almost to a stop</div>`;
 }
 function flightHud() {
-  rocketAlarms();
+  rocketAlarms(); updateDriveAlarm();
   let el = document.getElementById('flight-hud');
   const small = TOUCH || innerWidth < 700;
   if (!el) {
@@ -6442,6 +6471,8 @@ const canPilot = v => !v.auto && !v.done && (v.player ?? 0) === ME;
 const hasVehicle = () => game.expeditions.some(canPilot) || game.flights.some(canPilot);
 // X: hop into the next expedition that's waiting for a driver
 function nextVehicle() {
+  const A = rocketAlarm();
+  if (A) return takeRocket(A.f);                   // a rocket about to reach something: that one first
   const list = [...game.expeditions.filter(canPilot), ...game.flights.filter(canPilot)];
   if (!list.length) return toast(`No vehicle or rocket is out. ${say('Click', 'Tap')} a station or port to launch one.`);
   const next = list[(list.indexOf(game.flying || game.driving) + 1) % list.length];
@@ -14050,9 +14081,9 @@ function toast(msg, opt) {
   el.appendChild(tx);
   if (at) {
     const go = document.createElement('span');
-    go.className = 'tgo'; go.textContent = TOUCH ? 'Go ›' : 'Go › ⌫';
+    go.className = 'tgo'; go.textContent = opt.goText || (TOUCH ? 'Go ›' : 'Go › ⌫');
     el.appendChild(go);
-    el.addEventListener('click', () => { flyToSpot(at); el.classList.remove('show'); });
+    el.addEventListener('click', () => { if (opt.go) opt.go(); else flyToSpot(at); el.classList.remove('show'); });
   }
   box.appendChild(el);
   void el.offsetWidth; el.classList.add('show');
