@@ -19,7 +19,7 @@
   <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@900&display=swap">
-  <link rel="stylesheet" href="style.css?v=90">
+  <link rel="stylesheet" href="style.css?v=91">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -51,7 +51,7 @@
   <!-- touch screens: buttons for the keys (shown or hidden as they make sense) -->
   <div id="tbar">
     <button data-act="build">Build <span class="newn"></span></button><button data-act="fire">Fire</button><button data-act="nuke" hidden>Nuke</button><button data-act="drive" hidden>Drive</button>
-    <button data-act="next" hidden>Next country</button><button data-act="home">Home</button>
+    <button data-act="next" hidden>Next country</button><button data-act="home">Home</button><button data-act="log">Messages <span class="logn"></span></button>
     <button data-act="cancel" hidden>Cancel <span class="esc">(Esc)</span></button>
   </div>
   <!-- aiming a missile: the crosshair sits in the middle of the screen; this button fires at it -->
@@ -92,7 +92,7 @@
     <button id="mt-all">All <span class="newn"></span></button>
     <div id="mt-players" class="mt-pane"></div>
     <div id="mt-menu" class="mt-pane"><button data-act="home">Home</button><button data-act="tips">Tips</button><button data-act="next" hidden>Next country</button></div>
-    <div id="mtabs"><button data-tab="build" class="on">Build</button><button data-tab="players">Players <span class="mt-n"></span></button><button data-tab="menu">Menu</button></div>
+    <div id="mtabs"><button data-tab="build" class="on">Build</button><button data-tab="players">Players <span class="mt-n"></span></button><button data-tab="menu">Menu</button><button data-act="log">Messages <span class="logn"></span></button></div>
 
     <div id="help" class="panel">
       <div class="lbl">CONTROLS</div>
@@ -150,8 +150,9 @@
   </div>
   <div id="tooltip"></div>
   <div id="toast"></div>
-  <!-- the event log: wars, raids, conquests, lost countries; click one to fly there -->
+  <!-- Messages: every notification, newest first; click one to fly there (the list is #loglist) -->
   <div id="hudbtns">
+    <button id="logbtn" class="hudbtn" title="Messages: attacks, truces, wars, building news (click one to fly there)">Messages <span class="logn"></span></button>
     <button id="buildbtn" class="hudbtn" title="Build menu (E)">Build <span class="newn"></span></button>
   </div>
   <div id="loglist" class="panel"></div>
@@ -161,6 +162,6 @@
 
   <script src="mp.js?v=40"></script>
   <script src="aiplayer.js?v=8"></script>
-  <script src="game.js?v=331"></script>
+  <script src="game.js?v=332"></script>
 </body>
 </html>

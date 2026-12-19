@@ -8385,7 +8385,10 @@ function floatText(x, y, text, color, space = false, who) {
   if (PID !== ME && PID !== SYS) return;           // another player's (or AI player's) action: their screen, not yours
   if (who !== undefined && !aboutMe(who)) return;
   game.floats.push({ x, y, text, color, t: 0, space });
+  // the news among them (not the hit numbers) also goes in the Messages tab, quietly: it's about your own places
+  if ((who !== undefined || PID === ME) && FLOAT_NEWS.test(text)) logMsg(text, 'info', { at: space ? null : [x, y] });
 }
+const FLOAT_NEWS = /^(Now |Rocket |Supply rocket|Supply shuttle|Warship .* (built|fuelled)$|.* in ruins$|.* rebuilt$|\+\d+ capacity|Joined the|Rail along|Shipping lane|Bridge:|.* demolished$|Defenders gone)/;
 const floatSpace = (x, y, text, color, who) => floatText(x, y, text, color, true, who);   // over a rocket or station
 // A nuclear blast, drawing only: a huge fireball and shockwave, a white flash over the whole screen, a mushroom
 // cloud of smoke climbing out of it, and a scorched, glowing crater that fades slowly (see drawFallout).
@@ -12740,20 +12743,23 @@ function cardRivalRows(o, { row, note, button, warn, hero }) {
   o.wasAt = at;
   return [Cap(name), at ? 'truce' : broke ? 'trucebroken' : 'truce', nat ? 'Nation' : 'Player'];
 }
-// a truce offer from another player: Yes / No, on the screen it was made to
+// a truce offer from another player: Accept / Decline, small at the side of the screen it was made to (and in Messages)
+let truceAsked = '', truceDone = '';
 function truceAskUI() {
   const o = game.offers.find(q => q.to === ME);
   let el = $('truce-ask');
-  if (!o) { if (el) el.remove(); return; }
+  if (!o || truceDone === o.from + '@' + o.until) { if (el) el.remove(); return; }
   if (!el) {
-    el = document.createElement('div'); el.id = 'truce-ask'; el.className = 'panel';
-    el.innerHTML = '<div class="ta-t"></div><div class="ta-bar"><i></i></div><div class="ta-b"><button class="ibtn ta-yes">Yes, truce</button><button class="ibtn ta-no">No</button></div>';
-    document.body.appendChild(el);
-    const answer = yes => e => { e.preventDefault(); const q = game.offers.find(x => x.to === ME); if (q) act({ t: 'truceAns', from: q.from, yes }); el.remove(); };
+    el = document.createElement('div'); el.id = 'truce-ask'; el.className = 'tmsg alert urgent show';
+    el.innerHTML = '<span class="ti">⚔</span><div class="ta-in"><div class="ta-t"></div><div class="ta-bar"><i></i></div><div class="ta-b"><button class="ibtn ta-yes">Accept</button><button class="ibtn ta-no">Decline</button></div></div>';
+    $('toast').prepend(el);
+    const k = o.from + '@' + o.until;
+    if (truceAsked !== k) { truceAsked = k; logMsg(`${playerName(o.from)} offers you a truce`, 'alert', { cat: 'war', offer: o.from }); }
+    const answer = yes => e => { e.preventDefault(); const q = game.offers.find(x => x.to === ME); if (q) { act({ t: 'truceAns', from: q.from, yes }); truceDone = q.from + '@' + q.until; } el.remove(); };
     el.querySelector('.ta-yes').addEventListener('pointerdown', answer(true));
     el.querySelector('.ta-no').addEventListener('pointerdown', answer(false));
   }
-  const left = Math.max(0, o.until - game.time), t = `${playerName(o.from)} offers you a truce. Accept? (${Math.ceil(left)} s)`;
+  const left = Math.max(0, o.until - game.time), t = `${playerName(o.from)} offers you a truce (${Math.ceil(left)} s)`;
   const tt = el.querySelector('.ta-t');
   if (tt.textContent !== t) tt.textContent = t;
   el.querySelector('.ta-bar i').style.width = (left / CFG.truce.answerSec * 100).toFixed(1) + '%';
@@ -14224,6 +14230,8 @@ function bindTouchButtons() {
     $('mt-expand').classList.toggle('on', open);
   });
   $('logbtn')?.addEventListener('click', () => toggleLog());
+  $('mtabs').addEventListener('click', e => { if (e.target.closest('button[data-act]')) onAct(e); });
+  $('loglist').addEventListener('click', onLogClick);
   $('buildbtn').addEventListener('click', () => toggleBuildMenu());
   $('haltbtn').addEventListener('click', () => { act({ t: 'halt' }); $('haltbtn').hidden = true; });
   $('techbtn')?.addEventListener('click', () => toggleTechTree());
@@ -14860,15 +14868,51 @@ function renderTechTree() {
 
 
 let toastTimer = 0;
-// Messages. A plain toast is a hint: one slot, the next hint replaces it. An alert (war, raids, a fallen
-// country) or a good-news event stacks under it, stays for a while, goes into the event log, and when it
-// says where it happened, a click on it (or Backspace) flies the camera there.
+// Messages. Every notification lands in the Messages tab (newest first, with a time, an icon and its place: tap one
+// to fly there), and pops up as a small toast at the left edge, out of the way of the map's middle and the build bar.
+// A plain toast is a hint (feedback on what you just tapped): one slot, the next replaces it, not kept. An alert or
+// good news is kept in the tab, groups with the same message just before it ("+120 capacity ×5"), and its toast stacks
+// (3 at most) and fades. A kind of message can be silenced in the tab: it's still listed, but no longer pops up.
 //   toast('Not enough wood')                                   a hint
 //   toast('X sends 40 soldiers!', { alert: true, at: [x, y] })  an alert with a place
 //   toast('You conquered X!', { good: true, at: [x, y] })       good news
-const eventLog = [];                               // newest last: { msg, kind, at, time }
-let logUnseen = 0, logOpen = false;
+// Screen-only: nothing here touches the game itself.
+const eventLog = [];                               // newest last: { id, msg, kind, cat, at, go, time, n, key, offer }
+let logUnseen = 0, logOpen = false, logHot = false, msgId = 0, muteOpen = false;
 const lastAlert = { msg: '', t: 0 };
+const MSG_CATS = {
+  war: ['⚔', 'Wars & truces'], attack: ['🛡', 'Attacks'], weapons: ['☢', 'Nukes & weapons'], space: ['🚀', 'Space'],
+  trade: ['📦', 'Orders & shipping'], build: ['🏗', 'Building'], players: ['👤', 'Players'], other: ['•', 'Other'],
+};
+const MUTE_KEY = 'mc-msg-mute';
+const msgMute = (() => { try { return new Set(JSON.parse(localStorage.getItem(MUTE_KEY)) || []); } catch (e) { return new Set(); } })();
+function msgCat(msg) {
+  const m = msg.toLowerCase();
+  if (/truce|at war|declared war|massing troops/.test(m)) return 'war';
+  if (/nuclear|fusion|nuke|bomb|missile|laser|meltdown|blast/.test(m)) return 'weapons';
+  if (/rocket|station|warship|moon|orbit|expedition|shuttle|space/.test(m)) return 'space';
+  if (/attack|raid|pushing into|fallen|destroyed|ruins|wiped out|eliminated|defenders|took a |lost its|gone/.test(m)) return 'attack';
+  if (/joined the world|left the world|welcome|is back/.test(m)) return 'players';
+  if (/order|goods|supply|shipping|shipped|rail|on its way|lane/.test(m)) return 'trade';
+  if (/built|capacity|homes|now a |now the |upgrade|rebuilt|bridge|demolished|joined /.test(m)) return 'build';
+  return 'other';
+}
+// keep a message in the Messages tab (the same message again soon after: one row, counted)
+function logMsg(msg, kind, opt = {}) {
+  const cat = opt.cat || msgCat(msg), key = cat + '|' + msg.replace(/[\d.,]+/g, '#'), now = game.time;
+  let e = null;
+  if (opt.offer == null) for (let j = eventLog.length - 1; j >= Math.max(0, eventLog.length - 8); j--) {
+    const q = eventLog[j];
+    if (q.key === key && q.offer == null && now - q.time < 120) { e = q; eventLog.splice(j, 1); break; }
+  }
+  if (e) Object.assign(e, { n: e.n + 1, msg, kind, time: now, at: opt.at || e.at, go: opt.go || null });
+  else e = { id: ++msgId, msg, kind, cat, key, at: opt.at || null, go: opt.go || null, time: now, n: 1, offer: opt.offer ?? null };
+  eventLog.push(e);
+  if (eventLog.length > 80) eventLog.shift();
+  if (!logOpen && kind !== 'info' && !msgMute.has(cat)) { logUnseen++; if (kind === 'alert') logHot = true; }
+  renderLog();
+  return e;
+}
 function toast(msg, opt) {
   if (PID !== ME && PID !== SYS) return;           // another player's action: its feedback belongs on their screen
   const box = $('toast');
@@ -14885,27 +14929,24 @@ function toast(msg, opt) {
   const now = performance.now();                   // the same alert again within 8 s: once is enough
   if (lastAlert.msg === msg && now - lastAlert.t < 8000) return;
   lastAlert.msg = msg; lastAlert.t = now;
-  eventLog.push({ msg, kind, at, time: game.time });
-  if (eventLog.length > 60) eventLog.shift();
-  if (!logOpen) logUnseen++;
-  renderLog();
+  const e = logMsg(msg, kind, opt);
+  if (msgMute.has(e.cat)) return;                  // silenced: only in the tab
+  // urgent: an attack, a war or a weapon aimed at you: it stays longer and glows (still small)
+  const urgent = opt.urgent || (kind === 'alert' && /^(war|attack|weapons)$/.test(e.cat) && /\byour?\b/i.test(msg));
   const el = document.createElement('div');
-  el.className = `tmsg ${kind}`;
-  const tx = document.createElement('span');
-  tx.className = 'tx'; tx.textContent = msg;
-  el.appendChild(tx);
-  if (at) {
-    const go = document.createElement('span');
-    go.className = 'tgo'; go.textContent = opt.goText || (TOUCH ? 'Go ›' : 'Go › ⌫');
-    el.appendChild(go);
-    el.addEventListener('click', () => { if (opt.go) opt.go(); else flyToSpot(at); el.classList.remove('show'); });
-  }
+  el.className = `tmsg ${kind}${urgent ? ' urgent' : ''}`;
+  el.innerHTML = `<span class="ti">${MSG_CATS[e.cat][0]}</span><span class="tx"></span>${at || opt.go ? '<span class="tgo">›</span>' : ''}`;
+  el.querySelector('.tx').textContent = msg;
+  if (at || opt.go) el.addEventListener('click', () => { if (opt.go) opt.go(); else flyToSpot(at); el.classList.remove('show'); });
   box.appendChild(el);
   void el.offsetWidth; el.classList.add('show');
   if (opt.sticky) el.classList.add('sticky');
-  const alerts = box.querySelectorAll('.tmsg.alert:not(.sticky), .tmsg.good');
-  for (let j = 0; j < alerts.length - 3; j++) alerts[j].remove();   // at most 3 stacked
-  if (!opt.sticky) setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 400); }, kind === 'alert' ? 9000 : 6000);
+  const pops = [...box.querySelectorAll('.tmsg.alert:not(.sticky):not(#truce-ask), .tmsg.good')];
+  while (pops.length > 3) {                        // at most 3 stacked: the oldest goes, but an urgent one outlasts the rest
+    const k = pops.findIndex(x => !x.classList.contains('urgent'));
+    pops.splice(k < 0 ? 0 : k, 1)[0].remove();
+  }
+  if (!opt.sticky) setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 400); }, urgent ? 9000 : kind === 'alert' ? 6000 : 4500);
 }
 // ---------- tips: a box above the people meter ----------
 // The first-game tips walk a new player through the opening, one step at a time: each waits until the one before it
@@ -15150,31 +15191,64 @@ function goToLastAlert() {
   for (let j = eventLog.length - 1; j >= 0; j--) if (eventLog[j].at) return flyToSpot(eventLog[j].at);
   toast('Nothing has happened yet that you could fly to.');
 }
-// the event log: a button in the top bar with a count of new alerts, and a list that opens under it
+// the Messages tab: a button with a count of new messages (red while one is an alert), and the list it opens
 function renderLog() {
   const list = $('loglist');
   if (!list) return;
-  const hot = logUnseen > 0 && eventLog.slice(-logUnseen).some(e => e.kind === 'alert');
-  for (const btn of [$('logbtn'), document.querySelector('#tbar [data-act="log"]')]) {
-    if (!btn) continue;
-    btn.querySelector('.logn').textContent = logUnseen ? String(logUnseen) : '';
-    btn.classList.toggle('hot', hot);
+  for (const btn of document.querySelectorAll('#logbtn, [data-act="log"]')) {
+    const n = btn.querySelector('.logn');
+    if (n) n.textContent = logUnseen ? (logUnseen > 99 ? '99+' : String(logUnseen)) : '';
+    btn.classList.toggle('hot', logHot && logUnseen > 0);
+    btn.classList.toggle('on', logOpen);
   }
   if (!logOpen) return;
-  list.innerHTML = TOUCH ? '<div class="lhead"><b>Alerts</b><button class="lx" aria-label="Close">&times;</button></div>' : '';
-  if (TOUCH) list.querySelector('.lx').onclick = () => toggleLog(false);
-  if (!eventLog.length) { list.insertAdjacentHTML('beforeend', '<div class="lempty">Nothing yet. Wars, raids, conquests and lost countries show up here.</div>'); return; }
+  const keepScroll = list.scrollTop;
+  list.innerHTML = `<div class="lhead"><b>Messages</b><button class="lmute${muteOpen ? ' on' : ''}" title="Choose which kinds pop up">Pop-ups</button><button class="lx" aria-label="Close">&times;</button></div>`
+    + (muteOpen ? `<div class="lmutes"><div class="lmh">Pop up at the side (all are kept here either way):</div>${Object.entries(MSG_CATS).map(([k, [ic, name]]) =>
+      `<button data-mute="${k}" class="${msgMute.has(k) ? 'off' : ''}">${ic} ${name}</button>`).join('')}</div>` : '');
+  if (!eventLog.length) { list.insertAdjacentHTML('beforeend', '<div class="lempty">Nothing yet. Attacks, truces, wars, building news and more show up here.</div>'); return; }
   for (let j = eventLog.length - 1; j >= 0; j--) {
     const e = eventLog[j], row = document.createElement('div');
-    row.className = `lrow ${e.kind}${e.at ? ' go' : ''}`;
-    row.innerHTML = `<span class="lt">${fmtTime(e.time)}</span><span class="lm"></span>${e.at ? '<span class="tgo">Go ›</span>' : ''}`;
-    row.querySelector('.lm').textContent = e.msg;
-    if (e.at) row.addEventListener('click', () => flyToSpot(e.at));
+    const offer = e.offer != null && game.offers.some(q => q.from === e.offer && q.to === ME);
+    row.className = `lrow ${e.kind}${e.at || e.go ? ' go' : ''}${msgMute.has(e.cat) ? ' muted' : ''}`;
+    row.dataset.id = e.id;
+    row.innerHTML = `<span class="li">${MSG_CATS[e.cat][0]}</span><span class="lm"><span class="lmt"></span>${e.n > 1 ? ` <b class="lnum">×${e.n}</b>` : ''}`
+      + `${offer ? '<span class="lans"><button class="ibtn lyes">Accept</button><button class="ibtn lno">Decline</button></span>' : ''}</span>`
+      + `<span class="lt">${fmtTime(e.time)}</span>${e.at || e.go ? '<span class="tgo">›</span>' : ''}`;
+    row.querySelector('.lmt').textContent = e.msg;
     list.appendChild(row);
   }
+  list.scrollTop = keepScroll;
+}
+// one listener for the whole list (it's rebuilt as messages come in)
+function onLogClick(ev) {
+  const t = ev.target;
+  if (t.closest('.lx')) return toggleLog(false);
+  if (t.closest('.lmute')) { muteOpen = !muteOpen; return renderLog(); }
+  const m = t.closest('[data-mute]');
+  if (m) {
+    const k = m.dataset.mute;
+    if (msgMute.has(k)) msgMute.delete(k); else msgMute.add(k);
+    try { localStorage.setItem(MUTE_KEY, JSON.stringify([...msgMute])); } catch (e) { /* storage blocked: for this visit only */ }
+    return renderLog();
+  }
+  const row = t.closest('.lrow');
+  if (!row) return;
+  const e = eventLog.find(q => q.id === +row.dataset.id);
+  if (!e) return;
+  if (t.closest('.lyes, .lno')) {
+    const q = game.offers.find(x => x.from === e.offer && x.to === ME);
+    if (q) { act({ t: 'truceAns', from: q.from, yes: !!t.closest('.lyes') }); truceDone = q.from + '@' + q.until; }
+    $('truce-ask')?.remove();
+    e.offer = null;
+    return renderLog();
+  }
+  if (!e.at && !e.go) return;
+  if (TOUCH) toggleLog(false);                     // phones: out of the way, so you see the place
+  if (e.go) e.go(); else flyToSpot(e.at);
 }
 function toggleLog(on = !logOpen) {
-  logOpen = on; logUnseen = 0;
+  logOpen = on; logUnseen = 0; logHot = false;
   $('loglist').classList.toggle('show', on);
   renderLog();
 }
