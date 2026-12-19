@@ -6918,7 +6918,7 @@ function setAiming(on, kind = 'missile') {
   if (on) game.aimKind = kind;
   if (on) {
     setTool(null); clearSelection();
-    toast(kind === 'nuke' ? say('Aiming a NUCLEAR BOMB: click a target in range · K or Esc to stop', 'Aiming a NUCLEAR BOMB: tap a target, then tap it again to fire')
+    toast(kind === 'nuke' ? say('Aiming a NUCLEAR BOMB: click a target in range · K or Esc to stop', 'Aiming a NUCLEAR BOMB: drag the map to put the target under the crosshair, then press Nuke')
       : say('Aiming: click a target in range (or point at it and press Space) · F or Esc to stop', 'Aiming: drag the map to put the target under the crosshair, then press Fire'));
   }
   updateLaunchPad();
@@ -6927,23 +6927,35 @@ function setAiming(on, kind = 'missile') {
 // red Fire button (or Space / Enter). Each launch goes through the same shared 'fire' command as a click did.
 // The marks on the spots your missiles are flying to are drawn on your screen only (see drawMyTargets).
 // That's on touch screens; on a computer the target follows the mouse instead (click, or Space, to fire).
-function centreAim() { return TOUCH && game.aiming && (game.aimKind || 'missile') === 'missile'; }
+// Nuclear bombs aim the same way (their crosshair is a black and yellow hazard ring the size of the blast).
+function centreAim() { return TOUCH && !!game.aiming; }
+const aimKindNow = () => game.aimKind || 'missile';
+// your own cities anywhere in a blast at (x, y), not just under the aim point: '' or the words for the warning
+function ownCitiesInBlast(x, y, kind) {
+  const R = CFG.weapons[kind].radius, ax = x + 0.5, ay = y + 0.5, hit = [];
+  for (const b of game.buildings) if (b.type === 'settlement' && isMine(b.i)) { const [bx, by] = tileCenter(b.i); if ((bx - ax) ** 2 + (by - ay) ** 2 <= R * R) hit.push(b); }
+  const hc = [...new Set(hit.map(b => countryAt(b.i)).filter(Boolean))];
+  return !hit.length ? '' : hit.length === 1 ? `city in ${hc.length ? hc[0].short : 'your land'} is` : `${hit.length} cities${hc.length === 1 ? ' in ' + hc[0].short : ''} are`;
+}
 // where the crosshair sits on screen: the middle, or on phones a little above it (the bottom of a phone is full of buttons)
 const aimScreen = () => [cw / 2, TOUCH ? ch * 0.4 : ch / 2];
 function aimCentre() { const [wx, wy] = toWorld(...aimScreen()); return { x: Math.floor(wx), y: Math.floor(wy) }; }
 function launchState() {
-  const c = aimCentre(), sh = shipAt(...aimScreen(), 1.6);
+  const kind = aimKindNow(), nuke = kind === 'nuke', word = nuke ? 'Nuke' : 'Fire', what = nuke ? 'a nuclear bomb' : 'a missile';
+  const c = aimCentre(), sh = nuke ? null : shipAt(...aimScreen(), 1.6);
   if (sh) return { c, ok: true, inR: true, msg: `Warship ${sh.sn} in the crosshair: Fire leads it`, btn: 'Fire', ship: sh };
-  if (!inb(c.x, c.y)) return { c, ok: false, inR: false, msg: 'Off the map', btn: 'Fire' };
-  const partner = truceInBlast(c.x, c.y, 'missile', 'p' + ME);
+  if (!inb(c.x, c.y)) return { c, ok: false, inR: false, msg: 'Off the map', btn: word };
+  const partner = truceInBlast(c.x, c.y, kind, 'p' + ME);
   if (partner) return { c, ok: false, inR: false, msg: `Truce with ${sideName(partner)}: break it first to attack`, btn: 'Truce' };
-  const { inR, ready } = pickWeapon(c.x, c.y, 'missile');
-  if (!inR.length) return { c, ok: false, inR: false, msg: `Out of range: silos reach ${CFG.weapons.missile.range} tiles`, btn: 'Out of range' };
+  const { inR, ready } = pickWeapon(c.x, c.y, kind);
+  if (!inR.length) return { c, ok: false, inR: false, msg: `Out of range: ${nuke ? 'nuclear silos' : 'silos'} reach ${CFG.weapons[kind].range} tiles`, btn: 'Out of range' };
   const o = ready || inR[0], C = countryAt(o.b.i), cost = Object.entries(shotCost(o.Wp, o.b.i));
   const n = C ? Math.min(...cost.map(([r, k]) => Math.floor((C.res[r] || 0) / k))) : 0;
-  if (!n) { const [r] = cost.find(([r, k]) => !C || (C.res[r] || 0) < k); return { c, ok: false, inR: true, msg: `Not enough ${r}: a missile costs ${cost.map(([r, k]) => k + ' ' + r).join(' + ')}`, btn: 'Fire' }; }
+  if (!n) { const [r] = cost.find(([r, k]) => !C || (C.res[r] || 0) < k); return { c, ok: false, inR: true, msg: `Not enough ${r}: ${what} costs ${cost.map(([r, k]) => k + ' ' + r).join(' + ')}`, btn: word }; }
   if (!ready) return { c, ok: false, inR: true, msg: `Reloading: ${Math.ceil(Math.min(...inR.map(q => q.b.ready)) - game.time)} s`, btn: 'Reloading' };
-  return { c, ok: true, inR: true, msg: `${Math.round(o.d)} tiles away · ${n} shot${n > 1 ? 's' : ''} left`, btn: 'Fire' };
+  const own = ownCitiesInBlast(c.x, c.y, kind);   // still allowed, but said loudly (red line above the button)
+  if (own) return { c, ok: true, warn: true, inR: true, msg: `Your own ${own} inside the blast!`, btn: word };
+  return { c, ok: true, inR: true, msg: `${Math.round(o.d)} tiles away · ${n} shot${n > 1 ? 's' : ''} left`, btn: word };
 }
 function launchAim() {
   if (!centreAim()) return;
@@ -6951,7 +6963,7 @@ function launchAim() {
   b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit');
   if (!s.inR) return toast(s.msg);
   if (s.ship) return act({ t: 'fire', ship: s.ship.n, w: 'missile' });
-  act({ t: 'fire', x: s.c.x, y: s.c.y, w: 'missile' });     // the silo's own checks say why if it can't fire
+  act({ t: 'fire', x: s.c.x, y: s.c.y, w: aimKindNow() });   // the silo's own checks say why if it can't fire
 }
 function updateLaunchPad() {
   const pad = $('launchpad'), on = centreAim();
@@ -6960,9 +6972,10 @@ function updateLaunchPad() {
   if (!on) return;
   const s = launchState(), b = $('launchbtn'), note = pad.querySelector('.note');
   if (note.textContent !== s.msg) note.textContent = s.msg;
-  note.classList.toggle('bad', !s.ok);
+  note.classList.toggle('bad', !s.ok || !!s.warn);
   if (b.textContent !== s.btn) b.textContent = s.btn;
   b.classList.toggle('off', !s.ok);
+  b.classList.toggle('nuke', aimKindNow() === 'nuke');
 }
 $('launchbtn').addEventListener('click', launchAim);
 $('launchdone').addEventListener('click', () => setAiming(false));
@@ -14009,10 +14022,7 @@ function updateHoverTip() {
     const kind = game.aimKind || 'missile', nuke = kind === 'nuke';
     const { inR, ready } = pickWeapon(t.x, t.y, kind), o = ready || inR[0], foe = nationAt(t.i), mine = countryAt(t.i);
     // your own cities anywhere in the blast, not just under the aim point (a target next to one still hits it)
-    const R = CFG.weapons[kind].radius, [ax, ay] = tileCenter(t.i), hit = [];
-    for (const b of game.buildings) if (b.type === 'settlement' && isMine(b.i)) { const [bx, by] = tileCenter(b.i); if ((bx - ax) ** 2 + (by - ay) ** 2 <= R * R) hit.push(b); }
-    const hc = [...new Set(hit.map(b => countryAt(b.i)).filter(Boolean))];
-    const ownBlast = !hit.length ? '' : hit.length === 1 ? `city in ${hc.length ? hc[0].short : 'your land'} is` : `${hit.length} cities${hc.length === 1 ? ' in ' + hc[0].short : ''} are`;
+    const ownBlast = ownCitiesInBlast(t.x, t.y, kind);
     const cost = o ? Object.entries(shotCost(o.Wp, o.b.i)).map(([r, n]) => `${n} ${r}`).join(' · ') : '';
     placeTip(`<div class="t">${o ? 'Fire a ' + o.Wp.name.toLowerCase() : 'Fire'}: click</div>
       <div class="${ready ? 'g' : 'r'}">${ready ? `${Math.round(o.d)} tiles from your ${CFG.buildings[o.b.type].name.toLowerCase()}` : o ? `Reloading: ${Math.ceil(o.b.ready - game.time)}s` : `Out of range (${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles)`}</div>
@@ -14207,7 +14217,8 @@ function drawMissiles(z) {
     const byKind = {};
     for (const b of silosOf()) { const kind = CFG.buildings[b.type].weapon; (byKind[kind] = byKind[kind] || []).push(ring(b, CFG.weapons[kind].range)); }
     for (const kind in byKind) unionRings(byKind[kind], { color: WEAPON_RING[kind], dash: kind === 'shell' ? [4, 5] : [8, 6], width: 2, fill: 'rgba(255,122,107,0.05)' });
-    if (centreAim()) {                             // a crosshair fixed in the middle of the screen, turning slowly
+    if (centreAim() && aimKindNow() === 'nuke') { const s = launchState(), [x, y] = aimScreen(); drawHazardTarget(x, y, z, s.ok); }
+    else if (centreAim()) {                        // a crosshair fixed in the middle of the screen, turning slowly
       const s = launchState(), [x, y] = aimScreen(), r = Math.max(14, (CFG.weapons.missile.radius + 0.5) * z), col = s.ok ? '#ff4b3a' : 'rgba(210,210,210,0.8)', rot = performance.now() / 1600;
       ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
       ctx.lineWidth = 3; for (let j = 0; j < 4; j++) { const a = rot + j * Math.PI / 2; ctx.beginPath(); ctx.arc(x, y, r + 7, a, a + 0.7); ctx.stroke(); }
@@ -14220,10 +14231,12 @@ function drawMissiles(z) {
     if (t) {
       const { inR, ready } = pickWeapon(t.x, t.y, game.aimKind || 'missile'), o = ready || inR[0];
       const [sx, sy] = toScreen(t.x + 0.5, t.y + 0.5), r = Math.max(8, ((o ? o.Wp.radius : 1.5) + 0.5) * z);
-      if (game.aimKind === 'nuke') { ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,211,107,0.12)'; ctx.fill(); }
-      ctx.lineWidth = 2; ctx.strokeStyle = game.aimKind === 'nuke' ? (ready ? '#ffd36b' : 'rgba(255,211,107,0.45)') : ready ? '#ff7a6b' : 'rgba(255,122,107,0.45)';
-      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(sx - r - 6, sy); ctx.lineTo(sx + r + 6, sy); ctx.moveTo(sx, sy - r - 6); ctx.lineTo(sx, sy + r + 6); ctx.stroke();
+      if (game.aimKind === 'nuke') drawHazardTarget(sx, sy, z, !!ready);
+      else {
+        ctx.lineWidth = 2; ctx.strokeStyle = ready ? '#ff7a6b' : 'rgba(255,122,107,0.45)';
+        ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(sx - r - 6, sy); ctx.lineTo(sx + r + 6, sy); ctx.moveTo(sx, sy - r - 6); ctx.lineTo(sx, sy + r + 6); ctx.stroke();
+      }
     }
   }
   drawMyTargets(z);                                // the spots you fired missiles at, until they land
@@ -14539,6 +14552,23 @@ function skinNuke(fl, blink) {                     // olive body, a yellow-and-b
 const nukePhase = (m, mt) => m.dur * (0.8 * mt + 7 * mt ** 3 / 3);
 // where a nuke will land: a turning hazard ring, a pulse that quickens, a ring closing in on each beat, a
 // countdown, and in the last quarter of its flight the ground darkening under it
+// Aiming a nuclear bomb: a black and yellow hazard ring at the blast's solid core (its radius), turning slowly, and a
+// faint dashed ring out where its longest shrapnel arms can reach. Dimmed when it can't fire from here.
+function drawHazardTarget(x, y, z, ok) {
+  const R = CFG.weapons.nuke.radius, rr = Math.max(16, R * z), far = R * SHRAP.far * z, rot = performance.now() / 2400;
+  const lw = Math.max(4, Math.min(8, rr * 0.09)), seg = 24;
+  ctx.save(); ctx.globalAlpha = ok ? 1 : 0.5;
+  ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fillStyle = 'rgba(242,193,78,0.08)'; ctx.fill();
+  if (far > rr + 6) { ctx.setLineDash([6, 8]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(242,193,78,0.45)'; ctx.beginPath(); ctx.arc(x, y, far, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+  ctx.lineWidth = lw + 2; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = lw;
+  for (let j = 0; j < seg; j++) { ctx.beginPath(); ctx.arc(x, y, rr, rot + j / seg * Math.PI * 2, rot + (j + 1) / seg * Math.PI * 2); ctx.strokeStyle = j % 2 ? '#16140f' : '#f2c14e'; ctx.stroke(); }
+  ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 2; ctx.beginPath();
+  ctx.moveTo(x - 12, y); ctx.lineTo(x - 4, y); ctx.moveTo(x + 4, y); ctx.lineTo(x + 12, y);
+  ctx.moveTo(x, y - 12); ctx.lineTo(x, y - 4); ctx.moveTo(x, y + 4); ctx.lineTo(x, y + 12); ctx.stroke();
+  ctx.fillStyle = '#f2c14e'; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
 function drawNukeWarning(m, mt, tx, ty, z) {
   const rr = Math.max(16, CFG.weapons.nuke.radius * z), ph = nukePhase(m, mt), pu = 0.5 + 0.5 * Math.sin(ph * Math.PI * 2);
   ctx.beginPath(); ctx.arc(tx, ty, rr, 0, Math.PI * 2); ctx.fillStyle = `rgba(255,60,40,${0.05 + 0.13 * pu * (0.4 + mt)})`; ctx.fill();
