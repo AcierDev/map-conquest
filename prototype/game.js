@@ -1922,35 +1922,47 @@ function abandonCountry(c) {
   recomputeNetwork();
   game.landDirty = game.bldDirty = true;
 }
-// Land no settlement holds goes back to being free land. A player's land already works this way: each piece of it is
-// a country of its own, and a country with no settlement is abandoned (above). A nation's land is all one nation, so
-// a piece of it cut off from every one of its cities (by a push, a raid, a blast) is let go here: no city of theirs
-// can reach it, so no one holds it. What's built on it goes too; ruins stay, with what they hold.
+// Land no settlement holds goes back to being free land. A piece of a nation's or a player's land cut off from every
+// one of its cities (by a push, a raid, a blast) is let go here: no city of theirs can reach it, so no one holds it.
+// What's built on it goes too; ruins stay, with what they hold. (A player's country cut in two stays one country on
+// the books, so without this its town-less piece, down to single tiles touching only at their corners, would stay
+// forever: specks along a coast. A country with no settlement at all is left to abandonCountry, which says so.)
 // Part of the shared sim: it runs every CUT_EVERY seconds of game time (the same steps on every screen, and a saved
 // world cleans itself up on its first check after loading). One pass over the map and a flood from each nation city:
 // a few milliseconds.
 const CUT_EVERY = 2;
 const cutMark = new Uint8Array(N);
 function releaseCutLand(dt) {
-  if (!game.started || !game.nations.length) return 0;
+  if (!game.started) return 0;
   if (Math.floor(game.time / CUT_EVERY) === Math.floor((game.time - dt) / CUT_EVERY)) return 0;
   cutMark.fill(0);
-  const stack = netStack;
+  const stack = netStack, side = i => (aiOf[i] ? -aiOf[i] : owner[i]), held = new Set();   // (held: countries with a town)
   let sp = 0;
-  for (const b of game.buildings) if (b.type === 'settlement' && aiOf[b.i] && !cutMark[b.i]) { cutMark[b.i] = 1; stack[sp++] = b.i; }
+  for (const b of game.buildings) if (b.type === 'settlement' && (aiOf[b.i] || owner[b.i]) && !cutMark[b.i]) {
+    cutMark[b.i] = 1; stack[sp++] = b.i;
+    if (!aiOf[b.i] && countryOf[b.i] >= 0) held.add(countryOf[b.i]);
+  }
   while (sp) {
-    const i = stack[--sp], x = i % W, a = aiOf[i];
+    const i = stack[--sp], x = i % W, a = side(i);
     let n;
-    if (x > 0 && aiOf[n = i - 1] === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
-    if (x < W - 1 && aiOf[n = i + 1] === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
-    if (i >= W && aiOf[n = i - W] === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
-    if (i < N - W && aiOf[n = i + W] === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
-    if (bridgeEnd[i]) for (const n of bridgeEndsOf(i)) if (aiOf[n] === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }   // over a bridge
+    if (x > 0 && side(n = i - 1) === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
+    if (x < W - 1 && side(n = i + 1) === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
+    if (i >= W && side(n = i - W) === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
+    if (i < N - W && side(n = i + W) === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
+    if (bridgeEnd[i]) for (const n of bridgeEndsOf(i)) if (side(n) === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }   // over a bridge
   }
   const freed = [];
-  for (let i = 0; i < N; i++) if (aiOf[i] && !cutMark[i]) freed.push(i);
+  let nat = false;
+  for (let i = 0; i < N; i++) {
+    if (cutMark[i]) continue;
+    if (aiOf[i]) { freed.push(i); nat = true; }
+    else if (owner[i] && held.has(countryOf[i])) freed.push(i);   // (a player's piece; a country with no town at all: abandonCountry)
+  }
   if (!freed.length) return 0;
-  for (const i of freed) aiOf[i] = 0;              // (the land first: see eliminate)
+  for (const i of freed) {                         // (the land first: see eliminate)
+    if (owner[i]) { owner[i] = 0; countryOf[i] = -1; game.ownedCount--; game.netDirty = true; }   // (its country is recounted)
+    aiOf[i] = 0;
+  }
   for (const i of freed) if (building[i] && building[i] !== BLD_CODE.ruin) removeBuilding(i);
   rebuildFrontiers();
   for (const i of freed) {                         // the freed land and the borders around it
@@ -1962,7 +1974,8 @@ function releaseCutLand(dt) {
       if (owner[k] || aiOf[k]) paintTerr(k);
     }
   }
-  scanNationTiles(); buildFronts(); recomputeNations();
+  buildFronts();
+  if (nat) { scanNationTiles(); recomputeNations(); }
   game.landDirty = game.bldDirty = true;
   return freed.length;
 }
@@ -6740,7 +6753,7 @@ function tick(dt) {
   else if (game.bldDirty || (game.landDirty && landTimer > 0.3)) { recomputeBuildings(!game.bldDirty); landTimer = 0; }   // the border moved: settlements hold more (or less)
   regrowCities(dt);                                // damaged cities mend (if CFG.cityHp.regrow says so)
   stepRuins();                                     // ruins someone took come back as their city; plunder changes hands
-  releaseCutLand(dt);                              // a nation's land cut off from all its cities is let go
+  releaseCutLand(dt);                              // land cut off from all its owner's cities is let go
   checkEliminations();                             // an empire with no settlement left is out
   if (game.started && !game.over && game.players && game.players[ME] && !myCountries().length) youDied();
 
