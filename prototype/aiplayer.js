@@ -131,16 +131,27 @@ function botThink(B) {
       const want = ['turret', 'mortar', 'silo', 'airdef'].find(t => unlocked(t) && built(C, t).length < Math.min(4, 1 + Math.floor(C.tiles / 600)) + extra && afford(C, CFG.buildings[t].cost, foes.size ? 20 : 50));
       if (want) { const s = botEdgeSpot(C, pid, want, BOT.look[S], face); if (s >= 0) cmd({ t: 'build', i: s, type: want }); }
     }
-    // 4) a new settlement wherever a good patch of its land has none in reach
-    if (afford(C, CFG.buildings.settlement.cost) && freePeople(C) >= CFG.buildings.settlement.people + 10) {
-      const s = botSettleSite(C, pid, BOT.look[S]);
-      if (s >= 0) cmd({ t: 'build', i: s, type: 'settlement' });
+    // 4) homes. A new settlement wherever a good patch of its land has none in reach. And when it needs homes (its
+    // people near the cap, or wood or stone near full: a full store is income thrown away): a Village made a Town (the
+    // same cost as a settlement, half again its homes, no power needed), else a settlement anywhere it may build one.
+    // Every skill does this; better ones look harder for the spot. (With none of that, it's boxed in: step 5 pushes.)
+    const nearFull = r => (C.res[r] || 0) >= storeOf(C, r) * 0.8;
+    const need = C.people >= C.cap * 0.85 || nearFull('wood') || nearFull('stone');
+    const canSettle = afford(C, CFG.buildings.settlement.cost) && freePeople(C) >= CFG.buildings.settlement.people + 10;
+    let s = canSettle ? botSettleSite(C, pid, BOT.look[S], false) : -1;
+    if (s < 0 && need) {
+      const v = built(C, 'settlement').find(b => cityLevel(b) === 1 && !onMoon(b.i)), up = v && upgradeStep(1, v.i);
+      if (up && afford(C, up.cost)) { cmd({ t: 'upgrade', i: v.i }); s = -2; }
+      else if (canSettle) s = botSettleSite(C, pid, Math.max(30, BOT.look[S] * 2), true);
     }
+    if (s >= 0) cmd({ t: 'build', i: s, type: 'settlement' });
     // 5) grow: a push toward the best free deposit in reach (iron first), or just outward
     const starved = S >= 1 && (!((C.prod || {}).wood > 0) || !((C.prod || {}).stone > 0));
     if (freePeople(C) >= 30 && C.people >= Math.max(60, C.cap * (starved ? 0.5 : BOT.pushAt[S])) && !game.pushes.some(p => liveCountry(p.country) === C)) {
-      const t = botPushTarget(C, B);
+      // (none: a small push, its front narrow enough to fit between neighbours, into the free land close by)
+      const t = botPushTarget(C, B), t2 = t || botPushTarget(C, B, true);
       if (t) { B.stuck = 0; cmd({ t: 'push', x: t.x, y: t.y }); }
+      else if (t2) { B.stuck = 0; cmd({ t: 'push', x: t2.x, y: t2.y, pct: 10 }); }
       else B.stuck = (B.stuck || 0) + 1;            // (no free land in reach: boxed in, see botWar)
     }
   }
@@ -159,8 +170,17 @@ function botAfford(C, cost, keep, S) {
 }
 
 // the free iron (or other deposit) nearest this country, scored: iron counts double for a player who goes for it
-function botPushTarget(C, B) {
+function botPushTarget(C, B, small) {
   const S = B.skill - 1, rad = Math.sqrt(C.tiles / Math.PI);
+  if (small) {                                     // a tenth of its people, just past the border
+    for (let k = 0; k < 16; k++) {
+      const a = simRand() * Math.PI * 2, x = Math.round(C.lx + Math.cos(a) * (rad + 6)), y = Math.round(C.ly + Math.sin(a) * (rad + 6));
+      if (!inb(x, y)) continue;
+      const i = idx(x, y);
+      if (isLand(i) && !owner[i] && !aiOf[i] && landPath(C, x, y, 0.1)) return { x, y };
+    }
+    return null;
+  }
   let best = null, bs = Infinity;
   for (const d of deposits) {
     if (d.type === 'ice' || d.type === 'helium' || !d.tiles.length) continue;
@@ -192,13 +212,14 @@ function botWant(B, type) {
   const have = rate(r), basics = rate('wood') > 0 && rate('stone') > 0;
   let w = have <= 0 ? 3 : have < 2 ? 1.5 : 0.6;
   if (r === 'iron') w = BOT.ironFirst[S] ? (basics ? 4 : 2) : w;
-  else if (have <= 0 && S >= 1) w = 5;             // no stone (or wood) at all: nothing gets built without it
+  else if (have <= 0) w = S >= 1 ? 5 : 3.5;       // no stone (or wood) at all: nothing gets built without it
+  else if (r === 'stone' && have < rate('wood') * 0.6) w = Math.max(w, 3.5);   // short of stone while wood piles up: homes cost both
   return w;
 }
 // is the straight way from this country's centre to (x, y) over its own or free land? (a push can't cross the sea,
 // and one through a neighbour's land takes it: an attack)
-function landPath(C, x, y) {
-  const n = Math.ceil(Math.hypot(x - C.lx, y - C.ly) / 2), rad = Math.sqrt(C.tiles / Math.PI), band = pushBand(freePeople(C) * 0.6);
+function landPath(C, x, y, share = 0.6) {         // (share: of its free people the push takes, with room to spare)
+  const n = Math.ceil(Math.hypot(x - C.lx, y - C.ly) / 2), rad = Math.sqrt(C.tiles / Math.PI), band = pushBand(freePeople(C) * share);
   for (let k = 1; k <= n; k++) {
     const px = Math.floor(C.lx + (x - C.lx) * k / n), py = Math.floor(C.ly + (y - C.ly) * k / n);
     if (!inb(px, py) || biome[idx(px, py)] === OCEAN) return false;
@@ -220,15 +241,16 @@ function foreignNear(C, x, y, r, foes) {          // (foes: players whose land d
   return false;
 }
 // the best tile for a new settlement among `look` random tiles of its land that no city reaches yet
-function botSettleSite(C, pid, look) {
+// (any: it needs homes, so any tile a city may go on will do, land no city reaches and the frontier first)
+function botSettleSite(C, pid, look, any) {
   const [x0, y0, x1, y1] = C.box || [Math.floor(C.lx) - 10, Math.floor(C.ly) - 10, Math.floor(C.lx) + 10, Math.floor(C.ly) + 10];
-  let best = -1, bg = 40;
+  let best = -1, bg = any ? -1 : 40;
   for (let k = 0; k < look; k++) {
     const x = x0 + ((simRand() * (x1 - x0 + 1)) | 0), y = y0 + ((simRand() * (y1 - y0 + 1)) | 0);
     if (!inb(x, y)) continue;
     const i = idx(x, y);
-    if (countryAt(i) !== C || isServed(i) || building[i] || depositOf[i] >= 0) continue;
-    const g = settlementGain(i).gain;
+    if (countryAt(i) !== C || (!any && isServed(i)) || building[i] || depositOf[i] >= 0) continue;
+    const g = settlementGain(i).gain + (any ? Math.hypot(x - C.lx, y - C.ly) * 0.5 : 0);
     if (g > bg && asPlayer(pid, () => !canBuild(i, 'settlement'))) { bg = g; best = i; }
   }
   return best;
