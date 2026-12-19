@@ -1,5 +1,5 @@
 /*
- * The AI test world: a fresh world with only the AI nations in it, to watch how they grow and fight.
+ * The AI test world: a fresh world with only the AI in it (a new world's AI players), to watch how they grow and fight.
  *
  *   index.html?arena            (&seed=7 for a given map, &speed=20 to start faster, &grow=N: how big a nation may grow)
  *   await Arena.run(30)         from the console: fast-forward 30 game-minutes and get a report back
@@ -31,9 +31,9 @@
   if (grow > 0) CFG.ai.maxTiles = grow;
   // ---- no player: your country goes, and the screen stays a spectator's
   for (const c of game.countries) if (c.alive && c.player === ME && c.tiles) { eliminate(null, ME, true); break; }
-  // AI players (aiplayer.js), started as small as you: &bots=1,3,5 gives their skills (default one of each, 1 to 5;
-  // &bots=0 for none)
-  const botSkills = P.has('bots') ? P.get('bots').split(',').map(Number).filter(k => k >= 1 && k <= 5) : [1, 2, 3, 4, 5];
+  // AI players (aiplayer.js), started as small as you. A new world has its own (spawnWorldBots); &bots=1,3,5 adds more
+  // of those skills (an old world with nations: default one of each, 1 to 5; &bots=0 for none)
+  const botSkills = P.has('bots') ? P.get('bots').split(',').map(Number).filter(k => k >= 1 && k <= 5) : game.bots && game.bots.length ? [] : [1, 2, 3, 4, 5];
   // (spread round the world, as far apart as the nations: the game's own start picker puts newcomers near the others)
   botSkills.forEach((k, j) => {
     const a = (j + simRand() * 0.5) / botSkills.length * Math.PI * 2, r = DISK.R * (0.35 + simRand() * 0.4);
@@ -139,7 +139,7 @@
   box.innerHTML = `<h3><b>AI test world · seed ${SEED} · <span id="ar-t"></span></b>
     <button id="ar-pause">❚❚</button>${SPEEDS.map(s => `<button data-s="${s}">${s}×</button>`).join('')}
     <button id="ar-rep" title="Copy a report of this world so far">Report</button><button id="ar-min" title="Hide or show">–</button></h3>
-    <div class="body"><table><thead><tr><th>Nation</th><th>People</th><th>Land</th><th>Cities</th><th>Arms</th><th>Iron</th><th>War</th></tr></thead><tbody id="ar-rows"></tbody></table>
+    <div class="body"><table${game.nations.length ? '' : ' hidden'}><thead><tr><th>Nation</th><th>People</th><th>Land</th><th>Cities</th><th>Arms</th><th>Iron</th><th>War</th></tr></thead><tbody id="ar-rows"></tbody></table>
     <table><thead><tr><th>AI player</th><th>Skill</th><th>People</th><th>Land</th><th>Cities</th><th>Arms</th><th title="Iron coming in per second">Iron/s</th><th title="When it first mined iron">1st iron</th></tr></thead><tbody id="ar-bots"></tbody></table>
     <div class="feed" id="ar-feed"></div></div>`;
   const fly = at => { if (at && typeof flyToSpot === 'function') flyToSpot(at); };
@@ -179,7 +179,7 @@
       feedShown = aiFeed.length;
       const last = aiFeed.slice(-14).reverse();
       const feed = box.querySelector('#ar-feed');
-      feed.innerHTML = last.length ? last.map((e, j) => `<div data-j="${j}"><span>${fmt(e.t)}</span>${e.text}</div>`).join('') : '<div><span>–</span>Nothing yet: the nations are growing.</div>';
+      feed.innerHTML = last.length ? last.map((e, j) => `<div data-j="${j}"><span>${fmt(e.t)}</span>${e.text}</div>`).join('') : `<div><span>–</span>Nothing yet: the ${game.nations.length ? 'nations' : 'AI players'} are growing.</div>`;
       for (const d of feed.querySelectorAll('[data-j]')) d.onclick = () => fly(last[+d.dataset.j].at);
     }
   }

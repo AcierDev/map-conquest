@@ -34,7 +34,7 @@ function botCol(k) {
   const f = n => { const q = (n + h / 30) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(q - 3, 9 - q, 1)))); };
   return [f(0), f(8), f(4)];
 }
-function addBot(skill = 3, at) {
+function addBot(skill = 3, at, quiet) {
   skill = clamp(Math.round(skill), 1, 5);
   const used = new Set((game.players || []).map((p, k) => p ? k : -1));
   for (const c of game.countries) used.add(c.player);
@@ -42,10 +42,47 @@ function addBot(skill = 3, at) {
   while (used.has(pid) && pid < BOT_FIRST + BOT_MAX) pid++;
   if (pid >= BOT_FIRST + BOT_MAX) { asPlayer(SYS, () => toast(`This world has its ${BOT_MAX} AI players already`)); return -1; }
   const k = (game.bots || []).length + 1;
-  const c = joinPlayer(pid, { name: `AI ${BOT.names[skill - 1]} ${k}`, col: botCol(pid - BOT_FIRST) }, at);
+  const c = joinPlayer(pid, { name: `AI ${BOT.names[skill - 1]} ${k}`, col: botCol(pid - BOT_FIRST), quiet }, at);
   if (!c) { if (game.players && game.players[pid] && !myCountries(pid).length) game.players[pid] = null; return -1; }
   (game.bots || (game.bots = [])).push({ pid, skill, born: game.time, next: game.time + simRand() * 2, firstIron: null, iron: 0, stats: {} });
   return pid;
+}
+
+// ---------- a new world's AI players ----------
+// A new world starts with WORLD_BOTS AI players scattered over the map, in place of the old AI nations (whose code
+// stays only so old saves load as they were). Their spots and skills come from the world's seed. They start on grass
+// with room round them, on a big landmass (a small island only if nothing else is left), as far from each other as
+// they'll fit, and further still from where people start. Skills: mostly Learner, Player and Veteran.
+const WORLD_BOTS = 20, WORLD_MIX = [1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5];
+function spawnWorldBots() {
+  const r = mulberry32(Math.floor(hash2(SEED, 20, 4242) * 4294967296));
+  const Rb = CFG.startRadius + 3, size = new Map();
+  for (let i = 0; i < W * DISK_H; i++) if (landmass[i] >= 0) size.set(landmass[i], (size.get(landmass[i]) || 0) + 1);
+  const big = Math.max(1, ...size.values());
+  const free = (x, y) => {
+    if (x < Rb || y < Rb || x >= W - Rb || y >= DISK_H - Rb || biome[idx(x, y)] !== GRASS) return false;
+    for (let dy = -Rb; dy <= Rb; dy++) for (let dx = -Rb; dx <= Rb; dx++)
+      if (dx * dx + dy * dy <= Rb * Rb) { const i = idx(x + dx, y + dy); if (owner[i] || aiOf[i]) return false; }
+    return true;
+  };
+  const taken = game.countries.filter(c => c.alive && c.tiles).map(c => ({ x: c.lx, y: c.ly, person: true }));
+  const spots = [];
+  let gap = DISK.R * 0.4;
+  for (let round = 0; spots.length < WORLD_BOTS && round < 10; round++, gap *= 0.85) {
+    for (let t = 0; t < 3000 && spots.length < WORLD_BOTS; t++) {
+      const a = r() * Math.PI * 2, rr = Math.sqrt(r());
+      const x = Math.round(DISK.cx + Math.cos(a) * rr * DISK.R * 0.92), y = Math.round(DISK.cy + Math.sin(a) * rr * DISK.R * 0.92);
+      if (!free(x, y)) continue;
+      if (round < 6 && size.get(landmass[idx(x, y)]) < big * 0.15) continue;   // (no small islands while there's room)
+      if (taken.some(q => Math.hypot(q.x - x, q.y - y) < (q.person ? gap * 1.3 : gap))) continue;
+      spots.push({ x, y }); taken.push({ x, y });
+    }
+  }
+  const mix = WORLD_MIX.slice();
+  for (let k = mix.length - 1; k > 0; k--) { const j = (r() * (k + 1)) | 0; [mix[k], mix[j]] = [mix[j], mix[k]]; }
+  let n = 0;
+  spots.forEach((s, k) => { if (addBot(mix[k % mix.length], s, true) >= 0) n++; });
+  return n;
 }
 
 // every step: steer their trucks and boats; every `think` seconds: decide
@@ -295,12 +332,12 @@ function botEdgeSpot(C, pid, type, look, face) {
 //  hard: they also pick on a neighbour much weaker than them, push harder, and turn truces down while they're winning
 // Skill decides too: a Novice never pushes into anyone, a Learner only fights back, a Player and up may start a war.
 // Before a war it warns its target (WAR.warnSec ahead), so you can offer a truce or get ready, and it leaves alone a
-// player who started less than WAR.newSec ago, or one it made peace with less than WAR.peaceSec ago.
+// player who started less than WAR.newSec ago (a person: WAR.personSec, ten minutes), or one it made peace with less than WAR.peaceSec ago.
 // Its truce answers follow the nations' rule (nationAnswer), with its own losses in the war as the pain.
 const MOODS = { peaceful: 'Peaceful', easy: 'Easy', hard: 'Hard' };
 const MOOD_TXT = { peaceful: 'they never start a war, and only their weapons fire back',
   easy: 'they fight back, and attack only when boxed in', hard: 'they also pick on weaker neighbours, and push harder' };
-const WAR = { warnSec: 60, newSec: 240, peaceSec: 300, settleSec: 300, boxedThinks: 6, near: 12, reach: 70,
+const WAR = { warnSec: 60, newSec: 240, personSec: 600, peaceSec: 300, settleSec: 300, boxedThinks: 6, near: 12, reach: 70,
   send: [0, 40, 50, 60, 70],                        // send-% on a push at a foe, by skill (hard: 10 more)
   weakRatio: [99, 99, 2.5, 2, 1.5],                 // hard: how much stronger than a neighbour it must be to pick on it
   weakChance: 0.05, boxedRatio: { easy: 1, hard: 0.6 } };
@@ -372,7 +409,9 @@ function botWar(B, mine) {
     let pick = null;
     for (const [k, C] of botNeighbours(mine, pid)) {
       const P = game.players && game.players[k];
-      if (inTruce(me, 'p' + k) || (P && P.since != null && game.time - P.since < WAR.newSec) || game.time - (peace[k] ?? -1e9) < WAR.peaceSec) continue;
+      // (a person gets longer: WAR.personSec from when they started, the world's first one from the world's start)
+      const since = P && P.since != null ? P.since : 0, grace = k < BOT_FIRST ? WAR.personSec : WAR.newSec;
+      if (inTruce(me, 'p' + k) || game.time - since < grace || game.time - (peace[k] ?? -1e9) < WAR.peaceSec) continue;
       const r = myS / Math.max(1, strengthOf('p' + k));
       let why = null;
       if (boxed && r >= WAR.boxedRatio[mood]) why = 'boxed';

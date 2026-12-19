@@ -1438,7 +1438,7 @@ function rejoin(pid, at) {                         // back in, as a fresh player
   if (typeof flyToCountry === 'function') flyToCountry(c);
 }
 // pick: a guest who just joined is listed without land, and taps where to start (a 'spawn' command: spawnPlayer)
-function joinPlayer(pid, { name, col, pick } = {}, at) {
+function joinPlayer(pid, { name, col, pick, quiet } = {}, at) {
   if (!Number.isInteger(pid) || pid < 0 || pid >= SYS || myCountries(pid).length) return;   // (already has an empire)
   (game.players || (game.players = []))[pid] = { name: String(name || `Player ${pid + 1}`).slice(0, 24), col: okCol(col) || PLAYER_COL[pid % PLAYER_COL.length] };
   for (let p = 0; p < pid; p++) if (!game.players[p]) game.players[p] = null;   // (no holes: the array is copied as JSON)
@@ -1447,7 +1447,7 @@ function joinPlayer(pid, { name, col, pick } = {}, at) {
   if (!c) return;
   if (game.peaks) game.peaks[pid] = c ? c.people : 0;
   if (pid === ME && c) game.active = c.id;
-  asPlayer(SYS, () => toast(`${game.players[pid].name} joined the world`, { good: true, at: [c.lx, c.ly] }));
+  if (!quiet) asPlayer(SYS, () => toast(`${game.players[pid].name} joined the world`, { good: true, at: [c.lx, c.ly] }));
   return c;
 }
 
@@ -1790,6 +1790,17 @@ function spawnNations() {
   recomputeBuildings();
   for (const n of game.nations) n.people = Math.round(n.cap * (A.fill[0] + r() * (A.fill[1] - A.fill[0])));
   for (let i = 0; i < N; i++) if (aiOf[i]) paintTerr(i);
+}
+// A new world has AI players (aiplayer.js: spawnWorldBots) instead of the old AI nations. generateWorld still lays the
+// nations, so every map and every old save stays as it was; a new world then clears them away, land, buildings and
+// all, before anyone plays. (Its save has no nations, and loadGame drops them again from the map it loads into.)
+function dropNations() {
+  const was = [];
+  for (let i = 0; i < N; i++) if (aiOf[i]) { aiOf[i] = 0; was.push(i); }
+  for (const i of was) if (building[i]) removeBuilding(i);
+  game.nations.length = 0;
+  scanNationTiles(); buildFronts(); recomputeBuildings();
+  for (const i of was) paintTerr(i);
 }
 function scanNationTiles() {
   for (const n of game.nations) { n.tiles = 0; n.sx = 0; n.sy = 0; }
@@ -6854,6 +6865,7 @@ function loadGame(sv) {
   // (saved before the Moon's ores moved: its old ones. A v2 Moon becomes v3: the same deposits plus the extra
   // helium-3, laid after them, so nothing already there moves; the host then hands v3 to anyone who joins)
   matchMoon(sv.mv === 2 ? 3 : sv.mv);
+  if (Array.isArray(sv.nations) && !sv.nations.length) game.nations.length = 0;   // (a world with AI players, no nations)
   owner.fill(0); countryOf.fill(-1); aiOf.fill(0); building.fill(0); frontier.clear(); pfront.clear();
   game.buildings = []; game.stations.length = 0; game.ports.length = 0; game.countries = []; game.ownedCount = 0;
   for (const sc of sv.countries) {
@@ -14975,6 +14987,8 @@ function start() {
   makeStars();
   iconFill();
   cam.x = spawn.x + 0.5; cam.y = spawn.y + 0.5;
+  // a new world (not a saved one, not a friend's you're joining): AI players instead of the old nations
+  if (!RESUME && !params.has('join')) { dropNations(); spawnWorldBots(); }
   if (RESUME) {
     try { loadGame(RESUME); }
     catch (e) {                                     // a save that won't load: keep it, and offer Retry / Download / New map
@@ -14992,7 +15006,7 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=2';
+    sc.src = 'arena.js?v=3';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
