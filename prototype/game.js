@@ -10278,7 +10278,6 @@ const VEH_FAR = 2;                                // below this zoom trains and 
 // badge with those goods' icons (at most two, "+" for more) and a gold rim. Sized and faded like the troop badges
 // (BADGE_ZOOM): full size up close, smaller and fainter further out, none on the map and space views. Badges that
 // would overlap merge into one, with "x N" for the ships and trains under it.
-const RES_ICON = { wood: 'log', stone: 'rock', iron: 'ore', uranium: 'uranium', helium: 'helium' };
 function orderGoods(L) {
   if (!L.cargo || L.kind === 'rocket') return null;
   const C = liveCountry(L.to);
