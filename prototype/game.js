@@ -5681,7 +5681,7 @@ function unloadAt(L, C) {
     // an order fills with what lands above the country's ordinary wish list (orders come on top of the usual resupply)
     if (w) {
       for (const r of CARGO_RES) if (O.left[r] > 0) {
-        O.left[r] -= Math.min(O.left[r], Math.max(0, C.res[r] - (w[r] - O.left[r])));
+        O.left[r] -= Math.min(O.left[r], L.cargo[r] || 0, Math.max(0, C.res[r] - (w[r] - O.left[r])));   // (only this load counts)
         if (O.left[r] < 0.5) O.left[r] = 0;
       }
       if (CARGO_RES.every(r => !O.left[r])) C.orders = null;   // all delivered
