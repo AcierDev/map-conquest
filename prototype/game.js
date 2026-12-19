@@ -14354,8 +14354,6 @@ function setAimButton(id, show, wait) {
 // computers: Fire, Nuke and Drive in a column at the right, under Build / Chat / Leave game, each only while it makes
 // sense (the keys F, K and X still work)
 function updatePcButtons() {
-  const bb = Math.round(innerHeight - $('build').getBoundingClientRect().top);   // the bubble sits just above the build bar
-  if (bb !== barH.build) { barH.build = bb; document.body.style.setProperty('--build-b', bb + 'px'); }
   const bottomH = $('bottom').offsetHeight, topH = $('topbar').offsetHeight;   // (read first: the menu fits between the bars)
   if (bottomH !== barH.bottom) { barH.bottom = bottomH; document.body.style.setProperty('--bottom-h', bottomH + 'px'); }
   if (topH !== barH.top) { barH.top = topH; document.body.style.setProperty('--top-h', topH + 'px'); }
@@ -14374,8 +14372,6 @@ function updatePcButtons() {
 // which buttons make sense right now
 let barH = { bottom: -1, top: -1 };
 function updateTouchButtons() {
-  const bb = Math.round(innerHeight - $('build').getBoundingClientRect().top);   // (tablets: the bubble sits just above the build bar)
-  if (bb !== barH.build) { barH.build = bb; document.body.style.setProperty('--build-b', bb + 'px'); }
   // Runs 10 times a second. Read the bar heights first, while the layout is still clean, and only write
   // what changed: a write followed by a read (or any change to a style on <body>) makes the browser redo
   // the layout and styles of the whole page.
