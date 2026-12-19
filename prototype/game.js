@@ -11650,7 +11650,7 @@ function drawSettlementHover(z) {
   const b = best.b, foe = nationAt(b.i), who = foe || countryAt(b.i), cap = settlementCap(b), pop = b.pop || 0;
   const r = ringGeom(b, z)[2] + 2;                 // just below the ring the pointer puts round it
   const pw = !foe && owner[b.i] && poweredHousing(cityLevel(b)) > 0 ? ` (${pctShort(poweredShare(who))}% powered)` : '';
-  if (z >= CFG.cityZoom * 0.5 && b !== inspected) reachRing(b.i, foe ? foe.hex : 'rgba(242,193,78,0.7)', z, [5, 6], zoneOf(b));   // the land it protects
+  if (z >= CFG.cityZoom * 0.5 && b !== inspected && !mineOf(b)) reachRing(b.i, foe ? foe.hex : 'rgba(242,193,78,0.7)', z, [5, 6], zoneOf(b));   // the land it protects (yours: once you pick it)
   pill(best.sx, best.sy + r + 16, `${cityName(b)}${pw} · ${fmtNum(pop)} / ${Math.round(cap)} people${b.harm > 0.005 ? ` · ${hpText(b)} hit points` : ''}${underFire(b) ? ` · under attack, not growing (${fireLeft(b)}s)` : ''}`, { dot: foe ? foe.hex : OWN_HEX, size: 11 });
 }
 // ---------- pointing and picking: a ring glides to whatever you point at; clicking one of yours opens its card ----------
@@ -11732,7 +11732,7 @@ const mineOf = o => {                              // routes and bridges are any
   return k === 'building' ? asPlayer(ME, () => isMine(o.i)) : k === 'exp' || k === 'flight' ? (o.player ?? 0) === ME : true;
 };
 let inspected = null;                              // whatever's card is open
-const ringFx = { hover: { x: 0, y: 0, r: 0, a: 0, b: null }, sel: { x: 0, y: 0, r: 0, a: 0, b: null }, t: performance.now() };
+const ringFx = { hover: { x: 0, y: 0, w: 0, h: 0, a: 0, b: null, t0: 0 }, sel: { x: 0, y: 0, w: 0, h: 0, a: 0, b: null, t0: 0 }, t: performance.now() };
 // where something's ring sits (world) and how big it is (pixels)
 function ringGeom(o, z) {
   switch (kindOf(o)) {
@@ -11757,23 +11757,85 @@ function ringGeom(o, z) {
   const lvl = settlementLevel(o);
   return [cx, cy - 0.15, z >= CFG.cityZoom ? Math.max((1.3 + lvl * 0.22) * z, 16) : 15 + lvl * 3];
 }
+// how much of a sprite's square its picture fills: [centre x, centre y, half width, half height] as shares of its
+// size, measured once from its pixels (a square that fills it all until it has loaded, or if it can't be read)
+const SPRITE_FIT = new Map();
+function spriteFit(name) {
+  if (SPRITE_FIT.has(name)) return SPRITE_FIT.get(name);
+  const im = RAS[name] && RAS[name][0];
+  if (!im || !im.width) return [0, 0, 0.45, 0.45];
+  let fit = [0, 0, 0.45, 0.45];
+  try {
+    const w = im.width, h = im.height, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+    c.width = w; c.height = h; g.drawImage(im, 0, 0);
+    const d = g.getImageData(0, 0, w, h).data;
+    let ax = w, ay = h, bx = -1, by = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 40) { if (x < ax) ax = x; if (x > bx) bx = x; if (y < ay) ay = y; if (y > by) by = y; }
+    if (bx > ax) fit = [(ax + bx + 1) / 2 / w - 0.5, (ay + by + 1) / 2 / h - 0.5, (bx - ax + 1) / 2 / w, (by - ay + 1) / 2 / h];
+  } catch (e) { /* (a picture it may not read: the plain square) */ }
+  SPRITE_FIT.set(name, fit);
+  return fit;
+}
+// the box the corner brackets frame: [world x, world y, half width px, half height px], hugging what's drawn there
+function boxGeom(o, z) {
+  const k = kindOf(o);
+  if (k === 'flight' && o.ship) {                  // a warship: the box round its hull, turned as it flies
+    const [x, y] = shownFlight(o), u = shipUnit(z, o), a = o.a + (cam.rot || 0), c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+    return [x, y, c * 50 * u + s * 17 * u, s * 50 * u + c * 17 * u];
+  }
+  if (k !== 'building') { const [x, y, r] = ringGeom(o, z), h = Math.max(8, r * 0.78); return [x, y, h, h]; }
+  const [cx, cy] = tileCenter(o.i), far = z < CFG.cityZoom, u = z / 20;
+  const fitted = (name, wx, wy, S) => { const [fx, fy, fw, fh] = spriteFit(name); return [wx + fx * S / z, wy + fy * S / z, Math.max(8, fw * S), Math.max(8, fh * S)]; };
+  if (o.type === 'settlement') {                   // its centre building, not the houses round it
+    const lvl = settlementLevel(o);
+    if (far) { const h = Math.max(9, (15 + lvl * 3) * 0.72); return [cx, cy - 0.15, h, h]; }
+    return fitted(settleSprite(o, lvl), cx, cy - 0.2 - citySpriteLift(o, lvl), citySpriteSize(o, lvl, z));
+  }
+  if (!far) {
+    if (o.type === 'nuclear' && z >= CFG.detailZoom) { const G = nukeGeom(o, z); return [...toWorld(G.bx, G.by - 26 * G.p), 51 * G.p, 34 * G.p]; }
+    if (o.type === 'fusion' && z >= CFG.detailZoom) { const G = fusionGeom(o, z); return [...toWorld(G.bx, G.by - 37 * G.p), 56 * G.p, 44 * G.p]; }
+    if (o.type === 'station' && z >= CFG.detailZoom && RAS.stationHouse) { const G = stationGeom(o, z, popScale(o)); const [x, y] = toWorld(G.hx - 2 * u, G.hy - G.u * 0.2 + 5 * u); return [x, y, 23 * u, 15 * u]; }
+    if (o.type === 'pad') { const r = rocketSize(z); return [cx, cy - 0.25, r * 0.47, r * 0.46]; }
+    if (o.type === 'dock') return [cx, cy - 0.55, 97 * u, 49 * u];
+    const name = skinOf(o.type, o.i);
+    if (RAS[name]) return fitted(name, cx, cy, Math.max(z * spriteTiles(o.type), 12));
+  }
+  const h = Math.max(0.6 * z, 9);
+  return [cx, cy, h, h];
+}
 // ease a ring toward its target: it slides from one thing to the next, follows a moving one, and fades in and out
 function stepRing(R, o, dt, z) {
   const k = 1 - Math.exp(-dt * 18);
   if (o) {
-    const [x, y, r] = ringGeom(o, z), [ax, ay] = toScreen(R.x, R.y), [bx, by] = toScreen(x, y);
+    const [x, y, w, h] = boxGeom(o, z), [ax, ay] = toScreen(R.x, R.y), [bx, by] = toScreen(x, y);
     const fresh = !R.b || R.a < 0.05, moving = ['exp', 'link', 'flight', 'orbital'].includes(kindOf(o));
-    if (fresh || Math.hypot(ax - bx, ay - by) > 260) { R.x = x; R.y = y; if (fresh) R.r = r * 0.7; }   // far away: just appear there
+    if (R.b !== o) R.t0 = performance.now();
+    if (fresh || Math.hypot(ax - bx, ay - by) > 260) { R.x = x; R.y = y; if (fresh) { R.w = w + 14; R.h = h + 14; } }   // far away: just appear there (a little loose, then close in)
     else if (moving && R.b === o) { R.x = x; R.y = y; }   // stay on a moving vehicle
     else { R.x += (x - R.x) * k; R.y += (y - R.y) * k; }
-    R.r += (r - R.r) * k; R.a += (1 - R.a) * k; R.b = o;
-  } else { R.a -= R.a * k; R.r *= 1 + 0.4 * dt; if (R.a < 0.01) { R.a = 0; R.b = null; } }
+    R.w += (w - R.w) * k; R.h += (h - R.h) * k; R.a += (1 - R.a) * k; R.b = o;
+  } else { R.a -= R.a * k; if (R.a < 0.01) { R.a = 0; R.b = null; } }
 }
-// the gliding ring, drawn in the one dashed-circle look (dashRing): picked things a little bolder, with marching dashes
-function drawRing(R, col, spin, sel) {
+// corner brackets: the four corners of a box, a coloured line on a soft dark edge so they show on any ground
+function cornerBrackets(x0, y0, x1, y1, color, alpha = 1, width = 2) {
+  if (alpha < 0.01) return;
+  const L = Math.max(6, Math.min(x1 - x0, y1 - y0) * 0.28);
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.beginPath();
+  for (const [x, y, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) { ctx.moveTo(x + sx * L, y); ctx.lineTo(x, y); ctx.lineTo(x, y + sy * L); }
+  ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
+  ctx.lineWidth = width + 2; ctx.strokeStyle = 'rgba(10,14,22,0.45)'; ctx.stroke();
+  ctx.lineWidth = width; ctx.strokeStyle = color; ctx.stroke();
+  ctx.restore();
+}
+// the gliding brackets: pointed at, they breathe in and out; picked, they hold still, a little bolder
+function drawRing(R, col, sel) {
   if (R.a < 0.01) return;
-  const [sx, sy] = toScreen(R.x, R.y);
-  dashRing(sx, sy, R.r, `rgb(${col[0]},${col[1]},${col[2]})`, { alpha: R.a * (sel ? 1 : 0.9), width: sel ? 2.4 : 2, march: spin * 8 });
+  const [sx, sy] = toScreen(R.x, R.y), c = `rgb(${col[0]},${col[1]},${col[2]})`;
+  const ph = sel ? 0 : 0.5 + 0.5 * Math.sin((performance.now() - R.t0) / 1000 * Math.PI * 1.6 - Math.PI / 2);
+  const p = 4 + (sel ? 0 : 1 + 3 * ph);
+  cornerBrackets(sx - R.w - p, sy - R.h - p, sx + R.w + p, sy + R.h + p, c, R.a * (sel ? 1 : 0.7 + 0.3 * ph), sel ? 2.5 : 2);
 }
 function drawRings(z) {
   const now = performance.now(), dt = Math.min(0.1, (now - ringFx.t) / 1000);
@@ -11782,9 +11844,9 @@ function drawRings(z) {
   const hb = pointedAt();
   stepRing(ringFx.sel, inspected && inspected !== game.driving ? inspected : null, dt, z);   // (what you drive wears no ring)
   stepRing(ringFx.hover, hb && hb !== inspected && hb !== game.flying && hb !== game.driving ? hb : null, dt, z);
-  drawRing(ringFx.sel, [242, 193, 78], 0.7, true);
+  drawRing(ringFx.sel, [242, 193, 78], true);
   const foe = ringFx.hover.b && !mineOf(ringFx.hover.b);
-  drawRing(ringFx.hover, foe ? [255, 122, 107] : [242, 193, 78], 0, false);
+  drawRing(ringFx.hover, foe ? [255, 122, 107] : [242, 193, 78], false);
 }
 // open (or close, with null) a card
 function inspect(o) {
@@ -12436,15 +12498,25 @@ function compactCard(o) {
   return { stats: S.join(''), btn };
 }
 
-// pointing at a settlement (with nothing else selected) shows the land it reaches
+// how far a building reaches, as a ring: [colour, dash, tiles], or null (collectors gather, weapons fire)
+function reachOf(b) {
+  const foe = aiOf[b.i];
+  if (HARVESTS[b.type]) return ['#f2c14e', [5, 5], CFG.collectorReach];
+  if (b.type === 'mortar') return [foe ? 'rgba(255,122,107,0.9)' : '#f2c14e', [4, 5], CFG.weapons.shell.range];
+  if (b.type === 'turret') return [foe ? 'rgba(255,122,107,0.9)' : '#f2c14e', [4, 5], turretRange(b)];
+  if (b.type === 'airdef') return [foe ? 'rgba(120,200,255,0.9)' : '#f2c14e', [6, 5], CFG.airDefense.range];
+  return null;
+}
+// a building's reach: yours once you pick it (its card is open); someone else's, which you can't pick, as you point at it
 function drawReachHover(z) {
-  if (game.tool || game.aiming || blueprint || !mouse.in || pointingAtBody()) return;
+  if (game.tool || game.aiming || blueprint) return;
+  const sel = kindOf(inspected) === 'building' && inspected.type !== 'settlement' ? inspected : null, ro = sel && reachOf(sel);
+  if (ro) reachRing(sel.i, ro[0], z, ro[1], ro[2]);
+  if (!mouse.in || pointingAtBody()) return;
   const t = hoverTile();
-  if (t && building[t.i] === BLD_CODE.settlement) { /* drawSettlementHover rings its zone */ }
-  else if (t && building[t.i] && HARVESTS[buildingAt(t.i).type]) reachRing(t.i, '#f2c14e', z, [5, 5], CFG.collectorReach);
-  else if (t && building[t.i] === BLD_CODE.mortar) reachRing(t.i, aiOf[t.i] ? 'rgba(255,122,107,0.9)' : '#f2c14e', z, [4, 5], CFG.weapons.shell.range);
-  else if (t && building[t.i] === BLD_CODE.turret) reachRing(t.i, aiOf[t.i] ? 'rgba(255,122,107,0.9)' : '#f2c14e', z, [4, 5], turretRange(buildingAt(t.i)));
-  else if (t && building[t.i] === BLD_CODE.airdef) reachRing(t.i, aiOf[t.i] ? 'rgba(120,200,255,0.9)' : '#f2c14e', z, [6, 5], CFG.airDefense.range);
+  if (!t || !building[t.i] || building[t.i] === BLD_CODE.settlement) return;   // (drawSettlementHover rings a city's zone)
+  const b = buildingAt(t.i), r = b && b !== sel && !mineOf(b) && reachOf(b);
+  if (r) reachRing(t.i, r[0], z, r[1], r[2]);
 }
 
 // a vehicle you drive: the trail it has left and the vehicle itself (its card says the rest)
@@ -12483,10 +12555,10 @@ function drawVehicle(e, z) {
 }
 
 function drawSelection(z) {
-  // buildings picked for copying: the same dashed ring round each
+  // buildings picked for copying: the same corner brackets round each
   if (game.selection.length) {
     const r = Math.max(z * 0.72, 5);
-    for (const i of game.selection) { const [sx, sy] = toScreen(...tileCenter(i)); dashRing(sx, sy, r, '#f2c14e', { width: z < 8 ? 1.5 : 2, march: 6 }); }
+    for (const i of game.selection) { const [sx, sy] = toScreen(...tileCenter(i)); cornerBrackets(sx - r, sy - r, sx + r, sy + r, '#f2c14e', 1, z < 8 ? 1.5 : 2); }
   }
   // paste preview following the cursor
   if (blueprint && mouse.in && !mouse.dragged && !game.tool) {
