@@ -6194,7 +6194,7 @@ function launchVehicle(i, type, C, cost) {
     kind: type, vx: 0, vy: 0, a, trail: [[sx, sy]] };
   game.expeditions.push(e);
   if (PID !== ME) return;                          // (another player's vehicle: they drive it from their screen)
-  takeWheel(e);                                    // (its card opens, with the controls on it)
+  takeWheel(e);                                    // (the steering buttons show; on a computer its card opens too)
 }
 // The playtest bot's expedition: an autopilot trip in a straight line from the border nearest the target.
 function launchExpedition(tx, ty) {
@@ -6212,7 +6212,8 @@ function takeWheel(e) {
   stopFollow(); cam.anim = null;
   if (e) game.flying = null;
   game.driving = e;
-  if (e) { setTool(null); setAiming(false); cam.zoom = Math.max(cam.zoom, 9); inspect(e); }
+  // phones: the card closes so the steering buttons (with their own Settle and Park) show at once; computers open its card
+  if (e) { setTool(null); setAiming(false); cam.zoom = Math.max(cam.zoom, 9); inspect(innerWidth <= 760 ? null : e); }
 }
 // what you can drive or fly: your own trucks, boats and rockets that are out (Drive and X offer the same ones)
 const canPilot = v => !v.auto && !v.done && (v.player ?? 0) === ME;
