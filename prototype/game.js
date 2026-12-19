@@ -8051,11 +8051,11 @@ function followShot(m) {
   rideWith(m);
   toast(say(`Following your ${ssWord(m)}: click anywhere else, pan, or press Esc to let go`, `Following your ${ssWord(m)}: tap anywhere else or pan to let go`));
 }
-// you just fired one into space: a nuclear bomb is the end of the aiming, and the camera goes with it
+// you just fired one into space: a nuclear bomb is the end of the aiming. The camera stays where you left it (click
+// the shot to follow it).
 function spaceFired(m) {
   if (m.w !== 'nuke') return;
   setAiming(false);
-  followShot(m);
 }
 // Missiles aim from the middle of the screen: the crosshair stays put, you drag the map under it and press the
 // red Fire button (or Space / Enter). Each launch goes through the same shared 'fire' command as a click did.
