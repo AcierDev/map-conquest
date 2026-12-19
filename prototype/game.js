@@ -60,7 +60,12 @@ const CFG = {
                          { name: 'City', hp: 160, housing: 700, zone: 8, store: 4, cost: { stone: 300, iron: 80 } },
                          { name: 'Metropolis', hp: 240, housing: 1600, zone: 10, store: 8, cost: { stone: 900, iron: 300 } },
                          { name: 'Megacity', hp: 340, housing: 4000, zone: 12, store: 16, cost: { stone: 2500, iron: 1000 } },
-                         { name: 'Megalopolis', hp: 480, housing: 10000, zone: 14, store: 32, cost: { stone: 6000, iron: 2500 } }] },
+                         { name: 'Megalopolis', hp: 480, housing: 10000, zone: 14, store: 32, cost: { stone: 6000, iron: 2500 } },
+                         // the Moonopolis: only on the Moon, the step up from a Moon Metropolis, once the empire has reached `peak`
+                         // people and owns a fusion plant. Its life support runs on a whole fusion plant: its powered housing
+                         // fills at its own `perMW` (39,700 people on 24,000 MW), not the 12.5 a city on Earth gets. Its cost
+                         // fits what a Moon Metropolis and one launch pad can store (see storeOf).
+                         { name: 'Moonopolis', moon: true, peak: 20000, hp: 800, housing: 40000, zone: 18, store: 64, perMW: 39700 / 24000, cost: { stone: 9000, iron: 4000, helium: 100 } }] },
   startResources: { wood: 100, stone: 100, iron: 0 },   // enough for one more settlement
   // An expedition takes the same share of its country's stockpile as of its people (the send %),
   // and at least this much if home has it: enough for a cabin and a camp.
@@ -112,7 +117,7 @@ const CFG = {
   buildings: {
     // the one housing building: every person lives in one. See CFG.settlement for levels, power, zones and storage.
     settlement: { cat: 'Housing', name: 'Settlement', unlock: 0, cost: { wood: 100, stone: 100 }, moonCost: { stone: 100, iron: 100 }, people: 20,
-               desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them.' },
+               desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis: 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant\'s power, 24,000 MW.' },
     // what a city shelled to 0% leaves (never built): empty, it houses and stores nothing and doesn't mend. Whoever
     // takes its land next gets it back as a living city, with the goods it holds (see takeSpoils).
     ruin: { cat: 'Ruin', name: 'Ruins', unlock: 1e15, cost: {},
@@ -717,6 +722,7 @@ SHAPES.padDeck = SHAPES.pad;                      // the pad without its rocket 
 // Moon colonies have their own looks: habitats under heaps of moon dust (tools/moon_town_sprites.py). Until the PNGs
 // load they fall back to the home ones.
 for (const n of [1, 2, 3, 4]) SHAPES['moonSettle' + n] = SHAPES['settle' + n];
+SHAPES.moonSettle5 = SHAPES.settle4;               // the Moonopolis: a great glass arcology dome among smaller ones (64x64)
 Object.assign(SHAPES, { moonHouse: SHAPES.house, moonHouseB: SHAPES.house, moonHouseC: SHAPES.house, moonHouse2: SHAPES.house2,
   moonHouse2B: SHAPES.house2, moonHouse3: SHAPES.house3, moonHouse3B: SHAPES.house3, moonRig: SHAPES.rig });
 // On the Moon the station is a crawler hangar, and the build bar and menu show Moon pictures (tools/moon_town_sprites.py):
@@ -726,7 +732,7 @@ const MOON_CARD = { settlement: 'moonSettlement', station: 'moonStation', truck:
   nuke: 'moonNuke', drill: 'moonDrill' };
 for (const [t, m] of Object.entries(MOON_CARD)) if (!SHAPES[m]) SHAPES[m] = SHAPES[t];
 SHAPES.moonStationHouse = SHAPES.station;
-for (const n of ['ruin1', 'ruin2', 'ruin3', 'ruin4', 'moonRuin1', 'moonRuin2', 'moonRuin3', 'moonRuin4', 'ruinHouse', 'ruinHouse2', 'ruinHouse3', 'moonRuinHouse']) SHAPES[n] = SHAPES.ruin;
+for (const n of ['ruin1', 'ruin2', 'ruin3', 'ruin4', 'moonRuin1', 'moonRuin2', 'moonRuin3', 'moonRuin4', 'moonRuin5', 'ruinHouse', 'ruinHouse2', 'ruinHouse3', 'moonRuinHouse']) SHAPES[n] = SHAPES.ruin;
 // the nuclear silo's Moon card: its plate in grey regolith instead of olive (drawn, no PNG)
 SVG.moonNuke = SVG.nuke.replace('#4f5a44', '#8a857c').replace('#1d2318', '#3f3c38');
 // and what can't go up there at all: the cards stay, dimmed, saying why
@@ -734,11 +740,16 @@ const NOT_ON_MOON = { cabin: 'No trees', camp: 'Build a mining rig', burner: 'No
 const MOON_SKIN = { rig: 'moonRig' };
 const skinOf = (type, i) => onMoon(i) && RAS[MOON_SKIN[type]] ? MOON_SKIN[type] : type;
 // a settlement's centre at level l (0-based): a village to a capital, home or Moon look
-const settleSprite = (b, l) => (onMoon(b.i) && RAS.moonSettle1 ? 'moonSettle' : 'settle') + (Math.min(l, 3) + 1);
+const settleSprite = (b, l) => l >= 6 && onMoon(b.i) && RAS.moonSettle5 ? 'moonSettle5' : (onMoon(b.i) && RAS.moonSettle1 ? 'moonSettle' : 'settle') + (Math.min(l, 3) + 1);
+// the Moonopolis (level index 6) is drawn from a 64x64 sprite at the same pixel size as the others: 8.5 tiles across,
+// its centre lifted so its domes stand on the city's tile. Other levels: their 32x32 centre, bigger as they grow.
+const BIG_CITY = 6;
+const citySpriteSize = (b, lvl, z) => lvl >= BIG_CITY && onMoon(b.i) ? z * 8.5 : z * (2.5 + lvl * 0.35);
+const citySpriteLift = (b, lvl) => lvl >= BIG_CITY && onMoon(b.i) ? 2.4 : 0;
 // a city's ruins look like the city it was, broken: its roofs fallen in, its walls snapped, its colours burnt to ash, a
 // heap of rubble round its feet (sprites ruin1-4 and moonRuin1-4, made from the city sprites by tools/pixel_sprites.py).
 // The old drawn ruins stand in until they load. Its houses lie in ruins round it too (ruinHouse*).
-const ruinSprite = (b, l = settlementLevel(b)) => { const n = (onMoon(b.i) ? 'moonRuin' : 'ruin') + (Math.min(l, 3) + 1); return RAS[n] ? n : 'ruin'; };
+const ruinSprite = (b, l = settlementLevel(b)) => { const n = l >= BIG_CITY && onMoon(b.i) && RAS.moonRuin5 ? 'moonRuin5' : (onMoon(b.i) ? 'moonRuin' : 'ruin') + (Math.min(l, 3) + 1); return RAS[n] ? n : 'ruin'; };
 const RUIN_HOUSE = { house: 'ruinHouse', house2: 'ruinHouse2', house3: 'ruinHouse3' };
 const ruinHouseLook = h => { const n = h.y >= MOON_Y0 ? 'moonRuinHouse' : RUIN_HOUSE[h.type]; return RAS[n] ? n : null; };
 // Pixel-art skins. Put a PNG named after any SHAPES key in prototype/sprites/ (sprites/boat.png,
@@ -2585,7 +2596,7 @@ function aiNote(text, at, loud = false) {
 // the people defending a nation's tile: those of the city whose zone covers it (0 if none: then it's just land)
 const defenseAt = i => { const g = aiOf[i] ? guardAt(i, 1, allCities()) : null; return g ? g.pop : 0; };
 
-const newPower = () => ({ ammo: {}, burners: 0, solar: 0, nukes: 0, fusions: 0, need: 0, capPow: 0, workers: 0, drills: 0, pads: 0, padList: [], dockList: [], cities: 0, cityStore: 0, depot: {},
+const newPower = () => ({ ammo: {}, burners: 0, solar: 0, nukes: 0, fusions: 0, need: 0, capPow: 0, capReal: 0, workers: 0, drills: 0, pads: 0, padList: [], dockList: [], cities: 0, cityStore: 0, depot: {},
   rigDep: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }, colDep: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 } });
 // people not working a collector: only they can be sent on pushes and expeditions
 const freePeople = c => Math.max(0, c.people - c.pw.workers);
@@ -5114,22 +5125,43 @@ function landTotals(list, n, dx, dy) {
 // ---------- city levels ----------
 // level 1 = Village ... level 6 = Megalopolis (CFG.settlement.levels). The level is the name.
 const CITY_MAX = () => CFG.settlement.levels.length;
+// the top level a city on tile i can reach: the Moon-only levels (the Moonopolis) only on the Moon
+const topLevelAt = i => { const L = CFG.settlement.levels; let n = L.length; if (!(i >= 0 && onMoon(i))) while (n > 1 && L[n - 1].moon) n--; return n; };
 const cityLevel = b => clamp(b.up || 1, 1, CITY_MAX());
 const levelDef = lvl => CFG.settlement.levels[clamp(lvl, 1, CITY_MAX()) - 1];
 const settlementLevel = b => cityLevel(b) - 1;     // index into CFG.settlement.levels
 // on the Moon a settlement's size has its own names: Landing, Outpost, Base, Dome City, Arcology, Moon Metropolis
-const MOON_LEVELS = ['Landing', 'Outpost', 'Base', 'Dome City', 'Arcology', 'Moon Metropolis'];
+const MOON_LEVELS = ['Landing', 'Outpost', 'Base', 'Dome City', 'Arcology', 'Moon Metropolis', 'Moonopolis'];
 const levelName = (lvl, i) => (i != null && onMoon(i) && MOON_LEVELS[clamp(lvl, 1, CITY_MAX()) - 1]) || levelDef(lvl).name;
 const cityName = b => levelName(cityLevel(b), b.i);
 const unpoweredHousing = lvl => Math.min(levelDef(lvl).housing, CFG.settlement.unpowered);
 const poweredHousing = lvl => Math.max(0, levelDef(lvl).housing - CFG.settlement.unpowered);   // only fills with power
+// people a MW powers at this level (the Moonopolis's life support takes far more than a city on Earth), and the MW
+// its powered housing needs when full
+const levelPerMW = lvl => levelDef(lvl).perMW || CFG.settlement.perMW;
+const levelMW = lvl => poweredHousing(lvl) / levelPerMW(lvl);
+// A country's power for its cities is counted in "Earth people" (MW x settlement.perMW, see capPow), so one share of it
+// lights every city alike; pw.capReal is the real people that powered housing holds. What its cities house on power:
+const powPeople = c => c && c.pw && c.pw.capPow > 0 ? clamp((c.powCap || 0) / c.pw.capPow, 0, 1) * c.pw.capReal : 0;
 const zoneOf = b => levelDef(cityLevel(b)).zone;
 // going from `lvl` to lvl + 1: { add: housing added, pow: how much of it runs on power, cost }, or null at the top
 // (on tile i: a level with a moonCost has its own recipe on the Moon, where there's no wood)
 function upgradeStep(lvl, i = -1) {
-  if (lvl >= CITY_MAX()) return null;
+  if (lvl >= topLevelAt(i)) return null;
   const a = levelDef(lvl), b = levelDef(lvl + 1);
-  return { add: b.housing - a.housing, pow: poweredHousing(lvl + 1) - poweredHousing(lvl), cost: i >= 0 && onMoon(i) && b.moonCost || b.cost };
+  return { add: b.housing - a.housing, pow: poweredHousing(lvl + 1) - poweredHousing(lvl), mw: levelMW(lvl + 1) - levelMW(lvl),
+           cost: i >= 0 && onMoon(i) && b.moonCost || b.cost, lock: levelLock(lvl + 1, i) };
+}
+// why tile i's city can't go up to level `lvl` yet (null: it can): a level with a `peak` (the Moonopolis) waits for the
+// empire to reach that many people and to own a fusion plant
+function levelLock(lvl, i) {
+  const D = levelDef(lvl);
+  if (!D.peak || i < 0 || !owner[i]) return null;
+  // (its fusion plant must stand in the same country: power is shared within a country, and a colony on the Moon is a country of its own)
+  const pid = owner[i] - 1, fus = game.buildings.some(b => b.type === 'fusion' && countryOf[b.i] === countryOf[i]);
+  if (!isCheater(pid) && peakOf(pid) < D.peak) return `A ${D.name} unlocks once your empire has reached ${fmtNum(D.peak)} people`;
+  if (!isCheater(pid) && !fus) return `A ${D.name} runs on a fusion plant's power: build a fusion plant in this colony first`;
+  return null;
 }
 // how much of its powered housing a country can fill right now (0..1): its cities share the spare power evenly
 const poweredShare = c => c && c.pw && c.pw.capPow > 0 ? clamp((c.powCap || 0) / c.pw.capPow, 0, 1) : 0;
@@ -5175,7 +5207,7 @@ function lowPowerOf(b, c = countryAt(b.i)) {
     if (maxPow <= 0) return null;
     const powered = Math.max(0, settlementCap(b) - unpoweredHousing(lvl) * hpShare(b) - (b.garrison || 0));
     if (maxPow - powered <= 0.5) return null;
-    const S = CFG.settlement.perMW;
+    const S = levelPerMW(lvl);
     return { have: powered / S, need: maxPow / S, f: powered / maxPow };
   }
   const use = CFG.buildings[b.type]?.use, f = c.sat ?? 1;
@@ -5327,6 +5359,9 @@ function upgradeCity(b) {
   if (!c || b.type !== 'settlement') return;
   const lvl = cityLevel(b), step = upgradeStep(lvl, b.i), S = CFG.settlement;
   if (!step) return toast(`A ${levelName(lvl, b.i)} is as big as a city gets`);
+  if (step.lock) return toast(step.lock);
+  const tight = Object.entries(step.cost).find(([r, n]) => n > storeOf(c, r));   // more than the country can hold: it could never arrive
+  if (tight) return toast(`${c.short} can hold only ${fmtNum(storeOf(c, tight[0]))} ${resWord(tight[0])}, and a ${levelName(lvl + 1, b.i)} takes ${fmtNum(tight[1])}: build a launch pad there (its depot holds more)`);
   if (missingFor(step.cost, c)) return askFor(c, step.cost, `${levelName(lvl + 1, b.i)} upgrade`, tileCenter(b.i));   // the rest of the empire ships it in
   for (const [r, n] of Object.entries(step.cost)) c.res[r] -= n;
   noteSpend(c, step.cost);
@@ -5339,7 +5374,7 @@ function upgradeCity(b) {
     addSmoke(x, y + 0.3, 0, 0, false, { vx: Math.cos(a) * 0.9, vy: Math.sin(a) * 0.55, life: 0.9, size: 0.8, rise: 1.5 });
   }
   recomputeBuildings();
-  const mw = step.pow / S.perMW;
+  const mw = step.mw;
   floatText(x, y - 2, `Now a ${cityName(b)}: +${fmtNum(step.add)} homes${mw > 0 ? `, ${fmtNum(step.pow)} of them on ${fmtNum(mw)} MW` : ''}`, '#f2c14e');
   if (mw > 0) {
     const spare = c.mw ? Math.max(0, c.mw.max - c.mw.need) : 0;
@@ -5519,7 +5554,8 @@ function recomputeBuildings(landOnly) {      // (landOnly: only land changed han
     const def = CFG.buildings[b.type], c = game.countries[countryOf[b.i]];
     if (b.type === 'settlement') {               // housing that needs no power, and what its levels add on power
       const lvl = cityLevel(b), k = hpShare(b);    // a damaged city houses, powers and stores only its hit points' share
-      c.capBase += unpoweredHousing(lvl) * k + (b.garrison || 0); c.pw.capPow += poweredHousing(lvl) * k;   // (a garrison: the ?garrison cheat)
+      c.capBase += unpoweredHousing(lvl) * k + (b.garrison || 0);   // (a garrison: the ?garrison cheat)
+      c.pw.capPow += levelMW(lvl) * CFG.settlement.perMW * k; c.pw.capReal += poweredHousing(lvl) * k;   // (power in Earth people: see powPeople)
       c.pw.cities++; c.pw.cityStore += levelDef(lvl).store * k;
     }
     const dep = def.moonStore && onMoon(b.i) ? def.moonStore : def.store;   // (a Moon pad: a big depot for the shuttles' loads)
@@ -5539,7 +5575,7 @@ function recomputeBuildings(landOnly) {      // (landOnly: only land changed han
   }
   if (landOnly && harvList) tallyHarvest(); else recomputeHarvest();
   pipesDirty = true;
-  for (const c of game.countries) { c.powCap = Math.min(c.powCap || 0, c.pw.capPow); c.cap = c.capBase + c.powCap; }
+  for (const c of game.countries) { c.powCap = Math.min(c.powCap || 0, c.pw.capPow); c.cap = c.capBase + powPeople(c); }
   for (const c of game.countries) if (c.alive && c.tiles) retitle(c, !game.started);
   // (c.ownedDep used to be counted here over every deposit tile on the map; nothing reads it, so ownedDepOf(c) does it on demand)
   recomputeNations();
@@ -6702,7 +6738,8 @@ function tick(dt) {
     const need = P.need - idleDrillMW(c);          // the machines' power: every one, but ice drills with nothing to fill
     const spare = Math.max(0, solar + fusCan + nukeCan + burnCan - need);
     c.powCap = Math.min(P.capPow, spare * S.perMW);
-    const cityMW = clamp(c.people - c.capBase, 0, c.powCap) / S.perMW;   // power the cities use right now
+    // power the cities use right now: the share of their powered housing that has people in it, of all it would draw full
+    const cityMW = P.capReal > 0 ? clamp(c.people - c.capBase, 0, powPeople(c)) / P.capReal * P.capPow / S.perMW : 0;
     let fromFus = Math.min(Math.max(0, need + cityMW - solar), fusCan);
     let burnHe = fusMax ? fromFus / B.fusion.gen * HE : 0;   // helium-3 per second
     if (burnHe * dt > (c.res.helium || 0)) { const k = burnHe ? (c.res.helium || 0) / (burnHe * dt) : 0; burnHe *= k; fromFus *= k; }
@@ -6722,7 +6759,7 @@ function tick(dt) {
              // (for the power bar: what it can make right now, fuel allowing, and what it needs to run every machine
              // and light all the cities' powered housing)
              can: solar + fusCan + nukeCan + burnCan, want: need + P.capPow / S.perMW };
-    c.cap = c.capBase + c.powCap;
+    c.cap = c.capBase + powPeople(c);
     if (c.tier + 1 < TITLE_TIERS.length && c.cap >= TITLE_TIERS[c.tier + 1].cap) retitle(c);
     c.store = {};                                  // how much of each resource this country can hold
     for (const r in CFG.storage) c.store[r] = CFG.storage[r].base + CFG.storage[r].city * P.cityStore + (P.depot[r] || 0);
@@ -7853,7 +7890,7 @@ function drawCityLevels(z) {
   const [sx, sy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
   const f = poweredShare(countryAt(b.i)), pow = poweredHousing(cityLevel(b)) > 0;
   const col = !pow || f >= 0.995 ? '#8fd3ff' : f > 0.02 ? '#f2c14e' : '#8a93a3';
-  pill(sx, sy - Math.max(18, z * 2.6), cityName(b), { fg: col, border: col, size: 11, bold: 800 });
+  pill(sx, sy - Math.max(18, z * (2.6 + citySpriteLift(b, settlementLevel(b)) * 2.3)), cityName(b), { fg: col, border: col, size: 11, bold: 800 });
 }
 // you built something: it pops up out of a puff of dust with a gold ring
 function popIn(i) {
@@ -10418,17 +10455,19 @@ function drawDepositsDetail(x0, y0, x1, y1, z) {
 // The houses around a settlement are drawn, not built: more of them (and bigger ones) as it grows.
 // Always the same spots for the same settlement, skipping water, deposits and real buildings.
 function sprawlOf(b) {
-  const lvl = settlementLevel(b), n = Math.min(lvl >= 4 ? 36 : 26, Math.floor(settlementCap(b) / 8));
+  const lvl = settlementLevel(b), big = lvl >= BIG_CITY && onMoon(b.i);   // (a Moonopolis: a wider, denser ring of domes)
+  const n = Math.min(big ? 70 : lvl >= 4 ? 36 : 26, Math.floor(settlementCap(b) / 8));
   if (b._n === n && b._lvl === lvl) return b.sprawl;
   const side = sideOf(b.i), cx = b.i % W, cy = (b.i / W) | 0, out = [], used = new Set([b.i]);
-  for (let k = 0; k < 90 && out.length < n; k++) {
-    const a = hash2(b.i % 9973, k, 71) * Math.PI * 2, rad = 1.7 + hash2(b.i % 9973, k, 72) * (1.2 + Math.sqrt(k) * 0.55);
+  for (let k = 0; k < (big ? 180 : 90) && out.length < n; k++) {
+    const a = hash2(b.i % 9973, k, 71) * Math.PI * 2, rad = 1.7 + hash2(b.i % 9973, k, 72) * (1.2 + Math.sqrt(k) * 0.55) * (big ? 1.3 : 1);
     const x = Math.round(cx + Math.cos(a) * rad), y = Math.round(cy + Math.sin(a) * rad);
     if (!inb(x, y)) continue;
+    if (big && Math.abs(x - cx) <= 4 && y - cy >= -6 && y - cy <= 1) continue;   // under its own great domes
     const t = idx(x, y);
     if (used.has(t) || !isLand(t) || sideOf(t) !== side || building[t] || depositOf[t] >= 0) continue;
     used.add(t);
-    out.push({ x, y, type: lvl >= 3 && rad < (lvl >= 4 ? 4.6 : 3.2) ? 'house3' : lvl >= 2 && rad < 3.8 ? 'house2' : 'house', v: hash2(x, y, 73) });
+    out.push({ x, y, type: lvl >= 3 && rad < (big ? 6.5 : lvl >= 4 ? 4.6 : 3.2) ? 'house3' : lvl >= 2 && rad < (big ? 8.2 : 3.8) ? 'house2' : 'house', v: hash2(x, y, 73) });
   }
   out.sort((p, q) => p.y - q.y);
   b._n = n; b._lvl = lvl; b.sprawl = out;
@@ -10442,12 +10481,42 @@ const CHIMNEY = { house: [20, 10], houseC: [11, 11], house2: [20, 7] };
 // On the Moon the houses are dust-covered domes, glass domes from Metropolis up, with no chimneys (CHIMNEY has none of them)
 const MOON_LOOKS = { house: ['moonHouse', 'moonHouseB', 'moonHouseC'], house2: ['moonHouse2', 'moonHouse2B'], house3: ['moonHouse3', 'moonHouse3B'] };
 const lookOf = h => { const L = (h.y >= MOON_Y0 ? MOON_LOOKS : HOUSE_LOOKS)[h.type]; return L[Math.min(L.length - 1, Math.floor((h.v || 0) * L.length))]; };
+// The Moonopolis at work: lit windows in its towers (each on its own slow beat; short of power, only its share of
+// them light, and they stutter), a red beacon on top of the great dome and a glint of light sweeping over the glass.
+// Spots are in the sprite's own 64x64 pixels. Drawing only.
+const MOONOPOLIS_WIN = (() => { const o = [], g = (x0, y0, c, r, dx, dy) => { for (let j = 0; j < r; j++) for (let i = 0; i < c; i++) o.push([x0 + i * dx, y0 + j * dy]); };
+  g(23, 42, 2, 5, 2, 3); g(29, 35, 3, 7, 2, 3); g(37, 40, 2, 5, 2, 3); g(42, 48, 2, 3, 1, 3); g(11, 53, 2, 2, 4, 3); g(47, 53, 2, 2, 4, 3); return o; })();
+function drawMoonopolisLights(b, wx, wy, S) {
+  const k = S / 64;
+  if (k * dpr < 0.8) return;                       // too far out to see a window
+  const [cx, cy] = toScreen(wx, wy), X = ax => cx + (ax - 32) * k, Y = ay => cy + (ay - 32) * k, t = game.time;
+  const c = countryAt(b.i), p = owner[b.i] ? poweredShare(c) * hpShare(b) : 1, w = Math.max(1, k);
+  ctx.fillStyle = '#ffd866';
+  MOONOPOLIS_WIN.forEach(([ax, ay], i) => {
+    const r = hash2(ax, ay, 3);
+    if (r > p || Math.sin(t * (0.4 + r * 0.9) + r * 40) < -0.55) return;
+    if (p < 0.995 && hash2(i, Math.floor(t * 9), 5) < 0.12) return;   // short of power: the lights stutter
+    ctx.fillRect(X(ax), Y(ay), w, w);
+  });
+  if (p > 0.05 && Math.sin(t * 3.2) > 0.4) {      // the beacon
+    ctx.fillStyle = 'rgba(255,90,70,0.35)'; ctx.fillRect(X(31), Y(30), w * 3, w * 3);
+    ctx.fillStyle = '#e0453a'; ctx.fillRect(X(32), Y(31), w, w);
+  }
+  ctx.fillStyle = 'rgba(220,240,250,0.55)';        // the glint: a thin band rolling across the great dome
+  for (let ay = 33; ay < 60; ay++) {
+    const dy = (60 - ay - 0.5) / 28, hw = 21 * Math.sqrt(Math.max(0, 1 - dy * dy)), per = 126;
+    const ax = Math.floor(((t * 16 - (60 - ay) * 0.7) % per + per) % per);
+    if (ax >= 32 - hw && ax < 32 + hw - 1) ctx.fillRect(X(ax), Y(ay), w * 2, w);
+  }
+}
 function drawSettlementDetail(b, z) {
   const x = b.i % W, y = (b.i / W) | 0, lvl = settlementLevel(b), size = z * 1.3, houses = sprawlOf(b);
   // front-on, so back rows first: the houses behind the centre, the centre, then the houses in front of it
   const house = h => { const look = lookOf(h); drawSprite(RAS[look] ? look : h.type, h.x + 0.5, h.y + 0.5, size); };
   for (const h of houses) if (h.y <= y) house(h);
-  drawSprite(settleSprite(b, lvl), x + 0.5, y + 0.3, z * (2.5 + lvl * 0.35));
+  const S = citySpriteSize(b, lvl, z), lift = citySpriteLift(b, lvl);
+  drawSprite(settleSprite(b, lvl), x + 0.5, y + 0.3 - lift, S);
+  if (lift && RAS.moonSettle5) drawMoonopolisLights(b, x + 0.5, y + 0.3 - lift, S);
   for (const h of houses) if (h.y > y) house(h);
   // chimney smoke: a few soft puffs rising and drifting off, each house on its own beat
   const px = Math.max(1.5, size / 32 * 1.6);
@@ -10465,11 +10534,12 @@ function drawSettlementDetail(b, z) {
 // A city's ruins, close up: its broken centre, as big as the city was, the wrecks of its houses round it (a few are
 // gone altogether) and a thin wisp of smoke still rising. Drawing only.
 function drawRuinDetail(b, z) {
-  const x = b.i % W, y = (b.i / W) | 0, lvl = settlementLevel(b), size = z * 1.3, S = z * (2.5 + lvl * 0.35), houses = sprawlOf(b);
+  const x = b.i % W, y0 = (b.i / W) | 0, lvl = settlementLevel(b), size = z * 1.3, S = citySpriteSize(b, lvl, z), houses = sprawlOf(b);
+  const y = y0 - citySpriteLift(b, lvl) * 0.6;     // (a Moonopolis's broken domes stand where they stood; its smoke rises from them)
   const house = h => { const look = hash2(h.x, h.y, 76) < 0.8 && ruinHouseLook(h); if (look) drawSprite(look, h.x + 0.5, h.y + 0.5, size); };
-  for (const h of houses) if (h.y <= y) house(h);
-  drawSprite(ruinSprite(b, lvl), x + 0.5, y + 0.3, S);
-  for (const h of houses) if (h.y > y) house(h);
+  for (const h of houses) if (h.y <= y0) house(h);
+  drawSprite(ruinSprite(b, lvl), x + 0.5, y0 + 0.3 - citySpriteLift(b, lvl), S);
+  for (const h of houses) if (h.y > y0) house(h);
   const [sx, sy] = toScreen(x + 0.5, y + 0.3), px = Math.max(1.5, S / 32 * 1.3), v = hash2(x, y, 77);
   for (let k = 0; k < 4; k++) {
     const f = (game.time * 0.2 + k / 4 + v) % 1, s = px * (1 + f * 2.2);
@@ -11207,7 +11277,8 @@ function farSprite(g, b, z) {
   }
   const ruin = b.type === 'ruin', name = ruin ? ruinSprite(b) : b.type === 'pad' && RAS.padDeck ? 'pad' : skinOf(b.type, b.i), ras = RAS[name];
   if (!ras) return SHAPES[name] ? false : null;
-  const S = b.type === 'pad' ? z * 4 : ruin ? z * (2.5 + settlementLevel(b) * 0.35) : Math.max(z * spriteTiles(b.type), 12), [sx, sy] = toScreen(...tileCenter(b.i));   // (never so small it can't be made out)
+  const lvl = ruin && settlementLevel(b), S = b.type === 'pad' ? z * 4 : ruin ? citySpriteSize(b, lvl, z) : Math.max(z * spriteTiles(b.type), 12);   // (never so small it can't be made out)
+  const [tx, ty] = tileCenter(b.i), [sx, sy] = toScreen(tx, ty - (ruin ? citySpriteLift(b, lvl) : 0));
   g.save(); g.imageSmoothingEnabled = true; g.drawImage(ras[S * dpr > 44 ? 0 : 1], sx - S / 2, sy - S / 2, S, S); g.restore();
   return true;
 }
@@ -11628,7 +11699,8 @@ function pickAt(x, y) {
   let best = null, bd = Math.max(18, z * 1.6);
   for (const b of game.buildings) {
     if (b.type !== 'settlement') continue;
-    const [sx, sy] = toScreen(...tileCenter(b.i)), d = Math.hypot(sx - x, sy - y);
+    const [tx0, ty0] = tileCenter(b.i), lift = citySpriteLift(b, settlementLevel(b));
+    const [sx, sy] = toScreen(tx0, ty0 - lift * 0.8), d = Math.hypot(sx - x, sy - y) - (lift ? z * 2.4 : 0);   // (a Moonopolis: anywhere on its domes)
     if (d < bd) { bd = d; best = b; }
   }
   return best;
@@ -11888,7 +11960,12 @@ function upgradePanel(b, c) {
     return `<span class="uc ${have >= n ? 'ok' : 'no'}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(Math.min(have, n))}</b><i>/ ${fmtNum(n)}</i></span>`;
   }).join('');
   const gains = [`+${fmtNum(step.add)} homes`, `Zone ${A.zone} → ${B.zone} tiles`, `${+(B.store / A.store).toFixed(1)}× storage`, `${A.hp} → ${B.hp} hit points`];
-  if (step.pow) gains.push(`Needs ${fmtNum(step.pow / S.perMW)} MW`);
+  if (step.pow) gains.push(`Needs ${fmtNum(step.mw)} MW`);
+  if (step.lock) return `<div class="upg">
+    <div class="upg-h"><div class="upg-lv">${ic(lvl)}<span>${levelName(lvl, b.i)}</span></div><div class="upg-ar">➜</div><div class="upg-lv to">${ic(lvl + 1)}<span>${levelName(lvl + 1, b.i)}</span></div></div>
+    <div class="upg-gain">${gains.map(g => `<span>${g}</span>`).join('')}</div>
+    <div class="upg-maxt">🔒 ${step.lock}</div>
+  </div>`;
   const label = miss ? `Need ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} more ${miss} · ask your empire` : `Upgrade to ${levelName(lvl + 1, b.i)}`;
   return `<div class="upg${miss ? '' : ' ready'}">
     <div class="upg-h"><div class="upg-lv">${ic(lvl)}<span>${levelName(lvl, b.i)}</span></div><div class="upg-ar">➜</div><div class="upg-lv to">${ic(lvl + 1)}<span>${levelName(lvl + 1, b.i)}</span></div></div>
@@ -11957,7 +12034,7 @@ function cardBuilding(b, ui) {
         (R > 0 ? `Mends ${+(R * 100).toFixed(1)}% a minute${underFire(b) ? ' once the shelling stops' : ''}.` : 'It doesn\'t mend.'));
     } else row('Hit points', `${hpText(b)} · falls to ${hitsToFall(b, 'missile')} missiles`);   // healthy: how tough it is
     if (maxPow > 0) {                                // from City up, the housing past `unpowered` runs on power
-      const need = maxPow / S.perMW, have = powered / S.perMW;
+      const need = maxPow / levelPerMW(lvl), have = powered / levelPerMW(lvl);
       row('Power', `${fmtNum(have)} / ${fmtNum(need)} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');
       bar(powered / maxPow, 'power');
       if (maxPow - powered > 0.5) warn(`Low power: ${fmtMW(have)} of ${fmtMW(need)} MW, so ${fmtNum(Math.round(maxPow - powered))} homes stay empty. Build burners or solar in ${c.short}.`);
@@ -12222,11 +12299,12 @@ function compactCard(o) {
     stat('heart', `${b.harm > 0.005 ? hpText(b) : fmtNum(cityMaxHp(b))} HP`, b.harm > 0.005 && cityHp(b) <= 0.5 ? 'r' : '');
     stat('person', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}${full ? ' · full' : growing ? ' ↑' : ''}`, growing ? 'g' : '');
     if (maxPow > 0) {
-      stat('bolt', `${fmtNum(powered / S2.perMW)} / ${fmtNum(maxPow / S2.perMW)} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');
+      stat('bolt', `${fmtNum(powered / levelPerMW(lvl))} / ${fmtNum(maxPow / levelPerMW(lvl))} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');
       if (maxPow - powered > 0.5) stat('warn', `${fmtNum(Math.round(maxPow - powered))} homes dark`, 'r');
     }
     const step = mine && upgradeStep(lvl, b.i);
-    if (step) {
+    if (step && step.lock) stat('clock', step.lock, 'd');
+    else if (step) {
       const miss = missingFor(step.cost, c);
       button(miss ? `Ask for ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} ${miss}` : `Upgrade to ${levelName(lvl + 1, b.i)}`, 'upgrade', miss ? 'ask' : 'gold', costChips(step.cost, c));
     }
@@ -13799,9 +13877,14 @@ function scrollTechToNext() {
   if (next) box.scrollTop = Math.max(0, next.offsetTop - box.clientHeight / 2);
 }
 const ttSub = () => { const B = Object.keys(CFG.buildings).filter(t => t !== 'ruin'); return `Peak population ${fmtNum(game.peakPop)} · ${B.filter(t => isUnlocked(t, ME)).length} of ${B.length} buildings unlocked`; };
+// city levels that unlock with the empire (the Moonopolis) show in the tree too, beside the buildings of their tier
+const techLevels = () => CFG.settlement.levels.map((L, j) => ({ L, lvl: j + 1 })).filter(o => o.L.peak).map(({ L, lvl }) => ({ key: 'level:' + lvl, lvl, unlock: L.peak, name: L.name,
+  icon: SVG[L.moon ? 'moonSettle5' : 'settle4'] || SVG.settle4,
+  desc: `A city level, not a building: on the Moon, open a Moon Metropolis's card and upgrade it. It houses ${fmtNum(L.housing)} people under glass domes (a Megalopolis: ${fmtNum(levelDef(lvl - 1).housing)}), protects ${L.zone} tiles, stores ${+(L.store / levelDef(lvl - 1).store).toFixed(1)}× as much and takes ${Math.ceil(L.hp / CFG.weapons.missile.hpHit)} missiles to destroy. Its life support runs on ${fmtNum(levelMW(lvl))} MW, a whole fusion plant's worth: short of power, its domes stay partly empty, like any city's. Needs a fusion plant in the same colony.`,
+  cost: L.cost }));
 function renderTechTree() {
-  const peak = game.peakPop, B = CFG.buildings;
-  const tiers = [...new Set(Object.values(B).filter(b => b !== B.ruin).map(b => b.unlock || 0))].sort((a, b) => a - b);
+  const peak = game.peakPop, B = CFG.buildings, LV = techLevels();
+  const tiers = [...new Set([...Object.values(B).filter(b => b !== B.ruin).map(b => b.unlock || 0), ...LV.map(o => o.unlock)])].sort((a, b) => a - b);
   $('tt-sub').textContent = ttSub();
   const list = $('tt-list');
   list.innerHTML = '';
@@ -13826,6 +13909,20 @@ function renderTechTree() {
       el.innerHTML = `<span class="tile">${SVG[t]}</span>${B[t].name}${isNewTech(t) ? ' <span class="tag-new">NEW</span>' : ''}`;
       el.addEventListener('click', () => { techSel = techSel === t ? null : t; renderTechTree(); });
       items.appendChild(el);
+    }
+    for (const o of LV.filter(o => o.unlock === u)) {
+      const el = document.createElement('button');
+      el.className = 'tt-item' + (peak >= o.unlock ? '' : ' locked') + (techSel === o.key ? ' on' : '');
+      el.innerHTML = `<span class="tile">${o.icon}</span>${o.name}`;
+      el.addEventListener('click', () => { techSel = techSel === o.key ? null : o.key; renderTechTree(); });
+      items.appendChild(el);
+      if (techSel === o.key) {
+        const d = document.createElement('div');
+        d.className = 'tt-detail';
+        const cost = Object.entries(o.cost).map(([r, n]) => `<span>${SVG[RES_ICON[r]]}${fmtNum(n)}</span>`).join('');
+        d.innerHTML = `<div class="tt-dhead"><b>${o.name}</b><span class="tt-tab">Moon city level</span></div><div>${o.desc}</div><div class="tt-dfoot"><div class="cost">${cost}</div></div>`;
+        row.querySelector('.tt-main').appendChild(d);
+      }
     }
     if (types.includes(techSel)) {
       const b = B[techSel], d = document.createElement('div');
@@ -14337,7 +14434,7 @@ function updateHud() {
     : cam.zoom > fitZoom() * 0.8 ? 'Map' : 'Orbit');
   setHudText($('people-lbl'), alive > 1 ? `PEOPLE · EMPIRE ${fmtNum(game.population)}` : 'PEOPLE');
   setHudText($('val-people'), `${fmtNum(C.people)} / ${fmtNum(C.cap)}`);
-  setHudTitle($('val-people'), `${C.short}'s ${C.pw.cities} ${C.pw.cities === 1 ? 'city houses' : 'cities house'} ${fmtNum(C.capBase)} without power, plus ${fmtNum(C.powCap || 0)} of up to ${fmtNum(C.pw.capPow)} more on power (${CFG.settlement.perMW} people per spare MW). Keeps a crew of ${fmtNum(crewOf(C))}: trains and ships bring people when it's short.`);
+  setHudTitle($('val-people'), `${C.short}'s ${C.pw.cities} ${C.pw.cities === 1 ? 'city houses' : 'cities house'} ${fmtNum(C.capBase)} without power, plus ${fmtNum(powPeople(C))} of up to ${fmtNum(C.pw.capReal)} more on power (${CFG.settlement.perMW} people per spare MW; a Moonopolis's life support takes far more). Keeps a crew of ${fmtNum(crewOf(C))}: trains and ships bring people when it's short.`);
   $('people-fill').style.width = (C.cap ? clamp(C.people / C.cap, 0, 1) * 100 : 0) + '%';
   setHudHTML($('people-rate'), (inc.people >= 1 ? `<span class="incoming">+${fmtNum(inc.people)} arriving</span> ` : '') + (C.growth > 0 ? `+${C.growth.toFixed(1)} / sec` : C.growth < 0 ? `<span style="color:var(--bad)"><span class="rlbl">Overcrowded: </span>${C.growth.toFixed(1)} / sec</span>` : (C.people > C.cap + 0.5 ? 'Crew on hand' : C.people >= C.cap - 0.5 ? 'Full' : '')) + (C.fireCap > 0 ? ` <span class="rfire" style="color:var(--bad)">Under fire</span>` : ''));
   setHudText($('bar-note'), C.pw.workers
