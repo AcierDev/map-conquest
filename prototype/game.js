@@ -978,7 +978,7 @@ const aiOf = new Uint8Array(N);              // which AI nation owns each tile (
 const bridgeAt = new Uint8Array(N);          // how many bridges run over each water tile (rail follows these)
 const bridgeWide = new Uint8Array(N);        // bridge tiles and the water right beside them: where a truck can drive
 const bridgeEnd = new Uint8Array(N);         // land tiles a bridge lands on (one of its two ends)
-// 1 = nuked wasteland: land a nuclear bomb burned, for good. It belongs to no one after the blast, its deposits are
+// 1 = nuked wasteland: land a nuclear bomb burned, for good (2: a fusion blast's, scorched clean, no green fallout). It belongs to no one after the blast, its deposits are
 // gone, and it's as hard to claim (and to lay track or drive across) as mountains. Kept as game.nuked (see scarLand).
 const nuked = new Uint8Array(N);
 // 1 = a sea a fusion blast boiled away: scorched, cracked seabed. Kept as game.boiled (see boilSea). How it looks only:
@@ -8512,7 +8512,7 @@ function nukeBlast(x, y, R, fusion) {
   game.blasts.push({ x, y, t: 0, R, life: 3.5, big: true, nuke: true, fusion: !!fusion, seed: (x * 31 + y * 17) | 0, debris: true });
   game.blasts.push({ x, y, t: 0, R: R * 0.55, life: 2.2, big: true, seed: (x * 13 + y * 7) | 0 });
   game.fallout = game.fallout || [];             // (the blast's ragged shape is painted on the ground: no round mark over it,
-  game.fallout.push({ x, y, R, t: 0, glow: 0.5 });   //  and the green glow is kept to its solid middle; the mushroom cloud stays full size)
+  game.fallout.push({ x, y, R, t: 0, glow: 0.5, clean: !!fusion });   // (clean: a fusion blast's, no green glow)   //  and the green glow is kept to its solid middle; the mushroom cloud stays full size)
   if (!fusion) game.flash = Math.max(game.flash || 0, 1);   // (a fusion blast flashes blue-white instead: drawNovas)
   // (the mushroom cloud, its dust skirt and shockwave are drawn from game.fallout: see drawMushroom)
 }
@@ -8585,7 +8585,8 @@ function scarLand(cx, cy, R, k) {
     const i = idx(cx + dx, cy + dy);
     if (!isLand(i)) continue;
     tiles.push(i);
-    if (!nuked[i]) { nuked[i] = 1; fresh++; }
+    if (!nuked[i]) fresh++;
+    nuked[i] = k ? 2 : 1;                          // (the last blast over it decides how it looks: 2 = a fusion blast's, clean)
     if (depositOf[i] >= 0) { depositOf[i] = -1; deps++; }
   }
   for (const d of deposits) {                      // what's left of a deposit the blast cut into (maybe nothing)
@@ -8639,8 +8640,9 @@ function rebuildFrontiers() {
     }
   }
 }
-// the colour of nuked ground: charred grey-brown, flecked here and there with sickly green
-const wasteCol = (x, y) => (hash2(x, y, SEED + 21) < 0.06 ? [118, 142, 64]
+// the colour of nuked ground: charred grey-brown, flecked here and there with sickly green (a fusion blast's, n = 2:
+// no green, the flecks are black soot instead)
+const wasteCol = (x, y, n) => (hash2(x, y, SEED + 21) < 0.06 ? (n === 2 ? [30, 27, 25] : [118, 142, 64])
   : mix([50, 46, 42], [86, 76, 64], hash2(x, y, SEED + 22)));
 // repaint the nuked tiles around (cx, cy) on the terrain image (paintTerrain does the same for the whole map)
 function paintCrater(cx, cy, R, k) {
@@ -8648,8 +8650,9 @@ function paintCrater(cx, cy, R, k) {
   if (!terrainCanvas.width || x1 < x0 || y1 < y0) return;   // (not painted yet: paintTerrain will draw them)
   const g = terrainCanvas.getContext('2d'), w = x1 - x0 + 1, img = g.getImageData(x0, y0, w, y1 - y0 + 1), d = img.data;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    if (!nuked[idx(x, y)]) continue;
-    const c = wasteCol(x, y), j = (hash2(x, y, SEED + 9) - 0.5) * 10, o = ((y - y0) * w + (x - x0)) * 4;
+    const n = nuked[idx(x, y)];
+    if (!n) continue;
+    const c = wasteCol(x, y, n), j = (hash2(x, y, SEED + 9) - 0.5) * 10, o = ((y - y0) * w + (x - x0)) * 4;
     d[o] = c[0] + j; d[o + 1] = c[1] + j; d[o + 2] = c[2] + j; d[o + 3] = 255;
   }
   g.putImageData(img, x0, y0);
@@ -8951,7 +8954,7 @@ function paintTerrain() {
         : mix([46, 52, 50], [64, 70, 66], hash2(x, y, SEED + 5));   // in near-black rock: nothing else on the map looks like it
       else c = mix(IRON, [110, 66, 50], hash2(x, y, SEED + 3) * 0.5);
     }
-    if (nuked[i]) c = wasteCol(x, y);              // nuked wasteland (see scarLand)
+    if (nuked[i]) c = wasteCol(x, y, nuked[i]);              // nuked wasteland (see scarLand)
     if (boiled[i]) c = seabedCol(x, y);            // a sea a fusion blast boiled dry (see boilSea)
     const j = onMoon(i) && dep < 0 ? 0 : (hash2(x, y, SEED + 9) - 0.5) * (b === OCEAN ? 4 : 10);
     const o = i * 4;
@@ -15627,7 +15630,7 @@ function updateHoverTip() {
   const t = mouse.in ? hoverTile() : null;
   if (!t) { setHudText($('hover-info'), '\u00a0'); tip.style.display = 'none'; return; }
   const b = biome[t.i];
-  let info = nuked[t.i] ? 'Nuked wasteland' : onMoon(t.i) ? `Moon · ${MOON_BIOME_NAME[moonBiome[(((t.i / W) | 0) - MOON_Y0) * MOON_S + t.i % W - MOON_X0]] || 'Highlands'}` : BIOME_NAME[b];
+  let info = nuked[t.i] === 2 ? 'Scorched ground' : nuked[t.i] ? 'Nuked wasteland' : onMoon(t.i) ? `Moon · ${MOON_BIOME_NAME[moonBiome[(((t.i / W) | 0) - MOON_Y0) * MOON_S + t.i % W - MOON_X0]] || 'Highlands'}` : BIOME_NAME[b];
   if (b === WALL) info += ' · the edge of the world';
   if (onBridge(t.i)) info += ' · bridge';
   if (isLand(t.i)) {
@@ -15819,14 +15822,15 @@ function drawMissiles(z) {
     ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.8, 0, 0, Math.PI * 2);
     ctx.fillStyle = `rgba(22,18,16,${0.42 * (1 - sc.t)})`; ctx.fill();
   }
-  // a nuclear crater: blackened ground with a sickly green glow that pulses and fades over two minutes
+  // a nuclear crater: blackened ground with a sickly green glow (a fusion blast's: blackened only) that pulses and fades over two minutes
   for (const f of game.fallout || []) {
     const [sx, sy] = toScreen(f.x, f.y), r = Math.max(10, f.R * (f.glow || 1) * z);
     if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
     const a = (1 - f.t) * (0.75 + 0.25 * Math.sin(game.time * 2.2));
     const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
     g.addColorStop(0, `rgba(20,16,12,${0.75 * (1 - f.t)})`); g.addColorStop(0.55, `rgba(40,50,24,${0.55 * (1 - f.t)})`);
-    g.addColorStop(0.85, `rgba(140,230,80,${0.28 * a})`); g.addColorStop(1, 'rgba(140,230,80,0)');
+    if (f.clean) g.addColorStop(1, 'rgba(40,34,28,0)');   // a fusion blast's: soot only, no green
+    else { g.addColorStop(0.85, `rgba(140,230,80,${0.28 * a})`); g.addColorStop(1, 'rgba(140,230,80,0)'); }
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.85, 0, 0, Math.PI * 2); ctx.fill();
   }
   // reload bars under every weapon that's reloading (yours and theirs)
