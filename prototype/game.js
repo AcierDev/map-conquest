@@ -318,6 +318,7 @@ const CFG = {
   outpostRadius: 5,            // land claimed on arrival
   settleGap: 4,                // tiles between a new colony's station (or port), where the vehicle stopped, and its town
   joinReach: 8,               // a new station (port) this close to one of yours that's on a rail line (sea lane) joins that line
+  orderMax: 5000,             // the most of one good a country can have on order at once (see addOrder)
   routeReach: 40,              // a colony's first station or port joins its vehicle's route if it is within this many tiles of it
   railReach: 150,              // a colony with no line home and no truck road left: its new station lays track to your nearest station this close
   railPerTile: { stone: 1 },   // what that new track costs, per tile
@@ -5675,7 +5676,16 @@ const linkSpeed = L => L.kind === 'rail' ? CFG.trainSpeed : L.kind === 'sea' ? C
 const cargoSum = o => CARGO_RES.reduce((a, r) => a + (o[r] || 0), 0);   // goods in a load (not people)
 function unloadAt(L, C) {
   if (L.cargo && C) {
+    const O = C.orders, w = O && cargoSum(L.cargo) > 0 ? supplyWish(C) : null;
     for (const r of CARGO_RES) C.res[r] = (C.res[r] || 0) + (L.cargo[r] || 0);
+    // an order fills with what lands above the country's ordinary wish list (orders come on top of the usual resupply)
+    if (w) {
+      for (const r of CARGO_RES) if (O.left[r] > 0) {
+        O.left[r] -= Math.min(O.left[r], Math.max(0, C.res[r] - (w[r] - O.left[r])));
+        if (O.left[r] < 0.5) O.left[r] = 0;
+      }
+      if (CARGO_RES.every(r => !O.left[r])) C.orders = null;   // all delivered
+    }
     C.people += L.cargo.people;
     const from = liveCountry(L.cargo.from ?? -1);
     if (isRocketCountry(C) && from && from !== C && !C.fed && L.cargo.wood + L.cargo.stone + L.cargo.iron > 0) {
@@ -5704,7 +5714,9 @@ function supplyWish(C) {
 const storeOf = (C, r) => C.store ? C.store[r] : CFG.storage[r].base;
 // how much of a good a country can be supplied with: its storage, or more when it asked for more to build
 // something, or a weapon of its needs more per shot (goods shipped in don't need storage room)
-const roomFor = (C, r) => Math.max(storeOf(C, r), askOf(C, r), (C.pw && C.pw.ammo && C.pw.ammo[r]) || 0);
+const roomFor = (C, r) => Math.max(storeOf(C, r), askOf(C, r), (C.pw && C.pw.ammo && C.pw.ammo[r]) || 0) + orderOf(C, r);
+// goods ordered and not yet delivered (see addOrder): wanted on top of everything else, storage room or not
+const orderOf = (C, r) => (C.orders && C.orders.left[r]) || 0;
 // (while a request is live, i.e. its ask hasn't faded out, it never counts for less than the build's whole cost, `cost`:
 // a fading ask would leave the wish a fraction under it, and a big build would wait forever for its last unit)
 const askOf = (C, r) => (C.ask ? Math.max(C.ask[r] || 0, (C.ask[r] > 0 && C.askCost ? C.askCost[r] || 0 : 0)) : 0);
@@ -5714,9 +5726,9 @@ function padIronNeed(C) {
   for (const b of C.pw.padList || []) if (!b.paused) n += Math.max(0, CFG.rocket.iron - (b.rocket ? b.rocket.iron : 0));
   return n;
 }
-const demandOf = (C, r) => askOf(C, r) + usedOf(C, r) + (r === 'iron' ? padIronNeed(C) : 0) + dockNeed(C, r);
+const demandOf = (C, r) => askOf(C, r) + orderOf(C, r) + usedOf(C, r) + (r === 'iron' ? padIronNeed(C) : 0) + dockNeed(C, r);
 // is a country pressing for this resource: it asked for it, or it's busy building with it?
-const pressing = (C, r) => askOf(C, r) >= 1 || usedOf(C, r) >= CFG.supply.busyMin;
+const pressing = (C, r) => askOf(C, r) >= 1 || orderOf(C, r) >= 1 || usedOf(C, r) >= CFG.supply.busyMin;
 // the least a country keeps when another one is pressing for something: its base stock plus its own demand
 const floorOf = (C, r) => Math.min(roomFor(C, r), CFG.supply.base[r] + demandOf(C, r));
 // what a country can give away: above its wish list, or (to someone pressing for it) above its floor
@@ -5810,13 +5822,21 @@ function shortOf(T) {
 // A build failed for lack of goods: the country asks for them, and its supply lines bring what's asked first.
 const aAn = s => (/^[aeiou]/i.test(s) ? 'an ' : 'a ') + s.toLowerCase();
 const awaiting = new Map();                      // (this screen only) country id -> the build it asked goods for
+// Orders: each time a build is refused for lack of goods, the country orders the full price of each good it's short
+// of, on top of what it already has on order. Its supply lines bring orders in on top of the usual resupply (they
+// count as demand), so a second click orders a second lot and more ports or stations on the line bring it faster.
+// Deliveries fill the orders (see unloadAt); nothing is built by itself. Clear them with the x on the orders line.
+function addOrder(C, goods, what) {
+  if (!C.orders) C.orders = { list: [], left: {} };
+  const O = C.orders;
+  for (const [r, n] of goods) O.left[r] = Math.min(CFG.orderMax, (O.left[r] || 0) + Math.ceil(n));
+  const e = O.list.find(x => x.what === what);
+  if (e) e.n++; else O.list.push({ what: what || 'goods', n: 1 });
+}
 function askFor(C, cost, what, at) {
   const short = Object.entries(cost).filter(([r, n]) => C.res[r] < n);
   const goods = short.filter(([r]) => CARGO_RES.includes(r));
   if (!goods.length) return toast(`${C.short} doesn't have enough ${short.length ? short[0][0] : 'resources'}`);
-  if (!C.ask) C.ask = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
-  if (!C.askCost) C.askCost = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
-  for (const [r, n] of goods) { C.ask[r] = Math.min(Math.max(storeOf(C, r), n), C.ask[r] + n); C.askCost[r] = Math.max(C.askCost[r] || 0, Math.ceil(n)); }
   const lack = goods.map(([r, n]) => `${Math.ceil(n - C.res[r])} ${resWord(r)}`).join(' and ');
   let soon = Infinity;
   for (const L of game.links) {
@@ -5827,6 +5847,8 @@ function askFor(C, cost, what, at) {
   const linked = game.links.some(L => countryAt(L.a) === C || countryAt(L.b) === C);
   const forWhat = what ? ` for ${aAn(what)}` : '';
   if (!linked) return toast(`${C.short} is short ${lack}${forWhat}, and it has no supply line: build a station or harbor there`);
+  addOrder(C, goods, what ? what[0].toUpperCase() + what.slice(1) : 'Goods');
+  const nth = C.orders.list.find(x => x.what === (what ? what[0].toUpperCase() + what.slice(1) : 'Goods'));
   // its only line is a shuttle whose home pad isn't sending it (switched to Launch, or paused): say how to start it
   const grounded = game.links.filter(L => L.kind === 'rocket' && countryAt(L.b) === C).map(L => buildingAt(L.a)).filter(p => p && p.type === 'pad' && (!ferrying(p) || p.paused));
   const other = game.links.some(L => (countryAt(L.a) === C || countryAt(L.b) === C) && !(L.kind === 'rocket' && countryAt(L.b) === C && grounded.includes(buildingAt(L.a))));
@@ -5835,7 +5857,20 @@ function askFor(C, cost, what, at) {
     return toast(`${C.short} is short ${lack}${forWhat}, but its supply shuttle is grounded: the launch pad in ${H ? H.short : 'its home country'} is ${grounded[0].paused ? 'paused' : 'set to launch rockets'}. Open that pad and press ${grounded[0].paused ? 'Resume' : 'its Supply button'}`);
   }
   if (PID === ME) awaiting.set(C.id, { cost: Object.fromEntries(goods), what, at, t: game.time });
-  toast(`Requested ${lack}${forWhat} in ${C.short}. ${soon < Infinity ? `On its way: ${secs(soon)}` : 'Trains and ships will bring it.'}`, { good: true, at });
+  toast(`Ordered ${goods.map(([r, n]) => `${Math.ceil(n)} ${resWord(r)}`).join(' and ')}${forWhat} in ${C.short}${nth && nth.n > 1 ? ` (${nth.n} on order)` : ''}. ${soon < Infinity ? `On its way: ${secs(soon)}` : 'Trains and ships will bring it.'}`, { good: true, at });
+}
+// the orders line under People: what this country has on order, what's still to come, and what's carrying it
+function updateOrders(C) {
+  const el = $('orders'), O = C && C.player === ME && C.orders;
+  if (el.hidden !== !O) el.hidden = !O;
+  if (!O) return;
+  let ships = 0, trains = 0;
+  for (const L of game.links) if (L.cargo && liveCountry(L.to) === C && CARGO_RES.some(r => L.cargo[r] >= 1 && O.left[r] > 0)) { if (L.kind === 'rail') trains++; else ships++; }
+  const way = [ships && `${ships} ship${ships > 1 ? 's' : ''}`, trains && `${trains} train${trains > 1 ? 's' : ''}`].filter(Boolean).join(' and ');
+  setHudHTML(el, `<span class="o-what"><b>Ordered:</b> ${O.list.map(x => `${x.n > 1 ? x.n + '× ' : ''}${esc(x.what)}`).join(', ')}</span>`
+    + ` <span class="o-left">(still to come: ${CARGO_RES.filter(r => O.left[r] > 0).map(r => `${fmtNum(Math.ceil(O.left[r]))} ${resWord(r)}`).join(', ')})</span>`
+    + ` <span class="o-way">${way ? `${way} on the way` : 'waiting for a ship or train'}</span>`
+    + `<button class="o-x" title="Cancel these orders (goods already on the way still arrive)">×</button>`);
 }
 // a requested build's goods are all in: say so (gives up after 5 minutes, or if the country is lost)
 function checkAwaiting() {
@@ -5994,6 +6029,8 @@ function joinPlan(i, type, C) {
   }
   return null;
 }
+// is the station (port) on tile i one end of a rail line (sea lane)?
+const onLine = (i, type) => game.links.some(L => L.kind === (type === 'station' ? 'rail' : 'sea') && (L.a === i || L.b === i));
 const cutOff = C => !game.links.some(L => countryAt(L.a) === C || countryAt(L.b) === C)
   && !game.routes.some(r => building[r.home] && liveCountry(r.colony) === C);
 let railSeen = null, railStamp = 0, railFrom = null;
@@ -7121,7 +7158,7 @@ function saveGame() {
     const data = {
       v: SAVE_V, lv: 1, mv: game.moonV, seed: SEED, savedAt: Date.now(), time: game.time, active: game.active, peakPop: game.peakPop,
       sendPct: game.sendPct, unlocked: [...game.unlocked], hotbar: game.hotbar, barUsed: game.barUsed, useTick: game.useTick, moonBar: game.moonBar, moonUsed: game.moonUsed, seenTech: [...game.seenTech],
-      countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, moon: c.moon, ask: c.ask, askCost: c.askCost, used: c.used, alive: c.alive, mergedInto: c.mergedInto,
+      countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, moon: c.moon, ask: c.ask, askCost: c.askCost, used: c.used, orders: c.orders || null, alive: c.alive, mergedInto: c.mergedInto,
         people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
       nations: game.nations.map(n => ({ people: n.people, alive: n.alive, hostile: !!n.hostile, war: n.war || {}, ws: n.ws || null, warn: n.warn || null,
         brokeAt: n.brokeAt || null, nukedAt: n.nukedAt || null, want: n.want || null, iron: n.iron ?? CFG.iron.aiStart, hitBy: n.hitBy || null })),
@@ -7173,6 +7210,7 @@ function loadGame(sv) {
     if (sc.ask) c.ask = sc.ask;                    // (supply requests and use tallies: saves from before them have none)
     if (sc.used) c.used = sc.used;
     if (sc.askCost) c.askCost = sc.askCost;
+    if (sc.orders) c.orders = sc.orders;
   }
   game.nations.forEach((n, k) => { const sn = sv.nations[k]; if (sn) { n.people = sn.people; n.alive = sn.alive; n.hostile = !!sn.hostile;
     // (a save from before wars were per player: a hostile nation is at war with every player, as it was then)
@@ -12606,6 +12644,7 @@ function compactCard(o) {
 function reachOf(b) {
   const foe = aiOf[b.i];
   if (HARVESTS[b.type]) return ['#f2c14e', [5, 5], CFG.collectorReach];
+  if ((b.type === 'port' || b.type === 'station') && !foe && onLine(b.i, b.type)) return ['#7fc8ff', [3, 5], CFG.joinReach];   // a new one inside joins its line
   if (b.type === 'mortar') return [foe ? 'rgba(255,122,107,0.9)' : '#f2c14e', [4, 5], CFG.weapons.shell.range];
   if (b.type === 'turret') return [foe ? 'rgba(255,122,107,0.9)' : '#f2c14e', [4, 5], turretRange(b)];
   if (b.type === 'airdef') return [foe ? 'rgba(120,200,255,0.9)' : '#f2c14e', [6, 5], CFG.airDefense.range];
@@ -12940,6 +12979,7 @@ function applyAs(pid, cmd) {
     const b = Number.isInteger(cmd.i) ? buildingAt(cmd.i) : null, own = !!b && isMine(b.i);
     switch (cmd.t) {
       case 'build': return CFG.buildings[cmd.type] ? tryBuild(cmd.i, cmd.type) : undefined;
+      case 'clearOrders': { const C = liveCountry(cmd.c); if (C && C.player === PID) C.orders = null; return; }
       case 'bridge': return buildBridge(cmd.s, cmd.i);
       case 'push': return startPush(cmd.x, cmd.y, clamp(+cmd.pct || 25, 1, 100));
       case 'halt': return haltPushes();
@@ -13498,6 +13538,11 @@ function bindTouchButtons() {
   }
   $('dp-settle').addEventListener('click', () => { if (game.flying) act(canMoonSettle(game.flying) ? { t: 'moonsettle', id: game.flying.n } : { t: 'engine', id: game.flying.n }); else if (game.driving) act({ t: 'settle', id: game.driving.id }); });
   $('dp-park').addEventListener('click', () => cancelAll());
+  $('orders').addEventListener('click', e => {   // the x on the orders line: cancel them
+    if (!e.target.closest('.o-x')) return;
+    const C = activeCountry();
+    if (C) act({ t: 'clearOrders', c: C.id });
+  });
   $('tip').addEventListener('click', e => {
     if (e.target.closest('.tip-next')) closeTip(false);
     else if (e.target.closest('.tip-x')) closeTip(true);
@@ -14534,7 +14579,7 @@ function updateHud() {
   if (!TOUCH) showOnWay(C);
   for (const r of ['wood', 'stone', 'iron']) {
     const amount = fmtNum(shownRes(C, r)) + (inc[r] >= 1 && TOUCH ? `<span class="incoming" title="On its way by ship or train${fromTxt ? ' from ' + fromTxt : ''}">+${fmtNum(inc[r])}</span>`
-      : askOf(C, r) >= 1 ? `<span class="incoming" style="color:var(--bad)" title="${C.short} asked your empire for ${Math.ceil(askOf(C, r))} ${r}: ships and trains bring it as soon as a country can spare it">asked</span>` : '');
+      : askOf(C, r) + orderOf(C, r) >= 1 ? `<span class="incoming" style="color:var(--bad)" title="${C.short} ordered ${Math.ceil(askOf(C, r) + orderOf(C, r))} ${r} from your empire: ships and trains bring it as soon as a country can spare it">ordered</span>` : '');
     {                                               // every store has a ceiling: show it, and how full it is
       $('val-' + r).style.whiteSpace = 'nowrap';
       const cap = C.store ? C.store[r] : CFG.storage[r].base, f = clamp(C.res[r] / cap, 0, 1);
@@ -14613,6 +14658,7 @@ function updateHud() {
   setHudText($('val-people'), `${fmtNum(C.people)} / ${fmtNum(C.cap)}`);
   setHudTitle($('val-people'), `${C.short}'s ${C.pw.cities} ${C.pw.cities === 1 ? 'city houses' : 'cities house'} ${fmtNum(C.capBase)} without power, plus ${fmtNum(powPeople(C))} of up to ${fmtNum(C.pw.capReal)} more on power (${CFG.settlement.perMW} people per spare MW; a Moonopolis's life support takes far more). Keeps a crew of ${fmtNum(crewOf(C))}: trains and ships bring people when it's short.`);
   $('people-fill').style.width = (C.cap ? clamp(C.people / C.cap, 0, 1) * 100 : 0) + '%';
+  updateOrders(C);
   setHudHTML($('people-rate'), (inc.people >= 1 ? `<span class="incoming">+${fmtNum(inc.people)} arriving</span> ` : '') + (C.growth > 0 ? `+${C.growth.toFixed(1)} / sec` : C.growth < 0 ? `<span style="color:var(--bad)"><span class="rlbl">Overcrowded: </span>${C.growth.toFixed(1)} / sec</span>` : (C.people > C.cap + 0.5 ? 'Crew on hand' : C.people >= C.cap - 0.5 ? 'Full' : '')) + (C.fireCap > 0 ? ` <span class="rfire" style="color:var(--bad)">Under fire</span>` : ''));
   setHudText($('bar-note'), C.pw.workers
     ? `${fmtNum(Math.min(C.people, C.pw.workers))} at work${C.staff < 0.999 ? ` (need ${C.pw.workers})` : ''} · regrows fastest at half full`
@@ -15482,6 +15528,9 @@ function drawBuildPreview(z) {
   if (plan && plan.path) strokeRoute(plan.path, type === 'station' ? 'rail' : 'sea', z, true);
   if (type === 'settlement') drawReachPreview(t.i, z);
   if (HARVESTS[type]) drawHarvestPreview(t.i, type, z);
+  if (type === 'port' || type === 'station')     // the join rings of your ports (stations) on a line nearby: one built inside adds a ship (train) to it
+    for (const i of type === 'port' ? game.ports : game.stations)
+      if (isMine(i) && Math.abs(i % W - t.x) < 40 && Math.abs(((i / W) | 0) - t.y) < 40 && onLine(i, type)) reachRing(i, '#7fc8ff', z, [3, 5], CFG.joinReach);
   if (type === 'mortar') reachRing(t.i, '#7bd389', z, [4, 5], CFG.weapons.shell.range);
   if (type === 'turret') reachRing(t.i, '#7bd389', z, [4, 5], CFG.turret.levels[0].range);
   if (type === 'dock') drawDockSpan(t.i, z);
