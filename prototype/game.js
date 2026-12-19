@@ -6120,6 +6120,24 @@ function askFor(C, cost, what, at) {
   toast(`Ordered ${goods.map(([r, n]) => `${Math.ceil(n)} ${resWord(r)}`).join(' and ')}${forWhat} in ${C.short}${nth && nth.n > 1 ? ` (${nth.n} on order)` : ''}. ${soon < Infinity ? `On its way: ${secs(soon)}` : 'Trains and ships will bring it.'}`, { good: true, at });
 }
 // the orders line under People: what this country has on order, what's still to come, and what's carrying it
+// why nothing is coming for an order: walk your linked countries (rail, sea, shuttle) and find who could send each good
+function orderHold(C, O) {
+  const seen = new Set([C]), q = [C];
+  for (let h = 0; h < q.length; h++) for (const L of game.links) {
+    const A = countryAt(L.a), B = countryAt(L.b), n = A === q[h] ? B : B === q[h] ? A : null;
+    if (n && n.player === C.player && !seen.has(n)) { seen.add(n); q.push(n); }
+  }
+  const out = [];
+  for (const r of CARGO_RES.filter(r => O.left[r] > 0)) {
+    let best = null;
+    for (const X of q) if (X !== C && (!best || X.res[r] > best.res[r])) best = X;
+    if (!best) { out.push(`no supply line reaches a country with ${resWord(r)}`); continue; }
+    if (spareOf(best, r, true) >= 1) continue;   // there's some to spare: a ship or train will take it on its next trip
+    const keep = Math.ceil(floorOf(best, r));
+    out.push(best.res[r] < 1 ? `none of your linked countries has ${resWord(r)}` : `no ${resWord(r)} to spare in ${esc(best.short)} (has ${fmtNum(Math.floor(best.res[r]))}, keeps ${fmtNum(keep)})`);
+  }
+  return out.length ? out.join('; ') : '';
+}
 function updateOrders(C) {
   const el = $('orders'), O = C && C.player === ME && C.orders;
   if (el.hidden !== !O) el.hidden = !O;
@@ -6127,9 +6145,10 @@ function updateOrders(C) {
   let ships = 0, trains = 0;
   for (const L of game.links) if (L.cargo && liveCountry(L.to) === C && CARGO_RES.some(r => L.cargo[r] >= 1 && O.left[r] > 0)) { if (L.kind === 'rail') trains++; else ships++; }
   const way = [ships && `${ships} ship${ships > 1 ? 's' : ''}`, trains && `${trains} train${trains > 1 ? 's' : ''}`].filter(Boolean).join(' and ');
+  const wait = way ? '' : orderHold(C, O);
   setHudHTML(el, `<span class="o-what"><b>Ordered:</b> ${O.list.map(x => `${x.n > 1 ? x.n + '× ' : ''}${esc(x.what)}`).join(', ')}</span>`
     + ` <span class="o-left">(still to come: ${CARGO_RES.filter(r => O.left[r] > 0).map(r => `${fmtNum(Math.ceil(O.left[r]))} ${resWord(r)}`).join(', ')})</span>`
-    + ` <span class="o-way">${way ? `${way} on the way` : 'waiting for a ship or train'}</span>`
+    + ` <span class="o-way">${way ? `${way} on the way` : wait || 'waiting for a ship or train'}</span>`
     + `<button class="o-x" title="Cancel these orders (goods already on the way still arrive)">×</button>`);
 }
 // a requested build's goods are all in: say so (gives up after 5 minutes, or if the country is lost)
