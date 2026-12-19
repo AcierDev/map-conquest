@@ -5882,7 +5882,8 @@ function routePlan(i, type) {
   if (type !== 'station' || !C || !cutOff(C)) return null;
   return railHome(i, C);
 }
-// A new station (port) within CFG.joinReach tiles of one of yours that's on a rail line (sea lane) joins that line: a
+// More capacity on a line: a new station (port) within CFG.joinReach tiles of one of yours in the same country that's on a
+// rail line (sea lane) joins that line, between the same two places: a
 // short spur to its track (rail paid per tile; at sea the water is free), then along it to the line's far end, with a
 // train (ship) of its own. The nearest such station (port) wins; a line whose far end is in this same country doesn't count.
 function joinPlan(i, type, C) {
@@ -5891,7 +5892,7 @@ function joinPlan(i, type, C) {
   for (const L of game.links) {
     if (L.kind !== kind) continue;
     for (const [n, far] of [[L.a, L.b], [L.b, L.a]]) {
-      if (n === i || building[n] !== BLD_CODE[type] || !isMine(n) || building[far] !== BLD_CODE[type]) continue;
+      if (n === i || building[n] !== BLD_CODE[type] || !isMine(n) || countryAt(n) !== C || building[far] !== BLD_CODE[type]) continue;
       const F = countryAt(far);
       if (!F || F === C || F.player !== C.player) continue;
       const d = Math.hypot(n % W - x, ((n / W) | 0) - y);
