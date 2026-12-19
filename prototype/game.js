@@ -12510,10 +12510,10 @@ function releaseInputs() {
   for (const b of document.querySelectorAll('#dpad .on')) b.classList.remove('on');
 }
 window.addEventListener('blur', releaseInputs);
+window.addEventListener('pagehide', releaseInputs);
 document.addEventListener('visibilitychange', () => { if (document.hidden) releaseInputs(); });
 // typing in the chat box swallows key releases: let go of held keys when it takes focus
 document.addEventListener('focusin', e => { if (e.target.matches('input, textarea')) keys.clear(); });
-window.addEventListener('pagehide', releaseInputs);
 
 // Esc: let go of whatever you're doing. keepLock (Esc on a computer): stay locked onto the Moon or planet you follow,
 // so a stray Esc never throws you off it (L, or a double-click on empty space, lets go). The phone's Cancel still lets go
@@ -12551,9 +12551,6 @@ let lastTouch = -1e9;
 const fingers = new Map();                         // finger id -> its last position
 const tch = { drag: false, long: false, sx: 0, sy: 0, timer: 0, pending: null, hints: 0 };
 function fingerMid() { const [a, b] = [...fingers.values()]; return [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.hypot(a.x - b.x, a.y - b.y)]; }
-canvas.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'mouse') return;
-  e.preventDefault(); lastTouch = performance.now();
 // A finger whose lift the page never heard about (lifted over a card, a system swipe, a notification...) stayed in
 // `fingers` for good, so every later one-finger drag was taken for a pinch and zoomed. The browser's touch events
 // say how many fingers are really on the glass: anything beyond that is a ghost, and the one that's gone longest goes.
@@ -12568,6 +12565,9 @@ function dropGhosts(keep) {
     fingers.delete(old);
   }
 }
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') return;
+  e.preventDefault(); lastTouch = performance.now();
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* (a pointer already gone) */ }
   dropGhosts();                                    // (this finger's own touchstart comes after: the count is of the others)
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: lastTouch });
@@ -12622,12 +12622,12 @@ function liftFinger(e, cancelled) {
 canvas.addEventListener('pointerup', e => liftFinger(e, false));
 canvas.addEventListener('pointercancel', e => liftFinger(e, true));
 canvas.addEventListener('lostpointercapture', e => liftFinger(e, true));   // (a finger the page lost track of)
-function touchTap(x, y) {
-  if (game.aiming && !centreAim()) { const sh = shipAt(x, y); if (sh) { tch.pending = null; act({ t: 'fire', ship: sh.n, w: game.aimKind || 'missile' }); return; } }
-  const [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy);
 // (and wherever else a finger is lifted: a capture that didn't take sends its lift to whatever is under it)
 window.addEventListener('pointerup', e => { if (e.target !== canvas) liftFinger(e, true); }, true);
 window.addEventListener('pointercancel', e => { if (e.target !== canvas) liftFinger(e, true); }, true);
+function touchTap(x, y) {
+  if (game.aiming && !centreAim()) { const sh = shipAt(x, y); if (sh) { tch.pending = null; act({ t: 'fire', ship: sh.n, w: game.aimKind || 'missile' }); return; } }
+  const [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy);
   if ((game.tool || (game.aiming && !centreAim())) && inb(tx, ty)) {
     const p = tch.pending;
     if (!p || p.tool !== (game.tool || 'aim') || Math.hypot(tx - p.x, ty - p.y) > Math.max(1, 28 / cam.zoom)) {
