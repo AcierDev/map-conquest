@@ -288,6 +288,13 @@ const CFG = {
     { name: 'Heavy turret', kills: 100, range: 12, unlock: 800, cost: { iron: 300 } },
     { name: 'Fortress turret', kills: 1000, range: 14, unlock: 1500, cost: { iron: 400, uranium: 10 } }] },
   mortarReserve: 20,           // your mortars fire by themselves, but not below this much iron
+  // Shots out of the world: a silo whose range ring crosses the rim of your world can fire through that stretch of
+  // rim (its launch window) out into space. Over the map it climbs at `climb` tiles a second; past the rim its engine
+  // burns at `accel` until it's going `cruise`, then it coasts in a straight line, forever (gone after `life` seconds).
+  // `burnForever`: the engine never stops; it keeps speeding up, to `maxSpeed`. It hits what it meets: the Moon
+  // (a Moon tile you aim at, it flies to where that spot will be), stations, rockets, warships, other worlds.
+  // `reach`: how close it has to pass to something flying to hit it.
+  spaceShot: { climb: 30, accel: 30, cruise: 90, burnForever: false, maxSpeed: 300, life: 1200, reach: { missile: 4, nuke: 9 } },
   weapons: {
     shell:   { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 5, speed: 9, minDur: 1.4, arc: 0.6, cost: { iron: 5 } },
     missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 5, kill: 0.05, hpHit: 20, speed: 14, minDur: 3.5, arc: 0.35, cost: { wood: 10, iron: 60 }, moonCost: { iron: 70 } },   // no wood on the Moon
@@ -990,6 +997,7 @@ const game = {
   moonBar: [...MOON_FIXED, ...MOON_START], moonUsed: [0, 0, 0, 0, 0],   // the same, for the bar shown on the Moon
   seenTech: new Set(),    // unlocked buildings you've looked at in the E menu (the rest show NEW)
   missiles: [], blasts: [], scorch: [], tracers: [], smoke: [], aiming: false,
+  spaceShots: [], ssN: 0,          // missiles and nukes fired out of the world into space (see fireIntoSpace)
   raids: [],                       // waves of a nation's soldiers pushing into your land
   truces: [],                      // 'a|b' for each pair of sides at truce (a side: 'p' + player id or 'n' + nation index)
   offers: [],                      // truces one player has offered another, waiting for an answer: { from, to, until }
@@ -3606,6 +3614,204 @@ function shotInSpace(m) {
     if (f && (f.player ?? 0) !== shooter) tell(f.player ?? 0, `Missed! ${sn} dodged the ${wn}.`, { alert: true });
   }
   return true;
+}
+// ---------- shots out of the world, into space ----------
+// A silo whose range ring crosses the rim of your world can fire out of it, but only through its launch window: the
+// stretch of rim inside that ring. The shot climbs over the map in a straight line to the rim, burns out there, then
+// coasts on along that same line forever (CFG.spaceShot), hitting whatever it meets: the Moon, a station, a rocket,
+// a warship, another world. Aimed at a spot on the Moon, it flies to where that spot will be when it gets there.
+// All of this is the sim (every screen steps the same shots the same way); the drawing is drawSpaceShots.
+const SSC = () => CFG.spaceShot;
+// how far along a line from (sx, sy) inside your world, heading (dx, dy) (a unit vector), it crosses the rim
+function rimExit(sx, sy, dx, dy) {
+  const ox = sx - DISK.cx, oy = sy - DISK.cy, b = ox * dx + oy * dy, c = ox * ox + oy * oy - DISK.R * DISK.R;
+  return -b + Math.sqrt(Math.max(0, b * b - c));
+}
+// a silo's launch window: the stretch of rim (angles a0..a1 round your world's middle) inside its range ring; or null
+function launchWindow(b) {
+  const [sx, sy] = tileCenter(b.i), Rg = weaponOf(b).range, d = Math.hypot(sx - DISK.cx, sy - DISK.cy), R = DISK.R;
+  if (d < 1 || d + Rg < R) return null;
+  const k = (R * R + d * d - Rg * Rg) / (2 * R * d);
+  if (k >= 1) return null;
+  const a = Math.atan2(sy - DISK.cy, sx - DISK.cx), h = Math.acos(Math.max(-1, k));
+  return { sx, sy, a0: a - h, a1: a + h, Rg };
+}
+// how far a shot has flown `t` seconds after launch (d1: from its silo to the rim), how long it takes to fly L, and
+// whether its engine is still burning then
+const ssTop = () => SSC().burnForever ? SSC().maxSpeed : SSC().cruise;
+function shotDist(m, t) {
+  const S = SSC(), c = S.climb, t1 = m.d1 / c;
+  if (t <= t1) return c * t;
+  const u = t - t1, v = ssTop(), tb = Math.max(0, (v - c) / S.accel);
+  if (u <= tb) return m.d1 + c * u + S.accel * u * u / 2;
+  return m.d1 + c * tb + S.accel * tb * tb / 2 + v * (u - tb);
+}
+function shotTime(m, L) {
+  const S = SSC(), c = S.climb;
+  if (L <= m.d1) return L / c;
+  const v = ssTop(), tb = Math.max(0, (v - c) / S.accel), Lb = m.d1 + c * tb + S.accel * tb * tb / 2;
+  if (L <= Lb) return m.d1 / c + (-c + Math.sqrt(c * c + 2 * S.accel * (L - m.d1))) / S.accel;
+  return m.d1 / c + tb + (L - Lb) / v;
+}
+const shotBurning = (m, t) => SSC().burnForever || t - m.d1 / SSC().climb < (ssTop() - SSC().climb) / SSC().accel;
+const shotXY = (m, t) => { const d = shotDist(m, t); return [m.x0 + m.dx * d, m.y0 + m.dy * d]; };
+// the straight line from a silo at (sx, sy) to (tx, ty) out in space; or, `goal` a Moon tile [gx, gy], to where that
+// tile will be when the shot gets there (worked out again a few times: the Moon moves on while it flies)
+function planSpace(sx, sy, tx, ty, goal) {
+  let px = tx, py = ty, p = null;
+  for (let k = 0; k < (goal ? 8 : 1); k++) {
+    if (goal) [px, py] = gridToWorldAt(goal[0] + 0.5, goal[1] + 0.5, moonAt(game.time + (p ? p.T : 0)));
+    const L = Math.hypot(px - sx, py - sy);
+    if (L < 1) return null;
+    const dx = (px - sx) / L, dy = (py - sy) / L;
+    p = { dx, dy, d1: rimExit(sx, sy, dx, dy), L, x: px, y: py };
+    p.T = shotTime(p, L);
+  }
+  return p;
+}
+// which of your silos on your world could fire at (tx, ty) out in space: those whose line to it leaves through their
+// launch window (crosses the rim inside their range); the ready one that's nearest the rim first
+function spaceWeapon(tx, ty, kind, goal) {
+  const all = silosOf(kind).filter(b => !onMoon(b.i)).map(b => {
+    const [sx, sy] = tileCenter(b.i), Wp = weaponOf(b), p = planSpace(sx, sy, tx, ty, goal);
+    return { b, Wp, p, sx, sy, d: p ? p.L : 0 };
+  }).filter(o => o.p);
+  const inR = all.filter(o => o.p.d1 <= o.Wp.range).sort((p, q) => p.p.d1 - q.p.d1);
+  return { all, inR, ready: preferStocked(inR.filter(o => (o.b.ready || 0) <= game.time)) };
+}
+function spaceWhy(kind) {
+  const name = CFG.buildings[AIMED[kind]].name.toLowerCase(), mine = silosOf(kind).filter(b => !onMoon(b.i));
+  if (!mine.length) return `Build a ${name} on Earth first`;
+  if (!mine.some(launchWindow)) return `No launch window: a ${name} can fire into space only if its ${CFG.weapons[kind].range}-tile range reaches the edge of the world. Build one nearer the rim`;
+  return `Outside the launch window: a ${name} fires into space only through the stretch of rim inside its range ring`;
+}
+// fire at (tx, ty) out in space, or (goal) at a Moon tile, through a launch window
+function fireIntoSpace(tx, ty, kind, goal) {
+  if (!AIMED[kind]) return;
+  if (goal ? !(inb(goal[0], goal[1]) && onMoon(idx(goal[0], goal[1]))) : Math.hypot(tx - DISK.cx, ty - DISK.cy) <= DISK.R) return;
+  const r = spaceWeapon(tx, ty, kind, goal);
+  if (!r.inR.length) return toast(spaceWhy(kind));
+  if (!r.ready) return toast(`Reloading: ${Math.ceil(Math.min(...r.inR.map(o => o.b.ready)) - game.time)}s`);
+  const { b, Wp, p, sx, sy } = r.ready, C = countryAt(b.i), price = shotCost(Wp, b.i);
+  if (missingFor(price, C)) return askFor(C, price, Wp.name.toLowerCase(), [sx, sy]);
+  for (const [k, n] of Object.entries(price)) C.res[k] -= n;
+  b.rd = Wp.reload / (CFG.buildings[b.type].use ? Math.max(0.25, C.sat) : 1);
+  b.ready = game.time + b.rd; b.shots = (b.shots || 0) + 1;
+  b.aim = [sx + p.dx * 10, sy + p.dy * 10]; b.fire = game.time;
+  const w = CFG.buildings[b.type].weapon, pid = owner[b.i] - 1;
+  game.ssN = (game.ssN || 0) + 1;
+  const m = { n: game.ssN, w, ai: -1, player: pid, x0: sx, y0: sy, dx: p.dx, dy: p.dy, d1: p.d1, age: 0, s: 0, goal: goal ? [goal[0], goal[1], p.L] : null };
+  (game.spaceShots || (game.spaceShots = [])).push(m);
+  const nuke = w === 'nuke', big = nuke ? 24 : 12, seed = (sx * 31 + sy * 17 + game.time * 7) | 0;
+  for (let j = 0; j < big; j++) {                  // the launch billow, as for any silo shot
+    const a = hash2(seed, j, 71) * Math.PI * 2, v = 0.9 * (0.4 + hash2(seed, j, 72));
+    addSmoke(sx, sy, 0, 0, true, { vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7, life: 3, size: 1.8, rise: 4 });
+  }
+  const wn = Wp.name, secs = Math.round(p.T);
+  toast(goal ? `${wn} fired into space from ${C.short}: it hits the Moon in ${secs} s` : `${wn} fired into space from ${C.short}: it flies on in a straight line until it hits something`,
+    { alert: nuke, at: [sx, sy] });
+  if (goal) {
+    const v = owner[idx(goal[0], goal[1])] - 1;
+    if (v >= 0 && v !== pid) tell(v, `A ${wn.toLowerCase()} fired from Earth is flying at your Moon colony: it lands in ${secs} s!`, { alert: true });
+  }
+  if (PID === ME) spaceFired(m);
+}
+// where a straight stretch (from ax, ay along dx, dy for len tiles) first comes within r of (cx, cy), or null
+function segEnter(ax, ay, dx, dy, len, cx, cy, r) {
+  const ox = ax - cx, oy = ay - cy, b = ox * dx + oy * dy, c = ox * ox + oy * oy - r * r;
+  if (c <= 0) return 0;
+  if (b > 0) return null;
+  const disc = b * b - c;
+  if (disc < 0) return null;
+  const u = -b - Math.sqrt(disc);
+  return u <= len ? u : null;
+}
+function stepSpaceShots(dt) {
+  const list = game.spaceShots || (game.spaceShots = []);
+  if (!list.length) return;
+  for (const m of list) {
+    if (m.done) continue;
+    const s0 = m.s;
+    m.age += dt; m.s = shotDist(m, m.age);
+    if (m.age > SSC().life) { m.done = true; continue; }   // long gone into deep space
+    if (m.goal && m.s >= m.goal[2]) { shotLands(m, m.goal[0], m.goal[1]); continue; }
+    if (m.s <= m.d1) continue;                     // still climbing out over your world
+    const a = Math.max(s0, m.d1), ax = m.x0 + m.dx * a, ay = m.y0 + m.dy * a, hit = spaceHit(m, ax, ay, m.s - a);
+    if (hit) hit.fn(ax + m.dx * hit.u, ay + m.dy * hit.u);
+  }
+  game.spaceShots = list.filter(m => !m.done);
+}
+// the first thing a shot meets on this step's stretch of its line. Its own player's things, and a truce partner's,
+// it passes by. Aimed at a Moon tile it flies over the Moon to that tile (it comes down there, like any silo shot).
+function spaceHit(m, ax, ay, len) {
+  let best = null;
+  const shooter = m.player, reach = SSC().reach[m.w] || 4;
+  const spare = pid => pid === shooter || inTruce('p' + shooter, 'p' + pid);
+  const near = (cx, cy, r, fn) => {
+    const u = segEnter(ax, ay, m.dx, m.dy, len, cx, cy, r);
+    if (u != null && (!best || u < best.u)) best = { u, fn };
+  };
+  for (const f of game.flights) {
+    if (f.done || f.over || f.landed || spare(f.player ?? 0)) continue;   // (over a world it's that world's business)
+    near(f.x, f.y, reach + (f.ship ? 3 : 1), (x, y) => shotHitsFlight(m, f, x, y));
+  }
+  for (const st of game.orbitals) if (!spare(stationPlayer(st))) near(st.x, st.y, reach + 2, (x, y) => shotHitsStation(m, st, x, y));
+  if (!m.goal) { const M = moonAt(game.time); near(M.x, M.y, MOON.r, (x, y) => shotHitsMoon(m, x, y, M)); }
+  for (const b of Object.values(BODY)) { const [bx, by] = genericPos(b); near(bx, by, b.r, (x, y) => shotHitsBody(m, x, y, b.name)); }
+  { const [vx, vy] = vulcanPos(); near(vx, vy, VULCAN.r, (x, y) => shotHitsBody(m, x, y, 'Vulcan')); }
+  { const [sx, sy] = sunPos(); near(sx, sy, SUN.r, (x, y) => shotHitsBody(m, x, y, 'the Sun', true)); }
+  return best;
+}
+const ssWord = m => CFG.weapons[m.w].name.toLowerCase();
+function spaceBurst(m, x, y, R) {
+  game.blasts.push({ x, y, t: 0, R: R || (m.w === 'nuke' ? 9 : 3), life: m.w === 'nuke' ? 2 : 1.1, big: true, air: true, seed: (x * 31 + y * 17) | 0 });
+}
+function shotHitsFlight(m, f, x, y) {
+  m.done = true;
+  spaceBurst(m, x, y);
+  const who = f.player ?? 0;
+  if (f.ship) {
+    const was = boomQ; boomQ = [];
+    try { shipHit(f, m.w); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
+    tell(m.player, `Your ${ssWord(m)} hit Warship ${f.sn} out in space!`);
+    return;
+  }
+  endFlight(f);                                    // a rocket: blown apart
+  floatSpace(x, y - 5, 'ROCKET DESTROYED', '#ff7a6b');
+  tell(m.player, `Your ${ssWord(m)} hit ${vName(f).toLowerCase()} out in space: it's destroyed.`);
+  if (who !== m.player) tell(who, `${vName(f)} was destroyed by ${playerName(m.player)}'s ${ssWord(m)} out in space.`, { alert: true });
+}
+function shotHitsStation(m, st, x, y) {
+  m.done = true;
+  spaceBurst(m, x, y, m.w === 'nuke' ? 12 : 6);
+  game.orbitals = game.orbitals.filter(o => o !== st);
+  for (const b of game.buildings) if (b.type === 'pad' && b.supply === st.n) delete b.supply;
+  if (inspected === st) inspect(null);
+  floatSpace(x, y - 6, `STATION ${st.n} DESTROYED`, '#ff7a6b');
+  const who = stationPlayer(st);
+  tell(m.player, `Your ${ssWord(m)} destroyed Space Station ${st.n}.`);
+  if (who !== m.player) tell(who, `Space Station ${st.n} was destroyed by ${playerName(m.player)}'s ${ssWord(m)}${st.people ? `, with ${fmtNum(st.people)} people on board` : ''}.`, { alert: true });
+}
+// it flew into the Moon (not aimed at it): it comes down on the tile where it went in, a little inside the edge
+function shotHitsMoon(m, x, y, M) {
+  const dx = x - M.x, dy = y - M.y, d = Math.hypot(dx, dy) || 1, k = Math.max(0, d - 2) / d;
+  const lx = dx * k, ly = dy * k;
+  shotLands(m, Math.floor(moonGridX + lx * M.c + ly * M.s), Math.floor(moonGridY - lx * M.s + ly * M.c));
+}
+// it comes down on a Moon tile: the Moon's air defense gets its chance at a missile, then it goes off like any shot there
+function shotLands(m, gx, gy) {
+  m.done = true;
+  if (!inb(gx, gy) || !onMoon(idx(gx, gy))) return;
+  const shot = { x0: m.x0, y0: m.y0, x1: gx + 0.5, y1: gy + 0.5, t: 1, dur: 1, w: m.w, ai: m.ai, player: m.player };
+  tryIntercept(shot);
+  if (shot.done) return;
+  explode(gx + 0.5, gy + 0.5, shot);
+}
+function shotHitsBody(m, x, y, name, sun) {
+  m.done = true;
+  spaceBurst(m, x, y, m.w === 'nuke' ? 14 : 6);
+  floatSpace(x, y - 8, sun ? 'BURNED UP' : 'IMPACT', '#ffb347');
+  tell(m.player, sun ? `Your ${ssWord(m)} flew into the Sun and burned up.` : `Your ${ssWord(m)} crashed into ${name}.`);
 }
 // ---------- the pilot's side: aiming and holding the laser ----------
 function toggleLaser() {
@@ -6953,6 +7159,7 @@ function tick(dt) {
   for (const tr of game.tracers) tr.t += dt / 0.5;
   game.tracers = game.tracers.filter(tr => tr.t < 1);
   game.missiles = game.missiles.filter(m => !m.done);
+  stepSpaceShots(dt);
   for (const b of game.blasts) b.t += dt / b.life;
   game.blasts = game.blasts.filter(b => b.t < 1);
   for (const sc of game.scorch) sc.t += dt / 45;
@@ -7168,6 +7375,7 @@ function saveGame() {
       links: game.links.map(L => ({ kind: L.kind, a: L.a, b: L.b, path: L.path, t: L.t, dir: L.dir, cargo: L.cargo || null, to: L.to ?? -1, out: L.out || null, wait: L.wait })),
       routes: game.routes,
       missiles: game.missiles.filter(m => !m.done),
+      spaceShots: (game.spaceShots || []).filter(m => !m.done), ssN: game.ssN || 0,
       bridges: game.bridges.map(br => [br.s, br.b, br.len, br.tiles]),
       rockets: game.buildings.filter(b => b.type === 'pad' && (b.rocket || b.paused)).map(b => [b.i, b.rocket ? b.rocket.iron : -1, b.rocket ? b.rocket.fuel : 0, b.paused ? 1 : 0]),
       flights: game.flights.filter(f => !f.done).map(f => [f.x, f.y, f.vx, f.vy, f.a, f.fuel, f.landed ? 1 : 0, f.everOrbit ? 1 : 0, f.n, f.throttle, f.pad ?? null, f.home ?? null,
@@ -7259,6 +7467,7 @@ function loadGame(sv) {
   }
   game.links = sv.links;
   game.missiles = Array.isArray(sv.missiles) ? sv.missiles : [];   // shots still in the air (saves from before: none)
+  game.spaceShots = Array.isArray(sv.spaceShots) ? sv.spaceShots : []; game.ssN = sv.ssN || 0;
   for (const m of game.missiles) if (m.ship != null) rocketCount = Math.max(rocketCount, m.ship);   // (its target ship may be gone)
   game.routes = Array.isArray(sv.routes) ? sv.routes : [];
   clearBridges();
@@ -7379,6 +7588,160 @@ function setAiming(on, kind = 'missile') {
   }
   updateLaunchPad();
 }
+// ---------- aiming out of the world (this screen only) ----------
+// what a point on the screen aims at: { x, y } a tile of your world's map, { x, y, moon } a Moon tile, or
+// { x, y, sp } a point out in space (world coordinates); null for nothing to aim at
+function aimAt(sx, sy) {
+  const p = toWorld(sx, sy);
+  if (p[1] < 1e5) {
+    const x = Math.floor(p[0]), y = Math.floor(p[1]);
+    if (inb(x, y) && onMoon(idx(x, y))) return { x, y, moon: true };   // (locked onto the Moon: its tile)
+    if (Math.hypot(p[0] - DISK.cx, p[1] - DISK.cy) <= DISK.R) return inb(x, y) ? { x, y } : null;
+  }
+  const [wx, wy] = toWorldRaw(sx, sy), F = viewMoonFrame(), dx = wx - F.x, dy = wy - F.y;
+  if (Math.hypot(dx, dy) <= MOON.r) return { x: Math.floor(moonGridX + dx * F.c + dy * F.s), y: Math.floor(moonGridY - dx * F.s + dy * F.c), moon: true };
+  if (Math.hypot(wx - DISK.cx, wy - DISK.cy) > DISK.R) return { x: wx, y: wy, sp: true };
+  return null;
+}
+// an aim that has to go out through a launch window: a point in space, or a Moon tile none of your Moon silos reaches
+function spaceTarget(A, kind) {
+  if (!A) return null;
+  if (A.sp) return { tx: A.x, ty: A.y, goal: null, A };
+  if (A.moon && !pickWeapon(A.x, A.y, kind).inR.length) { const [wx, wy] = moonToWorld(A.x + 0.5, A.y + 0.5); return { tx: wx, ty: wy, goal: [A.x, A.y], A }; }
+  return null;
+}
+const fireCmd = (A, kind) => A.sp ? { t: 'fire', x: Math.round(A.x * 10) / 10, y: Math.round(A.y * 10) / 10, w: kind, sp: 1 } : { t: 'fire', x: A.x, y: A.y, w: kind };
+// can it fire there, and what to say (the Fire button's line, the mouse's card)
+function spaceState(T, kind) {
+  const nuke = kind === 'nuke', word = nuke ? 'Nuke' : 'Fire', what = nuke ? 'a nuclear bomb' : 'a missile';
+  const r = spaceWeapon(T.tx, T.ty, kind, T.goal), base = { c: T.A, space: T.A, T, r };
+  if (!r.inR.length) return { ...base, ok: false, inR: false, msg: spaceWhy(kind), btn: 'No window' };
+  if (T.goal) { const partner = truceInBlast(T.goal[0], T.goal[1], kind, 'p' + ME); if (partner) return { ...base, ok: false, inR: false, msg: `Truce with ${sideName(partner)}: break it first to attack`, btn: 'Truce' }; }
+  const o = r.ready || r.inR[0], C = countryAt(o.b.i), cost = Object.entries(shotCost(o.Wp, o.b.i));
+  const n = C ? Math.min(...cost.map(([k, v]) => Math.floor((C.res[k] || 0) / v))) : 0;
+  if (!n) { const [k] = cost.find(([k, v]) => !C || (C.res[k] || 0) < v); return { ...base, o, ok: false, inR: true, msg: `Not enough ${k}: ${what} costs ${cost.map(([k, v]) => v + ' ' + k).join(' + ')}`, btn: word }; }
+  if (!r.ready) return { ...base, o, ok: false, inR: true, msg: `Reloading: ${Math.ceil(Math.min(...r.inR.map(q => q.b.ready)) - game.time)} s`, btn: 'Reloading' };
+  return { ...base, o, ok: true, inR: true, msg: T.goal ? `Out through the launch window · hits the Moon in ${Math.round(o.p.T)} s` : 'Out through the launch window · flies on into space', btn: word };
+}
+// your launch windows while you aim: the stretch of rim each silo can fire through, and the fan of ways out of it
+function drawLaunchWindows(z) {
+  const kind = aimKindNow(), far = 3 * Math.max(cw, ch) / z, nuke = kind === 'nuke';
+  for (const b of silosOf(kind)) {
+    if (onMoon(b.i)) continue;
+    const L = launchWindow(b);
+    if (!L) continue;
+    const n = 28, rim = [], out = [];
+    for (let j = 0; j <= n; j++) {
+      const a = L.a0 + (L.a1 - L.a0) * j / n, px = DISK.cx + Math.cos(a) * DISK.R, py = DISK.cy + Math.sin(a) * DISK.R;
+      const dx = px - L.sx, dy = py - L.sy, d = Math.hypot(dx, dy) || 1;
+      rim.push(toScreenRaw(px, py)); out.push(toScreenRaw(L.sx + dx / d * far, L.sy + dy / d * far));
+    }
+    ctx.beginPath(); rim.forEach(([x, y], j) => j ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    for (let j = n; j >= 0; j--) ctx.lineTo(out[j][0], out[j][1]);
+    ctx.closePath(); ctx.fillStyle = nuke ? 'rgba(242,193,78,0.07)' : 'rgba(255,140,90,0.07)'; ctx.fill();
+    ctx.setLineDash([6, 8]); ctx.lineWidth = 1.5; ctx.strokeStyle = nuke ? 'rgba(242,193,78,0.5)' : 'rgba(255,140,90,0.5)';
+    ctx.beginPath(); ctx.moveTo(rim[0][0], rim[0][1]); ctx.lineTo(out[0][0], out[0][1]); ctx.moveTo(rim[n][0], rim[n][1]); ctx.lineTo(out[n][0], out[n][1]); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath(); rim.forEach(([x, y], j) => j ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+    ctx.lineWidth = 4; ctx.strokeStyle = nuke ? '#f2c14e' : '#ff8a5a'; ctx.stroke();
+    ctx.lineCap = 'butt';
+    const [mx, my] = rim[n >> 1];
+    if (mx > -50 && my > -50 && mx < cw + 50 && my < ch + 50) {
+      const [ox, oy] = out[n >> 1], d = Math.hypot(ox - mx, oy - my) || 1;
+      pill(mx + (ox - mx) / d * 26, my + (oy - my) / d * 26, 'Launch window', { fg: nuke ? '#f2c14e' : '#ffb08a', size: 11 });
+    }
+  }
+}
+// the way a shot out of the world would go: from the silo out through its window to the aim and on; a Moon tile's
+// future spot (where the Moon will be when it gets there); grey and crossed out where it can't go
+function drawSpaceAim(st, z, mx, my) {
+  const o = st.o, kind = aimKindNow(), nuke = kind === 'nuke', col = st.ok ? (nuke ? '#f2c14e' : '#ff5a44') : 'rgba(205,205,205,0.75)';
+  if (o) {
+    const p = o.p, [ax, ay] = toScreenRaw(o.sx, o.sy), [ex, ey] = toScreenRaw(o.sx + p.dx * p.d1, o.sy + p.dy * p.d1);
+    const [tx, ty] = toScreenRaw(p.x, p.y), beyond = Math.max(p.L * 0.25, 1.5 * Math.max(cw, ch) / z);
+    const [fx, fy] = toScreenRaw(p.x + p.dx * beyond, p.y + p.dy * beyond);
+    ctx.lineCap = 'round';
+    ctx.setLineDash([4, 6]); ctx.lineWidth = 2; ctx.strokeStyle = col;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.setLineDash([]); ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.setLineDash([2, 10]); ctx.lineWidth = 1.5; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(fx, fy); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.setLineDash([]); ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.arc(ex, ey, 5, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
+    if (st.T.goal) {                               // the Moon when the shot gets there, and the spot on it
+      const M = moonAt(game.time + p.T), [gx, gy] = toScreenRaw(M.x, M.y), rr = MOON.r * z;
+      ctx.setLineDash([5, 7]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(220,228,240,0.6)';
+      ctx.beginPath(); ctx.arc(gx, gy, Math.max(rr, 6), 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      if (nuke) drawHazardTarget(tx, ty, z, st.ok);
+      else { const r = Math.max(9, (CFG.weapons.missile.radius + 0.5) * z); ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(tx, ty, r, 0, Math.PI * 2); ctx.stroke(); }
+      if (mx != null) { ctx.setLineDash([2, 5]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(220,228,240,0.7)'; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([]); }
+      pill(tx, ty - Math.max(18, (nuke ? CFG.weapons.nuke.radius : 4) * z) - 12, `Moon here in ${Math.round(p.T)} s`, { fg: '#dfe4ee', size: 11 });
+    }
+  } else if (mx != null && st.r && st.r.all.length) {   // no window that way: from the nearest silo, crossed out
+    const q = st.r.all.slice().sort((a, b) => a.p.d1 - b.p.d1)[0], [ax, ay] = toScreenRaw(q.sx, q.sy);
+    ctx.setLineDash([3, 7]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(205,205,205,0.55)';
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(mx, my); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (mx != null && !st.ok) {                      // not here: an X at the aim
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,90,70,0.9)'; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(mx - 9, my - 9); ctx.lineTo(mx + 9, my + 9); ctx.moveTo(mx + 9, my - 9); ctx.lineTo(mx - 9, my + 9); ctx.stroke();
+    ctx.lineCap = 'butt';
+  } else if (mx != null && !st.T.goal) {           // a point in open space: a crosshair there
+    const r = 10; ctx.lineWidth = 2; ctx.strokeStyle = col;
+    ctx.beginPath(); ctx.arc(mx, my, r, 0, Math.PI * 2); ctx.moveTo(mx - r - 6, my); ctx.lineTo(mx + r + 6, my); ctx.moveTo(mx, my - r - 6); ctx.lineTo(mx, my + r + 6); ctx.stroke();
+  }
+}
+// the shots flying out of the world: a bright head (a flame while it burns) and a fading streak behind it; for
+// yours, and for any nuke, the spot on the Moon it's coming down on
+function drawSpaceShots(z) {
+  const list = game.spaceShots;
+  if (!list || !list.length) return;
+  for (const m of list) {
+    if (m.done) continue;
+    const age = m.age + lead, d = shotDist(m, age), nuke = m.w === 'nuke';
+    const [x, y] = toScreenRaw(m.x0 + m.dx * d, m.y0 + m.dy * d);
+    const back = Math.max(0, d - Math.max(30, 220 / z)), [bx, by] = toScreenRaw(m.x0 + m.dx * back, m.y0 + m.dy * back);
+    if (m.goal && (nuke || shotPlayer(m) === ME)) {
+      const [gx, gy] = toScreen(m.goal[0] + 0.5, m.goal[1] + 0.5);
+      if (nuke) drawHazardTarget(gx, gy, z, true);
+      else { const r = Math.max(9, (CFG.weapons.missile.radius + 0.5) * z * 0.8); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,90,70,0.85)'; ctx.beginPath(); ctx.arc(gx, gy, r, 0, Math.PI * 2); ctx.stroke(); }
+    }
+    if (Math.max(x, bx) < -40 || Math.min(x, bx) > cw + 40 || Math.max(y, by) < -40 || Math.min(y, by) > ch + 40) continue;
+    const g = ctx.createLinearGradient(bx, by, x, y);
+    g.addColorStop(0, 'rgba(255,190,130,0)'); g.addColorStop(1, nuke ? 'rgba(255,214,110,0.9)' : 'rgba(255,160,110,0.85)');
+    ctx.lineCap = 'round'; ctx.strokeStyle = g; ctx.lineWidth = nuke ? 3.5 : 2.5;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(x, y); ctx.stroke(); ctx.lineCap = 'butt';
+    const k = clamp(z / 4, 1, 2.5), fl = shotBurning(m, age) ? (nuke ? 16 : 12) * k : 0;
+    if (fl) {
+      const gl = ctx.createRadialGradient(x, y, 0, x, y, fl);
+      gl.addColorStop(0, 'rgba(255,240,200,0.95)'); gl.addColorStop(0.35, 'rgba(255,170,70,0.6)'); gl.addColorStop(1, 'rgba(255,90,30,0)');
+      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, y, fl, 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.beginPath(); ctx.arc(x, y, (nuke ? 3.5 : 2.6) * k, 0, Math.PI * 2); ctx.fillStyle = nuke ? '#f2c14e' : '#ffd9c2'; ctx.fill();
+    ctx.lineWidth = 1.2; ctx.strokeStyle = '#2a1f1a'; ctx.stroke();
+  }
+}
+// a shot out in space under a screen point (a click on it follows it with the camera)
+function spaceShotAt(x, y) {
+  for (const m of game.spaceShots || []) {
+    if (m.done) continue;
+    const [sx, sy] = toScreenRaw(...shotXY(m, m.age + lead));
+    if (Math.hypot(sx - x, sy - y) < 22) return m;
+  }
+  return null;
+}
+function followShot(m) {
+  rideWith(m);
+  toast(say(`Following your ${ssWord(m)}: click anywhere else, pan, or press Esc to let go`, `Following your ${ssWord(m)}: tap anywhere else or pan to let go`));
+}
+// you just fired one into space: a nuclear bomb is the end of the aiming, and the camera goes with it
+function spaceFired(m) {
+  if (m.w !== 'nuke') return;
+  setAiming(false);
+  followShot(m);
+}
 // Missiles aim from the middle of the screen: the crosshair stays put, you drag the map under it and press the
 // red Fire button (or Space / Enter). Each launch goes through the same shared 'fire' command as a click did.
 // The marks on the spots your missiles are flying to are drawn on your screen only (see drawMyTargets).
@@ -7400,6 +7763,8 @@ function launchState() {
   const kind = aimKindNow(), nuke = kind === 'nuke', word = nuke ? 'Nuke' : 'Fire', what = nuke ? 'a nuclear bomb' : 'a missile';
   const c = aimCentre(), sh = nuke ? null : shipAt(...aimScreen(), 1.6);
   if (sh) return { c, ok: true, inR: true, msg: `Warship ${sh.sn} in the crosshair: Fire leads it`, btn: 'Fire', ship: sh };
+  const T = spaceTarget(aimAt(...aimScreen()), kind);
+  if (T) return spaceState(T, kind);                // out of the world, through a launch window
   if (!inb(c.x, c.y)) return { c, ok: false, inR: false, msg: 'Off the map', btn: word };
   const partner = truceInBlast(c.x, c.y, kind, 'p' + ME);
   if (partner) return { c, ok: false, inR: false, msg: `Truce with ${sideName(partner)}: break it first to attack`, btn: 'Truce' };
@@ -7419,6 +7784,7 @@ function launchAim() {
   b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit');
   if (!s.inR) return toast(s.msg);
   if (s.ship) return act({ t: 'fire', ship: s.ship.n, w: 'missile' });
+  if (s.space) return act(fireCmd(s.space, aimKindNow()));
   act({ t: 'fire', x: s.c.x, y: s.c.y, w: aimKindNow() });   // the silo's own checks say why if it can't fire
 }
 function updateLaunchPad() {
@@ -7468,7 +7834,8 @@ const stockedSilo = b => !missingFor(shotCost(weaponOf(b), b.i), countryAt(b.i))
 const preferStocked = loaded => loaded.find(o => stockedSilo(o.b)) || loaded[0];
 // which of your weapons would fire at a spot: the lightest one in range that's loaded (and stocked, if one is)
 function pickWeapon(tx, ty, kind) {
-  const inR = silosOf(kind).map(b => ({ b, Wp: weaponOf(b), d: tileDist(b.i, tx, ty) })).filter(o => o.d <= o.Wp.range)
+  const tm = inb(tx, ty) && onMoon(idx(tx, ty));   // (a silo only reaches spots on its own world: the Moon's grid sits right below yours)
+  const inR = silosOf(kind).filter(b => onMoon(b.i) === tm).map(b => ({ b, Wp: weaponOf(b), d: tileDist(b.i, tx, ty) })).filter(o => o.d <= o.Wp.range)
     .sort((p, q) => p.Wp.range - q.Wp.range || p.d - q.d);
   return { inR, ready: preferStocked(inR.filter(o => (o.b.ready || 0) <= game.time)) };
 }
@@ -7646,9 +8013,12 @@ function addSmoke(x, y, s, H, big, o = {}) {
 }
 function fireMissile(tx, ty, kind = 'missile') {
   if (!AIMED[kind]) return;
+  tx = Math.floor(+tx); ty = Math.floor(+ty);
+  if (!inb(tx, ty)) return;
   const partner = truceInBlast(tx, ty, kind, 'p' + PID);
   if (partner) return toast(`You have a truce with ${sideName(partner)}: break it first to attack`);
   const { inR, ready } = pickWeapon(tx, ty, kind);
+  if (!inR.length && onMoon(idx(tx, ty))) return fireIntoSpace(tx, ty, kind, [tx, ty]);   // (from your world: out through a launch window)
   if (!inR.length) return toast(`Out of range: ${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles`);
   if (!ready) return toast(`Reloading: ${Math.ceil(Math.min(...inR.map(o => o.b.ready)) - game.time)}s`);
   const s = ready.b, Wp = ready.Wp, C = countryAt(s.i), price = shotCost(Wp, s.i), miss = missingFor(price, C);
@@ -10197,6 +10567,7 @@ function render() {
   drawRings(z);
   drawSettlementHover(z);
   drawMissiles(z);
+  drawSpaceShots(z);
   drawSelection(z);
   drawDiskLabel(z);
 
@@ -13067,7 +13438,9 @@ function applyAs(pid, cmd) {
       case 'push': return startPush(cmd.x, cmd.y, clamp(+cmd.pct || 25, 1, 100));
       case 'halt': return haltPushes();
       case 'cheat': return cheatAs(PID, cmd);
-      case 'fire': return cmd.ship != null ? fireAtShip(+cmd.ship, cmd.w === 'nuke' ? 'nuke' : 'missile') : fireMissile(cmd.x, cmd.y, cmd.w === 'nuke' ? 'nuke' : 'missile');
+      case 'fire': return cmd.ship != null ? fireAtShip(+cmd.ship, cmd.w === 'nuke' ? 'nuke' : 'missile')
+        : cmd.sp ? (Number.isFinite(+cmd.x) && Number.isFinite(+cmd.y) ? fireIntoSpace(+cmd.x, +cmd.y, cmd.w === 'nuke' ? 'nuke' : 'missile', null) : undefined)
+        : fireMissile(cmd.x, cmd.y, cmd.w === 'nuke' ? 'nuke' : 'missile');
       case 'laser': return laserCmd(cmd);
       case 'paste': return pasteAt(cmd.x, cmd.y, cmd.items);
       case 'upgrade': return own && b.type === 'settlement' ? upgradeCity(b) : own && b.type === 'turret' ? upgradeTurret(b) : undefined;
@@ -13144,8 +13517,9 @@ function clickAt(btn, x, y) {
   // a plain click on any body (or your world from far out) locks onto it
   if (btn === 0 && centreAim()) return;           // aiming a missile: drag the map, press Fire
   if (btn === 0 && game.aiming) { const sh = shipAt(x, y); if (sh) { act({ t: 'fire', ship: sh.n, w: game.aimKind || 'missile' }); return; } }
-  if (btn === 0 && game.aiming) { const t = hoverTile(); if (t) act({ t: 'fire', x: t.x, y: t.y, w: game.aimKind || 'missile' }); return; }
+  if (btn === 0 && game.aiming) { const A = aimAt(x, y); if (A) act(fireCmd(A, game.aimKind || 'missile')); return; }   // (a spot past the rim: out through a launch window)
   if (btn === 2 && game.aiming) { setAiming(false); return; }
+  if (btn === 0 && !game.tool && !game.flying) { const ss = spaceShotAt(x, y); if (ss) { if (!camRide || camRide.o !== ss) followShot(ss); return; } }
   if (camRide && !game.flying && pickAt(x, y) !== camRide.o) camRide = null;   // a click anywhere else lets go of a station
   if (btn === 0 && !game.tool) {
     const fl = pickAt(x, y);
@@ -13262,8 +13636,8 @@ window.addEventListener('keydown', e => {
   else if ((k === ' ' || k === 'enter') && centreAim() && !game.driving && !game.flying) { e.preventDefault(); if (!e.repeat) launchAim(); }
   else if ((k === ' ' || k === 'enter') && !TOUCH && game.aiming && (game.aimKind || 'missile') === 'missile' && !game.driving && !game.flying) {
     e.preventDefault();                            // computers: Space fires a missile at the spot under the mouse
-    const t = mouse.in ? hoverTile() : null;
-    if (!e.repeat && t) act({ t: 'fire', x: t.x, y: t.y, w: 'missile' });
+    const A = mouse.in ? aimAt(mouse.x, mouse.y) : null;
+    if (!e.repeat && A) act(fireCmd(A, 'missile'));
   }
   if (k === ' ' && game.driving) { e.preventDefault(); if (!e.repeat) act({ t: 'settle', id: game.driving.id }); }
   if (k === 'x' && !e.repeat) nextVehicle();
@@ -13790,12 +14164,12 @@ function toggleMapView() {
 // where it's drawn, so it holds still in the middle of the view the way a planet does when you lock onto it.
 // `ox, oy` is the gap when the ride starts; it closes smoothly instead of jumping.
 let camRide = null;
-const rideOn = o => o === game.flying || (kindOf(o) === 'orbital' && game.orbitals.includes(o));
+const rideOn = o => o === game.flying || (kindOf(o) === 'orbital' && game.orbitals.includes(o)) || (o.d1 != null && !o.done && (game.spaceShots || []).includes(o));
 function rideWith(o) {
   const [x, y] = ridePos(o);
   camRide = { o, ox: cam.x - x, oy: cam.y - y };
 }
-const ridePos = o => kindOf(o) === 'orbital' ? shownOrbit(o) : shownFlight(o);
+const ridePos = o => o.d1 != null ? shotXY(o, o.age + lead) : kindOf(o) === 'orbital' ? shownOrbit(o) : shownFlight(o);
 // Coming down over the ground, the camera backs out (never in) until the touchdown X is on screen with the rocket.
 function fitLanding(dt) {
   const fp = flyPred, f = game.flying;
@@ -14788,6 +15162,22 @@ function setTooltip(tip, html) {
 }
 function updateHoverTip() {
   const tip = $('tooltip');
+  if (mouse.in && game.aiming && !centreAim()) {   // aiming past the rim: out through a launch window
+    const kind = aimKindNow(), T = spaceTarget(aimAt(mouse.x, mouse.y), kind);
+    if (T) {
+      const st = spaceState(T, kind), o = st.o, cost = o ? Object.entries(shotCost(o.Wp, o.b.i)).map(([r, n]) => `${n} ${r}`).join(' · ') : '';
+      setTooltip(tip, `<div class="t">${kind === 'nuke' ? 'Nuclear bomb' : 'Missile'} into space${st.ok ? ': click' : ''}</div>
+        <div class="${st.ok ? 'g' : 'r'}">${st.msg}</div>
+        ${T.goal ? '<div class="d">It flies to where that spot of the Moon will be when it gets there</div>' : '<div class="d">It burns out past the rim, then coasts on in a straight line, hitting whatever it meets: the Moon, stations, rockets, warships</div>'}
+        ${o ? `<div class="d">Cost: ${cost}</div>` : ''}
+        <div class="d">You can only fire through a launch window: the stretch of rim inside a silo's range</div>`);
+      tip.classList.toggle('bad', !st.ok);
+      tip.style.display = 'block';
+      tip.style.left = Math.min(mouse.x + 18, cw - 290) + 'px';
+      tip.style.top = Math.min(mouse.y + 18, ch - 120) + 'px';
+      return;
+    }
+  }
   if (mouse.in) {
     const [wx, wy] = toWorld(mouse.x, mouse.y);
     const body = bodyUnder(wx, wy);
@@ -15059,7 +15449,10 @@ function drawMissiles(z) {
     const byKind = {};
     for (const b of silosOf()) { const kind = CFG.buildings[b.type].weapon; (byKind[kind] = byKind[kind] || []).push(ring(b, CFG.weapons[kind].range)); }
     for (const kind in byKind) unionRings(byKind[kind], { color: WEAPON_RING[kind], dash: kind === 'shell' ? [4, 5] : [8, 6], width: 2, fill: 'rgba(255,122,107,0.05)' });
-    if (centreAim() && aimKindNow() === 'nuke') { const s = launchState(), [x, y] = aimScreen(); drawHazardTarget(x, y, z, s.ok); }
+    drawLaunchWindows(z);
+    const cs = centreAim() ? launchState() : null;
+    if (cs && cs.space) drawSpaceAim(cs, z, null, null);
+    if (centreAim() && aimKindNow() === 'nuke') { const s = cs, [x, y] = aimScreen(); drawHazardTarget(x, y, z, s.ok); }
     else if (centreAim()) {                        // a crosshair fixed in the middle of the screen, turning slowly
       const s = launchState(), [x, y] = aimScreen(), r = Math.max(14, (CFG.weapons.missile.radius + 0.5) * z), col = s.ok ? '#ff4b3a' : 'rgba(210,210,210,0.8)', rot = performance.now() / 1600;
       ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
@@ -15069,7 +15462,9 @@ function drawMissiles(z) {
       ctx.moveTo(x, y - r - 16); ctx.lineTo(x, y - 6); ctx.moveTo(x, y + 6); ctx.lineTo(x, y + r + 16); ctx.stroke();
       ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill();
     }
-    const t = mouse.in && !centreAim() ? hoverTile() : null;
+    const A = mouse.in && !centreAim() ? aimAt(mouse.x, mouse.y) : null, ST = A && spaceTarget(A, aimKindNow());
+    if (ST) drawSpaceAim(spaceState(ST, aimKindNow()), z, mouse.x, mouse.y);
+    const t = A && !ST && inb(A.x, A.y) ? A : null;
     if (t) {
       const { inR, ready } = pickWeapon(t.x, t.y, game.aimKind || 'missile'), o = ready || inR[0];
       const [sx, sy] = toScreen(t.x + 0.5, t.y + 0.5), r = Math.max(8, ((o ? o.Wp.radius : 1.5) + 0.5) * z);
