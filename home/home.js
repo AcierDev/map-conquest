@@ -580,3 +580,17 @@ let lobbyUp = false, lobbyFailed = false;
   setTimeout(() => { lobbyUp = true; renderGames(); }, 6000);
 })();
 setInterval(renderGames, 2000);
+
+// ====================================================================== version, top right
+// Read from the game's own page (its game.js?v=N cache number), so it never needs a hand edit. The date is when that page
+// was last published. If anything fails, the label just stays hidden.
+fetch('prototype/index.html', { cache: 'no-cache' }).then(r => {
+  if (!r.ok) return;
+  const when = new Date(r.headers.get('Last-Modified') || NaN);
+  return r.text().then(html => {
+    const m = /game\.js\?v=(\d+)/.exec(html), el = document.getElementById('ver');
+    if (!m || !el) return;
+    el.textContent = 'v' + m[1] + (isNaN(when) ? '' : ' · ' + when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
+    el.hidden = false;
+  });
+}).catch(() => {});

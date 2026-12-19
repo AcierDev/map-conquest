@@ -10,6 +10,11 @@ button, input { font-family: inherit; }
 .ic.stone { background: radial-gradient(circle at 38% 35%, #d8d8de 0 18%, #9a9aa6 20% 62%, #0000 64%); }
 .ic.people { background: radial-gradient(circle at 50% 28%, #f0c79a 0 20%, #0000 22%), linear-gradient(#0000 50%, #4f8be0 50% 100%); border-radius: 6px 6px 2px 2px; }
 
+/* the game's version, top right; tap for the list of updates */
+#ver { position: fixed; z-index: 3; top: calc(6px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); padding: 3px 8px; border-radius: 8px;
+  font-size: 11px; font-weight: 700; color: rgba(255, 246, 228, 0.7); background: rgba(18, 16, 34, 0.45); text-decoration: none; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
+#ver:hover { color: #fff; background: rgba(18, 16, 34, 0.75); }
+
 /* the menu */
 #ui { position: fixed; z-index: 2; left: 50%; top: 5vh; transform: translateX(-50%); width: min(430px, calc(100vw - 24px)); display: flex; flex-direction: column; align-items: center; max-height: 92vh; }
 .logo { margin: 0; font: 900 clamp(40px, 9vw, 72px)/0.95 'Arial Black', 'Segoe UI Black', Impact, sans-serif; letter-spacing: 2px; text-align: center; color: var(--accent);
