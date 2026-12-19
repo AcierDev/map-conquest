@@ -5817,8 +5817,7 @@ function upgradeCity(b) {
   const lvl = cityLevel(b), step = upgradeStep(lvl, b.i), S = CFG.settlement;
   if (!step) return toast(`A ${levelName(lvl, b.i)} is as big as a city gets`);
   if (step.lock) return toast(step.lock);
-  const tight = Object.entries(step.cost).find(([r, n]) => n > storeOf(c, r));   // more than the country can hold: it could never arrive
-  if (tight) return toast(`${c.short} can hold only ${fmtNum(storeOf(c, tight[0]))} ${resWord(tight[0])}, and a ${levelName(lvl + 1, b.i)} takes ${fmtNum(tight[1])}: build a launch pad there (its depot holds more)`);
+  // (a price above what the country can store is fine: ordered goods are held for it beyond its storage, see heldOf)
   if (missingFor(step.cost, c)) return askFor(c, step.cost, `${levelName(lvl + 1, b.i)} upgrade`, tileCenter(b.i));   // the rest of the empire ships it in
   for (const [r, n] of Object.entries(step.cost)) c.res[r] -= n;
   noteSpend(c, step.cost);
