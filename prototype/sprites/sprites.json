@@ -4,4 +4,5 @@
  "wagon", "ship", "station", "stationHouse", "port", "portHouse", "burner", "solar", "drill", "turret", "turretBase", "turretGun", "mortar", "mortarBase",
  "mortarTube", "airdef", "airdefBase", "airdefTop", "rocket", "moonSettle1", "moonSettle2", "moonSettle3", "moonSettle4", "moonHouse", "moonHouseB", "moonHouseC",
  "moonHouse2", "moonHouse2B", "moonHouse3", "moonHouse3B", "moonRig", "moonStationHouse", "moonStation", "moonSettlement", "moonTruck", "moonSolar", "moonNuclear",
- "moonFusion", "moonMortar", "moonTurret", "moonAirdef", "moonSilo", "moonDrill", "extractor", "person", "bolt", "log", "fuel"]
+ "moonFusion", "moonMortar", "moonTurret", "moonAirdef", "moonSilo", "moonDrill", "extractor", "person", "bolt", "log", "fuel",
+ "ruin1", "ruin2", "ruin3", "ruin4", "moonRuin1", "moonRuin2", "moonRuin3", "moonRuin4", "ruinHouse", "ruinHouse2", "ruinHouse3", "moonRuinHouse"]

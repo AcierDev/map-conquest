@@ -51,13 +51,16 @@ const CFG = {
   // least `shellFloor` of it while it stands); at 0% it is destroyed, with everyone in it: see CFG.cityHp.
   // Each city also stores goods: `store` x the per-city amounts in CFG.storage.
   // People above a country's housing die off slowly (`shrink` = share of the excess per second).
+  // `hp`: a city's hit points at that level when healthy (a shell knocks off 5, a missile 20: see weapons' hpHit). So a
+  // Village falls to 3 missiles or 12 shells, a Town 5 / 20, a City 8 / 32, a Metropolis 12 / 48, a Megacity 17 / 68,
+  // a Megalopolis 24 / 96.
   settlement: { reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, unpowered: 300, shellFloor: 0.1,
-                levels: [{ name: 'Village', housing: 120, zone: 5, store: 1 },
-                         { name: 'Town', housing: 300, zone: 6, store: 2, cost: { wood: 100, stone: 100 }, moonCost: { stone: 100, iron: 100 } },
-                         { name: 'City', housing: 700, zone: 8, store: 4, cost: { stone: 300, iron: 80 } },
-                         { name: 'Metropolis', housing: 1600, zone: 10, store: 8, cost: { stone: 900, iron: 300 } },
-                         { name: 'Megacity', housing: 4000, zone: 12, store: 16, cost: { stone: 2500, iron: 1000 } },
-                         { name: 'Megalopolis', housing: 10000, zone: 14, store: 32, cost: { stone: 6000, iron: 2500 } }] },
+                levels: [{ name: 'Village', hp: 60, housing: 120, zone: 5, store: 1 },
+                         { name: 'Town', hp: 100, housing: 300, zone: 6, store: 2, cost: { wood: 100, stone: 100 }, moonCost: { stone: 100, iron: 100 } },
+                         { name: 'City', hp: 160, housing: 700, zone: 8, store: 4, cost: { stone: 300, iron: 80 } },
+                         { name: 'Metropolis', hp: 240, housing: 1600, zone: 10, store: 8, cost: { stone: 900, iron: 300 } },
+                         { name: 'Megacity', hp: 340, housing: 4000, zone: 12, store: 16, cost: { stone: 2500, iron: 1000 } },
+                         { name: 'Megalopolis', hp: 480, housing: 10000, zone: 14, store: 32, cost: { stone: 6000, iron: 2500 } }] },
   startResources: { wood: 100, stone: 100, iron: 0 },   // enough for one more settlement
   // An expedition takes the same share of its country's stockpile as of its people (the send %),
   // and at least this much if home has it: enough for a cabin and a camp.
@@ -153,13 +156,13 @@ const CFG = {
                desc: 'Build it on stone, iron or uranium: it mines the rock within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. It can\'t go within 4 tiles of another camp.' },
     // weapons
     mortar:  { cat: 'Military', name: 'Mortar', cap: 0, unlock: 300, cost: { stone: 40, iron: 100 }, weapon: 'shell',
-               desc: 'Fires by itself at the weapons and defenses of any nation you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell kills a few of the people defending it. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.' },
+               desc: 'Fires by itself at the weapons and defenses of any nation you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell knocks 5 hit points off a city (a Village has 60, a Metropolis 240) and kills a few of its people. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.' },
     turret:  { cat: 'Military', name: 'Gun turret', cap: 0, unlock: 400, cost: { stone: 20, iron: 50 }, gun: true,
                desc: 'Guns down enemy soldiers pushing into your land within 10 tiles of it, by itself: 50 a second, for a little iron. Enough of them stop a wave dead.' },
     airdef:  { cat: 'Military', name: 'Air defense', cap: 0, unlock: 500, cost: { stone: 100, iron: 400 }, use: 2, defense: true,
                desc: 'Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 8 iron, then it reloads for 3 seconds. Uses 2 MW; short on power, it reloads slower.' },
     silo:    { cat: 'Military', name: 'Missile silo', cap: 0, unlock: 600, cost: { stone: 100, iron: 400 }, use: 3, weapon: 'missile',
-               desc: 'Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: a settlement it hits loses a fifth of its people and stops growing for a while. Uses 3 MW; short on power, it reloads slower.' },
+               desc: 'Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: a city it hits loses 20 hit points (a Village falls to 3, a City to 8, a Metropolis to 12) and stops growing for a while. Uses 3 MW; short on power, it reloads slower.' },
     nuke:    { cat: 'Military', name: 'Nuclear silo', cap: 0, unlock: 2500, cost: { iron: 500, uranium: 100 }, use: 15, weapon: 'nuke',
                desc: 'Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 50 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too. Air defense can\'t stop it. Reloads for 90 seconds. Uses 15 MW; short on power, it reloads slower.' },
     // space: ice drills turn polar ice into rocket fuel and pipe it to the launch pads, whose rockets hold it
@@ -256,15 +259,16 @@ const CFG = {
   // weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground),
   // the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()).
   // A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land.
-  // A hit on a settlement kills `kill` (a share) of the people living there, and knocks `hpHit` off the city's hit
-  // points (100% when healthy). A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%);
+  // A hit on a settlement kills `kill` (a share) of the people living there, and knocks `hpHit` hit points off the
+  // city (a city has its level's `hp` when healthy: see settlement.levels, so a big city takes more hits). A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%);
   // everyone above that dies at once. The hit that takes it to 0% destroys it, and everyone still living there dies
   // (a country or nation left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city
   // out at once. A city hit in the last `underFire` seconds doesn't regrow its people or its hit points.
   // hp: hits any other building can take before it is destroyed. Damage repairs itself, one hit every `repairSec`.
   hp: { other: 2, repairSec: 15 },
   underFire: 25,
-  // city hit points: `regrow` = share of full health a city gets back per minute once it's no longer under fire
+  // city hit points: `regrow` = share of full health a city gets back per minute once it's no longer under fire, so a
+  // big city mends more hit points a minute than a small one, and any city takes the same time to mend
   // (0 = never: a damaged city stays damaged; 0.2 = 5 minutes from 0% to 100%; 0.1 = 10 minutes)
   cityHp: { regrow: 0.2 },
   // air defense: shoots down an incoming shell or missile whose target is within `range` of it, if loaded and paid for
@@ -279,8 +283,8 @@ const CFG = {
     { name: 'Fortress turret', kills: 1000, range: 14, unlock: 1500, cost: { iron: 400, uranium: 10 } }] },
   mortarReserve: 20,           // your mortars fire by themselves, but not below this much iron
   weapons: {
-    shell:   { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 0.05, speed: 9, minDur: 1.4, arc: 0.6, cost: { iron: 5 } },
-    missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 5, kill: 0.05, hpHit: 0.2, speed: 14, minDur: 3.5, arc: 0.35, cost: { wood: 10, iron: 60 }, moonCost: { iron: 70 } },   // no wood on the Moon
+    shell:   { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 5, speed: 9, minDur: 1.4, arc: 0.6, cost: { iron: 5 } },
+    missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 5, kill: 0.05, hpHit: 20, speed: 14, minDur: 3.5, arc: 0.35, cost: { wood: 10, iron: 60 }, moonCost: { iron: 70 } },   // no wood on the Moon
     // a nuclear bomb: `wipe` destroys every building in the blast, cities included, and kills everyone living there;
     // `noIntercept`: air defense can't touch it
     nuke:    { name: 'Nuclear bomb', range: 220, reload: 90, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { iron: 200, uranium: 50 } },
@@ -718,6 +722,7 @@ const MOON_CARD = { settlement: 'moonSettlement', station: 'moonStation', truck:
   nuke: 'moonNuke', drill: 'moonDrill' };
 for (const [t, m] of Object.entries(MOON_CARD)) if (!SHAPES[m]) SHAPES[m] = SHAPES[t];
 SHAPES.moonStationHouse = SHAPES.station;
+for (const n of ['ruin1', 'ruin2', 'ruin3', 'ruin4', 'moonRuin1', 'moonRuin2', 'moonRuin3', 'moonRuin4', 'ruinHouse', 'ruinHouse2', 'ruinHouse3', 'moonRuinHouse']) SHAPES[n] = SHAPES.ruin;
 // the nuclear silo's Moon card: its plate in grey regolith instead of olive (drawn, no PNG)
 SVG.moonNuke = SVG.nuke.replace('#4f5a44', '#8a857c').replace('#1d2318', '#3f3c38');
 // and what can't go up there at all: the cards stay, dimmed, saying why
@@ -726,6 +731,12 @@ const MOON_SKIN = { rig: 'moonRig' };
 const skinOf = (type, i) => onMoon(i) && RAS[MOON_SKIN[type]] ? MOON_SKIN[type] : type;
 // a settlement's centre at level l (0-based): a village to a capital, home or Moon look
 const settleSprite = (b, l) => (onMoon(b.i) && RAS.moonSettle1 ? 'moonSettle' : 'settle') + (Math.min(l, 3) + 1);
+// a city's ruins look like the city it was, broken: its roofs fallen in, its walls snapped, its colours burnt to ash, a
+// heap of rubble round its feet (sprites ruin1-4 and moonRuin1-4, made from the city sprites by tools/pixel_sprites.py).
+// The old drawn ruins stand in until they load. Its houses lie in ruins round it too (ruinHouse*).
+const ruinSprite = (b, l = settlementLevel(b)) => { const n = (onMoon(b.i) ? 'moonRuin' : 'ruin') + (Math.min(l, 3) + 1); return RAS[n] ? n : 'ruin'; };
+const RUIN_HOUSE = { house: 'ruinHouse', house2: 'ruinHouse2', house3: 'ruinHouse3' };
+const ruinHouseLook = h => { const n = h.y >= MOON_Y0 ? 'moonRuinHouse' : RUIN_HOUSE[h.type]; return RAS[n] ? n : null; };
 // Pixel-art skins. Put a PNG named after any SHAPES key in prototype/sprites/ (sprites/boat.png,
 // sprites/settle1.png, ...) and list the name in sprites/sprites.json: it replaces the drawn shape on the map
 // and in the HUD. Anything not listed keeps its drawn shape. See sprites/README.md.
@@ -5068,6 +5079,13 @@ function settlementCap(b, whole) {
 // a city's hit points, 0..1 (b.harm = the share lost; 0 or missing = healthy, so old saves load as healthy)
 const cityHp = b => 1 - clamp(b.harm || 0, 0, 1);
 const hpPct = b => `${Math.round(cityHp(b) * 100)}%`;
+// a city's hit points when healthy: its level's (b.harm stays a share, so a city that grows keeps its % and old saves load
+// with their level's hit points), and what it has left
+const cityMaxHp = b => levelDef(cityLevel(b)).hp || 100;
+const hpLeft = b => Math.max(0, Math.round(cityHp(b) * cityMaxHp(b)));
+const hpText = b => `${fmtNum(hpLeft(b))} / ${fmtNum(cityMaxHp(b))}`;
+// how many of a weapon's hits a healthy city of this level takes before it falls
+const hitsToFall = (b, w) => Math.ceil(cityMaxHp(b) / CFG.weapons[w].hpHit - 1e-9);
 // the share of its housing (and storage, and power) a city has right now: its hit points, down to the shell floor
 const hpShare = b => Math.max(cityHp(b), CFG.settlement.shellFloor);
 // How short of power one of your buildings is: null when it has all it needs (or needs none), else { have, need } in MW
@@ -7352,7 +7370,7 @@ function explodeOnce(x, y, m) {
         plantGoesUp(i, 'A missile hit a fusion plant: it went up in a');
         removeBuilding(i); wrecked++;
       } else if (b.type === 'settlement') {        // it loses hit points and people; at 0% it lies in ruins
-        if (damageCity(b, Wp.kill, Wp.hpHit || 0) < 0) { razeCity(b, m); citiesGone++; }
+        if (damageCity(b, Wp.kill, (Wp.hpHit || 0) / cityMaxHp(b)) < 0) { razeCity(b, m); citiesGone++; }
       } else if (b.type === 'ruin') { /* nothing left to break: only a nuclear bomb clears ruins away */ }
       else {
         b.dmg = (b.dmg || 0) + Wp.damage;
@@ -9912,7 +9930,9 @@ function drawDetail(V, z) {
   for (const b of game.buildings) {
     const x = b.i % W, y = (b.i / W) | 0;
     if (x < x0 - 9 || x > x1 + 9 || y < y0 - 9 || y > y1 + 9) continue;
-    if (b.type === 'settlement') drawSettlementDetail(b, z * popScale(b)); else near.push(b);
+    if (b.type === 'settlement') drawSettlementDetail(b, z * popScale(b));
+    else if (b.type === 'ruin') drawRuinDetail(b, z);
+    else near.push(b);
   }
   for (const b of near) {
     const x = b.i % W, y = (b.i / W) | 0;
@@ -10196,6 +10216,21 @@ function drawSettlementDetail(b, z) {
       ctx.fillStyle = `rgba(226,228,230,${0.75 * (1 - f)})`;
       ctx.fillRect(cx + Math.sin(f * 4 + h.v * 9) * px + f * size * 0.18 - s / 2, cy - f * size * 0.5 - s / 2, s, s);
     }
+  }
+}
+// A city's ruins, close up: its broken centre, as big as the city was, the wrecks of its houses round it (a few are
+// gone altogether) and a thin wisp of smoke still rising. Drawing only.
+function drawRuinDetail(b, z) {
+  const x = b.i % W, y = (b.i / W) | 0, lvl = settlementLevel(b), size = z * 1.3, S = z * (2.5 + lvl * 0.35), houses = sprawlOf(b);
+  const house = h => { const look = hash2(h.x, h.y, 76) < 0.8 && ruinHouseLook(h); if (look) drawSprite(look, h.x + 0.5, h.y + 0.5, size); };
+  for (const h of houses) if (h.y <= y) house(h);
+  drawSprite(ruinSprite(b, lvl), x + 0.5, y + 0.3, S);
+  for (const h of houses) if (h.y > y) house(h);
+  const [sx, sy] = toScreen(x + 0.5, y + 0.3), px = Math.max(1.5, S / 32 * 1.3), v = hash2(x, y, 77);
+  for (let k = 0; k < 4; k++) {
+    const f = (game.time * 0.2 + k / 4 + v) % 1, s = px * (1 + f * 2.2);
+    ctx.fillStyle = `rgba(104,98,92,${0.5 * (1 - f) * Math.min(1, f * 6)})`;
+    ctx.fillRect(sx + Math.sin(f * 3 + v * 9) * px * 1.5 + f * S * 0.15 - s / 2, sy - S * 0.12 - f * S * 0.55 - s / 2, s, s);
   }
 }
 // A wood burner's chimney puffs smoke while it burns: thick and steady at full load, a thin wisp when it's
@@ -10894,6 +10929,7 @@ const PIXEL = {
   moonHouse: ['#d8d4cb', '#86817a'], moonHouseB: ['#d8d4cb', '#86817a'], moonHouseC: ['#d8d4cb', '#86817a'],
   moonHouse2: ['#d8d4cb', '#9a958b'], moonHouse2B: ['#d8d4cb', '#86817a'], moonHouse3: ['#7fb0cb', '#44708c'], moonHouse3B: ['#7fb0cb', '#44708c'],
 };
+const RUIN_PX = ['#4a433d', '#7a7068'];            // a wrecked house far out: dark rubble over a grey wall stub
 // ---------- the far layer ----------
 // Zoomed out, the towns are thousands of little houses, and building that picture every frame was most of a
 // frame's work. So it's drawn into an off-screen picture a margin bigger than the screen, together with what else
@@ -10925,9 +10961,9 @@ function farSprite(g, b, z) {
     g.save(); g.imageSmoothingEnabled = true; g.translate(G.bx, G.by); g.scale(G.p * f, G.p); g.drawImage(body, -NUKE.ox, -NUKE.oy); g.restore();
     return true;
   }
-  const name = b.type === 'pad' && RAS.padDeck ? 'pad' : skinOf(b.type, b.i), ras = RAS[name];
+  const ruin = b.type === 'ruin', name = ruin ? ruinSprite(b) : b.type === 'pad' && RAS.padDeck ? 'pad' : skinOf(b.type, b.i), ras = RAS[name];
   if (!ras) return SHAPES[name] ? false : null;
-  const S = b.type === 'pad' ? z * 4 : Math.max(z * spriteTiles(b.type), 12), [sx, sy] = toScreen(...tileCenter(b.i));   // (never so small it can't be made out)
+  const S = b.type === 'pad' ? z * 4 : ruin ? z * (2.5 + settlementLevel(b) * 0.35) : Math.max(z * spriteTiles(b.type), 12), [sx, sy] = toScreen(...tileCenter(b.i));   // (never so small it can't be made out)
   g.save(); g.imageSmoothingEnabled = true; g.drawImage(ras[S * dpr > 44 ? 0 : 1], sx - S / 2, sy - S / 2, S, S); g.restore();
   return true;
 }
@@ -10972,14 +11008,16 @@ function paintFar(g, z, m, tier, moon = false) {
   const px = housePx(z), edge = px >= 4 ? 1 : 0.5, edges = new Path2D(), fills = {};
   const fill = c => fills[c] || (fills[c] = new Path2D());
   for (const b of game.buildings) {
-    if (b.type !== 'settlement' || onMoon(b.i) !== moon) continue;
+    const ruin = b.type === 'ruin';
+    if (b.type !== 'settlement' && !ruin || onMoon(b.i) !== moon) continue;
     const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy;
     if (!moon && off(dx * zc - dy * zs + hw, dx * zs + dy * zc + hh, 60)) continue;
     for (const h of sprawlOf(b)) {                 // a house: its roof on top, its wall below
+      if (ruin && hash2(h.x, h.y, 76) >= 0.8) continue;   // (a ruined city: some of its houses are gone altogether)
       let sx, sy;
       if (moon) { [sx, sy] = toScreen(h.x + 0.5, h.y + 0.5); sx -= px / 2; sy -= px / 2; }
       else { const ex = h.x - ox, ey = h.y - oy; sx = ex * zc - ey * zs + hw - px / 2; sy = ex * zs + ey * zc + hh - px / 2; }
-      const c = h.c || (h.c = PIXEL[lookOf(h)]), r = Math.round(px * 0.45);
+      const c = ruin ? RUIN_PX : h.c || (h.c = PIXEL[lookOf(h)]), r = Math.round(px * 0.45);
       edges.rect(sx - edge, sy - edge, px + edge * 2, px + edge * 2);
       fill(c[0]).rect(sx, sy, px, r); fill(c[1]).rect(sx, sy + r, px, px - r);
     }
@@ -11166,7 +11204,19 @@ function drawTownCentres(z) {
   const dots = z < TOWN_DOT_BELOW, hit = new Path2D(), byCol = {};
   const px = housePx(z), edge = px >= 4 ? 1 : 0.5, cs = px * 1.5, cEdges = new Path2D(), cCalm = new Path2D();
   const dent = new Path2D();                       // damaged cities: the hit points they've lost, dark red from the top
+  const ruins = new Path2D(), cracks = new Path2D();   // ruins: a dark, broken square (from close up: their sprite)
   for (const b of game.buildings) {
+    if (b.type === 'ruin') {
+      if (!dots && z >= CFG.cityZoom) continue;
+      const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy;
+      let cx = dx * zc - dy * zs + hw, cy = dx * zs + dy * zc + hh;
+      if (onMoon(b.i)) [cx, cy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
+      if (cx < -20 || cy < -20 || cx > cw + 20 || cy > ch + 20) continue;
+      const d = dots ? clamp(2 + z * 0.8 + (cityLevel(b) - 1) * 0.4, 2.5, 5) : cs * 1.25, x = Math.round(cx - d / 2), y = Math.round(cy - d / 2);
+      ruins.rect(x, y, d, d);
+      if (d >= 4) { cracks.moveTo(x + d * 0.15, y + d * 0.2); cracks.lineTo(x + d * 0.5, y + d * 0.55); cracks.lineTo(x + d * 0.4, y + d * 0.9); cracks.moveTo(x + d * 0.5, y + d * 0.55); cracks.lineTo(x + d * 0.88, y + d * 0.4); }
+      continue;
+    }
     if (b.type !== 'settlement') continue;
     const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy;
     let cx = dx * zc - dy * zs + hw, cy = dx * zs + dy * zc + hh;
@@ -11187,6 +11237,9 @@ function drawTownCentres(z) {
     cEdges.rect(sx - edge, sy - edge, cs + edge * 2, cs + edge * 2); (underFire(b) ? hit : cCalm).rect(sx, sy, cs, cs);
     if (b.harm > 0.02) dent.rect(sx, sy, cs, cs * b.harm);
   }
+  ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(20,16,14,0.95)'; ctx.stroke(ruins);
+  ctx.fillStyle = '#5a524b'; ctx.fill(ruins);
+  ctx.strokeStyle = '#211b18'; ctx.stroke(cracks);
   if (dots) {
     for (const c in byCol) { ctx.fillStyle = c; ctx.fill(byCol[c]); }
     ctx.fillStyle = `rgba(255,122,107,${0.6 + 0.4 * Math.sin(performance.now() / 160)})`; ctx.fill(hit);
@@ -11282,7 +11335,7 @@ function drawSettlementHover(z) {
   const r = ringGeom(b, z)[2] + 2;                 // just below the ring the pointer puts round it
   const pw = !foe && owner[b.i] && poweredHousing(cityLevel(b)) > 0 ? ` (${Math.round(poweredShare(who) * 100)}% powered)` : '';
   if (z >= CFG.cityZoom * 0.5 && b !== inspected) reachRing(b.i, foe ? foe.hex : 'rgba(242,193,78,0.7)', z, [5, 6], zoneOf(b));   // the land it protects
-  pill(best.sx, best.sy + r + 16, `${cityName(b)}${pw} · ${fmtNum(pop)} / ${Math.round(cap)} people${b.harm > 0.005 ? ` · ${hpPct(b)} hit points` : ''}${underFire(b) ? ` · under attack, not growing (${fireLeft(b)}s)` : ''}`, { dot: foe ? foe.hex : OWN_HEX, size: 11 });
+  pill(best.sx, best.sy + r + 16, `${cityName(b)}${pw} · ${fmtNum(pop)} / ${Math.round(cap)} people${b.harm > 0.005 ? ` · ${hpText(b)} hit points` : ''}${underFire(b) ? ` · under attack, not growing (${fireLeft(b)}s)` : ''}`, { dot: foe ? foe.hex : OWN_HEX, size: 11 });
 }
 // ---------- pointing and picking: a ring glides to whatever you point at; clicking one of yours opens its card ----------
 // Anything can be picked: a building, a truck or boat you drove out, a train or cargo ship on its route, a bridge.
@@ -11586,7 +11639,7 @@ function upgradePanel(b, c) {
     const have = Math.floor(c.res[r] || 0);
     return `<span class="uc ${have >= n ? 'ok' : 'no'}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(Math.min(have, n))}</b><i>/ ${fmtNum(n)}</i></span>`;
   }).join('');
-  const gains = [`+${fmtNum(step.add)} homes`, `Zone ${A.zone} → ${B.zone} tiles`, `${+(B.store / A.store).toFixed(1)}× storage`];
+  const gains = [`+${fmtNum(step.add)} homes`, `Zone ${A.zone} → ${B.zone} tiles`, `${+(B.store / A.store).toFixed(1)}× storage`, `${A.hp} → ${B.hp} hit points`];
   if (step.pow) gains.push(`Needs ${fmtNum(step.pow / S.perMW)} MW`);
   const label = miss ? `Need ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} more ${miss} · ask your empire` : `Upgrade to ${levelName(lvl + 1, b.i)}`;
   return `<div class="upg${miss ? '' : ' ready'}">
@@ -11642,11 +11695,11 @@ function cardBuilding(b, ui) {
     bar(cap > 0 ? pop / cap : 0);
     if (b.harm > 0.005) {                            // shelled: it houses, stores and draws power for its hit points' share
       const hp = cityHp(b), lost = Math.round(settlementCap(b, true) - cap), R = CFG.cityHp.regrow;
-      row('Hit points', hpPct(b), hp > 0.5 ? '' : 'r');
+      row('Hit points', `${hpText(b)} · ${hpPct(b)}`, hp > 0.5 ? '' : 'r');
       bar(hp, hp > 0.5 ? 'gold' : 'bad');
-      note(`${fmtNum(lost)} homes wrecked by shelling. At 0% it is destroyed, with everyone in it. ` +
+      note(`${fmtNum(lost)} homes wrecked by shelling. At 0 it is destroyed, with everyone in it. ` +
         (R > 0 ? `Mends ${+(R * 100).toFixed(1)}% a minute${underFire(b) ? ' once the shelling stops' : ''}.` : 'It doesn\'t mend.'));
-    }
+    } else row('Hit points', `${hpText(b)} · falls to ${hitsToFall(b, 'missile')} missiles`);   // healthy: how tough it is
     if (maxPow > 0) {                                // from City up, the housing past `unpowered` runs on power
       const need = maxPow / S.perMW, have = powered / S.perMW;
       row('Power', `${fmtNum(have)} / ${fmtNum(need)} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');
@@ -11805,6 +11858,7 @@ function cardBuilding(b, ui) {
     warn(`Damaged: ${(hp - b.dmg).toFixed(1)} of ${hp} hits left, mending one every ${CFG.hp.repairSec}s`);
     bar(1 - b.dmg / hp, 'bad');
   }
+  if (b.type === 'ruin') return [`Ruins of a ${levelName(cityLevel(b), b.i)}`, ruinSprite(b), c.full];   // (it looks like the city it was)
   return [b.type === 'turret' ? turLv(b).name : def.name, b.type, c.full];
 }
 // a truck or boat out on an expedition: who's aboard, what they carry, and the controls in one line.
@@ -11909,7 +11963,7 @@ function compactCard(o) {
     const unp = unpoweredHousing(lvl) * hpShare(b), maxPow = poweredHousing(lvl) * hpShare(b), powered = Math.max(0, cap - unp - (b.garrison || 0));   // (a damaged city: its hit points' share)
     const full = pop >= cap - 0.5, growing = !full && c.growth > 0.005;
     if (underFire(b)) stat('warn', `Under attack ${fireLeft(b)}s`, 'r');
-    if (b.harm > 0.005) stat('heart', `${hpPct(b)} HP`, cityHp(b) > 0.5 ? '' : 'r');
+    stat('heart', `${b.harm > 0.005 ? hpText(b) : fmtNum(cityMaxHp(b))} HP`, b.harm > 0.005 && cityHp(b) <= 0.5 ? 'r' : '');
     stat('person', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}${full ? ' · full' : growing ? ' ↑' : ''}`, growing ? 'g' : '');
     if (maxPow > 0) {
       stat('bolt', `${fmtNum(powered / S2.perMW)} / ${fmtNum(maxPow / S2.perMW)} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');

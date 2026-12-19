@@ -1150,6 +1150,100 @@ STRIPS = {
 SPRITES['scorch'] = scorch
 
 
+# ---------------------------------------------------------------- ruins
+# A city shelled to nothing lies in ruins, and its ruins look like the city it was: the city's own sprite (read back
+# from its PNG, so a Moon town's ruins come from the Moon town), its top knocked off in a jagged line, its colours
+# drained to soot and ash, its windows dark, scorch marks on what still stands and a heap of rubble round its feet.
+# The bigger the city, the more of it is left standing and the bigger the heap.
+RUBBLE = ['#8a8178', '#6e665e', '#a39a8f', '#544c45', '#7a6f63']
+
+
+def _hex(c):
+    return '#%02x%02x%02x' % c[:3]
+
+
+def ash(c, lights):
+    """A colour drained and darkened, as if burnt: windows and lights go out."""
+    r, g, b = c[:3]
+    if (r, g, b) in lights:
+        return '#1f1a17'
+    grey = (r * 0.3 + g * 0.55 + b * 0.15)
+    k = 0.8
+    return _hex(tuple(int((v * 0.5 + grey * 0.5) * k) for v in (r, g, b)))
+
+
+def ruinify(src, seed, keep=(0.35, 0.7), heap=3, wide=1.0):
+    """`src`: a sprite's PNG name. keep: the share of each column's height left standing (low, high); heap: rubble rows."""
+    img = Image.open(OUT / f'{src}.png').convert('RGBA')
+    rnd = random.Random(seed)
+    solid = {(x, y): img.getpixel((x, y)) for y in range(N) for x in range(N) if img.getpixel((x, y))[3] == 255}
+    if not solid:
+        return img
+    lights = {(0xf2, 0xd9, 0x8a), (0xf2, 0xc1, 0x4e), (0xd6, 0x40, 0x45), (0xff, 0xd8, 0x8a), (0xff, 0xe0, 0x9a)}
+    for c in set(v[:3] for v in solid.values()):      # warm, bright pixels are lit windows (the Moon's portholes too)
+        if c[0] > 225 and c[1] > 170 and c[0] - c[2] > 90:
+            lights.add(c)
+    bottom = max(y for _, y in solid)
+    cols = {}
+    for x, y in solid:
+        cols.setdefault(x, []).append(y)
+    # the line it broke along: a slow random walk, so it reads as walls snapped at different heights, not noise
+    cut, k = {}, rnd.uniform(*keep)
+    for x in sorted(cols):
+        if rnd.random() < 0.45:
+            k = min(keep[1], max(keep[0], k + rnd.uniform(-0.22, 0.22)))
+        top = min(cols[x])
+        h = bottom - top + 1
+        cut[x] = bottom - max(1, round(h * (k if rnd.random() > 0.12 else k * 0.5)))   # now and then a deeper bite
+    s = Sprite()
+    for (x, y), c in solid.items():
+        if y > cut[x]:
+            s.g[y][x] = ash(c, lights)
+    # scorch marks: a few sooty blotches on what still stands
+    stand = [(x, y) for y in range(N) for x in range(N) if s.g[y][x]]
+    for _ in range(1 + heap):
+        cx, cy = rnd.choice(stand)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                if s.g[cy + dy][cx + dx] if 0 <= cy + dy < N and 0 <= cx + dx < N else None:
+                    if rnd.random() < 0.7:
+                        s.g[cy + dy][cx + dx] = '#2a2420' if rnd.random() < 0.5 else '#3b332d'
+    # the rubble: a heap along its feet, highest in the middle, with a few broken roof tiles in it
+    xs = sorted(cols)
+    x0, x1 = xs[0], xs[-1]
+    mid, half = (x0 + x1) / 2, (x1 - x0) / 2 * wide + 1
+    for x in range(int(mid - half), int(mid + half) + 1):
+        t = 1 - abs(x - mid) / half
+        hgt = max(0, round(heap * (0.35 + 0.65 * t) + rnd.choice((-1, 0, 0, 1))))
+        for y in range(bottom - hgt + 1, bottom + 1):
+            if 0 <= x < N and rnd.random() < 0.92:
+                s.px(x, y, rnd.choice(RUBBLE) if rnd.random() > 0.08 else '#7a4b3c')
+    s.outline()
+    for x in range(N):                                # the outline is soot-dark, not ink: it lies on a dead city
+        for y in range(N):
+            if s.g[y][x] == 'K':
+                s.g[y][x] = '#231d19'
+    return s.image(shadow=(16, min(N - 2, bottom + 2), min(15, int(half) + 2)))
+
+
+RUINS = {
+    'ruin1': lambda: ruinify('settle1', 11, keep=(0.5, 0.85), heap=2),
+    'ruin2': lambda: ruinify('settle2', 12, keep=(0.5, 0.85), heap=3),
+    'ruin3': lambda: ruinify('settle3', 13, keep=(0.5, 0.9), heap=3),
+    'ruin4': lambda: ruinify('settle4', 14, keep=(0.45, 0.9), heap=4),
+    'moonRuin1': lambda: ruinify('moonSettle1', 21, keep=(0.45, 0.8), heap=2),
+    'moonRuin2': lambda: ruinify('moonSettle2', 22, keep=(0.45, 0.8), heap=3),
+    'moonRuin3': lambda: ruinify('moonSettle3', 23, keep=(0.45, 0.85), heap=3),
+    'moonRuin4': lambda: ruinify('moonSettle4', 24, keep=(0.4, 0.8), heap=4),
+    # the houses round a ruined city: a shell of wall over a heap
+    'ruinHouse': lambda: ruinify('house', 31, keep=(0.35, 0.7), heap=2),
+    'ruinHouse2': lambda: ruinify('house2', 32, keep=(0.35, 0.7), heap=2),
+    'ruinHouse3': lambda: ruinify('house3', 33, keep=(0.35, 0.75), heap=3),
+    'moonRuinHouse': lambda: ruinify('moonHouse', 34, keep=(0.65, 0.95), heap=3, wide=0.8),
+}
+SPRITES.update(RUINS)
+
+
 def main(args):
     preview = '--preview' in args
     names = [a for a in args if not a.startswith('--')] or list(SPRITES) + list(STRIPS)
