@@ -227,6 +227,10 @@ const CFG = {
   // for low orbit over a silo near the rim, which is past 120 up), flies `speed` tiles a second and takes `min` to `max` seconds:
   // time enough for its pilot, warned, to burn off course.
   warship: { dockR: 3, heReserve: 0.5, intercept: { reach: { missile: 200, nuke: 300 }, speed: 40, min: { missile: 5, nuke: 7 }, max: 9 }, build: 60, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 2.5, size: 8.5,
+    // its hitbox: a circle round its middle, half its length (`size`) plus `margin` tiles. A missile or nuke that comes
+    // that close goes off (a proximity fuse: checked along the whole stretch it flew this step, so a fast or glancing
+    // shot can't slip through between steps). `damage`: the share of the hull a hit takes (1 = destroyed outright).
+    hit: { margin: 1.25, damage: { missile: 0.35, nuke: 1 } },
     // airBrake / sink: its broad hull catches the air far more than a rocket does (over the world only), so coming in from
     // orbit the air takes the speed off and it settles slowly: you can steer it down instead of hitting the ground.
     flight: { dry: 3, wet: 1, ve: 6500, thrust: 24, turn: 1.5, airBrake: 40, sink: 1.5, land: { v: 4, vh: 4 } },
@@ -237,9 +241,7 @@ const CFG = {
     // (up to `sweepBurns` burns a step; a longer swing spaces them out). It burns `fuel` helium-3 a second, heats up over `heatUp` seconds of firing and
     // cools in `cool`; overheated, it shuts off until the heat is down to `reset`. It never draws the tank below `reserve`
     // (of a full tank): that much is kept to fly home to the dock.
-    // A missile that hits the ship takes `missileHp` of its hull; a nuke destroys it. They hit within `hitR` tiles.
     laser: { reserve: 0.05, sweep: 14, sweepBurns: 80, step: 2, every: 0.5, fuel: 1.2, heatUp: 12, cool: 7, reset: 0.35, flush: 0.5,
-      missileHp: 0.34, hitR: { missile: 4, nuke: 9 },
       // The beam, d tiles from the ship: radius sqrt(R^2 + (spread x (d - focus))^2), sharpest (R) at `focus`; its
       // strength is (R / radius)^2 of the focus's (1 at the focus, fading but never quite gone). The ground takes
       // `ground` x strength HP a second on every tile of the spot, but nothing below `min` strength; another player's
@@ -3617,11 +3619,42 @@ function flushLaser() {
 // ---------- the warship hit, and destroyed ----------
 function shipHit(f, w) {
   if (f.done) return;
-  if (w === 'nuke') return later(() => shipDies(f, 'was hit by a nuclear bomb'));
-  f.hp = Math.max(0, (f.hp ?? 1) - LZ().missileHp);
-  floatSpace(f.x, f.y - 5, f.hp > 0 ? `HULL ${Math.round(f.hp * 100)}%` : 'HULL BREACHED', '#ff7a6b', f.player ?? 0);
-  if (f.hp <= 0) return later(() => shipDies(f, 'was shot down by missiles'));
-  tell(f.player ?? 0, `Warship ${f.sn} was hit by a missile: hull at ${Math.round(f.hp * 100)}%. Change orbit to dodge the next one.`, { alert: true });
+  f.hp = Math.max(0, (f.hp ?? 1) - (CFG.warship.hit.damage[w] ?? CFG.warship.hit.damage.missile));
+  f.hitT = game.time;                              // (the flash on its hull: see drawFlights)
+  if (f.hp <= 0.001) { f.hp = 0; return later(() => shipDies(f, w === 'nuke' ? 'was hit by a nuclear bomb' : 'was shot down by missiles')); }
+  floatSpace(f.x, f.y - 5, `HULL ${Math.round(f.hp * 100)}%`, '#ff7a6b', f.player ?? 0);
+  tell(f.player ?? 0, `Warship ${f.sn} was hit by a ${CFG.weapons[w].name.toLowerCase()}: hull at ${Math.round(f.hp * 100)}%. Change orbit to dodge the next one.`, { alert: true });
+}
+// a warship's hitbox (see CFG.warship.hit), and the first point where a shot's stretch this step, from (ax, ay) to
+// (bx, by), comes inside it: measured against the ship as it moved over the same `dt` (the shot's path relative to the
+// ship), so a quick pass by a moving ship still counts. The share (0..1) of the stretch flown by then, or null.
+const shipHitR = () => CFG.warship.size / 2 + CFG.warship.hit.margin;
+function shipSweep(f, ax, ay, bx, by, dt) {
+  const r = shipHitR(), px = f.x - (f.vx || 0) * dt, py = f.y - (f.vy || 0) * dt;
+  const x0 = ax - px, y0 = ay - py, ex = bx - f.x - x0, ey = by - f.y - y0, L2 = ex * ex + ey * ey;
+  const c = x0 * x0 + y0 * y0 - r * r;
+  if (c <= 0) return 0;
+  if (L2 < 1e-12) return null;
+  const b = x0 * ex + y0 * ey, disc = b * b - L2 * c;
+  if (b >= 0 || disc < 0) return null;
+  const k = (-b - Math.sqrt(disc)) / L2;
+  return k <= 1 ? k : null;
+}
+// the warships out in space a shot fired by player `shooter` can hit (not theirs, not a truce partner's)
+const shipsInReach = shooter => game.flights.filter(f => f.ship && !f.done && !f.over && !f.landed && (f.player ?? 0) !== shooter && !(shooter >= 0 && inTruce('p' + shooter, 'p' + (f.player ?? 0))));
+// a silo's shot at a warship, flying this step from (ax, ay) to (bx, by): the first enemy warship whose hitbox it enters
+function shotNearShip(m, ax, ay, bx, by, dt) {
+  let best = null;
+  for (const f of shipsInReach(shotPlayer(m))) { const k = shipSweep(f, ax, ay, bx, by, dt); if (k != null && (!best || k < best.k)) best = { f, k }; }
+  return best;
+}
+// it goes off there: a burst, and the ship takes the hit
+function shotBurstsOnShip(m, f, x, y) {
+  m.done = true; m.t = 1;
+  game.blasts.push({ x, y, t: 0, R: m.w === 'nuke' ? 9 : 3, life: m.w === 'nuke' ? 2 : 1.1, big: true, air: true, seed: (x * 31 + y * 17) | 0 });
+  const shooter = shotPlayer(m), was = boomQ; boomQ = [];
+  try { shipHit(f, m.w); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
+  if (shooter >= 0 && !f.done) tell(shooter, `Hit! Your ${CFG.weapons[m.w].name.toLowerCase()} struck Warship ${f.sn}: hull at ${Math.round((f.hp ?? 0) * 100)}%.`);
 }
 // Its reactor goes: over the world (landed or flying low) that's a fusion blast; out in space, or over the Moon, a flash.
 function shipDies(f, why) {
@@ -3745,7 +3778,7 @@ function fireAtShip(n, kind) {
 // still there: see explode). Out in space: a hit if the ship is within reach of the burst, else a miss in empty sky.
 function shotInSpace(m) {
   if (Math.hypot(m.x1 - DISK.cx, m.y1 - DISK.cy) < DISK.R - 1) return false;
-  const f = game.flights.find(q => q.n === m.ship && !q.done), reach = LZ().hitR[m.w] || 4;
+  const f = game.flights.find(q => q.n === m.ship && !q.done), reach = shipHitR();
   const hit = f && f.over !== FLY_MOON && Math.hypot(f.x - m.x1, f.y - m.y1) <= reach;
   game.blasts.push({ x: m.x1, y: m.y1, t: 0, R: m.w === 'nuke' ? 9 : 3, life: m.w === 'nuke' ? 2 : 1.1, big: true, air: true, seed: (m.x1 * 31 + m.y1 * 17) | 0 });
   const shooter = shotPlayer(m);
@@ -3881,14 +3914,14 @@ function stepSpaceShots(dt) {
     if (m.age > SSC().life) { m.done = true; continue; }   // long gone into deep space
     if (m.goal && m.s >= m.goal[2]) { shotLands(m, m.goal[0], m.goal[1]); continue; }
     if (m.s <= m.d1) continue;                     // still climbing out over your world
-    const a = Math.max(s0, m.d1), ax = m.x0 + m.dx * a, ay = m.y0 + m.dy * a, hit = spaceHit(m, ax, ay, m.s - a);
+    const a = Math.max(s0, m.d1), ax = m.x0 + m.dx * a, ay = m.y0 + m.dy * a, hit = spaceHit(m, ax, ay, m.s - a, dt);
     if (hit) hit.fn(ax + m.dx * hit.u, ay + m.dy * hit.u);
   }
   game.spaceShots = list.filter(m => !m.done);
 }
 // the first thing a shot meets on this step's stretch of its line. Its own player's things, and a truce partner's,
 // it passes by. Aimed at a Moon tile it flies over the Moon to that tile (it comes down there, like any silo shot).
-function spaceHit(m, ax, ay, len) {
+function spaceHit(m, ax, ay, len, dt = 0) {
   let best = null;
   const shooter = m.player, reach = SSC().reach[m.w] || 4;
   const spare = pid => pid === shooter || inTruce('p' + shooter, 'p' + pid);
@@ -3898,7 +3931,10 @@ function spaceHit(m, ax, ay, len) {
   };
   for (const f of game.flights) {
     if (f.done || f.over || f.landed || spare(f.player ?? 0)) continue;   // (over a world it's that world's business)
-    near(f.x, f.y, reach + (f.ship ? 3 : 1), (x, y) => shotHitsFlight(m, f, x, y));
+    if (f.ship) {                                  // a warship: its hitbox, swept against it as it moved
+      const k = shipSweep(f, ax, ay, ax + m.dx * len, ay + m.dy * len, dt);
+      if (k != null && (!best || k * len < best.u)) best = { u: k * len, fn: (x, y) => shotHitsFlight(m, f, x, y) };
+    } else near(f.x, f.y, reach + 1, (x, y) => shotHitsFlight(m, f, x, y));
   }
   for (const st of game.orbitals) if (!spare(stationPlayer(st))) near(st.x, st.y, reach + 2, (x, y) => shotHitsStation(m, st, x, y));
   if (!m.goal) { const M = moonAt(game.time); near(M.x, M.y, MOON.r, (x, y) => shotHitsMoon(m, x, y, M)); }
@@ -4865,6 +4901,7 @@ function drawFlights(z) {
         turn: (k & IN.right ? 1 : 0) - (k & IN.left ? 1 : 0), heat: Math.max(f.burning ? 0.3 : 0.1, f.heat || 0),
         aim: shipAim(f, sx, sy), fire: !!(f.las && f.las.on) });
       WARSHIP.stamp(img, sx, sy, f.a + (cam.rot || 0), shipUnit(z, f) * (1 + hgt / 90));
+      drawShipDamage(f, sx, sy, shipUnit(z, f) * WARSHIP.LEN * (1 + hgt / 90));
     } else {
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(rot);
       drawRocketImg(size);                           // (its fire is drawn under it, by drawFire)
@@ -4884,6 +4921,22 @@ function drawFlights(z) {
       ctx.fillStyle = '#f2c14e'; ctx.fillText(txt, sx, sy + pr + 4);
     }
   }
+}
+// a warship's hurt: a flash over its hull for a moment after a hit, and once damaged, a hull bar over it
+function drawShipDamage(f, sx, sy, len) {
+  const since = game.time + lead - (f.hitT ?? -99);
+  if (since >= 0 && since < 0.6) {
+    const k = 1 - since / 0.6, r = len * (0.35 + 0.4 * (1 - k));
+    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+    g.addColorStop(0, `rgba(255,245,215,${0.9 * k})`); g.addColorStop(0.4, `rgba(255,150,60,${0.6 * k})`); g.addColorStop(1, 'rgba(255,80,30,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+  }
+  const hp = f.hp ?? 1;
+  if (hp >= 0.999) return;
+  const w = clamp(len * 0.7, 34, 90), h = 5, x = sx - w / 2, y = sy - len * 0.45 - 14;
+  ctx.fillStyle = 'rgba(4,6,12,0.8)'; ctx.fillRect(x - 1.5, y - 1.5, w + 3, h + 3);
+  ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = hp > 0.5 ? '#7be08a' : hp > 0.25 ? '#f2c14e' : '#ff5a44'; ctx.fillRect(x, y, w * hp, h);
 }
 // ---------- space stations ----------
 // A rocket in orbit becomes a station: it keeps that orbit, houses people and stores goods, and the pad that
@@ -7380,6 +7433,10 @@ function tick(dt) {
       m.puff -= every;
       const f = flight(m, Math.min(1, t0 + (m.t - t0) * (1 - m.puff / Math.max(dt, 1e-6))));
       addSmoke(f.x, f.y, f.s, f.H, big, { hot: big ? 1 : 0.4 });
+    }
+    if (m.ship != null) {                          // a shot at a warship: its proximity fuse, all along this step
+      const a = flight(m, t0), b = flight(m, Math.min(1, m.t)), hit = shotNearShip(m, a.x, a.y, b.x, b.y, dt);
+      if (hit) { shotBurstsOnShip(m, hit.f, a.x + (b.x - a.x) * hit.k, a.y + (b.y - a.y) * hit.k); continue; }
     }
     if (m.t >= 1) { m.done = true; if (m.ship != null && shotInSpace(m)) continue; explode(m.x1, m.y1, m); continue; }
     // air defense gets its chance in the back half of the flight, once the shot is coming down near its target
