@@ -9649,6 +9649,8 @@ function drawVehiclesFar(z) {
 // troops are still pushing there; pushes near each other on screen share one badge with their total (each click
 // is its own push, so a big player clicking a few times used to get a pile of overlapping badges).
 const FRONT_GLOW = 1.2;                            // seconds a tile's rim glows after it was taken
+const BADGE_ZOOM = 4.5;   // troop badges: full size from this zoom in (screen px per tile; map view about 1, region 5);
+                          // further out they shrink and fade, gone by half this zoom
 const GLOW_IN = 0.12, GLOW_COVER = 0.12;           // seconds a tile's rim takes to light up; and to fade once land beyond it is taken too
 const glowTiles = new Map();                       // tile -> { t, own, raid, f }: when its glow starts, whose it is, front
 // Every step's list of land a front took, for the glow (screen only: the steps never read it). A frame that ran
@@ -9770,8 +9772,13 @@ function drawFronts() {
     }
   }
 
-  // one badge per front: pushes of the same player (or soldiers of the same nation) close together on screen merge
-  const groups = [], GAP = 220;
+  // one badge per front: pushes of the same player (or soldiers of the same nation) close together on screen merge.
+  // Zoomed out (whole world, space) there are none: below BADGE_ZOOM they shrink and fade, gone by half of it,
+  // so they never cover more of the map than the fight they label.
+  const bt = (cam.zoom - BADGE_ZOOM / 2) / (BADGE_ZOOM / 2), bAlpha = ease(bt);
+  if (bAlpha <= 0) return;
+  const bk = 0.6 + 0.4 * clamp(bt, 0, 1);
+  const groups = [], GAP = 220 * bk;
   for (const f of fronts) {
     const [sx, sy] = toScreen(f.x, f.y);
     const g = groups.find(g => g.key === f.key && Math.abs(g.sx - sx) < GAP && Math.abs(g.sy - sy) < GAP * 0.6);
@@ -9780,10 +9787,14 @@ function drawFronts() {
     else groups.push({ key: f.key, sx, sy, n, wt, nation: f.nation });
   }
   for (const g of groups) {
-    const y = g.sy - 14, w = g.nation
-      ? pill(g.sx, y, `${Math.ceil(g.n)}`, { fg: '#fff', bg: 'rgba(60,16,16,0.92)', border: g.nation.hex, size: 13, bold: 800, dot: g.nation.hex })
-      : pill(g.sx, y, `${Math.ceil(g.n)}`, { fg: '#f2c14e', border: '#f2c14e', size: 13, bold: 800, dot: '#141a25' });
-    if (SPR.person.complete) ctx.drawImage(SPR.person, g.sx - w / 2 + 3, y - 9, 18, 18);
+    ctx.save();
+    ctx.globalAlpha *= bAlpha;
+    ctx.translate(g.sx, g.sy - 14 * bk); ctx.scale(bk, bk);
+    const w = g.nation
+      ? pill(0, 0, `${Math.ceil(g.n)}`, { fg: '#fff', bg: 'rgba(60,16,16,0.92)', border: g.nation.hex, size: 13, bold: 800, dot: g.nation.hex })
+      : pill(0, 0, `${Math.ceil(g.n)}`, { fg: '#f2c14e', border: '#f2c14e', size: 13, bold: 800, dot: '#141a25' });
+    if (SPR.person.complete) ctx.drawImage(SPR.person, -w / 2 + 3, -9, 18, 18);
+    ctx.restore();
   }
 }
 
