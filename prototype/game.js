@@ -5633,11 +5633,14 @@ function routePlan(i, type) {
     const home = countryAt(r.home);
     return { path, to: r.home, tiles: path.length, extra: null, route: r, homeName: home ? home.short : 'home' };
   }
-  // no road left to follow (a colony from an old save, or a bot's): if this country has no line at all yet,
+  // no road left to follow (a colony from an old save, or a bot's): if this country has no way home at all yet
+  // (no rail, sea lane or shuttle, and no truck road or boat course whose station or port still stands),
   // a new station lays fresh track to the nearest station of yours in another country, paid per tile
-  if (type !== 'station' || !C || game.links.some(L => L.kind === 'rail' && (countryAt(L.a) === C || countryAt(L.b) === C))) return null;
+  if (type !== 'station' || !C || !cutOff(C)) return null;
   return railHome(i, C);
 }
+const cutOff = C => !game.links.some(L => countryAt(L.a) === C || countryAt(L.b) === C)
+  && !game.routes.some(r => building[r.home] && liveCountry(r.colony) === C);
 let railSeen = null, railStamp = 0, railFrom = null;
 function railHome(i, C) {
   if (!railSeen) { railSeen = new Int32Array(W * H); railFrom = new Int32Array(W * H); }
