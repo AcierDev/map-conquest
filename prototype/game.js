@@ -8273,7 +8273,7 @@ function moonToWorld(gx, gy) {
 function moonBuildingAt(gx, gy) {
   const tx = Math.floor(gx), ty = Math.floor(gy);
   return game.buildings.find(b => onMoon(b.i) && mineOf(b) && (b.type === 'dock'
-    ? Math.abs(b.i % W - tx) <= 3 && Math.abs(((b.i / W) | 0) - ty) <= 1 : b.i === idx(tx, ty))) || null;
+    ? Math.abs(b.i % W + 0.5 - gx) <= DOCK_SPAN.w && Math.abs(((b.i / W) | 0) + 0.5 - gy) <= DOCK_SPAN.h : b.i === idx(tx, ty))) || null;
 }
 function worldToMoon(wx, wy) {
   const F = moonFrame(), dx = wx - F.x, dy = wy - F.y;
@@ -11744,6 +11744,19 @@ function pickAt(x, y) {
       if (b && (z >= CFG.cityZoom || b.type === 'station' || b.type === 'port' || b.type === 'pad')) return b;
     }
   }
+  // the big ones (a star dock, launch pad, nuclear or fusion plant, a station's hall): anywhere on them as drawn, the
+  // brackets' box and a few pixels more, not only the one tile they stand on (a building on the tile you point at
+  // comes first). A warship flying or landed over a dock was picked above, by its hull; the one on its cradle is the dock's.
+  if (z >= CFG.cityZoom) {
+    const pad = TOUCH ? 10 : 5;
+    let hit = null, hd = 1;                        // (two overlapping: the one whose middle you're nearer, for its size)
+    for (const b of game.buildings) {
+      if (b.type !== 'dock' && b.type !== 'pad' && b.type !== 'nuclear' && b.type !== 'fusion' && !(halls && b.type === 'station')) continue;
+      const d = boxReach(b, z, x, y, pad);
+      if (d <= hd) { hd = d; hit = b; }
+    }
+    if (hit) return hit;
+  }
   // on a touch screen a fingertip covers more than a tile: a station, port or pad near the tap counts
   if (TOUCH) {
     let hit = null, hd = Math.max(26, z * 0.9);
@@ -11772,6 +11785,12 @@ function pickAt(x, y) {
     if (d < bd) { bd = d; best = b; }
   }
   return best;
+}
+// how far screen point (x, y) is into what boxGeom frames round b, give or take pad pixels: 0 at its middle, 1 on
+// its edge, more outside
+function boxReach(b, z, x, y, pad = 0) {
+  const [wx, wy, hw, hh] = boxGeom(b, z), [sx, sy] = toScreen(wx, wy);
+  return Math.max(Math.abs(x - sx) / (hw + pad), Math.abs(y - sy) / (hh + pad));
 }
 const buildingNear = (x, y) => { const o = pickAt(x, y); return kindOf(o) === 'building' ? o : null; };
 // what the mouse is pointing at right now (nothing while you build, aim, paste, drag or drive)
@@ -11859,11 +11878,12 @@ function boxGeom(o, z) {
     return fitted(settleSprite(o, lvl), cx, cy - 0.2 - citySpriteLift(o, lvl), citySpriteSize(o, lvl, z));
   }
   if (!far) {
-    if (o.type === 'nuclear' && z >= CFG.detailZoom) { const G = nukeGeom(o, z); return [...toWorld(G.bx, G.by - 26 * G.p), 51 * G.p, 34 * G.p]; }
-    if (o.type === 'fusion' && z >= CFG.detailZoom) { const G = fusionGeom(o, z); return [...toWorld(G.bx, G.by - 37 * G.p), 56 * G.p, 44 * G.p]; }
+    const body = z >= CFG.detailZoom || !onMoon(o.i);   // (in the middle view a plant on Earth is drawn as its body: farSprite)
+    if (o.type === 'nuclear' && body) { const G = nukeGeom(o, z); return [...toWorld(G.bx, G.by - 26 * G.p), 51 * G.p, 34 * G.p]; }
+    if (o.type === 'fusion' && body) { const G = fusionGeom(o, z); return [...toWorld(G.bx, G.by - 37 * G.p), 56 * G.p, 44 * G.p]; }
     if (o.type === 'station' && z >= CFG.detailZoom && RAS.stationHouse) { const G = stationGeom(o, z, popScale(o)); const [x, y] = toWorld(G.hx - 2 * u, G.hy - G.u * 0.2 + 5 * u); return [x, y, 23 * u, 15 * u]; }
+    if (o.type === 'dock' && z >= CFG.detailZoom) { const d = shipUnit(z); return [cx, cy - 4.5 * d / z, 57 * d, 29.5 * d]; }   // its deck, control tower and warship, as drawDock draws them (further out: its picture)
     if (o.type === 'pad') { const r = rocketSize(z); return [cx, cy - 0.25, r * 0.47, r * 0.46]; }
-    if (o.type === 'dock') return [cx, cy - 0.55, 97 * u, 49 * u];
     const name = skinOf(o.type, o.i);
     if (RAS[name]) return fitted(name, cx, cy, Math.max(z * spriteTiles(o.type), 12));
   }
