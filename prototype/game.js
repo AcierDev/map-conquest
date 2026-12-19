@@ -6058,10 +6058,12 @@ function unloadAt(L, C) {
     // an order fills with what lands above the country's ordinary wish list (orders come on top of the usual resupply)
     if (w) {
       for (const r of CARGO_RES) if (O.left[r] > 0) {
-        O.left[r] -= Math.min(O.left[r], L.cargo[r] || 0, Math.max(0, C.res[r] - w[r]));   // (only this load counts)
+        const d = Math.min(O.left[r], L.cargo[r] || 0, Math.max(0, C.res[r] - heldOf(C, r) - w[r]));   // (only this load counts)
+        O.left[r] -= d;
+        if (!O.hold) O.hold = {};
+        O.hold[r] = (O.hold[r] || 0) + d;              // kept for the build until it's spent (noteSpend)
         if (O.left[r] < 0.5) O.left[r] = 0;
       }
-      if (CARGO_RES.every(r => !O.left[r])) C.orders = null;   // all delivered
     }
     C.people += L.cargo.people;
     const from = liveCountry(L.cargo.from ?? -1);
@@ -6094,6 +6096,9 @@ const storeOf = (C, r) => C.store ? C.store[r] : CFG.storage[r].base;
 const roomFor = (C, r) => Math.max(storeOf(C, r), askOf(C, r), (C.pw && C.pw.ammo && C.pw.ammo[r]) || 0);
 // goods ordered and not yet delivered (see addOrder): wanted on top of the wish list, storage room or not (needBeyond)
 const orderOf = (C, r) => (C.orders && C.orders.left[r]) || 0;
+// goods delivered for an order and not yet spent: the country holds them for the build, whatever its storage, so
+// they're never counted as spare and shipped back out (a small Moon or ice-colony store would otherwise send them home)
+const heldOf = (C, r) => Math.min(C.res[r] || 0, (C.orders && C.orders.hold && C.orders.hold[r]) || 0);
 // (while a request is live, i.e. its ask hasn't faded out, it never counts for less than the build's whole cost, `cost`:
 // a fading ask would leave the wish a fraction under it, and a big build would wait forever for its last unit)
 const askOf = (C, r) => (C.ask ? Math.max(C.ask[r] || 0, (C.ask[r] > 0 && C.askCost ? C.askCost[r] || 0 : 0)) : 0);
@@ -6109,11 +6114,16 @@ const pressing = (C, r) => askOf(C, r) >= 1 || orderOf(C, r) >= 1 || usedOf(C, r
 // the least a country keeps when another one is pressing for something: its base stock plus its own demand
 const floorOf = (C, r) => Math.min(roomFor(C, r), CFG.supply.base[r] + demandOf(C, r));
 // what a country can give away: above its wish list, or (to someone pressing for it) above its floor
-const spareOf = (C, r, press, wish = supplyWish(C)) => Math.max(0, C.res[r] - (press ? floorOf(C, r) : wish[r]));
+const spareOf = (C, r, press, wish = supplyWish(C)) => Math.max(0, C.res[r] - heldOf(C, r) - (press ? floorOf(C, r) : wish[r]));
 // spending on buildings: it wants that much back in stock, and it no longer needs what it had asked for
 function noteSpend(C, cost) {
   if (!C.used) C.used = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
   if (!C.ask) C.ask = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
+  const O = C.orders;
+  if (O && O.hold) {
+    for (const r of CARGO_RES) if (cost[r] > 0 && O.hold[r]) O.hold[r] = Math.max(0, O.hold[r] - cost[r]);
+    if (CARGO_RES.every(r => !O.left[r] && heldOf(C, r) < 0.5)) C.orders = null;
+  }
   for (const r of CARGO_RES) if (cost[r] > 0) {
     C.used[r] = Math.min(storeOf(C, r), (C.used[r] || 0) + cost[r]); C.ask[r] = Math.max(0, (C.ask[r] || 0) - cost[r]);
     if (C.askCost && cost[r] >= (C.askCost[r] || 0)) C.askCost[r] = 0;   // the build it asked for (or a bigger one) is paid for
@@ -6145,9 +6155,9 @@ function needBeyond(src, dst) {
     // (an order is wanted on top: the goods still to come, plus whatever the stock is short of its wish list. It's
     // counted apart, so a country further down the line holding more than it wants can't cancel it out)
     for (const r of CARGO_RES) {
-      const o = orderOf(C, r);
-      if (o > 0) ordered[r] += Math.max(0, Math.max(0, w[r] - (C.res[r] || 0)) + o - inc[r]);
-      else need[r] += w[r] - (C.res[r] || 0) - inc[r];
+      const o = orderOf(C, r), has = (C.res[r] || 0) - heldOf(C, r);
+      if (o > 0) ordered[r] += Math.max(0, Math.max(0, w[r] - has) + o - inc[r]);
+      else need[r] += w[r] - has - inc[r];
       if (pressing(C, r)) press[r] = true;
     }
     need.people += w.people - C.people - inc.people;   // a country with more than its crew passes the rest on
@@ -6200,7 +6210,7 @@ function incomingTo(C) {
 // what T is short of right now: its wish list less what it holds and what's on its way
 function shortOf(T) {
   const w = supplyWish(T), inc = incomingTo(T), s = {};
-  for (const r of CARGO_RES) { const o = orderOf(T, r); s[r] = Math.max(0, (o > 0 ? Math.max(0, w[r] - T.res[r]) + o : w[r] - T.res[r]) - inc[r]); }
+  for (const r of CARGO_RES) { const o = orderOf(T, r), has = T.res[r] - heldOf(T, r); s[r] = Math.max(0, (o > 0 ? Math.max(0, w[r] - has) + o : w[r] - has) - inc[r]); }
   return s;
 }
 // A build failed for lack of goods: the country asks for them, and its supply lines bring what's asked first.
@@ -6271,8 +6281,10 @@ function updateOrders(C) {
   const way = [ships && `${ships} ship${ships > 1 ? 's' : ''}`, trains && `${trains} train${trains > 1 ? 's' : ''}`].filter(Boolean).join(' and ');
   const wait = way ? '' : orderHold(C, O);
   setHudHTML(el, `<span class="o-what"><b>Ordered:</b> ${O.list.map(x => `${x.n > 1 ? x.n + '× ' : ''}${esc(x.what)}`).join(', ')}</span>`
-    + ` <span class="o-left">(still to come: ${CARGO_RES.filter(r => O.left[r] > 0).map(r => `${fmtNum(Math.ceil(O.left[r]))} ${resWord(r)}`).join(', ')})</span>`
-    + ` <span class="o-way">${way ? `${way} on the way` : wait || 'waiting for a ship or train'}</span>`
+    + (CARGO_RES.some(r => O.left[r] > 0)
+      ? ` <span class="o-left">(still to come: ${CARGO_RES.filter(r => O.left[r] > 0).map(r => `${fmtNum(Math.ceil(O.left[r]))} ${resWord(r)}`).join(', ')})</span>`
+        + ` <span class="o-way">${way ? `${way} on the way` : wait || 'waiting for a ship or train'}</span>`
+      : ` <span class="o-way">everything has arrived: build it (it's kept for you till then)</span>`)
     + `<button class="o-x" title="Cancel these orders (goods already on the way still arrive)">×</button>`);
 }
 // a requested build's goods are all in: say so (gives up after 5 minutes, or if the country is lost)
@@ -10485,7 +10497,8 @@ function orderGoods(L) {
   return rs.length ? rs : null;
 }
 function drawOrderBadges(list, z) {
-  const bt = (z - BADGE_ZOOM / 2) / (BADGE_ZOOM / 2), alpha = ease(bt);
+  // (full from zoom 3, a region view, and gone below 1.5: the map and whole-Earth views)
+  const bt = clamp((z - 1.5) / 1.5, 0, 1), alpha = ease(bt);
   if (alpha <= 0 || !list.length) return;
   const k = 0.65 + 0.35 * clamp(bt, 0, 1), ic = Math.round(16 * k), pad = Math.round(4 * k), h = ic + pad * 2;
   const groups = [];
