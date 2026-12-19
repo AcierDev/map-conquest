@@ -659,62 +659,38 @@ const NET = (() => {
     // ?seed= link, or N for a new map) gets one: the same room as last time when it's the same world, so friends who
     // played in it before come back as themselves.
     startHosting(HOST || myRoom());
-    addBotButton();
-  }
-  // the host adds computer players (aiplayer.js): a button on the HUD (mouse) and the touch bar (tablets); phones
-  // have it in the Players tab. They don't take any of the 8 seats people join in (up to 32 of them: aiplayer.js) and play a country by the same rules as you.
-  function addBotButton() {
-    if (typeof addBot !== 'function') return;
-    const bar = document.getElementById('hudbtns');
-    if (bar && !document.getElementById('mp-bot-btn')) {
-      const b = document.createElement('button');
-      b.className = 'hudbtn'; b.id = 'mp-bot-btn'; b.title = 'Add a computer player to this world';
-      b.textContent = 'AI players';
-      b.addEventListener('click', () => toggleBots());
-      bar.insertBefore(b, document.getElementById('mp-chat-btn') || null);
-    }
-    const home = document.querySelector('#tbar [data-act="home"]');
-    if (home && !document.querySelector('#tbar [data-act="bots"]')) {
-      const b = document.createElement('button');
-      b.textContent = 'AI'; b.dataset.act = 'bots';
-      b.addEventListener('click', e => { e.stopPropagation(); toggleBots(); });
-      home.after(b);
-    }
   }
   const AI_NAMES = 5;                              // the most AI players named in the list at the top of the screen
-  const SKILL_TXT = ['a beginner: slow, never builds weapons', 'learning: goes for iron, builds weapons', 'a decent player: trucks, boats, power, bigger cities',
-    'good: quick, sends big pushes', 'an expert: the quickest and sharpest'];
   function meter(k, small) {
     const st = small ? 'font-size:8px;letter-spacing:0;white-space:nowrap' : 'letter-spacing:1px';
     return `<span style="${st}"><span style="color:#f2c14e">${'▮'.repeat(k)}</span><span style="opacity:0.25">${'▮'.repeat(5 - k)}</span></span>`;
   }
-  function toggleBots(on) {
-    style();
-    let p = document.getElementById('mp-bots');
-    if (p && on !== true) { p.remove(); return; }
-    if (p) p.remove();
-    const host = S.role === 'host';                // (adding them and their mood are the host's to change)
-    const rows = (game.bots || []).map(B => {
-      const nm = playerName(B.pid).replace(/</g, '&lt;'), out = !myCountries(B.pid).length;
-      return `<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:13px"><i style="width:10px;height:10px;border-radius:50%;background:${rgb(game.players[B.pid].col)}"></i>${nm} ${meter(B.skill)}${out ? ' <span style="opacity:0.55;color:#ff8a8a">out</span>' : ''}</div>`;
+  // the ▾ on the list at the top (on the "+ 20 AI" chip, or at the end): every player in a dropdown, with their level
+  function aiDrop(open) {
+    let d = document.getElementById('mp-drop');
+    if (open === undefined) open = !d;
+    if (!open) { if (d) d.remove(); return; }
+    const box = document.getElementById('mp-list');
+    if (!box) return;
+    if (!d) {
+      d = document.createElement('div'); d.id = 'mp-drop'; document.body.appendChild(d);
+      d.addEventListener('wheel', e => e.stopPropagation(), { passive: true });   // (scrolling the list isn't zooming the map)
+      setTimeout(() => document.addEventListener('pointerdown', function off(e) {
+        const dd = document.getElementById('mp-drop');
+        if (!dd) return document.removeEventListener('pointerdown', off, true);
+        if (dd.contains(e.target) || e.target.closest('.mp-ai')) return;
+        dd.remove(); document.removeEventListener('pointerdown', off, true);
+      }, true));
+    }
+    const bot = k => (game.bots || []).find(B => B.pid === k);
+    const html = game.players.map((p, k) => {
+      if (!p) return '';
+      const B = bot(k), out = game.started && !myCountries(k).length && !p.pick;
+      return `<div${out ? ' class="out"' : ''}><i style="background:${rgb(p.col)}"></i><span>${p.name.replace(/</g, '&lt;')}${k === ME ? ' (you)' : ''}</span>${B ? meter(B.skill, true) : '<em>person</em>'}</div>`;
     }).join('');
-    p = el(`<div id="mp-bots"><div class="mp-card"><h2 style="font-size:16px">AI players</h2>
-      <p>Computer players start as small as you and play by the same rules: they gather wood and stone, race for iron, and build weapons. They don't use up seats: friends can still join (up to ${BOT_MAX} AI players in a world).</p>
-      ${rows ? `<div style="margin:0 0 10px;max-height:34vh;overflow:auto">${rows}</div>` : ''}
-      ${host ? `<div style="font-size:12px;opacity:0.7;margin:0 0 4px">How keen they are on war</div>
-      <div style="display:flex;gap:6px;margin:0 0 4px">${Object.keys(MOODS).map(m => `<button data-mood="${m}" style="flex:1;padding:7px 4px;border:1px solid ${botMood() === m ? '#f2c14e' : 'rgba(255,255,255,0.16)'};border-radius:9px;background:${botMood() === m ? 'rgba(242,193,78,0.18)' : 'rgba(255,255,255,0.06)'};color:#e8edf5;font-weight:700;font-size:13px;cursor:pointer">${MOODS[m]}</button>`).join('')}</div>
-      <div style="font-size:11px;opacity:0.6;margin:0 0 10px">${MOODS[botMood()]}: ${MOOD_TXT[botMood()]}. Any AI player warns you a minute before it attacks, and leaves new players alone for their first 4 minutes.</div>
-      <div style="display:flex;flex-direction:column;gap:6px">${BOT.names.map((n, k) => `<button data-skill="${k + 1}" style="display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px solid rgba(255,255,255,0.16);border-radius:9px;background:rgba(255,255,255,0.06);color:#e8edf5;font-weight:700;font-size:13px;cursor:pointer;text-align:left">${meter(k + 1)}<span>Add ${n}<br><span style="font-weight:400;opacity:0.6;font-size:11px">${SKILL_TXT[k]}</span></span></button>`).join('')}</div>
-      <div class="mp-st" id="mp-bots-st" style="margin-top:6px;font-size:12px"></div>` : `<div style="font-size:11px;opacity:0.6;margin:0 0 4px">${MOODS[botMood()]}: ${MOOD_TXT[botMood()]}.</div>`}
-      <button class="mp-go" style="background:rgba(255,255,255,0.1);color:#e8edf5;margin-top:10px">Close</button></div></div>`);
-    document.body.appendChild(p);
-    p.querySelector('.mp-go').addEventListener('click', () => p.remove());
-    for (const b of p.querySelectorAll('[data-mood]')) b.addEventListener('click', () => { act({ t: 'botmood', mood: b.dataset.mood }); toggleBots(true); });
-    for (const b of p.querySelectorAll('[data-skill]')) b.addEventListener('click', () => {
-      const pid = act({ t: 'addbot', skill: +b.dataset.skill });
-      if (pid >= 0) { const c = myCountries(pid)[0]; renderPlayers(); toggleBots(true); if (c) flyCam(c.lx, c.ly, cam.zoom); }
-      else { const st = document.getElementById('mp-bots-st'); if (st) st.textContent = 'No room for another player in this world.'; }
-    });
+    if (d.dataset.html !== html) { d.dataset.html = html; d.innerHTML = html; }
+    const r = box.getBoundingClientRect();
+    d.style.top = Math.round(r.bottom + 4) + 'px';
   }
   function myRoom() {
     let r = null;
@@ -739,8 +715,10 @@ const NET = (() => {
     #mp-update .mp-later{flex:0 0 auto;padding:10px 14px;border:1px solid rgba(247,243,232,0.35);border-radius:9px;background:none;color:inherit;font-weight:700;cursor:pointer}.mp-st{font-size:12px;opacity:0.75;margin-top:10px;min-height:16px}
     #mp-inv{position:fixed;top:64px;right:12px;z-index:40;font-family:'Segoe UI',Arial,sans-serif}
     #mp-inv .mp-card{width:min(330px,calc(100vw - 24px));padding:14px 16px}
-    #mp-bots{position:fixed;top:64px;right:12px;z-index:41;font-family:'Segoe UI',Arial,sans-serif;max-height:calc(100vh - 80px);overflow:auto}
-    #mp-bots .mp-card{width:min(340px,calc(100vw - 24px));padding:14px 16px}
+    #mp-drop{position:fixed;left:50%;transform:translateX(-50%);z-index:41;width:min(280px,calc(100vw - 24px));max-height:min(420px,calc(100vh - 220px));overflow:auto;padding:6px;background:rgba(16,22,34,0.97);border:1px solid rgba(255,255,255,0.14);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,0.45);font:600 12px 'Segoe UI',Arial,sans-serif;color:#e8edf5}
+    #mp-drop div{display:flex;align-items:center;gap:7px;padding:4px 6px;border-radius:6px}#mp-drop div:nth-child(odd){background:rgba(255,255,255,0.04)}
+    #mp-drop i{width:10px;height:10px;border-radius:50%;flex:none}#mp-drop span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #mp-drop em{font-style:normal;font-weight:400;opacity:0.5;font-size:11px}#mp-drop .out{opacity:0.45}
     .mp-link{display:flex;gap:6px}.mp-link input{font-size:12px}.mp-link button{padding:0 12px;border:0;border-radius:8px;background:#f2c14e;font-weight:700;cursor:pointer}
     #mp-list{position:fixed;top:66px;left:50%;transform:translateX(-50%);z-index:3;display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px;max-width:calc(100vw - 420px);font:600 12px 'Segoe UI',Arial,sans-serif;color:#e8edf5;background:rgba(10,14,22,0.7);border-radius:9px;padding:5px 12px;pointer-events:none}
     #mp-list div{display:flex;align-items:center;gap:6px;margin:2px 0}@media (max-width:760px){#mp-list{display:none}}#mp-list i{width:10px;height:10px;border-radius:50%;display:inline-block}
@@ -863,29 +841,29 @@ const NET = (() => {
     let box = document.getElementById('mp-list');
     if (!box) { box = document.createElement('div'); box.id = 'mp-list'; document.body.appendChild(box); }
     if (S.role === 'host' && !box.dataset.host) { box.dataset.host = 1; box.style.pointerEvents = 'auto'; box.style.cursor = 'pointer'; box.title = 'Show the invite link'; }
-    // (the "+ 20 AI" chip opens the AI players card; anywhere else on the host's list, the invite link)
-    if (!box.onclick) box.onclick = e => { if (e.target.closest('.mp-ai')) { e.stopPropagation(); toggleBots(true); } else if (S.role === 'host') toggleInvite(); };
+    // (the ▾ opens the list of every player; anywhere else on the host's list, the invite link)
+    if (!box.onclick) box.onclick = e => { if (e.target.closest('.mp-ai')) { e.stopPropagation(); aiDrop(); } else if (S.role === 'host') toggleInvite(); };
     const online = S.role === 'host' ? new Set([0, ...members.values()]) : new Set(S.online || []);
     const bot = k => (game.bots || []).find(B => B.pid === k);
     const rows = game.players.map((p, k) => p && { col: rgb(p.col), name: p.name.replace(/</g, '&lt;') + (k === ME ? ' (you)' : '') + (bot(k) ? ' ' + meter(bot(k).skill, true) : ''), out: game.started && !myCountries(k).length && !p.pick, pick: !!p.pick && !myCountries(k).length, away: !online.has(k) && k !== ME && !bot(k), bot: !!bot(k) }).filter(Boolean);
     // more than AI_NAMES AI players: the list at the top names the people only, with a chip for the rest (they're all
-    // in the Players tab and the AI players card)
+    // in the Players tab and the ▾ list)
     const bots = rows.filter(r => r.bot), many = bots.length > AI_NAMES;
     const html = (many ? rows.filter(r => !r.bot) : rows).map(r => `<div><i style="background:${r.col}"></i>${r.name}${r.out ? ' <span style="opacity:0.55;color:#ff8a8a">out</span>' : r.pick ? ' <span style="opacity:0.55">choosing a spot</span>' : r.away ? ' <span style="opacity:0.5">away</span>' : ''}</div>`).join('')
-      + (many ? `<div class="mp-ai" title="See the AI players">+ ${bots.filter(r => !r.out).length} AI</div>` : '');
+      + `<div class="mp-ai" title="See every player">${many ? `+ ${bots.filter(r => !r.out).length} AI ` : ''}▾</div>`;
     if (box.innerHTML !== html) box.innerHTML = html;
+    if (document.getElementById('mp-drop')) aiDrop(true);   // (open: keep it up to date)
     // phones: the same list in the Players tab, with the invite link for the host
     const pane = document.getElementById('mt-players'), n = document.querySelector('#mtabs .mt-n');
     if (n) n.textContent = rows.length;
     if (pane) {
       const list = rows.map(r => `<div class="mt-p"><i style="background:${r.col}"></i>${r.name}${r.away ? ' <span>away</span>' : ''}</div>`).join('');
-      const btns = (S.chat ? '<button id="mt-chat">Chat</button>' : '') + (S.role === 'host' ? '<button id="mt-invite">Invite a friend</button>' + (typeof addBot === 'function' ? '<button id="mt-bots">AI players</button>' : '') : '');
+      const btns = (S.chat ? '<button id="mt-chat">Chat</button>' : '') + (S.role === 'host' ? '<button id="mt-invite">Invite a friend</button>' : '');
       const ph = many ? btns + list : list + btns;  // (a long list of AI players: the buttons first, not under it)
       if (pane.dataset.html !== ph) {
         pane.dataset.html = ph; pane.innerHTML = ph;
         const b = document.getElementById('mt-invite'); if (b) b.onclick = showInvite;
         const c = document.getElementById('mt-chat'); if (c) c.onclick = () => S.chat(true);
-        const a = document.getElementById('mt-bots'); if (a) a.onclick = () => toggleBots();
       }
     }
   }
