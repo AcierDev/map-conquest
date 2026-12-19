@@ -6069,7 +6069,7 @@ function placeBuilding(i, type) {
 function layLink(i, type, plan) {
   game.links.push({ kind: type === 'station' ? 'rail' : 'sea', a: i, b: plan.to, path: plan.path, t: 0, dir: 1 });
   if (plan.route) game.routes.splice(game.routes.indexOf(plan.route), 1);   // the way home is laid now
-  floatText(i % W + 0.5, (i / W) | 0, plan.joined ? `Joined the ${type === 'station' ? 'rail line' : 'shipping lane'} to ${plan.homeName}${plan.spur ? ` (${plan.spur} tiles of ${type === 'station' ? 'new track' : 'water'} to it)` : ''}` : plan.route ? `${type === 'station' ? 'Rail along your truck\'s road' : 'Shipping lane along your boat\'s course'}: ${plan.tiles} tiles to ${plan.homeName}`
+  floatText(i % W + 0.5, (i / W) | 0, plan.joined ? `Joined the ${type === 'station' ? 'rail line' : 'shipping lane'} to ${plan.homeName}${plan.spur ? ` (${plan.spur} tile${plan.spur === 1 ? '' : 's'} of ${type === 'station' ? 'new track' : 'water'} to it)` : ''}` : plan.route ? `${type === 'station' ? 'Rail along your truck\'s road' : 'Shipping lane along your boat\'s course'}: ${plan.tiles} tiles to ${plan.homeName}`
     : type === 'station' ? `Rail link: ${plan.tiles} tiles` : `Sea route: ${plan.tiles} tiles`, '#7bd389');
 }
 function tryBuild(i, type) {
@@ -14617,7 +14617,7 @@ function updateHoverTip() {
     html += `<div class="d">Stores ${fmtNum(CFG.storage.wood.city * V.store)} wood and stone, ${fmtNum(CFG.storage.iron.city * V.store)} iron. Protects the land within ${V.zone} tiles while it has people.</div>`;
     html += `<div class="d">${say('Click', 'Tap')} it later to upgrade it: Town, then City and up.</div>`;
   } else if (plan && plan.joined) {
-    html += `<div class="g">Joins the ${type === 'station' ? 'rail line' : 'shipping lane'} to ${plan.homeName}, with its own ${type === 'station' ? 'train' : 'ship'}${plan.spur ? `: ${plan.spur} tiles of ${type === 'station' ? 'new track' : 'water'} to it` : ''}</div>`;
+    html += `<div class="g">Joins the ${type === 'station' ? 'rail line' : 'shipping lane'} to ${plan.homeName}, with its own ${type === 'station' ? 'train' : 'ship'}${plan.spur ? `: ${plan.spur} tile${plan.spur === 1 ? '' : 's'} of ${type === 'station' ? 'new track' : 'water'} to it` : ''}</div>`;
     html += `<div class="d">Demolish it to take it off the line.</div>`;
   } else if (plan) {
     html += type === 'station'
