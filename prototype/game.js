@@ -7841,36 +7841,41 @@ function spaceState(T, kind) {
   if (!r.ready) return { ...base, o, ok: false, inR: true, msg: `Reloading: ${Math.ceil(Math.min(...r.inR.map(q => q.b.ready)) - game.time)} s`, btn: 'Reloading' };
   return { ...base, o, ok: true, inR: true, msg: T.goal ? `Out through the launch window · hits the Moon in ${Math.round(o.p.T)} s` : 'Out through the launch window · flies on into space', btn: word };
 }
-// your launch windows while you aim: the stretch of rim each silo can fire through, and the fan of ways out of it
+// your launch windows while you aim: one thin, softly pulsing line along the rim where any of your silos for this
+// weapon can fire out into space (all silos' stretches merged); the cursor itself says whether a shot can go
 function drawLaunchWindows(z) {
-  const kind = aimKindNow(), far = 3 * Math.max(cw, ch) / z, nuke = kind === 'nuke';
+  const kind = aimKindNow(), N = 1440, on = new Uint8Array(N), TAU = Math.PI * 2;
+  let any = false;
   for (const b of silosOf(kind)) {
     if (onMoon(b.i)) continue;
     const L = launchWindow(b);
     if (!L) continue;
-    const n = 28, rim = [], out = [];
-    for (let j = 0; j <= n; j++) {
-      const a = L.a0 + (L.a1 - L.a0) * j / n, px = DISK.cx + Math.cos(a) * DISK.R, py = DISK.cy + Math.sin(a) * DISK.R;
-      const dx = px - L.sx, dy = py - L.sy, d = Math.hypot(dx, dy) || 1;
-      rim.push(toScreenRaw(px, py)); out.push(toScreenRaw(L.sx + dx / d * far, L.sy + dy / d * far));
-    }
-    ctx.beginPath(); rim.forEach(([x, y], j) => j ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-    for (let j = n; j >= 0; j--) ctx.lineTo(out[j][0], out[j][1]);
-    ctx.closePath(); ctx.fillStyle = nuke ? 'rgba(242,193,78,0.07)' : 'rgba(255,140,90,0.07)'; ctx.fill();
-    ctx.setLineDash([6, 8]); ctx.lineWidth = 1.5; ctx.strokeStyle = nuke ? 'rgba(242,193,78,0.5)' : 'rgba(255,140,90,0.5)';
-    ctx.beginPath(); ctx.moveTo(rim[0][0], rim[0][1]); ctx.lineTo(out[0][0], out[0][1]); ctx.moveTo(rim[n][0], rim[n][1]); ctx.lineTo(out[n][0], out[n][1]); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.lineCap = 'round';
-    ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-    ctx.beginPath(); rim.forEach(([x, y], j) => j ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
-    ctx.lineWidth = 4; ctx.strokeStyle = nuke ? '#f2c14e' : '#ff8a5a'; ctx.stroke();
-    ctx.lineCap = 'butt';
-    const [mx, my] = rim[n >> 1];
-    if (mx > -50 && my > -50 && mx < cw + 50 && my < ch + 50) {
-      const [ox, oy] = out[n >> 1], d = Math.hypot(ox - mx, oy - my) || 1;
-      pill(mx + (ox - mx) / d * 26, my + (oy - my) / d * 26, 'Launch window', { fg: nuke ? '#f2c14e' : '#ffb08a', size: 11 });
-    }
+    any = true;
+    const j0 = Math.floor(L.a0 / TAU * N), j1 = Math.ceil(L.a1 / TAU * N);
+    for (let j = j0; j <= j1; j++) on[((j % N) + N) % N] = 1;
   }
+  if (!any) return;
+  const runs = [];                                 // stretches of covered rim, joined across the wrap-around
+  let start = -1;
+  for (let j = 0; j < N; j++) {
+    if (on[j] && start < 0) start = j;
+    if (!on[j] && start >= 0) { runs.push([start, j - 1]); start = -1; }
+  }
+  if (start >= 0) {
+    if (runs.length && runs[0][0] === 0) runs[0][0] = start - N; else runs.push([start, N - 1]);
+  }
+  const nuke = kind === 'nuke', pulse = 0.7 + 0.25 * Math.sin(performance.now() / 600);
+  ctx.lineCap = 'round';
+  for (const [r0, r1] of runs) {
+    ctx.beginPath();
+    for (let j = r0; j <= r1 + 1; j++) {
+      const a = j / N * TAU, [x, y] = toScreenRaw(DISK.cx + Math.cos(a) * DISK.R, DISK.cy + Math.sin(a) * DISK.R);
+      j === r0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.lineWidth = 5; ctx.strokeStyle = "rgba(0,0,0,0.3)"; ctx.stroke();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = nuke ? `rgba(242,193,78,${pulse})` : `rgba(255,150,100,${pulse})`; ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
 }
 // the way a shot out of the world would go: from the silo out through its window to the aim and on; a Moon tile's
 // future spot (where the Moon will be when it gets there); grey and crossed out where it can't go
