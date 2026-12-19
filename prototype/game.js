@@ -231,12 +231,13 @@ const CFG = {
     // orbit the air takes the speed off and it settles slowly: you can steer it down instead of hitting the ground.
     flight: { dry: 3, wet: 1, ve: 6500, thrust: 24, turn: 1.5, airBrake: 40, sink: 1.5, land: { v: 4, vh: 4 } },
     // The laser. It fires from anywhere, but its beam spreads (see `beam`): sharp at low-orbit range, wider and weaker
-    // farther off. Held on, its spot sweeps after your aim at `sweep` tiles a second, burning a trench (the Shock Furrow):
-    // a burn every `step` tiles it moves (or every `every` s standing still) that hurts what it hits, cities too, and
-    // leaves scorched land no one owns. It burns `fuel` helium-3 a second, heats up over `heatUp` seconds of firing and
+    // farther off. Held on, its spot follows your aim at once, burning a trench along every tile it sweeps (the Shock
+    // Furrow): a burn every `step` tiles it moves (or every `every` s standing still) that hurts what it hits, cities too,
+    // and leaves scorched land no one owns. A burn along a sweep hurts as much as `step` / `sweep` seconds on the spot
+    // (up to `sweepBurns` burns a step; a longer swing spaces them out). It burns `fuel` helium-3 a second, heats up over `heatUp` seconds of firing and
     // cools in `cool`; overheated, it shuts off until the heat is down to `reset`.
     // A missile that hits the ship takes `missileHp` of its hull; a nuke destroys it. They hit within `hitR` tiles.
-    laser: { sweep: 14, step: 2, every: 0.5, fuel: 1.2, heatUp: 12, cool: 7, reset: 0.35, flush: 0.5,
+    laser: { sweep: 14, sweepBurns: 80, step: 2, every: 0.5, fuel: 1.2, heatUp: 12, cool: 7, reset: 0.35, flush: 0.5,
       missileHp: 0.34, hitR: { missile: 4, nuke: 9 },
       // The beam, d tiles from the ship: radius sqrt(R^2 + (spread x (d - focus))^2), sharpest (R) at `focus`; its
       // strength is (R / radius)^2 of the focus's (1 at the focus, fading but never quite gone). The ground takes
@@ -3413,8 +3414,18 @@ function stepLasers(dt) {
       if (why) { f.las.on = false; tell(f.player ?? 0, why); continue; }
       f.heat = Math.min(1, (f.heat || 0) + dt / L.heatUp);
       f.fuel = Math.max(0, f.fuel - L.fuel * dt);
-      const B = f.las, dx = B.tx - B.x, dy = B.ty - B.y, d = Math.hypot(dx, dy), mv = L.sweep * dt;
-      if (d <= mv) { B.x = B.tx; B.y = B.ty; } else { B.x += dx / d * mv; B.y += dy / d * mv; }
+      const B = f.las, px = B.x, py = B.y, sw = Math.hypot(B.tx - px, B.ty - py);
+      B.x = B.tx; B.y = B.ty;                      // the spot is right where you aim, however fast you swing it
+      if (sw >= L.step && B.lb) {                  // a swing across the ground: burn the tiles it swept on the way
+        const n = Math.min(L.sweepBurns, Math.ceil(sw / L.step));
+        for (let k = 1; k < n; k++) {
+          const P = laserTrace(f, px + (B.x - px) * k / n, py + (B.y - py) * k / n, B.m);
+          if (P.kind !== 'earth' && P.kind !== 'moon') continue;
+          const Ik = beamI(P.d);
+          if (Ik >= L.beam.min) laserBurn(f, P.gx, P.gy, Math.round(beamR(P.d) * 10) / 10, Ik >= L.beam.strong ? Infinity : L.beam.ground * Ik * L.step / L.sweep, Ik);
+          B.lb = [P.gx, P.gy];
+        }
+      }
       const T = laserTrace(f, B.x, B.y, B.m), I = beamI(T.d);
       if (T.kind !== B.hk) B.lb = null;
       B.hk = T.kind; B.hx = T.x; B.hy = T.y; B.hd = T.d; B.hgx = T.gx; B.hgy = T.gy; B.hn = T.g ? T.g.n : T.st ? T.st.n : null;
@@ -4006,7 +4017,7 @@ function feedLaser() {
     return;
   }
   if (laserSent && laserSent.id === f.n && laserSent.ship == null && laserSent.m === m && Math.hypot(x - laserSent.x, y - laserSent.y) < 0.6) return;
-  if (laserSent && laserSent.id === f.n && laserSent.ship == null && now - laserSent.at < 90) return;
+  if (laserSent && laserSent.id === f.n && laserSent.ship == null && now - laserSent.at < 50) return;
   laserSent = { id: f.n, x, y, m, at: now, ship: null };
   act({ t: 'laser', id: f.n, on: true, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, ...(m ? { m: 1 } : {}) });
 }
