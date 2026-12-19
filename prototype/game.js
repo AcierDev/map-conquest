@@ -989,8 +989,30 @@ const game = {
   supplyRuns: [],  // supply rockets on their way up: { st, t, T, fx, fy, cargo }
   flying: null,    // the rocket you're flying right now
 };
-const frontier = new Set();   // unowned land tiles touching our territory
-const pfront = new Set();     // players' tiles touching another player's land: where one player can push into another (may hold stale tiles: check on use)
+// A set of tiles that also files each one under its 32x32 block, so a push finds the border tiles near its target
+// without walking every border on the map (with a hundred AI players that's most of the step's time)
+const BLK = 32, BLK_W = Math.ceil(CFG.mapW / BLK);
+class TileSet extends Set {
+  constructor() { super(); this.blk = new Map(); }
+  add(i) {
+    if (super.has(i)) return this;
+    super.add(i);
+    const k = (((i / W) | 0) >> 5) * BLK_W + ((i % W) >> 5);
+    let s = this.blk.get(k);
+    if (!s) this.blk.set(k, s = new Set());
+    s.add(i);
+    return this;
+  }
+  delete(i) {
+    if (!super.delete(i)) return false;
+    const s = this.blk.get((((i / W) | 0) >> 5) * BLK_W + ((i % W) >> 5));
+    if (s) s.delete(i);
+    return true;
+  }
+  clear() { super.clear(); this.blk.clear(); }
+}
+const frontier = new TileSet();   // unowned land tiles touching our territory
+const pfront = new TileSet();     // players' tiles touching another player's land: where one player can push into another (may hold stale tiles: check on use)
 
 // ======================================================================
 // players: every human has an empire of their own. owner[i] is the player id + 1 (0 = no player's land),
@@ -1652,7 +1674,7 @@ function claim(i, cid, conquer = false) {
   paintTerr(i);
   if (game.started) noteClaim(i);
   addTileStats(game.countries[cid], i);
-  if (depositOf[i] >= 0 || building[i]) game.bldDirty = true;   // a deposit's collector may now cover more tiles
+  if (building[i] || (depositOf[i] >= 0 && collectorNear(i))) game.bldDirty = true;   // a deposit's collector may now cover more tiles
   if (bridgeEnd[i]) game.netDirty = true;          // a bridge lands here: it may join this country to the one across
   const me = liveCountry(cid);
   for (const [dx, dy] of DIRS4) {
@@ -1660,7 +1682,7 @@ function claim(i, cid, conquer = false) {
     if (!inb(nx, ny)) continue;
     const n = idx(nx, ny);
     if (owner[n]) {
-      paintTerr(n); if (liveCountry(countryOf[n]) !== me) game.netDirty = true;   // touching another country: merge (if it's the same player's)
+      paintTerr(n); if (owner[n] === owner[i] && liveCountry(countryOf[n]) !== me) game.netDirty = true;   // touching another country of the same player's: they merge (another player's land never does)
       if (owner[n] !== owner[i]) { pfront.add(n); pfront.add(i); }   // another player's border: either side can push into the other
     }
     else { if (aiOf[n]) { paintTerr(n); const foe = game.nations[aiOf[n] - 1]; if (foe.warFront) foe.warFront.add(i); } if (isLand(n)) frontier.add(n); }
@@ -2037,7 +2059,8 @@ function playerLose(i, toNation = false) {
     lostAlertAt = performance.now();
     asPlayer(SYS, () => toast(`Another player is pushing into ${c ? c.short : 'your land'}! Push back, or shell them.`, { alert: true, at: [x + 0.5, y + 0.5] }));
   }
-  game.landDirty = game.bldDirty = true;
+  game.landDirty = true;                           // (housing catches up within 0.3 s, as for land won: see tick)
+  if (building[i] || (depositOf[i] >= 0 && collectorNear(i))) game.bldDirty = true;   // what the collectors work only changes on these
 }
 // a nation takes one of your tiles: the land, and anything built on it, is now theirs
 function aiTake(n, i) {
@@ -4970,6 +4993,17 @@ function eachInReach(i, fn, R = CFG.settlement.reach) {             // every til
 // the tiles within reach R of a tile, as offsets (made once per R): loops over these instead of a
 // callback per tile, since recomputeLand runs a few times a second while borders move
 const REACH_DISK = new Map();
+// is there a collector within reach of deposit tile i? (if not, the tile changing hands changes nobody's harvest:
+// with a hundred AI players forest tiles change hands all the time, and each would redo every collector's reach)
+const COLLECTOR_CODE = new Set([BLD_CODE.cabin, BLD_CODE.camp, BLD_CODE.rig, BLD_CODE.extractor]);   // (the HARVESTS types)
+function collectorNear(i) {
+  const { dx, dy, n } = reachDisk(CFG.collectorReach), cx = i % W, cy = (i / W) | 0;
+  for (let j = 0; j < n; j++) {
+    const x = cx + dx[j], y = cy + dy[j];
+    if (x >= 0 && y >= 0 && x < W && y < H && COLLECTOR_CODE.has(building[y * W + x])) return true;
+  }
+  return false;
+}
 function reachDisk(R) {
   let D = REACH_DISK.get(R);
   if (D) return D;
@@ -5414,9 +5448,24 @@ const harvestable = (t, side, kinds) => depositOf[t] >= 0 && sideOf(t) === side 
 // Every deposit tile goes to the nearest collector that can work it. For your countries the counts land in the
 // country's totals (people-run and rig-run separately) and on the collector itself (b.work, for the hover text).
 // Nations mine the same way; all that matters for them is how many iron tiles they work.
+// Which tiles every collector works. Only a deposit tile or a building changing hands (or a building coming or going)
+// changes that (game.bldDirty); when only other land moved, the step re-adds what each one already works (tallyHarvest)
+// instead of walking every collector's reach again: with a hundred AI players their borders move all the time.
+let harvList = null;
+function tallyHarvest() {
+  for (const q of game.nations) q.ironTiles = 0;
+  for (const b of harvList) {
+    const mine = owner[b.i], pw = mine ? game.countries[countryOf[b.i]].pw : null, into = mine ? (POWERED(b.type) ? pw.rigDep : pw.colDep) : null;
+    for (const kind in b.work) {
+      const k = b.work[kind];
+      if (!k) continue;
+      if (mine) into[kind] += k; else if (kind === 'iron') game.nations[aiOf[b.i] - 1].ironTiles += k;
+    }
+  }
+}
 function recomputeHarvest() {
   harvN++;
-  const list = game.buildings.filter(b => HARVESTS[b.type] && sideOf(b.i)), { dx, dy, d2, n } = reachDisk(CFG.collectorReach);
+  const list = harvList = game.buildings.filter(b => HARVESTS[b.type] && sideOf(b.i)), { dx, dy, d2, n } = reachDisk(CFG.collectorReach);
   for (const q of game.nations) q.ironTiles = 0;
   for (let k = 0; k < list.length; k++) {
     const b = list[k], side = sideOf(b.i), kinds = HARVESTS[b.type], cx = b.i % W, cy = (b.i / W) | 0;
@@ -5461,7 +5510,7 @@ function harvestGain(i, type) {
   return { fresh, shared };
 }
 
-function recomputeBuildings() {
+function recomputeBuildings(landOnly) {      // (landOnly: only land changed hands, no deposit tile or building: see recomputeHarvest)
   recomputeLand();
   for (const c of game.countries) { c.capBase = 0; c.ownedDep = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }; c.pw = newPower(); c.geo.port = 0; }
   for (const b of game.buildings) {
@@ -5487,7 +5536,7 @@ function recomputeBuildings() {
     if (def.workers) c.pw.workers += def.workers;
     if (b.type === 'port') c.geo.port++;
   }
-  recomputeHarvest();
+  if (landOnly && harvList) tallyHarvest(); else recomputeHarvest();
   pipesDirty = true;
   for (const c of game.countries) { c.powCap = Math.min(c.powCap || 0, c.pw.capPow); c.cap = c.capBase + c.powCap; }
   for (const c of game.countries) if (c.alive && c.tiles) retitle(c, !game.started);
@@ -5687,15 +5736,31 @@ function checkAwaiting() {
 function nearestCountryTo(tx, ty) {
   const moon = onMoon(idx(tx, ty));
   let country = null, tile = -1, bd = Infinity;
-  for (const edge of [frontier, pfront]) for (const i of edge) {
-    if (isMine(i) || onMoon(i) !== moon) continue;
+  const look = i => {
+    if (isMine(i) || onMoon(i) !== moon) return;
     const x = i % W, y = (i / W) | 0, d = (x - tx) ** 2 + (y - ty) ** 2;
-    if (d >= bd) continue;
+    if (d > bd || (d === bd && i > tile)) return;  // (the nearest; of two as near, the lower tile: whatever order the sets hold)
     for (const [dx, dy] of DIRS4) {
       const nx = x + dx, ny = y + dy;
       if (!inb(nx, ny) || !isMine(idx(nx, ny))) continue;
       const c = countryAt(idx(nx, ny));
       if (c) { country = c; tile = i; bd = d; break; }
+    }
+  };
+  // block by block outward from the spot (frontier and pfront are TileSets), until a whole ring is further than the best
+  const bx = Math.floor(tx) >> 5, by = Math.floor(ty) >> 5, BH = Math.ceil(H / BLK);
+  const rMax = Math.max(bx, BLK_W - 1 - bx, by, BH - 1 - by);
+  for (let r = 0; r <= rMax; r++) {
+    if (r > 1 && ((r - 1) * BLK) ** 2 > bd) break;
+    for (let cy = by - r; cy <= by + r; cy++) {
+      if (cy < 0 || cy >= BH) continue;
+      const edgeRow = cy === by - r || cy === by + r;
+      for (let cx = bx - r; cx <= bx + r; cx += edgeRow ? 1 : 2 * r || 1) {
+        if (cx < 0 || cx >= BLK_W) continue;
+        const k = cy * BLK_W + cx, f = frontier.blk.get(k), q = pfront.blk.get(k);
+        if (f) for (const i of f) look(i);
+        if (q) for (const i of q) look(i);
+      }
     }
   }
   return { country, tile };
@@ -6127,13 +6192,13 @@ function stepPush(p, dt) {
   let minD = Infinity;
   const band = 4 + Math.sqrt(p.start) * 1.3;
   const mine = [], me1 = owner0.player + 1;
-  for (const i of pfront) if (!owner[i]) pfront.delete(i);   // (stale: no one's now. Our own border tiles stay: they're where the other player pushes into us)
-  // (same order as before without copying both sets each step; a tile already further than the band in x or y
-  // can never make the front, since the closest distance only shrinks)
-  for (const edge of [frontier, pfront]) for (const i of edge) {
-    if (owner[i] === me1) continue;
+  // The border tiles near the target, block by block outward from it (frontier and pfront are TileSets), until a
+  // whole ring of blocks lies further than the band past the closest one found: nothing further can make the front.
+  // (A tile already further than the band in x or y can't either, since the closest distance only shrinks.)
+  const look = i => {
+    if (owner[i] === me1) return;
     const x = i % W, y = (i / W) | 0;
-    if (Math.abs(x - p.tx) > minD + band || Math.abs(y - p.ty) > minD + band) continue;
+    if (Math.abs(x - p.tx) > minD + band || Math.abs(y - p.ty) > minD + band) return;
     let on = 0, ours = false;
     for (const [dx, dy] of DIRS4) {
       const nx = x + dx, ny = y + dy;
@@ -6141,11 +6206,27 @@ function stepPush(p, dt) {
       const n = idx(nx, ny);
       if (owner[n]) { on++; const c = liveCountry(countryOf[n]); if (c && c.id === cid) ours = true; }
     }
-    if (!ours) continue;
+    if (!ours) return;
     const d = Math.hypot(x - p.tx, y - p.ty);
     mine.push({ i, d, on });
     if (d < minD) minD = d;
+  };
+  const bx = Math.floor(p.tx) >> 5, by = Math.floor(p.ty) >> 5, BH = Math.ceil(H / BLK);
+  const rMax = Math.max(bx, BLK_W - 1 - bx, by, BH - 1 - by);
+  for (let r = 0; r <= rMax; r++) {
+    if ((r - 1) * BLK > minD + band) break;
+    for (let cy = by - r; cy <= by + r; cy++) {
+      if (cy < 0 || cy >= BH) continue;
+      const edgeRow = cy === by - r || cy === by + r;
+      for (let cx = bx - r; cx <= bx + r; cx += edgeRow ? 1 : 2 * r || 1) {
+        if (cx < 0 || cx >= BLK_W) continue;
+        const k = cy * BLK_W + cx, f = frontier.blk.get(k), q = pfront.blk.get(k);
+        if (f) for (const i of f) look(i);
+        if (q) for (const i of q) { if (!owner[i]) pfront.delete(i); else look(i); }   // (stale: no one's now. Our own border tiles stay: they're where the other player pushes into us)
+      }
+    }
   }
+  mine.sort((a, b) => a.i - b.i);                  // (a fixed order for the dice below, whatever order the sets hold them in)
   const cands = [], cities = allCities();
   for (const m of mine) {
     if (m.d > minD + band || truceAt(m.i, owner0.player)) continue;
@@ -6555,7 +6636,7 @@ function tick(dt) {
   netTimer += dt;
   landTimer += dt;
   if (game.netDirty && netTimer > 0.25) { recomputeNetwork(); netTimer = 0; landTimer = 0; }   // only when countries merge
-  else if (game.bldDirty || (game.landDirty && landTimer > 0.3)) { recomputeBuildings(); landTimer = 0; }   // the border moved: settlements hold more (or less)
+  else if (game.bldDirty || (game.landDirty && landTimer > 0.3)) { recomputeBuildings(!game.bldDirty); landTimer = 0; }   // the border moved: settlements hold more (or less)
   regrowCities(dt);                                // damaged cities mend (if CFG.cityHp.regrow says so)
   stepRuins();                                     // ruins someone took come back as their city; plunder changes hands
   releaseCutLand(dt);                              // a nation's land cut off from all its cities is let go
@@ -7236,8 +7317,13 @@ function tryIntercept(m) {
 function yourMortars() {
   const Wp = CFG.weapons.shell;
   let theirs = null;
+  // the players at war with another player right now: anyone else's mortars have nothing to aim at (when no nation
+  // is left, as in a new world), so they don't look through every building on the map
+  const nations = game.nations.some(n => n.alive), fighting = new Set();
+  for (const key in game.pwar) if (game.pwar[key]) for (const s of key.split('|')) fighting.add(+s.slice(1));
   for (const b of game.buildings) {
     if (b.type !== 'mortar' || !owner[b.i] || (b.ready || 0) > game.time) continue;
+    if (!nations && !fighting.has(owner[b.i] - 1)) continue;
     const C = countryAt(b.i);
     if (!C || C.res.iron < Wp.cost.iron + CFG.mortarReserve) continue;
     theirs = theirs || game.buildings.filter(q => (isMilitary(q) || q.type === 'settlement') && (aiOf[q.i] ? game.nations[aiOf[q.i] - 1].hostile : !!owner[q.i]));   // (per player below)
@@ -12428,6 +12514,7 @@ function drawCountryLabels(z) {
     const span = Math.sqrt(c.tiles) * z;           // rough on-screen size of the country
     if (span < 18) continue;
     const [sx, sy0] = toScreen(c.lx, c.ly);
+    if (sx < -300 || sy0 < -150 || sx > innerWidth + 300 || sy0 > innerHeight + 150) continue;   // (off the screen: nothing to draw)
     const [text, size] = fitName(c.full, c.short, span > 140, clamp(span * 0.16, 11, 26));
     const sy = sy0 + (z < CFG.detailZoom ? 14 + size * 0.6 : z * 3.2);   // sit below the settlement at the centre
     const pc = c.player !== ME ? playerCol(c.player) : null;   // another player's country: their name over it, in their colour
