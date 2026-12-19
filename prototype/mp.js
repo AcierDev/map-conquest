@@ -659,11 +659,40 @@ const NET = (() => {
     // ?seed= link, or N for a new map) gets one: the same room as last time when it's the same world, so friends who
     // played in it before come back as themselves.
     startHosting(HOST || myRoom());
+    aiMenu();
   }
   const AI_NAMES = 5;                              // the most AI players named in the list at the top of the screen
   function meter(k, small) {
     const st = small ? 'font-size:8px;letter-spacing:0;white-space:nowrap' : 'letter-spacing:1px';
     return `<span style="${st}"><span style="color:#f2c14e">${'▮'.repeat(k)}</span><span style="opacity:0.25">${'▮'.repeat(5 - k)}</span></span>`;
+  }
+  // the host's AI controls, in the Build menu (computers, tablets) and the Menu tab (phones): add an AI player at a
+  // level, and how keen they all are on war (the 'addbot' and 'botmood' commands)
+  function aiMenu() {
+    if (typeof addBot !== 'function' || S.role !== 'host') return;
+    style();
+    const html = `<div class="mp-aim-t">AI players</div>
+      <div class="mp-aim-r"><span>Add</span>${BOT.names.map((n, k) => `<button data-skill="${k + 1}" title="Add an AI ${n} to this world">${n}</button>`).join('')}</div>
+      <div class="mp-aim-r"><span>War</span>${Object.keys(MOODS).map(m => `<button data-mood="${m}"${botMood() === m ? ' class="on"' : ''} title="${MOODS[m]}: ${MOOD_TXT[m]}">${MOODS[m]}</button>`).join('')}</div>`;
+    const spots = [[document.querySelector('#buildmenu .bm-head'), 'after'], [document.getElementById('mt-menu'), 'append']];
+    for (const [at, how] of spots) {
+      if (!at) continue;
+      let box = at.parentNode.querySelector(':scope > .mp-aim') || at.querySelector(':scope > .mp-aim');
+      if (!box) {
+        box = document.createElement('div'); box.className = 'mp-aim';
+        if (how === 'after') at.after(box); else at.appendChild(box);
+        box.addEventListener('click', e => {
+          const b = e.target.closest('button');
+          if (!b) return;
+          e.stopPropagation();
+          if (b.dataset.mood) { act({ t: 'botmood', mood: b.dataset.mood }); aiMenu(); return; }
+          const pid = act({ t: 'addbot', skill: +b.dataset.skill });
+          if (pid >= 0) { renderPlayers(); const c = myCountries(pid)[0]; if (c) flyCam(c.lx, c.ly, cam.zoom); }
+          else toast('No room for another AI player in this world');
+        });
+      }
+      if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html; }
+    }
   }
   // the ▾ on the list at the top (on the "+ 20 AI" chip, or at the end): every player in a dropdown, with their level
   function aiDrop(open) {
@@ -718,6 +747,13 @@ const NET = (() => {
     #mp-drop{position:fixed;left:50%;transform:translateX(-50%);z-index:41;width:min(280px,calc(100vw - 24px));max-height:min(420px,calc(100vh - 220px));overflow:auto;padding:6px;background:rgba(16,22,34,0.97);border:1px solid rgba(255,255,255,0.14);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,0.45);font:600 12px 'Segoe UI',Arial,sans-serif;color:#e8edf5}
     #mp-drop div{display:flex;align-items:center;gap:7px;padding:4px 6px;border-radius:6px}#mp-drop div:nth-child(odd){background:rgba(255,255,255,0.04)}
     #mp-drop i{width:10px;height:10px;border-radius:50%;flex:none}#mp-drop span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .mp-aim{font:600 12px 'Segoe UI',Arial,sans-serif;color:#e8edf5;margin:0 0 10px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08)}
+    #buildmenu > .mp-aim{margin:0 22px 10px 22px}@media (max-width:760px){#buildmenu > .mp-aim{display:none}}
+    #mt-menu > .mp-aim{flex:1 1 100%;margin:4px 0 0}
+    .mp-aim-t{font-size:11px;letter-spacing:1px;text-transform:uppercase;opacity:0.6;margin:0 0 6px}
+    .mp-aim-r{display:flex;align-items:center;gap:5px;margin:4px 0}.mp-aim-r span{flex:none;width:32px;opacity:0.7;font-weight:600}
+    #mt-menu .mp-aim-r button,#buildmenu .mp-aim-r button{flex:1 1 0;min-width:0;padding:6px 4px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:#e8edf5;font:700 12px 'Segoe UI',Arial,sans-serif;cursor:pointer}
+    #mt-menu .mp-aim-r button:hover,#buildmenu .mp-aim-r button:hover{background:rgba(255,255,255,0.12)}#mt-menu .mp-aim-r button.on,#buildmenu .mp-aim-r button.on{border-color:#f2c14e;background:rgba(242,193,78,0.18);color:#f2c14e}
     #mp-drop em{font-style:normal;font-weight:400;opacity:0.5;font-size:11px}#mp-drop .out{opacity:0.45}
     .mp-link{display:flex;gap:6px}.mp-link input{font-size:12px}.mp-link button{padding:0 12px;border:0;border-radius:8px;background:#f2c14e;font-weight:700;cursor:pointer}
     #mp-list{position:fixed;top:66px;left:50%;transform:translateX(-50%);z-index:3;display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px;max-width:calc(100vw - 420px);font:600 12px 'Segoe UI',Arial,sans-serif;color:#e8edf5;background:rgba(10,14,22,0.7);border-radius:9px;padding:5px 12px;pointer-events:none}
