@@ -12736,10 +12736,10 @@ function inspect(o) {
   if (inspected && innerWidth <= 760) keepAboveCard(inspected);
 }
 // phones: the card covers the bottom of the screen; if what you tapped is under it, slide the map up so it shows above the card
-function keepAboveCard(o) {
+function keepAboveCard(o, top = $('inspect').getBoundingClientRect().top) {   // (top: or above a tip sitting on the card)
   const p = Number.isInteger(o.i) ? [o.i % W + 0.5, ((o.i / W) | 0) + 0.5] : Number.isFinite(o.x) && Number.isFinite(o.y) ? [o.x, o.y] : null;
   if (!p) return;
-  const top = $('inspect').getBoundingClientRect().top, sy = toScreen(p[0], p[1])[1];
+  const sy = toScreen(p[0], p[1])[1];
   if (sy < top - 30) return;
   const want = ($('topbar').offsetHeight + top) / 2;   // halfway between the top bar and the card
   flyCam(cam.x, cam.y + (sy - want) / cam.zoom, cam.zoom, 0.35);
@@ -13138,6 +13138,7 @@ function cardBuilding(b, ui) {
     warn(`Damaged: ${(hp - b.dmg).toFixed(1)} of ${hp} hits left, mending one every ${CFG.hp.repairSec}s`);
     bar(1 - b.dmg / hp, 'bad');
   }
+  if (b.type !== 'ruin' && isMine(b.i)) note(say('Hold right-click on it to demolish it. Let go early to cancel.', 'To demolish it, hold your finger on it on the map until the ring fills. Lift or move your finger to cancel.'));
   if (b.type === 'ruin') return [`Ruins of a ${levelName(cityLevel(b), b.i)}`, ruinSprite(b), c.full];   // (it looks like the city it was)
   return [b.type === 'turret' ? turLv(b).name : def.name, b.type, c.full];
 }
@@ -15136,7 +15137,7 @@ const EARLY = [
       : `Your first cabin and camp already bring them in. See them at the top: how much you have, how fast it comes in, and “/ 400”, the most you can hold.`,
     done: () => tipSec() > 20 || $('topbar').classList.contains('open') },
   { id: 'drag', icon: 'cabin', info: true, phone: true, title: 'How to build',
-    text: () => `Press a building in the bar at the bottom, drag it up onto your land, and let go. To cancel, drag it back onto the bar.`,
+    text: () => `Press a building in the bar at the bottom, drag it up onto your land, and let go. It floats a little above your finger: line up the building, not your finger. To cancel, drag it back onto the bar.`,
     done: () => tips.dragged || tipSec() > 25 },
   { id: 'wood', icon: 'cabin', book: { title: 'Get wood', text: () => `${say(`Click the Logger's cabin at the bottom, then click`, `Drag the Logger's cabin from the bar onto`)} a forest inside your land. No forest in your land yet? Push toward the dark green trees first.` }, hl: () => tipSpot('cabin') && 'cabin', title: () => tipSpot('cabin') ? 'More wood' : 'Grow toward the trees',
     text: () => tipSpot('cabin') ? say(`There's a forest in your land. Click the Logger's cabin at the bottom, then click the trees.`,
@@ -15172,7 +15173,18 @@ const EVENT_TIPS = [
     text: () => `A city is full. ${say('Click', 'Tap')} it and press Upgrade to fit more people.`,
     start: () => { tips.levels = myCityLevels(); },
     done: () => { const now = myCityLevels(); return Object.keys(now).some(i => tips.levels[i] && now[i] > tips.levels[i]); } },
+  // phones (now: shown straight away, ahead of the opening, while it applies)
+  { id: 'lift', icon: 'cabin', info: true, phone: true, now: true, title: 'Line up the building', after: 'land',
+    when: () => !!(barDrag && barDrag.moved),
+    text: () => `The building floats above your finger so you can see it. Line up the building, not your finger, then let go.`,
+    start: () => { tips.liftAt = performance.now(); }, done: () => !barDrag && performance.now() - tips.liftAt > 5000 },
+  { id: 'demolish', icon: 'settlement', info: true, phone: true, now: true, title: 'Demolish a building', after: 'land',
+    when: () => ownCardOpen(),
+    text: () => `Hold your finger on one of your buildings on the map to demolish it: a ring fills, then it goes. Lift or move your finger to cancel.`,
+    done: () => !ownCardOpen() },
 ];
+// your own building's card is open (one you could demolish)
+const ownCardOpen = () => { const o = inspected; return !!o && kindOf(o) === 'building' && !o.rival && o.type !== 'ruin' && isMine(o.i); };
 // one tip per thing you can place: what it's for and how to put it down
 const BUILD_TIPS = {
   settlement: () => `Houses more people. Must be 10 tiles from your other cities.`,
@@ -15210,16 +15222,17 @@ function currentTip() {
     if (!s.done()) break;
     tipFinish(s, 'e' + s.id);
   }
-  let ev = null;                                   // the ones that come up by themselves
+  let ev = null, urgent = null;                    // the ones that come up by themselves
   for (const e of EVENT_TIPS) {
-    if (tipDone.has(e.id) || !tipDone.has(e.after)) continue;
+    if (tipDone.has(e.id) || !tipDone.has(e.after) || !tipFits(e)) continue;
     if (!tips.ev[e.id]) { if (!e.when()) continue; tips.ev[e.id] = { at: game.time }; if (e.start) e.start(); }
     if (e.done(tips.ev[e.id])) { tipFinish(e, 'v' + e.id); continue; }
-    if (!ev) ev = e;
+    if (e.now) { if (!urgent) urgent = e; } else if (!ev) ev = e;
   }
   if (tips.flash && performance.now() < tips.flash.until) return { key: 'f' + tips.flash.title, done: true, title: tips.flash.title, icon: null };
   tips.flash = null;
   const t = game.tool, fits = x => !t || t === x.icon;
+  if (urgent) return { key: 'v' + urgent.id, title: tipTitle(urgent), icon: urgent.icon, text: urgent.text() };
   if (ev && ev.id === 'store' && fits(ev)) return { key: 'vstore', title: tipTitle(ev), icon: ev.icon, text: ev.text() };
   if (s && (!s.when || s.when()) && fits(s)) return { key: 'e' + s.id, start: true, info: s.info, n: EARLY.filter(tipFits).indexOf(s) + 1, title: tipTitle(s), icon: s.icon, text: s.text(), hl: s.hl && s.hl() };
   if (ev && fits(ev)) return { key: 'v' + ev.id, title: tipTitle(ev), icon: ev.icon, text: ev.text(), hl: ev.hl && ev.hl() };
@@ -15230,6 +15243,7 @@ function updateTips() {
   const tip = currentTip(), box = $('tip');
   for (const el of $('build').children) el.classList.toggle('tipme', !!(tip && tip.hl && el.dataset.type === tip.hl && !game.tool));
   const key = tip ? tip.key + '|' + tip.title + '|' + tip.text : '';   // (a tip's words can change: "grow toward the trees" becomes "more wood")
+  tipOverCard(box, tip);
   if (key === tips.shown) return;
   tips.shown = key; tips.on = tip ? tip.key : ''; tips.onTitle = tip ? tip.title : '';
   box.hidden = !tip;
@@ -15246,6 +15260,16 @@ function updateTips() {
       </div>
       <button class="tip-x" title="Hide tips (bring them back under ${say('Build menu', 'Menu')} → Tips)">×</button>`;
   box.dataset.key = tip.key;
+}
+// phones: a card covers the tip's place, so tips hide while one is open; the demolish tip is about that card, so it sits just above it
+function tipOverCard(box, tip) {
+  const card = $('inspect'), on = !!tip && tip.key === 'vdemolish' && innerWidth <= 760 && card.classList.contains('open');
+  const was = box.classList.contains('over-card');
+  if (was !== on) box.classList.toggle('over-card', on);
+  if (!on) { if (box.style.bottom) box.style.bottom = ''; return; }
+  const par = box.offsetParent;
+  if (par) box.style.bottom = Math.round(par.getBoundingClientRect().bottom - card.getBoundingClientRect().top + 8) + 'px';
+  if (!was) requestAnimationFrame(() => { if (inspected && box.classList.contains('over-card')) keepAboveCard(inspected, box.getBoundingClientRect().top); });   // (the building stays in sight above the tip)
 }
 // the tip's own button: read it and move on ("Next tip"), or skip a step you'd rather not do now. (× hides tips altogether)
 function tipButton(tip) {
@@ -15276,7 +15300,7 @@ function restartTips() {
 }
 // ---------- the tips book: every tip by topic (done, showing now, or still to come), every building you can build, and the on/off switch ----------
 let bookOpen = false;
-const BOOK = [['First minutes', ['land', 'grow', 'regrow', 'goods', 'drag', 'wood', 'stone']], ['People and storage', ['house', 'grew', 'store', 'upgrade']], ['The sea', ['sea']]];
+const BOOK = [['First minutes', ['land', 'grow', 'regrow', 'goods', 'drag', 'wood', 'stone']], ['Building on a phone', ['lift', 'demolish']], ['People and storage', ['house', 'grew', 'store', 'upgrade']], ['The sea', ['sea']]];
 function toggleTipBook(force) {
   bookOpen = force === undefined ? !bookOpen : force;
   if (bookOpen) { if (menuOpen) toggleBuildMenu(false); if (techOpen) toggleTechTree(false); $('mt-morepanel')?.classList.remove('show'); renderTipBook(); $('tipbook').scrollTop = 0; }
@@ -16470,6 +16494,13 @@ function drawBuildPreview(z) {
   ctx.fillRect(sx, sy, z, z);
   ctx.strokeStyle = ok ? '#7bd389' : '#ff7a6b'; ctx.lineWidth = 2;
   ctx.strokeRect(sx, sy, z, z);
+  if (barDrag && barDrag.moved) {                  // touch: the ghost floats above the finger; a ring on the exact tile and a thin line down to the finger
+    const cx = sx + z / 2, cy = sy + z / 2, r = Math.max(z * 0.75, 9);
+    ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2; ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 3;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(cx, cy + r); ctx.lineTo(barDrag.fx, barDrag.fy - 14); ctx.stroke();
+    ctx.restore();
+  }
   if (z >= CFG.cityZoom) {                         // the building itself, faded, at the size it will really be
     ctx.save(); ctx.globalAlpha = 0.6;
     try {

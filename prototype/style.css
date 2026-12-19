@@ -651,6 +651,7 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
   #inspect.open { transform: none; }
   #inspect { background: #141a25; }
   body:has(#inspect.open) #tip { visibility: hidden; }   /* (the card sits where the tip is) */
+  body:has(#inspect.open) #tip.over-card { visibility: visible; }   /* (the demolish tip, about the open card: game.js lifts it above the card) */
   #inspect .ih { margin-bottom: 6px; }
   #inspect:not(.more):not(.compact) :is(.ichips, .upg-h, .upg-gain, .in) { display: none; }
   #inspect .upg { margin-top: 8px; padding: 8px; }
