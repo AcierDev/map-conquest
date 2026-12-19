@@ -183,7 +183,7 @@ const CFG = {
     // what a warship is built from, and it is the only place a warship refuels its helium-3.
     dock:    { cat: 'Military', name: 'Star dock', cap: 0, unlock: 5000, peak: 5000, moon: true, cost: { stone: 2500, iron: 2400, uranium: 100, helium: 100 }, use: 4000,
                store: { stone: 3000, iron: 6000, uranium: 300, helium: 300 },
-               desc: 'The late-game goal. Only on the Moon, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (it waits when you run short). The dock then fills the warship\'s tank with helium-3: the only place a warship can refuel. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.' },
+               desc: 'The late-game goal. Only on the Moon, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (short of any of it, it goes on more slowly, using what comes in). As soon as it\'s built the dock fills the warship\'s tank with helium-3: the only place a warship can refuel. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.' },
     pad:     { cat: 'Transport', name: 'Launch pad', cap: 0, unlock: 800, cost: { stone: 80, iron: 60 }, store: { stone: 100, iron: 150 }, moonStore: { stone: 500, iron: 2500, uranium: 150 },
                desc: 'Has its own depot (100 stone, 150 iron; on the Moon 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad for its card: Fly the rocket, or pause the pad.' },
   },
@@ -221,11 +221,12 @@ const CFG = {
   // and a fusion drive that throws it out far faster, so a full tank lasts ve x wet / thrust = 270 s at full throttle
   // and is worth ve x ln(4/3) = 1870 tiles/s: the Moon to low Earth orbit takes about half of it.
   // Its hull takes a harder landing than a rocket's (`land`), and it can set down on water.
-  // heReserve: the helium-3 a dock leaves in its country for each fusion plant there: it refuels only from what's above that
+  // heReserve: seconds of a fusion plant's full burn the dock leaves in its country for each plant there (0.5 s: just enough
+  // that the plants keep running while the tank fills; otherwise the ship starts fuelling as soon as it's built)
   // intercept: a silo's shot at a warship in flight. It reaches a ship up to `reach` tiles from the silo (by weapon: far enough
   // for low orbit over a silo near the rim, which is past 120 up), flies `speed` tiles a second and takes `min` to `max` seconds:
   // time enough for its pilot, warned, to burn off course.
-  warship: { dockR: 3, heReserve: 100, intercept: { reach: { missile: 200, nuke: 300 }, speed: 40, min: { missile: 5, nuke: 7 }, max: 9 }, build: 60, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 2.5, size: 8.5,
+  warship: { dockR: 3, heReserve: 0.5, intercept: { reach: { missile: 200, nuke: 300 }, speed: 40, min: { missile: 5, nuke: 7 }, max: 9 }, build: 60, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 2.5, size: 8.5,
     // airBrake / sink: its broad hull catches the air far more than a rocket does (over the world only), so coming in from
     // orbit the air takes the speed off and it settles slowly: you can steer it down instead of hitting the ground.
     flight: { dry: 3, wet: 1, ve: 6500, thrust: 24, turn: 1.5, airBrake: 40, sink: 1.5, land: { v: 4, vh: 4 } },
@@ -3156,16 +3157,24 @@ function stepDocks(c, dt) {
     b.stall = null; b.useHe = 0;
     if (!k || b.paused) continue;
     if (k.built < 1) {
-      const f = Math.min(1 - k.built, dt / S.build * (c.sat ?? 1));
-      if (!(f > 0)) { b.stall = 'power'; continue; }
-      const miss = Object.keys(S.cost).find(r => (c.res[r] || 0) < S.cost[r] * f);
-      if (miss) { b.stall = miss; continue; }
-      const slice = {};
-      for (const r in S.cost) { slice[r] = S.cost[r] * f; c.res[r] -= slice[r]; }
-      noteSpend(c, slice);
-      k.built += f;
+      // it builds as fast as power allows, slowed to what it can pay for: short of iron, it uses the iron as it comes in
+      // and goes on more slowly. It only counts as waiting (b.stall) once nothing at all has gone up for a few seconds,
+      // so the label doesn't flicker as each little load arrives. b.bRate: how fast it's going, smoothed over ~3 s.
+      const full = Math.min(1 - k.built, dt / S.build * (c.sat ?? 1));
+      let f = full > 0 ? full : 0, short = full > 0 ? null : 'power';
+      for (const r in S.cost) { const can = Math.max(0, c.res[r] || 0) / S.cost[r]; if (f > 0 && can < f) { f = can; short = r; } }
+      if (f > 1e-12) {
+        const slice = {};
+        for (const r in S.cost) { slice[r] = S.cost[r] * f; c.res[r] = Math.max(0, c.res[r] - slice[r]); }
+        noteSpend(c, slice);
+        k.built += f; b.lastGo = game.time;
+      } else f = 0;
+      if (short) b.short = short;
+      if (dt > 0) b.bRate = (b.bRate ?? f / dt) + (f / dt - (b.bRate ?? f / dt)) * Math.min(1, dt / 3);
+      b.slow = (c.sat ?? 1) > 0 && b.bRate < (c.sat ?? 1) / S.build * 0.9;   // going slower than its power allows (smoothed, so no flicker)
+      if (!(game.time - (b.lastGo ?? -1e9) < 3)) b.stall = short || b.short || 'power';
       if (k.built >= 1 - 1e-9) {
-        k.built = 1;
+        k.built = 1; b.bRate = 0; b.slow = false; b.short = null;
         floatText(b.i % W + 0.5, ((b.i / W) | 0) - 3, `Warship ${k.n} built`, '#ff8a2a', false, c.player);
         tell(c.player, `Warship ${k.n} is built at ${c.short}'s star dock. It is filling its tank with helium-3.`);
       }
@@ -3179,8 +3188,15 @@ function stepDocks(c, dt) {
     }
   }
 }
+// a dock building a warship: about how long it has left, at the pace it's really going (slower when short of goods),
+// and that pace as a share of full speed. Display only.
+function dockLeft(b, c) {
+  const full = 1 / CFG.warship.build * Math.max(0.05, c.sat ?? 1), r = b.slow && b.bRate > 0 ? Math.min(full, b.bRate) : full;
+  return (1 - b.ship.built) / r;
+}
+const dockSpeed = (b, c) => `${Math.max(1, Math.round(Math.min(1, (b.bRate || 0) * CFG.warship.build / Math.max(0.05, c.sat ?? 1)) * 100))}% speed`;
 // the helium-3 a dock must leave for the country's fusion plants
-const heKeep = c => CFG.warship.heReserve * ((c.pw && c.pw.fusions) || 0);
+const heKeep = c => CFG.warship.heReserve * ((c.pw && c.pw.fusions) || 0) * CFG.power.fusionHelium;
 // what a dock building a warship wants shipped in: about a minute's worth of what it still needs
 function dockNeed(C, r) {
   const S = CFG.warship;
@@ -12288,10 +12304,11 @@ function cardBuilding(b, ui) {
         note(`A fusion warship takes ${fmtNum(S.cost.iron)} iron, ${fmtNum(S.cost.stone)} stone and ${fmtNum(S.cost.uranium)} uranium in all, paid a little at a time over about ${secs(S.build)} on full power. Shuttles and trains bring what ${c.short} is short of.`);
         button('Build a warship', 'dockbuild');
       } else if (st === 'building') {
-        const left = (1 - k.built) * S.build / Math.max(0.05, c.sat ?? 1);
+        const left = dockLeft(b, c);
         hero(`Warship ${k.n}`, !on ? 'Paused' : b.stall ? 'Waiting' : `Building · ${Math.floor(k.built * 100)}%`, !on || b.stall ? 'r' : 'p');
         bar(k.built, 'power');
         if (on && !b.stall) row('Done in', `about ${secs(left)}`);
+        if (on && !b.stall && b.slow) row('Speed', `${dockSpeed(b, c)} · using ${b.short} as it comes in`, 'r');
         const still = {};
         for (const r in S.cost) still[r] = S.cost[r] * (1 - k.built);
         row('Still to pay', listRes(still, ['iron', 'stone', 'uranium']) || 'nothing');
@@ -12551,7 +12568,7 @@ function compactCard(o) {
         } else if (st === 'building') {
           stat('clock', `Warship ${k.n} · ${pct(k.built)}`, b.stall ? 'r' : 'p');
           if (b.stall && !b.paused) stat('warn', b.stall === 'power' ? 'No power' : `Needs ${b.stall}`, 'r');
-          else if (!b.paused) stat('clock', `About ${secs((1 - k.built) * S.build / Math.max(0.05, c.sat ?? 1))} left`, 'p');
+          else if (!b.paused) stat('clock', `About ${secs(dockLeft(b, c))} left${b.slow ? ` · ${dockSpeed(b, c)}, short of ${b.short}` : ''}`, b.slow ? 'r' : 'p');
           stat('iron', `To pay: ${Object.keys(S.cost).map(r => `${fmtNum(S.cost[r] * (1 - k.built))} ${r}`).join(' · ')}`, 'd');
           if (mine) button(b.paused ? 'Resume the dock' : 'Pause the dock', 'dockpause', '', '', k.built);
         } else {
