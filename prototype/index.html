@@ -19,7 +19,7 @@
   <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@900&display=swap">
-  <link rel="stylesheet" href="style.css?v=88">
+  <link rel="stylesheet" href="style.css?v=89">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -52,7 +52,7 @@
   <div id="tbar">
     <button data-act="build">Build <span class="newn"></span></button><button data-act="fire">Fire</button><button data-act="nuke" hidden>Nuke</button><button data-act="drive" hidden>Drive</button>
     <button data-act="next" hidden>Next country</button><button data-act="home">Home</button>
-    <button data-act="cancel" hidden>Cancel</button>
+    <button data-act="cancel" hidden>Cancel <span class="esc">(Esc)</span></button>
   </div>
   <!-- aiming a missile: the crosshair sits in the middle of the screen; this button fires at it -->
   <div id="launchpad" hidden>
@@ -160,6 +160,6 @@
 
   <script src="mp.js?v=40"></script>
   <script src="aiplayer.js?v=8"></script>
-  <script src="game.js?v=316"></script>
+  <script src="game.js?v=317"></script>
 </body>
 </html>

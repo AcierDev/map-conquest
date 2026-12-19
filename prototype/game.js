@@ -13418,7 +13418,7 @@ function bindTouchButtons() {
     else if (what === 'map') toggleMapView();
     else if (what === 'home') goHome();
     else if (what === 'drive') nextVehicle();
-    else if (what === 'cancel') cancelAll();
+    else if (what === 'cancel') cancelAll(!TOUCH);   // (on PC the same as Esc: the camera stays on the Moon or planet you're locked onto)
     else if (what === 'log') toggleLog();
     else if (what === 'tech') toggleTechTree();
     else if (what === 'tips') toggleTipBook();
@@ -13533,7 +13533,7 @@ function updatePcButtons() {
   setAimButton('fire', firing || rm.show, !firing && rm.wait);
   setAimButton('nuke', nuking || rn.show, !nuking && rn.wait);
   show('drive', !game.driving && !game.flying && hasVehicle());
-  show('cancel', false);
+  show('cancel', !!(game.tool || blueprint || game.aiming));   // holding a building, a copied blueprint, or aiming: Cancel (Esc) lets go
   const f = document.querySelector('#tbar [data-act="fire"]'), n = document.querySelector('#tbar [data-act="nuke"]');
   if (f.classList.contains('on') !== firing) f.classList.toggle('on', firing);
   if (n.classList.contains('on') !== nuking) n.classList.toggle('on', nuking);
