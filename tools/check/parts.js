@@ -235,7 +235,7 @@ const LOST = 'lost or changed by loading it and saving again';
 const kept = w => w.page.store.get(SAVE_KEY);
 async function loadAndPlay(text, name, steps) {
   const load = async o => (await new Room(JSON.parse(text).seed).open({ storage: { [SAVE_KEY]: text }, seed: 99, ...o }));
-  const A = await load(), B = await load(PHONE), points = [];
+  const A = await load().catch(e => { e.wontLoad = true; throw e; }), B = await load(PHONE), points = [];
   points.push({ save: name, [LOST]: lost(text, kept(A.host)) });       // (the game saves by itself as soon as a loaded world opens)
   for (const s of steps) {
     await A.to(s); await B.to(s); checkSane(A.host);
@@ -263,7 +263,10 @@ async function saves() {
   for (const f of files) {
     const text = fs.readFileSync(path.join(SAVES, f), 'utf8');
     // (worlds from before version 301 hold AI nations, which nothing else here has: those are played on for longer)
-    try { points.push(...(await loadAndPlay(text, f, (JSON.parse(text).nations || []).length ? [20, 600, 3000, 9000] : [20, 600])).points); } catch (e) { oldSaves.push(`${f}: ${e.name === 'Error' ? e.message : e.stack}`); }
+    try { points.push(...(await loadAndPlay(text, f, (JSON.parse(text).nations || []).length ? [20, 600, 3000, 9000] : [20, 600])).points); } catch (e) {
+      if (!e.wontLoad) throw e;                           // (it loads, and then goes wrong: that is never intended)
+      oldSaves.push(`${f}: ${e.name === 'Error' ? e.message : e.stack}`);
+    }
   }
   return { points, oldSaves };
 }
