@@ -978,3 +978,75 @@ body.picking #bottom,body.picking #tbar,body.picking #inspect,body.picking #mtab
   border: 2px solid #f2c14e; display: grid; place-items: center; box-shadow: 0 4px 12px rgba(0,0,0,0.5);
   transform: translate(var(--fx), var(--gy)) scale(var(--sc)); }
 #tipghost .tg-b svg { width: 36px; height: 36px; }
+
+/* ---------- touch: flying a rocket or warship. The steering pad swaps its middle and right for a round engine
+   button (ringed by the fuel gauge) and a throttle lever; the build bar steps aside while you fly. ---------- */
+#dpad .dp-eng, #dpad .dp-thr, #dpad .dp-las { display: none; }
+#dpad .dp-left { display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+@media (pointer: coarse) {
+  body.flying #bottom, body.flying #tbar, body.flying #haltbtn, body.flying #mt-morepanel { display: none !important; }   /* flying: only the map, the flight card and the pad */
+  #dpad.show.fly { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); left: 10px; right: 10px; gap: 6px; }
+  #dpad.fly .dp-mid, #dpad.fly .dp-col { display: none; }
+  #dpad.fly .dp-eng, #dpad.fly .dp-thr { display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: auto; }
+  #dpad.fly .dp-side { gap: 8px; }
+  #dpad.fly .dp-side button { width: 56px; height: 64px; }
+  #dpad .dp-k { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; }
+  #dpad .dp-thr > .dp-k, #dp-fuel, #dp-thrpct { text-shadow: 0 1px 3px #000, 0 0 6px rgba(0, 0, 0, 0.8); }
+  #dpad .dp-thr > .dp-k { color: #c3ccda; }
+  .dp-ringbox { position: relative; width: 116px; height: 116px; }
+  .dp-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .dp-ring circle { fill: none; stroke-width: 8; stroke: rgba(255, 255, 255, 0.16); }
+  .dp-ring #dp-fuelring { stroke: var(--fuel, #5fc4f0); stroke-linecap: round; }
+  #dpad #dp-engine {
+    position: absolute; left: 12px; top: 12px; width: 92px; height: 92px; border-radius: 50%; padding: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    background: #1c2332; border: 2px solid rgba(255, 255, 255, 0.3); color: #e8edf2; touch-action: manipulation;
+  }
+  #dp-engine .dp-k { opacity: 0.8; }
+  #dp-engine b { font-size: 18px; font-weight: 800; line-height: 1.1; }
+  #dpad #dp-engine.on { background: radial-gradient(circle at 50% 40%, #ffb347, #ff7a1a 70%); border-color: #ffd08a; color: #2a1405; box-shadow: 0 0 22px rgba(255, 140, 40, 0.7); }
+  #dpad #dp-engine.empty { background: #3a1f1f; border-color: #ff7a6b; color: #ff9a8a; }
+  #dpad #dp-engine.land { background: linear-gradient(#ffd86a, #f2b53a); border-color: #a8701c; color: #1d1405; }
+  #dpad #dp-engine.land b { font-size: 14px; text-align: center; padding: 0 6px; }
+  #dpad #dp-engine:active { transform: scale(0.96); }
+  #dp-fuel { font-size: 12px; font-weight: 800; color: #9fd8f5; }
+  #dp-fuel.low { color: #ff9a8a; }
+  #dp-thrpct { font-size: 19px; font-weight: 800; color: #ffb066; line-height: 1.1; }
+  .dp-thrrow { display: flex; gap: 4px; }
+  .dp-ticks { display: flex; flex-direction: column; }
+  #dpad .dp-ticks button {
+    width: 38px; height: 44px; padding: 0 2px; border: 0; border-radius: 6px; background: none; text-align: right;
+    font-size: 11px; font-weight: 800; color: #c3ccda; text-shadow: 0 1px 3px #000;
+  }
+  #dpad .dp-ticks button.cur { color: #ffb066; }
+  #dp-lever { position: relative; width: 52px; height: 220px; box-sizing: border-box; border-radius: 14px; background: rgba(20, 26, 37, 0.82); border: 1px solid rgba(255, 255, 255, 0.22); touch-action: none; }
+  #dp-lever .dp-fill { position: absolute; left: 4px; right: 4px; bottom: 4px; height: var(--fh, 0px); border-radius: 10px; background: rgba(255, 154, 60, 0.35); }
+  #dp-lever.on .dp-fill { background: linear-gradient(#ffb066, #ff7a1a); }
+  #dp-lever .dp-knob { position: absolute; left: -5px; right: -5px; bottom: var(--kb, 0px); height: 22px; border-radius: 8px; background: #e8edf2; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
+  #dp-lever .dp-knob::after { content: ''; position: absolute; left: 50%; top: 50%; width: 24px; height: 3px; margin: -1.5px 0 0 -12px; border-radius: 2px; background: #6b7586; }
+
+  /* a warship: the laser stacks over ◀ ▶, under the left thumb. Its bottom edge is the heat gauge */
+  #dpad.fly.ship .dp-las { display: flex; flex-direction: column; gap: 8px; width: 120px; pointer-events: auto; }
+  .dp-lrow { display: none; gap: 6px; height: 38px; }
+  #dpad.lason .dp-lrow { display: flex; }
+  .dp-seg { flex: 1; display: flex; border-radius: 10px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.24); }
+  #dpad .dp-seg button { flex: 1; min-width: 0; padding: 0; border: 0; border-radius: 0; font-size: 11px; font-weight: 700; background: rgba(20, 26, 37, 0.88); color: #c3ccda; }
+  #dpad .dp-seg button + button { border-left: 1px solid rgba(255, 255, 255, 0.24); }
+  #dpad .dp-seg button.cur { background: #e8edf2; color: #141a25; }
+  #dpad #dp-ldone { width: 46px; padding: 0; border-radius: 10px; font-size: 11px; font-weight: 800; background: rgba(20, 26, 37, 0.9); }
+  #dpad #dp-laser {
+    position: relative; height: 60px; padding: 0; border-radius: 14px; overflow: hidden; touch-action: manipulation;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    border: 2px solid #ff6a5a; background: rgba(220, 40, 30, 0.2); color: #ff9a8a;
+  }
+  #dp-laser b { position: relative; font-size: 16px; font-weight: 800; letter-spacing: 0.05em; line-height: 1.1; }
+  #dp-laser span { position: relative; font-size: 11px; font-weight: 700; opacity: 0.85; }
+  #dp-laser .dp-heat { position: absolute; left: 0; bottom: 0; height: 6px; width: var(--heat, 0%); background: #ffd2c8; }
+  #dpad #dp-laser.armed { background: rgba(220, 40, 30, 0.9); color: #fff; }
+  #dpad #dp-laser.fire { background: #ff4a3a; border-color: #ffb0a4; color: #fff; box-shadow: 0 0 18px rgba(255, 80, 60, 0.8); animation: lasfire 0.7s ease-in-out infinite alternate; }
+  #dpad #dp-laser.dead { background: rgba(120, 128, 140, 0.25); border-color: rgba(150, 158, 170, 0.6); color: #b0b8c4; }
+  #dp-laser.hot .dp-heat { background: #ff9a3c; }
+  #dpad #dp-laser:active { transform: scale(0.97); }
+  @keyframes lasfire { to { filter: brightness(1.25); } }
+  @media (prefers-reduced-motion: reduce) { #dpad #dp-laser.fire { animation: none; } }
+}

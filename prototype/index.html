@@ -19,7 +19,7 @@
   <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@900&display=swap">
-  <link rel="stylesheet" href="style.css?v=99">
+  <link rel="stylesheet" href="style.css?v=100">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -61,8 +61,30 @@
   </div>
   <!-- touch screens: steering while you drive an expedition -->
   <div id="dpad">
-    <div class="dp-side"><button data-key="arrowleft" aria-label="Steer left">◀</button><button data-key="arrowright" aria-label="Steer right">▶</button></div>
+    <div class="dp-left">
+      <!-- flying a warship: the laser over the steering buttons. Laser on: a view switch and Done, and Fire / Stop -->
+      <div class="dp-las">
+        <div class="dp-lrow"><div class="dp-seg"><button id="dp-vearth">Earth</button><button id="dp-vship">Ship</button></div><button id="dp-ldone">Done</button></div>
+        <button id="dp-laser"><i class="dp-heat"></i><b>LASER</b><span>tap to aim</span></button>
+      </div>
+      <div class="dp-side"><button data-key="arrowleft" aria-label="Steer left">◀</button><button data-key="arrowright" aria-label="Steer right">▶</button></div>
+    </div>
     <div class="dp-mid"><button id="dp-settle">Settle</button><button id="dp-park">Park</button></div>
+    <!-- flying: a round engine button ringed by the fuel gauge, and a throttle lever -->
+    <div class="dp-eng">
+      <div class="dp-ringbox">
+        <svg class="dp-ring" viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="64" r="58"></circle><circle id="dp-fuelring" cx="64" cy="64" r="58" stroke-dasharray="0 365"></circle></svg>
+        <button id="dp-engine"><span class="dp-k">ENGINE</span><b>OFF</b></button>
+      </div>
+      <div id="dp-fuel">FUEL 0%</div>
+    </div>
+    <div class="dp-thr">
+      <div class="dp-k">THROTTLE</div><b id="dp-thrpct">0%</b>
+      <div class="dp-thrrow">
+        <div class="dp-ticks"><button data-thr="1">MAX</button><button data-thr="0.75">75%</button><button data-thr="0.5">50%</button><button data-thr="0.25">25%</button><button data-thr="0">0%</button></div>
+        <div id="dp-lever" aria-hidden="true"><div class="dp-fill"></div><div class="dp-knob"></div></div>
+      </div>
+    </div>
     <div class="dp-side dp-col"><button data-key="arrowup" aria-label="Forward">▲</button><button data-key="arrowdown" aria-label="Reverse">▼</button></div>
   </div>
 
@@ -164,6 +186,6 @@
 
   <script src="mp.js?v=44"></script>
   <script src="aiplayer.js?v=8"></script>
-  <script src="game.js?v=363"></script>
+  <script src="game.js?v=364"></script>
 </body>
 </html>

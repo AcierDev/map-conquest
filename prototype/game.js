@@ -3256,7 +3256,7 @@ function launchShip(b) {
   if (PID !== ME) return;
   takeRocket(f);
   toast(`Warship ${f.sn} launched. ${say('Space: engine · E / Q: throttle · A / D: turn · fly to Earth and park in low orbit · land back on your star dock to refuel',
-    'Engine on starts it, ▲ ▼ throttle, ◀ ▶ turn. Fly to Earth and park in low orbit; land back on your star dock to refuel.')}`);
+    'Tap the round Engine button, slide the throttle lever, ◀ ▶ turn. Fly to Earth and park in low orbit; land back on your star dock to refuel.')}`);
 }
 // A warship touching down: too fast and it's wrecked; gently on your own empty star dock, it docks (and refuels
 // there); anywhere else, on land or water, it just sits down, ready to lift off again.
@@ -4031,8 +4031,37 @@ function toggleLaser() {
   if (!laserMode) { laserHeld = false; return; }    // (off: the camera rides with the ship again, gliding back to it)
   laserView = 'earth';
   frameLaser(f);
+  if (TOUCH) laserAt = laserHome(f);                // touch: a target to drag, starting on the ground under the ship
   toast(say('Laser: point anywhere and hold the left mouse button to fire (the ground, the Moon, rockets, stations, out into space) · sweep to cut a trench · point at another warship to lock on and burn its hull · it\'s strongest 300 tiles off · the view holds on Earth (V: ride with the ship) · L to stop',
-    'Laser: touch and hold anywhere to fire (the ground, the Moon, rockets, out into space), drag to sweep it · hold on another warship to burn its hull · two fingers zoom · Laser again to stop'));
+    'Laser: drag the map to move the target · Fire starts the beam, Stop ends it · put the target on another warship to lock on · Done to stop'));
+}
+// Touch aims like a silo: a target that sits on the screen. Dragging a finger anywhere on the map moves it by as
+// much as the finger moves (so the finger never covers it), kept clear of the flight card and the steering pad.
+function laserBox() {
+  const top = (parseFloat(getComputedStyle(document.body).getPropertyValue('--top-h')) || 56) + 70;
+  const pad = $('dpad'), bot = pad && pad.offsetHeight ? pad.getBoundingClientRect().top - 24 : innerHeight - 320;
+  return [24, top, innerWidth - 24, Math.max(top + 40, bot)];
+}
+function clampAim(x, y) {
+  const [x0, y0, x1, y1] = laserBox();
+  return [clamp(x, x0, x1), clamp(y, y0, y1)];
+}
+function laserHome(f) {
+  const [sx, sy] = shownFlight(f), r = Math.hypot(sx - DISK.cx, sy - DISK.cy) || 1;
+  const k = f.over ? 1 : (DISK.R - 30) / r;
+  const [x, y] = toScreen(DISK.cx + (sx - DISK.cx) * k, DISK.cy + (sy - DISK.cy) * k);
+  return clampAim(x, y);
+}
+function nudgeLaser(dx, dy) {
+  const p = laserAt || laserHome(game.flying);
+  laserAt = clampAim(p[0] + dx, p[1] + dy);
+}
+// the touch Fire button: the beam stays on until Stop (or until it overheats or is down to its helium-3 reserve)
+function toggleFire() {
+  const f = game.flying;
+  if (!f || !f.ship || !laserMode) return;
+  if (f.hot || f.fuel <= lasKeep(f)) { laserHeld = false; toast(f.hot ? 'The laser is overheated: let it cool' : LAS_RESERVE); return; }
+  laserHeld = !laserHeld;
 }
 // Point the view for the laser: on Earth, the ship and the ground under it both in view, the ground nearer the middle;
 // riding with the ship, just back out till the rim below it shows.
@@ -4078,6 +4107,7 @@ function laserAim() {
 function feedLaser() {
   const f = game.flying;
   if (!f || !f.ship || (laserSent && laserSent.id !== f.n)) { laserMode = false; laserHeld = false; laserAt = null; }   // (switched straight to another warship: let go of the first one's trigger)
+  if (TOUCH && laserHeld && f && f.ship && (f.hot || f.fuel <= lasKeep(f))) laserHeld = false;   // (touch Fire stays on by itself: it lets go when the laser can't fire)
   const want = !!(laserMode && laserHeld && f && f.ship);
   if (!want) {
     if (laserSent) { const g = game.flights.find(q => q.n === laserSent.id && !q.done); if (g) act({ t: 'laser', id: laserSent.id, on: false }); laserSent = null; }
@@ -4187,7 +4217,7 @@ function drawLasers(z) {
       const col = blocked ? 'rgba(170,180,195,0.8)' : burns ? 'rgba(255,70,50,0.9)' : 'rgba(255,170,90,0.85)';
       ctx.save(); ctx.setLineDash([6, 6]); ctx.lineWidth = 1.5; ctx.strokeStyle = col;
       ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke(); ctx.setLineDash([]);
-      const r = Math.max(12, Math.min(z * beamR(dA), Math.max(cw, ch)));
+      const r = Math.max(TOUCH ? 20 : 12, Math.min(z * beamR(dA), Math.max(cw, ch)));   // (touch: big enough to see beside a thumb)
       ctx.beginPath(); ctx.arc(ex, ey, r, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(ex - r - 6, ey); ctx.lineTo(ex - r * 0.4, ey); ctx.moveTo(ex + r * 0.4, ey); ctx.lineTo(ex + r + 6, ey);
       ctx.moveTo(ex, ey - r - 6); ctx.lineTo(ex, ey - r * 0.4); ctx.moveTo(ex, ey + r * 0.4); ctx.lineTo(ex, ey + r + 6); ctx.stroke();
@@ -4289,7 +4319,7 @@ function launchRocket(b) {
   if (PID !== ME) return;                          // (another player's rocket: they fly it from their screen)
   takeRocket(f);
   toast(`${f.crew ? `${f.crew} settlers aboard. ` : ''}${say('Space: engine · E / Q: throttle · A / D: turn · land it on free ground to found a colony',
-    'Engine on starts it, ▲ ▼ throttle, ◀ ▶ turn. Land on free ground to found a colony.')}`);
+    'Tap the round Engine button, slide the throttle lever, ◀ ▶ turn. Land on free ground to found a colony.')}`);
 }
 let rocketCount = 0;
 // The keys you're steering with, as bits on the vehicle (e.in for a truck or boat, f.in for a rocket). They only change
@@ -4309,11 +4339,17 @@ function feedSteer() {
   if (steered && steered !== v) { if (steerSent && !steered.done) act({ t: 'steer', ...steerRef(steered), k: 0 }); steered = null; steerSent = 0; }
   if (v && (v !== steered || bits !== steerSent)) { act({ t: 'steer', ...steerRef(v), k: bits }); steered = v; steerSent = bits; }
 }
-// Space (or the Engine button): light the engine at the throttle setting, or cut it
-function toggleEngine(f) {
+// Space (or the Engine button): light the engine at the throttle setting, or cut it.
+// keep: the touch pad's round button, beside its own throttle lever: it never moves the lever
+function toggleEngine(f, keep) {
   f.engine = !f.engine;
-  if (f.engine && f.throttle < 0.05) f.throttle = 1;   // lit with the throttle closed: open it, or nothing happens
+  if (f.engine && f.throttle < 0.05 && !keep) f.throttle = 1;   // lit with the throttle closed: open it, or nothing happens
   if (f.engine && f.fuel <= 0) toast('No fuel left: the engine has nothing to burn');
+}
+// the touch throttle lever: set the throttle straight to a value (0..1, in whole percent), as every screen does alike
+function setThrottle(f, v) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return;
+  f.throttle = Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
 }
 function takeRocket(f) {
   stopFollow(); cam.anim = null;
@@ -5170,6 +5206,7 @@ function moonNote(f) {
   return `<div>Moon <b>${Math.max(0, Math.round(d))}</b> away · <b>${Math.hypot(f.vx - M.vx, f.vy - M.vy).toFixed(1)}</b> tiles/s to it</div>`;
 }
 // the flight card: shown while you fly. Small by default (status, engine, throttle, fuel, Stop flying); More opens the numbers and keys.
+let hudFold = (() => { try { return localStorage.getItem('mc.flightFold') === '1'; } catch (e) { return false; } })();   // touch: the flight card folded to its name
 let hudMore = (() => { try { return localStorage.getItem('mc.flightMore') === '1'; } catch (e) { return false; } })();
 // stop flying the rocket you fly: engine off, it keeps flying (or sits where it landed); click it, or press X, to fly it again
 function parkRocket() {
@@ -5252,14 +5289,17 @@ function flightHud() {
     // a phone: a narrower panel tucked under the top bar, clear of the steering pad at the bottom
     el.style.cssText = (small ? 'position:fixed;right:8px;top:calc(var(--top-h, 56px) + 8px);width:164px;padding:7px 9px;font:600 11px "Segoe UI",Arial,sans-serif;line-height:1.45;'
       : 'position:fixed;right:14px;top:calc(var(--top-h, 56px) + 64px);width:200px;padding:9px 11px;font:600 12px "Segoe UI",Arial,sans-serif;line-height:1.5;') +
-      'background:rgba(14,18,26,0.9);border:1px solid rgba(255,255,255,0.14);border-radius:10px;color:#e8edf2;z-index:30;pointer-events:none;display:none';
+      'background:rgba(14,18,26,0.9);border:1px solid rgba(255,255,255,0.14);border-radius:10px;color:#e8edf2;z-index:30;display:none;' +
+      (TOUCH ? 'pointer-events:auto' : 'pointer-events:none');   // (touch: it takes the presses on it, so holding its text never moves the laser target or pans the map)
     document.body.appendChild(el);
     // its buttons are rebuilt ten times a second, so catch the press itself rather than a click
     el.addEventListener('pointerdown', e => {
+      e.stopPropagation();
       const b = e.target.closest && e.target.closest('[data-act]');
       if (!b || !game.flying) return;
-      e.preventDefault(); e.stopPropagation();
+      e.preventDefault();
       if (b.dataset.act === 'park') parkRocket();
+      if (b.dataset.act === 'fold') { hudFold = !hudFold; try { localStorage.setItem('mc.flightFold', hudFold ? '1' : '0'); } catch (err) { /* private mode */ } el.dataset.html = ''; }
       if (b.dataset.act === 'laser') toggleLaser();
       if (b.dataset.act === 'lview') toggleLaserView();
       if (b.dataset.act === 'station') act({ t: 'station', id: game.flying.n });
@@ -5269,13 +5309,13 @@ function flightHud() {
   const f = game.flying;
   if (!f) { el.style.display = 'none'; return; }
   el.style.display = 'block';
-  el.style.width = small ? '164px' : hudMore ? '232px' : '200px';
+  el.style.width = TOUCH ? (hudFold ? 'auto' : 'min(420px, calc(100vw - 16px))') : small ? '164px' : hudMore ? '232px' : '200px';   // touch: a slim strip (the pad has the engine, throttle and fuel)
   const F = flightCfg(f), LL = landOf(f, f.over === FLY_MOON), r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy);
   const bar = (v, col) => `<div style="height:6px;background:rgba(255,255,255,0.12);border-radius:3px;margin:2px 0 5px"><div style="height:100%;width:${(clamp(v, 0, 1) * 100).toFixed(0)}%;background:${col};border-radius:3px"></div></div>`;
   const alt = d => `${Math.round(d - DISK.R)}`;
   const st = flightStatus(f), stCol = f.orbit ? '#7be08a' : st === 'Falling back' ? '#ff7a6b' : '#f2c14e';
   const air = airAt(r);
-  const btn = (a, txt, gold) => `<button data-act="${a}" style="pointer-events:auto;flex:1;padding:${small ? 5 : 5}px 4px;border:1px solid ${gold ? '#f2c14e' : 'rgba(255,255,255,0.22)'};border-radius:7px;background:${gold ? 'rgba(242,193,78,0.15)' : 'rgba(255,255,255,0.06)'};color:${gold ? '#f2c14e' : '#cfd6e0'};font:700 ${small ? 11 : 12}px 'Segoe UI',Arial,sans-serif;cursor:pointer">${txt}</button>`;
+  const btn = (a, txt, gold) => `<button data-act="${a}" style="pointer-events:auto;flex:1;padding:${TOUCH ? '8px 11px' : '5px 4px'};${TOUCH ? 'white-space:nowrap;' : ''}border:1px solid ${gold ? '#f2c14e' : 'rgba(255,255,255,0.22)'};border-radius:7px;background:${gold ? 'rgba(242,193,78,0.15)' : 'rgba(255,255,255,0.06)'};color:${gold ? '#f2c14e' : '#cfd6e0'};font:700 ${small ? 11 : 12}px 'Segoe UI',Arial,sans-serif;cursor:pointer">${txt}</button>`;
   const more = !hudMore ? '' : `<div style="border-top:1px solid rgba(255,255,255,0.1);margin-top:6px;padding-top:5px">
     ${f.over ? '' : `<div>Speed <b>${Math.hypot(f.vx, f.vy).toFixed(1)}</b> tiles/s</div>`}${moonNote(f)}
     ${f.over ? `<div>Height <b>${Math.round(f.h)}</b> over ${f.over === FLY_MOON ? 'the Moon' : 'the ground'}</div>
@@ -5285,14 +5325,35 @@ function flightHud() {
     <div>Apoapsis <b>${o.escape ? 'none: escaping' : alt(o.ap)}</b></div>
     <div>Periapsis <b style="color:${o.pe > DISK.R + F.atm ? '#7be08a' : '#ff9a8a'}">${o.pe < DISK.R ? 'under the rim' : alt(o.pe)}</b></div>
     <div style="opacity:0.6;font-size:11px">Orbit = periapsis above ${F.atm} (out of the air)</div>`}
-    <div style="opacity:0.6;font-size:11px;margin-top:4px">${TOUCH ? 'Engine on / off · ▲ ▼ throttle · ◀ ▶ turn · tap a rocket to fly it again' : 'Space engine on / off · E / Q throttle · A / D turn · Shift full throttle · Esc stop flying · click a rocket (or X) to fly it again'}</div></div>`;
-  const html = `<div style="font-size:${small ? 12 : 13}px;letter-spacing:0.04em">${vName(f).toUpperCase()} · <span style="color:${stCol}">${st.toUpperCase()}</span></div>
+    <div style="opacity:0.6;font-size:11px;margin-top:4px">${TOUCH ? `Round button: engine on / off · lever: throttle · ◀ ▶ turn${f.ship ? ' · LASER: aim, then Fire / Stop' : ''} · tap the name to fold this card · tap a rocket to fly it again` : 'Space engine on / off · E / Q throttle · A / D turn · Shift full throttle · Esc stop flying · click a rocket (or X) to fly it again'}</div></div>`;
+  const head = `<div style="font-size:${small ? 12 : 13}px;letter-spacing:0.04em">${vName(f).toUpperCase()} · <span style="color:${stCol}">${st.toUpperCase()}</span></div>`;
+  const shipMore = TOUCH && f.ship ? `<div style="opacity:0.6;font-size:11px;margin-top:4px">Laser: sharpest ${LZ().beam.focus} tiles away; it spreads and weakens farther off · keeps ${Math.round(LZ().reserve * 100)}% helium-3 to fly home</div>` : '';
+  // touch: the engine, throttle, fuel and laser are on the steering pad, so the card is one line with its buttons, plus
+  // whatever the moment needs; tapping the name folds it to just the name (and the hull), tapping again opens it
+  const fold = `<div data-act="fold" style="flex:1;min-width:0;cursor:pointer;display:flex;align-items:center;gap:6px"><span style="flex:none;font-size:12px;opacity:0.7">${hudFold ? '▾' : '▴'}</span><div style="min-width:0">${head}</div></div>`;
+  const html = TOUCH ? (hudFold ? `<div style="display:flex;align-items:center;gap:8px">${fold}${f.ship ? hullChip(f) : ''}</div>`
+    : `<div style="display:flex;align-items:center;gap:6px">${fold}${f.ship ? hullChip(f) : ''}<div style="display:flex;gap:6px;flex:none">${btn('more', hudMore ? 'Less ▴' : 'More ▾')}${btn('park', 'Stop flying', true)}</div></div>${landMeters(f)}
+${f.ship ? laserTip(f) : ''}${settleNote(f)}
+    ${f.orbit && !f.ship ? `<div style="display:flex;margin-top:6px">${btn('station', 'Make space station', true)}</div>` : ''}${more ? more.replace('<div style="border-top', shipMore + '<div style="border-top') : ''}`) : `${head}
     <div style="margin-top:3px;display:flex;justify-content:space-between"><span>ENGINE <b style="color:${f.engine ? (f.fuel > 0 ? '#ff9a3c' : '#ff7a6b') : '#97a3b6'}">${f.engine ? (f.fuel > 0 ? 'ON' : 'NO FUEL') : 'OFF'}</b></span><span style="opacity:0.75">${Math.round(f.throttle * 100)}%</span></div>${bar(f.throttle, f.engine ? '#ff9a3c' : 'rgba(255,154,60,0.35)')}
     <div style="display:flex;justify-content:space-between;opacity:0.75"><span>${f.ship ? 'HELIUM-3' : 'FUEL'}</span><span>${Math.round(f.fuel / tankOf(f) * 100)}%</span></div>${f.ship ? fuelBarShip(f) : bar(f.fuel / tankOf(f), '#5fc4f0')}${landMeters(f)}
 ${f.ship ? laserHud(f, bar, btn) : ''}${settleNote(f)}
     ${f.orbit && !f.ship ? (TOUCH ? `<div style="display:flex;margin-top:6px">${btn('station', 'Make space station', true)}</div>` : '<div style="margin-top:4px;color:#7be08a">In orbit: <b>Enter</b> makes it a space station</div>') : ''}
     <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Stop flying (Esc)', 'Stop flying'), true)}${btn('more', hudMore ? 'Less ▴' : 'More ▾')}</div>${more}`;
   setHudHTML(el, html);                            // (unchanged: leave the buttons alone, so a press lands)
+}
+// touch, a warship: its hull strength as a small chip beside the name (red and pulsing under half)
+function hullChip(f) {
+  const hp = f.hp ?? 1, low = hp < 0.5;
+  return `<div title="Hull" style="flex:none;display:flex;align-items:center;gap:4px;height:28px;padding:0 8px;border-radius:14px;font-weight:800;font-size:12px;background:${low ? 'rgba(255,90,74,0.25)' : 'rgba(123,224,138,0.15)'};color:${low ? '#ff9a8a' : '#7be08a'}${low ? `;opacity:${(0.75 + 0.25 * Math.sin(performance.now() / 160)).toFixed(2)}` : ''}"><svg width="11" height="13" viewBox="0 0 12 14" aria-hidden="true"><path d="M6 1 L11 3 L11 7 C11 10 8.5 12.3 6 13 C3.5 12.3 1 10 1 7 L1 3Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>${Math.round(hp * 100)}%</div>`;
+}
+// touch, the laser on: one line on what to do now (the controls themselves are on the pad)
+function laserTip(f) {
+  if (!laserMode) return '';
+  const tg = laserTarget(), txt = f.hot ? 'Overheated: let the laser cool' : f.fuel <= lasKeep(f) ? LAS_RESERVE
+    : laserHeld ? (tg ? `Burning warship ${tg.sn} · drag to follow it` : 'Firing · drag the map to sweep the beam')
+    : tg ? `Locked on warship ${tg.sn} · tap Fire` : 'Drag the map to move the target · tap Fire';
+  return `<div style="margin-top:5px;padding:4px 8px;border-radius:7px;background:rgba(60,12,10,0.7);color:#ffb4a8;font-size:12px">${txt}</div>`;
 }
 // over the Moon: whether it's slow enough to settle right here (Space / the Settle here button), or how much slower
 function settleNote(f) {
@@ -13780,7 +13841,7 @@ canvas.addEventListener('mousedown', e => {
   mouse.offX = cam.offX; mouse.offY = cam.offY;
   if (e.button === 1) e.preventDefault();   // no browser autoscroll on middle-drag
   if (e.button === 2) startHold(e.clientX, e.clientY);
-  if (e.button === 0 && laserMode && game.flying && game.flying.ship) { laserHeld = true; mouse.down = -1; }   // firing, not dragging
+  if (e.button === 0 && laserMode && game.flying && game.flying.ship) { laserHeld = true; mouse.laser = true; mouse.down = -1; }   // firing, not dragging
 });
 window.addEventListener('mousemove', e => {
   mouse.x = e.clientX; mouse.y = e.clientY;
@@ -13797,7 +13858,7 @@ window.addEventListener('mousemove', e => {
   }
 });
 window.addEventListener('mouseup', e => {
-  if (e.button === 0 && laserHeld && !fingers.size) { laserHeld = false; return; }
+  if (e.button === 0 && mouse.laser) { mouse.laser = false; laserHeld = false; return; }   // (only a mouse-held burst: a tap on the touch Fire button sends a mouseup too)
   const wasDrag = mouse.dragged, wasSel = mouse.selecting, btn = mouse.down;
   mouse.down = -1; mouse.dragged = false; mouse.selecting = false; canvas.classList.remove('dragging');
   cancelHold();
@@ -13876,7 +13937,11 @@ function applyAs(pid, cmd) {
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
         if (!f || (f.player ?? 0) !== PID) return;
         if (cmd.on === false) { f.engine = false; return; }
-        return toggleEngine(f);
+        return toggleEngine(f, !!cmd.keep);
+      }
+      case 'throttle': {                           // the touch throttle lever: a throttle setting, 0..1
+        const f = game.flights.find(q => q.n === cmd.id && !q.done);
+        return f && (f.player ?? 0) === PID ? setThrottle(f, cmd.v) : undefined;
       }
       case 'station': {
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
@@ -14143,10 +14208,10 @@ canvas.addEventListener('pointerdown', e => {
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: lastTouch });
   cam.anim = null;
   clearTimeout(tch.timer);
-  if (fingers.size === 1 && laserMode && game.flying && game.flying.ship) {
-    laserHeld = true; laserAt = [e.clientX, e.clientY]; tch.drag = true; tch.long = true; return;
+  if (fingers.size === 1 && laserMode && game.flying && game.flying.ship) {   // the laser: this finger drags the target
+    tch.drag = true; tch.long = true; return;
   }
-  laserHeld = false;
+  if (!laserMode) laserHeld = false;
   if (fingers.size === 1) {
     tch.drag = false; tch.long = false; tch.sx = e.clientX; tch.sy = e.clientY;
     tch.timer = setTimeout(() => {               // held still: a right-click (put the tool down)
@@ -14175,7 +14240,7 @@ canvas.addEventListener('pointermove', e => {
     nudgeScreen(-(mx1 - mx0) / cam.zoom, -(my1 - my0) / cam.zoom);
     return;
   }
-  if (laserHeld && fingers.size === 1) { laserAt = [e.clientX, e.clientY]; f.x = e.clientX; f.y = e.clientY; return; }
+  if (laserMode && fingers.size === 1 && game.flying && game.flying.ship) { nudgeLaser(e.clientX - f.x, e.clientY - f.y); f.x = e.clientX; f.y = e.clientY; return; }
   if (!tch.drag && Math.hypot(e.clientX - tch.sx, e.clientY - tch.sy) > 10) { tch.drag = true; clearTimeout(tch.timer); cancelHold(); }
   if (tch.drag && !tch.long) { if (camRide && !game.flying && fingers.size < 2) camRide = null; nudgeScreen(-(e.clientX - f.x) / cam.zoom, -(e.clientY - f.y) / cam.zoom); }
   f.x = e.clientX; f.y = e.clientY;
@@ -14183,7 +14248,6 @@ canvas.addEventListener('pointermove', e => {
 function liftFinger(e, cancelled) {
   if (e.pointerType === 'mouse' || !fingers.delete(e.pointerId)) return;
   lastTouch = performance.now();
-  if (!fingers.size) laserHeld = false;
   cancelHold();
   clearTimeout(tch.timer);
   if (fingers.size || cancelled || tch.drag || tch.long) return;
@@ -14393,6 +14457,7 @@ function bindTouchButtons() {
   }
   $('dp-settle').addEventListener('click', () => { if (game.flying) act(canMoonSettle(game.flying) ? { t: 'moonsettle', id: game.flying.n } : { t: 'engine', id: game.flying.n }); else if (game.driving) act({ t: 'settle', id: game.driving.id }); });
   $('dp-park').addEventListener('click', () => cancelAll());
+  bindFlightPad();
   $('orders').addEventListener('click', e => {   // the x on the orders line: cancel them
     if (!e.target.closest('.o-x')) return;
     const C = activeCountry();
@@ -14478,6 +14543,61 @@ function updatePcButtons() {
 }
 // which buttons make sense right now
 let barH = { bottom: -1, top: -1 };
+// flying on a touch screen: the round engine button, the throttle lever (drag it) and its marks (tap one)
+let leverV = null;                                 // where your finger holds the lever (shown before the command lands)
+function bindFlightPad() {
+  // a warship's laser: LASER starts aiming, then the same button is Fire / Stop; Done stops aiming
+  $('dp-laser').addEventListener('click', () => { if (!laserMode) toggleLaser(); else toggleFire(); });
+  $('dp-ldone').addEventListener('click', () => { if (laserMode) toggleLaser(); });
+  $('dp-vearth').addEventListener('click', () => { if (laserMode && laserView !== 'earth') toggleLaserView(); });
+  $('dp-vship').addEventListener('click', () => { if (laserMode && laserView !== 'ship') toggleLaserView(); });
+  $('dp-engine').addEventListener('click', () => {
+    const f = game.flying;
+    if (f) act(canMoonSettle(f) ? { t: 'moonsettle', id: f.n } : { t: 'engine', id: f.n, keep: true });   // (the lever stays where you put it)
+  });
+  const setTo = v => {
+    const f = game.flying;
+    if (!f) return;
+    v = Math.round(clamp(v, 0, 1) * 100) / 100;
+    if (v !== leverV) { leverV = v; act({ t: 'throttle', id: f.n, v }); }
+    showFlightPad(f);
+  };
+  const lever = $('dp-lever'), fromY = e => { const r = lever.getBoundingClientRect(); return 1 - (e.clientY - r.top - 11) / (r.height - 22); };
+  lever.addEventListener('pointerdown', e => { e.preventDefault(); lever.setPointerCapture(e.pointerId); setTo(fromY(e)); });
+  lever.addEventListener('pointermove', e => { if (lever.hasPointerCapture(e.pointerId)) setTo(fromY(e)); });
+  const letGo = () => { leverV = null; };
+  lever.addEventListener('pointerup', letGo); lever.addEventListener('pointercancel', letGo);
+  for (const b of document.querySelectorAll('#dpad [data-thr]')) b.addEventListener('click', () => { setTo(+b.dataset.thr); leverV = null; });
+}
+// draw the engine button, fuel ring and lever from the craft you fly (only what changed)
+const flightPadShown = {};
+function showFlightPad(f) {
+  const set = (k, v, fn) => { if (flightPadShown[k] !== v) { flightPadShown[k] = v; fn(v); } };
+  const tank = tankOf(f), fuel = clamp(f.fuel / tank, 0, 1), empty = f.fuel <= 0, land = canMoonSettle(f);
+  const thr = leverV ?? f.throttle, eng = $('dp-engine');
+  set('eng', land ? (f.crew >= 2 ? 'Settle here' : 'Land here') : empty ? 'NO FUEL' : f.engine ? 'ON' : 'OFF', v => { eng.lastElementChild.textContent = v; });
+  set('engc', land ? 'land' : empty ? 'empty' : f.engine ? 'on' : '', v => { eng.className = v; });
+  set('ring', (fuel * 364.4).toFixed(1), v => $('dp-fuelring').setAttribute('stroke-dasharray', `${v} 365`));
+  set('fcol', fuel < 0.15 ? '#ff7a6b' : f.ship ? '#c9d0e0' : '#5fc4f0', v => $('dpad').style.setProperty('--fuel', v));
+  set('ftxt', `${f.ship ? 'HELIUM-3' : 'FUEL'} ${Math.round(fuel * 100)}%`, v => { $('dp-fuel').textContent = v; });
+  set('flow', fuel < 0.15, v => $('dp-fuel').classList.toggle('low', v));
+  set('thr', Math.round(thr * 100), v => {
+    $('dp-thrpct').textContent = v + '%';
+    const lever = $('dp-lever'), px = v / 100 * 196;
+    lever.style.setProperty('--kb', px.toFixed(0) + 'px'); lever.style.setProperty('--fh', (px + 6).toFixed(0) + 'px');
+    for (const b of document.querySelectorAll('#dpad [data-thr]')) b.classList.toggle('cur', Math.round(+b.dataset.thr * 100) === v);
+  });
+  set('lon', !!f.engine && !empty, v => $('dp-lever').classList.toggle('on', v));
+  set('ship', !!f.ship, v => $('dpad').classList.toggle('ship', v));
+  if (!f.ship) return;
+  const on = laserMode, dead = f.hot || f.fuel <= lasKeep(f), burning = !!(f.las && f.las.on), heat = Math.round((f.heat || 0) * 100);
+  set('lason', on, v => $('dpad').classList.toggle('lason', v));
+  set('lcls', (!on ? '' : dead ? 'dead' : laserHeld ? 'fire' : 'armed') + (f.hot ? ' hot' : ''), v => { $('dp-laser').className = v; });
+  set('llab', !on ? 'LASER' : dead ? (f.hot ? 'OVERHEATED' : 'RESERVE') : laserHeld ? 'STOP' : 'FIRE', v => { $('dp-laser').children[1].textContent = v; });
+  set('lsub', !on ? (heat ? `heat ${heat}%` : 'tap to aim') : laserHeld && burning ? `firing · heat ${heat}%` : `heat ${heat}%`, v => { $('dp-laser').children[2].textContent = v; });
+  set('lheat', heat, v => $('dp-laser').style.setProperty('--heat', v + '%'));
+  set('lview', laserView, v => { $('dp-vearth').classList.toggle('cur', v === 'earth'); $('dp-vship').classList.toggle('cur', v === 'ship'); });
+}
 function updateTouchButtons() {
   // Runs 10 times a second. Read the bar heights first, while the layout is still clean, and only write
   // what changed: a write followed by a read (or any change to a style on <body>) makes the browser redo
@@ -14485,7 +14605,7 @@ function updateTouchButtons() {
   const bottomH = $('bottom').offsetHeight, topH = $('topbar').offsetHeight;
   let msgB = -1;
   if (innerWidth <= 760) {                         // phones: messages sit just above whatever is at the bottom: the bar, the tip, a card
-    let y = $('bottom').getBoundingClientRect().top;
+    let y = bottomH ? $('bottom').getBoundingClientRect().top : innerHeight;   // (flying: the bottom bar steps aside)
     if (!$('tip').hidden) y = Math.min(y, $('tip').getBoundingClientRect().top);
     if (!$('haltbtn').hidden) y = Math.min(y, $('haltbtn').getBoundingClientRect().top);
     if ($('inspect').classList.contains('open')) y = Math.min(y, $('inspect').getBoundingClientRect().top);
@@ -14513,6 +14633,10 @@ function updateTouchButtons() {
   document.querySelector('#tbar [data-act="build"]').classList.toggle('on', menuOpen);
   $('mt-all').classList.toggle('on', menuOpen);
   $('dpad').classList.toggle('show', !!(game.driving || game.flying) && !menuOpen);
+  // touch, flying: the pad shows the engine, fuel ring, throttle lever (and a warship's laser), and the build bar steps aside
+  const flying = !!game.flying && TOUCH;
+  if ($('dpad').classList.contains('fly') !== flying) { $('dpad').classList.toggle('fly', flying); document.body.classList.toggle('flying', flying); }
+  if (flying) showFlightPad(game.flying);
   // phones: with the truck's short card open (it has Settle and Park), the steering buttons sit just above it
   const onCard = innerWidth <= 760 && !!game.driving && inspected === game.driving && $('inspect').classList.contains('open');
   if ($('dpad').classList.contains('oncard') !== onCard) $('dpad').classList.toggle('oncard', onCard);
