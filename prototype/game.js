@@ -13699,8 +13699,9 @@ function truceMark(x, y, size, kind) {
 let cardClosedAt = -1e9;                           // when a card's X was last pressed
 // where each rival's name was drawn this frame: a click or tap on it opens that rival's card (truce, or break it)
 let LABEL_HITS = [];
-function labelHit(x, y) {
-  for (let k = LABEL_HITS.length - 1; k >= 0; k--) { const h = LABEL_HITS[k]; if (x >= h.x0 && x <= h.x1 && y >= h.y0 && y <= h.y1) return h.side; }
+// (pad: a wider area round each name, for a held finger: a hold is on purpose, so it may be a little off the name)
+function labelHit(x, y, pad = 0) {
+  for (let k = LABEL_HITS.length - 1; k >= 0; k--) { const h = LABEL_HITS[k]; if (x >= h.x0 - pad && x <= h.x1 + pad && y >= h.y0 - pad && y <= h.y1 + pad) return h.side; }
   return null;
 }
 function drawCountryLabels(z) {
@@ -13861,6 +13862,26 @@ function drawHold() {                              // the ring that fills while 
   ctx.strokeStyle = '#ff6b5b'; ctx.beginPath(); ctx.arc(sx, sy, r, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke();
   ctx.font = "700 12px 'Segoe UI', Arial, sans-serif"; ctx.textAlign = 'center'; ctx.lineWidth = 3;
   ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText('Demolish', sx, sy - r - 8); ctx.fillStyle = '#ffb3a8'; ctx.fillText('Demolish', sx, sy - r - 8);
+  ctx.restore();
+}
+// Touch: hold a finger on another country's name (a nation's or another player's) to open its card, to offer a truce,
+// break one or declare war. Its name lights up and a gold ring fills round your finger; when it's full the card opens
+// and lifting the finger does nothing more (no push). Lift early and it was a plain tap (which on the name opens the
+// card too, and elsewhere pushes as always); move and it's a pan. Screen-only: the card's buttons send the commands.
+const NAME_HOLD_MS = 450;
+let nameHold = null;                               // { side, x, y, t0 } while a finger is held on a rival's name
+function drawNameHold() {
+  if (!nameHold) return;
+  const f = clamp((performance.now() - nameHold.t0) / NAME_HOLD_MS, 0, 1), h = LABEL_HITS.find(q => q.side === nameHold.side);
+  ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (h) {                                         // the name lights up
+    ctx.fillStyle = `rgba(242,193,78,${0.10 + 0.18 * f})`; ctx.strokeStyle = `rgba(242,193,78,${0.45 + 0.5 * f})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(h.x0, h.y0, h.x1 - h.x0, h.y1 - h.y0, 8) : ctx.rect(h.x0, h.y0, h.x1 - h.x0, h.y1 - h.y0); ctx.fill(); ctx.stroke();
+  }
+  const { x: sx, y: sy } = nameHold, r = 30;      // the ring round the finger
+  ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#f2c14e'; ctx.beginPath(); ctx.arc(sx, sy, r, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke();
   ctx.restore();
 }
 canvas.addEventListener('mousedown', e => {
@@ -14175,7 +14196,7 @@ window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 // after the window has lost focus)
 function releaseInputs() {
   keys.clear(); laserHeld = false;
-  cancelHold(); clearTimeout(tch.timer); fingers.clear(); tch.pending = null;
+  cancelHold(); nameHold = null; clearTimeout(tch.timer); fingers.clear(); tch.pending = null;
   mouse.down = -1; mouse.dragged = false; mouse.selecting = false;
   canvas.classList.remove('dragging');
   if (barDrag && barDrag.moved) { setTool(null); mouse.in = false; }
@@ -14252,6 +14273,20 @@ canvas.addEventListener('pointerdown', e => {
   if (!laserMode) laserHeld = false;
   if (fingers.size === 1) {
     tch.drag = false; tch.long = false; tch.sx = e.clientX; tch.sy = e.clientY;
+    // on another country's name: hold to open its card (see drawNameHold), not a right-click
+    const side = !game.tool && !game.aiming && !blueprint && !game.over && !picking ? labelHit(e.clientX, e.clientY, 16) : null;
+    nameHold = side && sideAlive(side) ? { side, x: e.clientX, y: e.clientY, t0: lastTouch } : null;
+    if (nameHold) {
+      tch.timer = setTimeout(() => {
+        const s = nameHold && nameHold.side;
+        nameHold = null;
+        if (!s || fingers.size !== 1 || tch.drag || !sideAlive(s)) return;
+        tch.long = true; tch.pending = null;       // (so lifting the finger is no tap: no push)
+        if (navigator.vibrate) navigator.vibrate(20);
+        inspect(rivalObj(s)); tips.nameHeld = true;
+      }, NAME_HOLD_MS);
+      return;
+    }
     tch.timer = setTimeout(() => {               // held still: a right-click (put the tool down)
       if (fingers.size !== 1 || tch.drag) return;
       tch.long = true; tch.pending = null;
@@ -14260,7 +14295,7 @@ canvas.addEventListener('pointerdown', e => {
       if (!game.tool && !game.aiming && !blueprint) startHold(tch.sx, tch.sy);
       clickAt(2, tch.sx, tch.sy);
     }, 500);
-  } else { tch.drag = true; cancelHold(); }         // a second finger: a pinch, never a tap or a demolition
+  } else { tch.drag = true; cancelHold(); nameHold = null; }   // a second finger: a pinch, never a tap or a demolition
 });
 canvas.addEventListener('pointermove', e => {
   const f = e.pointerType !== 'mouse' && fingers.get(e.pointerId);
@@ -14279,14 +14314,14 @@ canvas.addEventListener('pointermove', e => {
     return;
   }
   if (laserMode && fingers.size === 1 && game.flying && game.flying.ship) { nudgeLaser(e.clientX - f.x, e.clientY - f.y); f.x = e.clientX; f.y = e.clientY; return; }
-  if (!tch.drag && Math.hypot(e.clientX - tch.sx, e.clientY - tch.sy) > 10) { tch.drag = true; clearTimeout(tch.timer); cancelHold(); }
+  if (!tch.drag && Math.hypot(e.clientX - tch.sx, e.clientY - tch.sy) > 10) { tch.drag = true; clearTimeout(tch.timer); cancelHold(); nameHold = null; }
   if (tch.drag && !tch.long) { if (camRide && !game.flying && fingers.size < 2) camRide = null; nudgeScreen(-(e.clientX - f.x) / cam.zoom, -(e.clientY - f.y) / cam.zoom); }
   f.x = e.clientX; f.y = e.clientY;
 });
 function liftFinger(e, cancelled) {
   if (e.pointerType === 'mouse' || !fingers.delete(e.pointerId)) return;
   lastTouch = performance.now();
-  cancelHold();
+  cancelHold(); nameHold = null;
   clearTimeout(tch.timer);
   if (fingers.size || cancelled || tch.drag || tch.long) return;
   touchTap(e.clientX, e.clientY);
@@ -15347,7 +15382,13 @@ const EVENT_TIPS = [
     when: () => ownCardOpen(),
     text: () => `Hold your finger on one of your buildings on the map to demolish it: a ring fills, then it goes. Lift or move your finger to cancel.`,
     done: () => !ownCardOpen() },
+  { id: 'truce', icon: 'settlement', info: true, phone: true, title: 'Talk to a country', after: 'grow',
+    when: () => tipAtWar(),
+    text: () => `Hold your finger on a country's name on the map to open its card: offer a truce, or declare war. A quick tap on their land attacks.`,
+    done: e => tips.nameHeld || game.time - e.at > 20 },
 ];
+// at war with anyone (another player, or a nation)?
+const tipAtWar = () => Object.keys(game.pwar || {}).some(k => game.pwar[k] && k.split('|').includes('p' + ME)) || game.nations.some(n => n.alive && atWar(n, ME));
 // your own building's card is open (one you could demolish)
 const ownCardOpen = () => { const o = inspected; return !!o && kindOf(o) === 'building' && !o.rival && o.type !== 'ruin' && isMine(o.i); };
 // one tip per thing you can place: what it's for and how to put it down
@@ -15638,7 +15679,7 @@ function restartTips() {
 }
 // ---------- the tips book: every tip by topic (done, showing now, or still to come), every building you can build, and the on/off switch ----------
 let bookOpen = false;
-const BOOK = [['First minutes', ['grow', 'wood']], ['Building on a phone', ['demolish']], ['People and storage', ['store', 'upgrade']], ['The sea', ['sea']]];
+const BOOK = [['First minutes', ['grow', 'wood']], ['Building on a phone', ['demolish']], ['War and peace', ['truce']], ['People and storage', ['store', 'upgrade']], ['The sea', ['sea']]];
 function toggleTipBook(force) {
   bookOpen = force === undefined ? !bookOpen : force;
   if (bookOpen) { if (menuOpen) toggleBuildMenu(false); if (techOpen) toggleTechTree(false); $('mt-morepanel')?.classList.remove('show'); renderTipBook(); $('tipbook').scrollTop = 0; }
@@ -16963,6 +17004,7 @@ function start() {
       stepHold();
       render();
       drawHold();
+      drawNameHold();
       drawTipMark();
       drawDockGuide();
       tipGhost();
