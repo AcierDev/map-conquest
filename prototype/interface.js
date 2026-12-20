@@ -1186,7 +1186,7 @@ const EVENT_TIPS = [
     done: () => { const now = myCityLevels(); return Object.keys(now).some(i => tips.levels[i] && now[i] > tips.levels[i]); } },
   // phones (now: shown straight away, ahead of the opening, while it applies)
   { id: 'demolish', icon: 'settlement', info: true, phone: true, now: true, title: 'Demolish a building', after: 'grow',
-    when: () => ownCardOpen(),
+    when: () => ownCardOpen() && tipRoom(),
     text: () => `Hold your finger on one of your buildings on the map to demolish it: a ring fills, then it goes. Lift or move your finger to cancel.`,
     done: () => !ownCardOpen() },
   { id: 'truce', icon: 'settlement', info: true, phone: true, title: 'Talk to a country', after: 'grow',
@@ -1425,8 +1425,10 @@ function tipGhost() {
   st.setProperty('--sc', (p < 0.16 ? 0.85 + 0.15 * lift : 1).toFixed(3));
 }
 // phones: a card covers the tip's place, so tips hide while one is open; the demolish tip is about that card, so it sits just above it
+// (a tall card leaves no room for it under the top bar and the messages button: then it waits for a shorter one)
+const tipRoom = () => $('inspect').getBoundingClientRect().top - $('topbar').getBoundingClientRect().bottom > 196;
 function tipOverCard(box, tip) {
-  const card = $('inspect'), on = !!tip && tip.key === 'vdemolish' && innerWidth <= 760 && card.classList.contains('open');
+  const card = $('inspect'), on = !!tip && tip.key === 'vdemolish' && innerWidth <= 760 && card.classList.contains('open') && tipRoom();
   const was = box.classList.contains('over-card');
   if (was !== on) box.classList.toggle('over-card', on);
   if (!on) { if (box.style.bottom) box.style.bottom = ''; return; }
