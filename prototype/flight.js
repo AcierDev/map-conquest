@@ -1000,6 +1000,8 @@ function shuttleStops(b) {
   const away = i => worldOf(i) !== worldOf(b.i);
   return [...by].map(([C, i]) => ({ C, i })).sort((p, q) => away(q.i) - away(p.i) || p.i - q.i);
 }
+// does one of pad b's shuttles fly to pad `to` already (or turn to it once it is back)? A pad that founded two colonies has two
+const suppliesPad = (b, to) => game.links.some(L => L.kind === 'rocket' && L.a === b.i && (L.next ?? L.b) === to);
 // what to say at a pad where no fuel can be made
 const NO_FUEL = w => `No ice on ${w.the}, so no rocket fuel: shuttles to it fuel at the pad they come from`;
 // point pad b's shuttle at pad `to` (a new shuttle, if it has none). One that is out flying turns to it once it is back.
@@ -1008,6 +1010,7 @@ function shuttleCmd(b, to) {
   const s = shuttleStops(b).find(s => s.i === to) || null, L = shuttleOf(b);
   if (!s) return;
   b.launch = false;
+  if (suppliesPad(b, to)) return toast(`This pad already supplies ${s.C.short}`);
   if (!L) game.links.push({ kind: 'rocket', a: b.i, b: to, path: [b.i, to], t: 0, dir: 1 });
   else { L.next = to === L.b ? null : to; if (shuttleGrounded(L)) turnShuttle(L); }
   toast(L && L.next != null ? `Its shuttle goes to ${s.C.short} once it is back` : `This pad now supplies ${s.C.short}: each full tank sends a shuttle up`);
@@ -1023,10 +1026,10 @@ function turnShuttle(L) {                          // (on its home pad)
 let stopsOf = null;
 function shuttleButtons(b, button) {
   if (!makesFuel(worldOf(b.i))) return;
-  const list = shuttleStops(b), L = shuttleOf(b), open = stopsOf === b, now = L && (L.next ?? L.b);
-  if (!list.length || list.length === 1 && now === list[0].i) return;
+  const list = shuttleStops(b), L = shuttleOf(b), open = stopsOf === b;
+  if (list.every(s => suppliesPad(b, s.i))) return;
   button(open ? 'Close the list' : L ? 'Supply another country…' : 'Send a supply shuttle to…', 'stops');
-  if (open) for (const s of list) if (s.i !== now) button(`${worldOf(s.i).icon} ${s.C.short}`, 'stop:' + s.i);
+  if (open) for (const s of list) if (!suppliesPad(b, s.i)) button(`${worldOf(s.i).icon} ${s.C.short}`, 'stop:' + s.i);
 }
 // can this pad's rocket be flown now (ready, and not kept for a colony's supply runs)?
 const canFly = b => !b.paused && rocketState(b) === 'ready' && !ferrying(b);
