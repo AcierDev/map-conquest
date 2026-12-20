@@ -958,6 +958,10 @@ const DISK_H = CFG.mapH, MOON_X0 = (CFG.mapW - MOON_S) >> 1, MOON_Y0 = DISK_H + 
 const W = CFG.mapW, H = MOON_Y0 + MOON_S, N = W * H;
 const ND = W * DISK_H;                     // your world's tiles: its generation draws over these only, so maps stay the same
 const onMoon = i => i >= MOON_Y0 * W;
+// The Moon's rows sit right under your world's in the grid, but they are two worlds: whatever reaches out from a spot
+// (a blast, a gun, air defense) must stay on that spot's own. Grid rows: is y on the Moon; are a and b on one world?
+const moonRow = y => y >= MOON_Y0;
+const sameWorld = (a, b) => moonRow(a) === moonRow(b);
 const rng = mulberry32(SEED);
 const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const DIRS8 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [1, 1, 1], [1, -1, 1], [-1, 1, 1], [-1, -1, 1]];
@@ -2605,6 +2609,7 @@ function aiFire() {
     let tgt = null, best = Infinity;
     // the best target in range whose blast reaches no one the nation has a truce with
     const consider = (x, y, tier) => {
+      if (!sameWorld(y, by)) return;
       const d = Math.hypot(x - bx, y - by);
       if (d >= Wp.range) return;
       const s = tier * 1000 + d;
@@ -3526,7 +3531,7 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
     Z.tiles.push(i);
   }
   for (const e of game.expeditions) {              // anyone in its way: all of them in a crater, a share of them in a burn
-    if (e.done || !inBlast(cx, cy, R, Math.floor(e.x) - cx, Math.floor(e.y) - cy)) continue;
+    if (e.done || !sameWorld(e.y, cy) || !inBlast(cx, cy, R, Math.floor(e.x) - cx, Math.floor(e.y) - cy)) continue;
     const k = crater ? e.n : Math.ceil(e.n * I);
     if (k >= e.n) {
       e.done = true; Z.lost += Math.floor(e.n);
@@ -3535,7 +3540,7 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
     } else { e.n -= k; Z.lost += k; }
   }
   for (const w of [...game.raids, ...game.pushes]) {
-    if (w.done || w.lx == null || !inBlast(cx, cy, R, Math.floor(w.lx) - cx, Math.floor(w.ly) - cy)) continue;
+    if (w.done || w.lx == null || !sameWorld(w.ly, cy) || !inBlast(cx, cy, R, Math.floor(w.lx) - cx, Math.floor(w.ly) - cy)) continue;
     const k = crater ? w.budget || 0 : Math.ceil((w.budget || 0) * I);
     Z.lost += Math.floor(k); w.budget = (w.budget || 0) - k;
     if (w.budget <= 0) { w.budget = 0; w.done = true; }
@@ -3556,7 +3561,7 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
     flushLaser();
     for (const [px, py, t] of plants) {
       if (t === 'nuclear') meltdown(px, py, 'A warship\'s laser hit a nuclear plant: it went up in a', { w: 'laser', ai: -1, player: pid });
-      else fusionBlast(px, py, 'A warship\'s laser hit a fusion plant: it went up in a');
+      else fusionBlast(px, py, 'A warship\'s laser hit a fusion plant: it went up in a', moonRow(py));
     }
   }
 }
@@ -3666,7 +3671,7 @@ function shipDies(f, why) {
 function plantGoesUp(i, lead, m) {
   const [fx, fy] = tileCenter(i);
   if (building[i] === BLD_CODE.nuclear) later(() => meltdown(fx, fy, lead, m));
-  else later(() => fusionBlast(fx, fy, lead));
+  else later(() => fusionBlast(fx, fy, lead, onMoon(i)));
 }
 const isPlant = b => b.type === 'fusion' || b.type === 'nuclear';
 const plantWord = b => b.type === 'nuclear' ? 'nuclear plant' : 'fusion plant';
@@ -3676,15 +3681,18 @@ function meltdown(x, y, lead, m) {
   const ai = m && m.ai >= 0 ? m.ai : -1, pid = !m || ai >= 0 || CFG.weapons[m.w]?.noBlame ? -1 : m.w === 'laser' ? m.player : shotPlayer(m);
   explode(x, y, { w: 'meltdown', x0: x, y0: y, x1: x, y1: y, ai, player: pid, lead: lead || '' });
 }
-function fusionBlast(x, y, lead) {
+// moon: it goes off on the Moon, at (x, y) in the Moon's grid (no sea there to boil)
+function fusionBlast(x, y, lead, moon = false) {
   const R = CFG.warship.blastR;
   CFG.weapons.fusion.radius = R;
   const k = DISK.R - 2, r = Math.hypot(x - DISK.cx, y - DISK.cy);   // (from just off the rim: on the rim)
-  if (r > k) { x = DISK.cx + (x - DISK.cx) * k / r; y = DISK.cy + (y - DISK.cy) * k / r; }
+  if (!moon && r > k) { x = DISK.cx + (x - DISK.cx) * k / r; y = DISK.cy + (y - DISK.cy) * k / r; }
   explode(x, y, { w: 'fusion', x0: x, y0: y, x1: x, y1: y, ai: -1, lead: lead || '' });
   const cx = Math.floor(x), cy = Math.floor(y);
-  (game.boiled || (game.boiled = [])).push([cx, cy, R, 1]);
-  boilSea(cx, cy, R, false, 1);
+  if (!moon) {
+    (game.boiled || (game.boiled = [])).push([cx, cy, R, 1]);
+    boilSea(cx, cy, R, false, 1);
+  }
   novas.push({ x, y, R, at: performance.now() });  // (drawing only: the supernova flash before the fireball, see drawNovas)
 }
 const seabedCol = (x, y) => (hash2(x, y, SEED + 31) < 0.08 ? [196, 200, 188]       // salt
@@ -5751,7 +5759,7 @@ function crowdingCity(i) {
   const x = i % W, y = (i / W) | 0, R = CFG.settlement.spacing;
   let best = null, bd = R * R;
   for (const b of game.buildings) {
-    if ((b.type !== 'settlement' && b.type !== 'ruin') || b.i === i) continue;   // (ruins too: they can come back)
+    if ((b.type !== 'settlement' && b.type !== 'ruin') || b.i === i || onMoon(b.i) !== onMoon(i)) continue;   // (ruins too: they can come back)
     const d = (b.i % W - x) ** 2 + (((b.i / W) | 0) - y) ** 2;
     if (d < bd) { bd = d; best = b; }
   }
@@ -7922,7 +7930,7 @@ const aimKindNow = () => game.aimKind || 'missile';
 // your own cities anywhere in a blast at (x, y), not just under the aim point: '' or the words for the warning
 function ownCitiesInBlast(x, y, kind) {
   const R = CFG.weapons[kind].radius, ax = x + 0.5, ay = y + 0.5, hit = [];
-  for (const b of game.buildings) if (b.type === 'settlement' && isMine(b.i)) { const [bx, by] = tileCenter(b.i); if ((bx - ax) ** 2 + (by - ay) ** 2 <= R * R) hit.push(b); }
+  for (const b of game.buildings) if (b.type === 'settlement' && isMine(b.i) && onMoon(b.i) === moonRow(y)) { const [bx, by] = tileCenter(b.i); if ((bx - ax) ** 2 + (by - ay) ** 2 <= R * R) hit.push(b); }
   const hc = [...new Set(hit.map(b => countryAt(b.i)).filter(Boolean))];
   return !hit.length ? '' : hit.length === 1 ? `city in ${hc.length ? hc[0].short : 'your land'} is` : `${hit.length} cities${hc.length === 1 ? ' in ' + hc[0].short : ''} are`;
 }
@@ -8019,7 +8027,7 @@ function tryIntercept(m) {
     // a nation's battery stops players' shots; a player's stops nations' and other players' (never its own player's,
     // even if the launcher changed hands while the shot was in the air)
     if (aiOf[b.i] ? m.ai >= 0 : !owner[b.i] || owner[b.i] === shooter + 1) continue;
-    if (tileDist(b.i, tx, ty) > A.range) continue;
+    if (onMoon(b.i) !== moonRow(ty) || tileDist(b.i, tx, ty) > A.range) continue;
     if (aiOf[b.i]) {
       const n = game.nations[aiOf[b.i] - 1];
       if ((n.iron || 0) < A.cost.iron) continue;
@@ -8061,6 +8069,7 @@ function yourMortars() {
     let tgt = null, best = Wp.range, city = null, bestC = Wp.range;
     for (const q of theirs) {
       if (aiOf[q.i] ? !atWar(game.nations[aiOf[q.i] - 1], C.player) : owner[q.i] - 1 === C.player || !game.pwar[tkey('p' + C.player, 'p' + (owner[q.i] - 1))] || inTruce('p' + C.player, 'p' + (owner[q.i] - 1))) continue;   // a truce, or a player you're not at war with: hold fire
+      if (onMoon(q.i) !== onMoon(b.i)) continue;
       const d = tileDist(q.i, bx, by);
       if (d <= Wp.range && truceInBlast(...tileCenter(q.i), 'shell', 'p' + C.player)) continue;
       if (q.type === 'settlement') { if (d <= bestC) { bestC = d; city = q; } }
@@ -8081,8 +8090,8 @@ const turretRange = b => turLv(b).range;
 // is a push's front within R tiles of (bx, by)?
 function frontNear(w, bx, by, R) {
   const R2 = R * R;
-  if (w.hit) for (const i of w.hit) { const dx = i % W + 0.5 - bx, dy = ((i / W) | 0) + 0.5 - by; if (dx * dx + dy * dy <= R2) return true; }
-  return w.lx != null && (w.lx - bx) ** 2 + (w.ly - by) ** 2 <= R2;
+  if (w.hit) for (const i of w.hit) { const dx = i % W + 0.5 - bx, dy = ((i / W) | 0) + 0.5 - by; if (onMoon(i) === moonRow(by) && dx * dx + dy * dy <= R2) return true; }
+  return w.lx != null && sameWorld(w.ly, by) && (w.lx - bx) ** 2 + (w.ly - by) ** 2 <= R2;
 }
 function gunStep(dt) {
   const T = CFG.turret;
@@ -8126,7 +8135,7 @@ function underGuns(i, guns) {
   if (!side) return false;
   const x = i % W + 0.5, y = ((i / W) | 0) + 0.5;
   for (const b of guns) {
-    if ((aiOf[b.i] ? -aiOf[b.i] : owner[b.i]) !== side) continue;
+    if ((aiOf[b.i] ? -aiOf[b.i] : owner[b.i]) !== side || onMoon(b.i) !== onMoon(i)) continue;
     const R = turretRange(b);
     if ((b.i % W + 0.5 - x) ** 2 + (((b.i / W) | 0) + 0.5 - y) ** 2 <= R * R) return true;
   }
@@ -8243,11 +8252,11 @@ function explode(x, y, m) {
   try { explodeOnce(x, y, m); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
 }
 // The tiles a blast covers. The truce check at launch uses the same footprint as the impact, so aiming just
-// outside a truce partner's border can't hit their land. (Shots already in the air still land.)
+// outside a truce partner's border can't hit their land. (Shots already in the air still land.) Only on the world it hit.
 function* blastTiles(cx, cy, Wp) {
   const R = Wp.radius, reach = Wp.wipe ? blastReach(R, Wp.shape) : Math.ceil(R);
   for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
-    if (!inb(cx + dx, cy + dy)) continue;
+    if (!inb(cx + dx, cy + dy) || !sameWorld(cy + dy, cy)) continue;
     if (Wp.wipe ? inBlast(cx, cy, R, dx, dy, Wp.shape) : dx * dx + dy * dy <= R * R + 0.5) yield idx(cx + dx, cy + dy);
   }
 }
@@ -8300,21 +8309,21 @@ function explodeOnce(x, y, m) {
   // a warship over the world (landed or flying low) caught in it: a nuke or fusion blast destroys it, a missile damages it
   let caught = 0;
   for (const f of game.flights) {
-    if (!f.ship || f.done || f.over !== FLY_HOME || Math.hypot(f.x - x, f.y - y) > R + 1) continue;
+    if (moonRow(y) || !f.ship || f.done || f.over !== FLY_HOME || Math.hypot(f.x - x, f.y - y) > R + 1) continue;
     caught++;
     if (Wp.wipe) later(() => shipDies(f, m.w === 'fusion' ? 'was caught in a fusion blast' : m.w === 'meltdown' ? 'was caught in a nuclear plant\'s blast' : 'was hit by a nuclear bomb'));
     else if (m.w === 'missile') shipHit(f, 'missile');
   }
   let lost = 0;                                    // expeditions caught in the blast are gone
   for (const e of game.expeditions) {
-    if (e.done || (Wp.wipe ? !inBlast(cx, cy, R, Math.floor(e.x) - cx, Math.floor(e.y) - cy, Wp.shape) : Math.hypot(e.x - x, e.y - y) > R + 0.8)) continue;
+    if (e.done || !sameWorld(e.y, y) || (Wp.wipe ? !inBlast(cx, cy, R, Math.floor(e.x) - cx, Math.floor(e.y) - cy, Wp.shape) : Math.hypot(e.x - x, e.y - y) > R + 0.8)) continue;
     e.done = true; lost += Math.floor(e.n);
     if (game.driving === e) game.driving = null;
     tell(e.player ?? 0, foe ? `Your expedition was destroyed by ${foe.full}!` : 'Your expedition was caught in the blast.', { alert: true, at: [e.x, e.y] });
   }
   if (Wp.wipe) {                                   // soldiers caught in it: an attack whose front is in the blast is wiped out
     for (const w of [...game.raids, ...game.pushes]) {
-      if (w.done || w.lx == null || !inBlast(cx, cy, R, Math.floor(w.lx) - cx, Math.floor(w.ly) - cy, Wp.shape)) continue;
+      if (w.done || w.lx == null || !sameWorld(w.ly, y) || !inBlast(cx, cy, R, Math.floor(w.lx) - cx, Math.floor(w.ly) - cy, Wp.shape)) continue;
       lost += Math.floor(w.budget || 0); w.budget = 0; w.done = true;
     }
   }
@@ -8432,14 +8441,14 @@ function inShrapnel(cx, cy, R, dx, dy) {
   return g > T * T * 0.5 + T * 0.55;               // thinner and thinner further out
 }
 // Mark the land in the blast (inBlast) around (cx, cy) as nuked and take its deposits off the map. Safe to run again on the same spot
-// (loading a save, joining a shared world). Returns the land tiles inside, how many were newly nuked, and how many
+// (loading a save, joining a shared world). It stays on the world it hit. Returns the land tiles inside, how many were newly nuked, and how many
 // deposit tiles went.
 function scarLand(cx, cy, R, k) {
   const tiles = [];
   let fresh = 0, deps = 0;
   const reach = blastReach(R, k);
   for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
-    if (!inb(cx + dx, cy + dy) || !inBlast(cx, cy, R, dx, dy, k)) continue;
+    if (!inb(cx + dx, cy + dy) || !sameWorld(cy + dy, cy) || !inBlast(cx, cy, R, dx, dy, k)) continue;
     const i = idx(cx + dx, cy + dy);
     if (!isLand(i)) continue;
     tiles.push(i);

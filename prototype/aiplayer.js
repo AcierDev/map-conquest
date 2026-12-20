@@ -134,7 +134,7 @@ function botCrowded(i) {
   const x = i % W, y = (i / W) | 0, R = CFG.settlement.spacing, R2 = R * R;
   for (let by = (y - R) >> 5; by <= (y + R) >> 5; by++) for (let bx = (x - R) >> 5; bx <= (x + R) >> 5; bx++) {
     const L = botCities.get(by * 4096 + bx);
-    if (L) for (const j of L) if (j !== i && (j % W - x) ** 2 + (((j / W) | 0) - y) ** 2 < R2) return true;
+    if (L) for (const j of L) if (j !== i && onMoon(j) === onMoon(i) && (j % W - x) ** 2 + (((j / W) | 0) - y) ** 2 < R2) return true;
   }
   return false;
 }
