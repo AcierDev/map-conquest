@@ -2662,7 +2662,7 @@ function aiNote(text, at, loud = false) {
 // the people defending a nation's tile: those of the city whose zone covers it (0 if none: then it's just land)
 const defenseAt = i => { const g = aiOf[i] ? guardAt(i, 1, allCities()) : null; return g ? g.pop : 0; };
 
-const newPower = () => ({ ammo: {}, burners: 0, solar: 0, nukes: 0, fusions: 0, need: 0, capPow: 0, capReal: 0, workers: 0, drills: 0, pads: 0, padList: [], dockList: [], cities: 0, cityStore: 0, depot: {},
+const newPower = () => ({ ammo: {}, burners: 0, solar: 0, nukes: 0, fusions: 0, need: 0, rigs: 0, capPow: 0, capReal: 0, workers: 0, drills: 0, pads: 0, padList: [], dockList: [], cities: 0, cityStore: 0, depot: {},
   rigDep: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }, colDep: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 } });
 // people not working a collector: only they can be sent on pushes and expeditions
 const freePeople = c => Math.max(0, c.people - c.pw.workers);
@@ -5743,7 +5743,7 @@ const hitsToFall = (b, w) => Math.ceil(cityMaxHp(b) / CFG.weapons[w].hpHit - 1e-
 // the share of its housing (and storage, and power) a city has right now: its hit points, down to the shell floor
 const hpShare = b => Math.max(cityHp(b), CFG.settlement.shellFloor);
 // How short of power one of your buildings is: null when it has all it needs (or needs none), else { have, need } in MW
-// and f, the share it gets. Machines all get their country's share (c.sat); a city from City up gets the power its
+// and f, the share it gets. Machines get their country's share (satOf: rigs first, c.rsat; the rest c.sat); a city from City up gets the power its
 // powered housing can draw (the same numbers its card shows). Drawing and cards only.
 // the power a country's ice drills would draw while they have nothing to fill (no rocket filling on their pipes, or
 // no pipe to a pad at all): they stand still, so they draw none (see the power step)
@@ -5756,6 +5756,9 @@ function idleDrillMW(c) {
   return Math.max(0, c.pw.drills - busy) * use;
 }
 const drillIdle = b => { const net = pipeNetOf(b.i), tank = CFG.rocket.tank; return !net || !net.pads.some(p => !p.paused && p.rocket && p.rocket.fuel < tank - 1e-6); };
+// the share of the power it needs that one of a country's machines gets: rigs are served first (c.rsat), every other
+// machine gets what they leave (c.sat). (c.rsat is missing until the first power step: c.sat then)
+const satOf = (b, c) => b.type === 'rig' ? (c.rsat ?? c.sat ?? 1) : (c.sat ?? 1);
 function lowPowerOf(b, c = countryAt(b.i)) {
   if (!c || !c.pw) return null;
   if (b.type === 'settlement') {
@@ -5766,7 +5769,7 @@ function lowPowerOf(b, c = countryAt(b.i)) {
     const S = levelPerMW(lvl);
     return { have: powered / S, need: maxPow / S, f: powered / maxPow };
   }
-  const use = CFG.buildings[b.type]?.use, f = c.sat ?? 1;
+  const use = CFG.buildings[b.type]?.use, f = satOf(b, c);
   if (b.type === 'drill' && drillIdle(b)) return null;   // (standing still: it draws nothing)
   return use > 0 && f < 0.995 ? { have: use * f, need: use, f } : null;
 }
@@ -6125,6 +6128,7 @@ function recomputeBuildings(landOnly) {      // (landOnly: only land changed han
     if (AIMED_BY[b.type]) for (const [r, n] of Object.entries(shotCost(CFG.weapons[AIMED_BY[b.type]], b.i)))   // a silo: keep a shot's worth in stock
       c.pw.ammo[r] = Math.max(c.pw.ammo[r] || 0, n);
     if (b.type === 'drill') c.pw.drills++;
+    if (b.type === 'rig') c.pw.rigs++;
     if (b.type === 'pad') { c.pw.pads++; c.pw.padList.push(b); }
     if (b.type === 'dock') c.pw.dockList.push(b);
     if (def.workers) c.pw.workers += def.workers;
@@ -7352,8 +7356,9 @@ function tick(dt) {
   let pop = 0;
   for (const c of game.countries) {
     if (!c.alive) continue;
-    // power: solar first (free), burners fill the rest and burn wood for it. Machines get power first (short of it,
-    // they all slow down evenly); whatever is left over fills the cities' powered housing: `perMW` people per spare
+    // power: solar first (free), burners fill the rest and burn wood for it. Machines get power first: mining rigs
+    // before any other (short of it, the rigs slow down evenly; c.rsat), then the other machines share what the rigs
+    // leave (they all slow down evenly; c.sat); whatever is left over fills the cities' powered housing: `perMW` people per spare
     // MW, up to capPow (every level past the first, summed), shared evenly between the cities.
     // The cities draw only for the people living in that powered housing, so the wood burns as they fill up.
     const P = c.pw, B = CFG.buildings, S = CFG.settlement, solar = P.solar * B.solar.gen, burnMax = P.burners * B.burner.gen;
@@ -7383,7 +7388,11 @@ function tick(dt) {
     if (burn * dt > c.res.wood) { const k = burn ? c.res.wood / (burn * dt) : 0; burn *= k; fromBurn *= k; }
     c.res.wood -= burn * dt;
     const made = solar + fromFus + fromNuke + fromBurn;
-    c.sat = need > 0 ? Math.min(1, made / need) : 1;
+    // rigs first: they take their power, and the other machines share what's left (no other machine: c.sat is the
+    // rigs' share, so c.sat < 1 still means some machine is short)
+    const rigNeed = (P.rigs || 0) * (B.rig.use || 0), restNeed = need - rigNeed;
+    c.rsat = rigNeed > 0 ? Math.min(1, made / rigNeed) : 1;
+    c.sat = restNeed > 1e-9 ? clamp((made - rigNeed) / restNeed, 0, 1) : c.rsat;
     c.mw = { gen: Math.min(need + cityMW, made), max: solar + burnMax + nukeMax + fusMax, need: need + cityMW, burn, burnU, burnHe, nuke: fromNuke, fusion: fromFus,
              machines: need, city: Math.max(0, Math.min(cityMW, made - need)),
              // (for the power bar: what it can make right now, fuel allowing, and what it needs to run every machine
@@ -7397,7 +7406,7 @@ function tick(dt) {
     c.staff = P.workers > 0 ? Math.min(1, c.people / P.workers) : 1;   // too few people: collectors slow down
     for (const t of DEP_TYPES) {
       const r = DEP_RES[t];
-      const prod = (P.colDep[t] * c.staff + P.rigDep[t] * CFG.power.rigMult * c.sat) * CFG.prodPerTile[t];
+      const prod = (P.colDep[t] * c.staff + P.rigDep[t] * CFG.power.rigMult * (t === 'helium' ? c.sat : c.rsat)) * CFG.prodPerTile[t];   // (helium: the extractors; the rest: rigs)
       c.res[r] = (c.res[r] || 0) + Math.max(0, Math.min(prod * dt, c.store[r] - (c.res[r] || 0)));   // it only piles up as far as the country can store it
       c.rates[r] = prod - (r === 'wood' ? burn : r === 'uranium' ? burnU : r === 'helium' ? burnHe : 0);
       (c.prod || (c.prod = {}))[r] = prod;
@@ -8745,7 +8754,7 @@ function drawClaimFlash(z, x0, y0, x1, y1) {
 function outputOf(b) {
   if (!HARVESTS[b.type] || !b.work) return null;
   const c = owner[b.i] ? game.countries[countryOf[b.i]] : null, out = {};
-  const k = !c ? 1 : POWERED(b.type) ? CFG.power.rigMult * (c.sat ?? 1) : (c.staff ?? 1);
+  const k = !c ? 1 : POWERED(b.type) ? CFG.power.rigMult * satOf(b, c) : (c.staff ?? 1);
   for (const t of DEP_TYPES) if (b.work[t]) out[DEP_RES[t]] = b.work[t] * CFG.prodPerTile[t] * k;
   return out;
 }
@@ -8756,7 +8765,7 @@ function effortOf(b) {
   if (!owner[b.i]) return 1;
   const c = game.countries[countryOf[b.i]], out = outputOf(b);
   if (!Object.keys(out).some(r => !isFull(c, r))) return 0;     // storage full: they down tools
-  return POWERED(b.type) ? (c.sat ?? 1) : (c.staff ?? 1);
+  return POWERED(b.type) ? satOf(b, c) : (c.staff ?? 1);
 }
 // The hover card for a building: what it is and what it's doing right now. [html, bad]
 function buildingCard(b) {
@@ -8780,7 +8789,7 @@ function buildingCard(b) {
         else line('d', `${def.workers} of ${c.short}'s people at work here`);
       }
       if (c && b.type === 'rig') {
-        if (c.sat < 0.999) { line('r', `${lowPowerText(lowPowerOf(b, c) || { have: def.use * c.sat, need: def.use })}: running at ${pctShort(c.sat)}%`); bad = true; }
+        if (satOf(b, c) < 0.999) { line('r', `${lowPowerText(lowPowerOf(b, c) || { have: def.use * satOf(b, c), need: def.use })}: running at ${pctShort(satOf(b, c))}%`); bad = true; }
         else line('d', `Fully powered · ${def.use} MW`);
       }
     }
@@ -12041,7 +12050,7 @@ function drawDrill(b, z) {
   R(13, hy - 0.5, 6, 4, '#1c2028'); R(13.5, hy, 5, 3, '#8d96a0'); R(13.5, hy, 5, 1, '#c9ced6'); R(17.5, hy, 1, 3, '#5f6b7d');
   // lamp: blinking amber/blue while it works, red when it's stopped for want of power
   const [lx, ly, lw, lh] = A.lamp, c = owner[b.i] ? game.countries[countryOf[b.i]] : null;
-  const noPower = c && (c.sat ?? 1) < 0.05, blink = Math.floor(game.time * 2.2 + v * 4) % 2 === 0;
+  const noPower = c && satOf(b, c) < 0.05, blink = Math.floor(game.time * 2.2 + v * 4) % 2 === 0;
   const lamp = noPower ? (blink ? '#ff5a4a' : '#7a1f18') : e > 0 && blink ? A.on : A.off;
   if (e > 0 && blink || noPower && blink) {
     ctx.fillStyle = noPower ? 'rgba(255,90,74,0.28)' : A.on + '44';
@@ -12969,7 +12978,7 @@ function launchPanel(b, c) {
 function cardBuilding(b, ui) {
   const { row, bar, note, button, hero, warn, raw } = ui;
   const c = countryAt(b.i), def = CFG.buildings[b.type], S = CFG.settlement;
-  const powerWarn = () => { const L = lowPowerOf(b, c); if (L) warn(`${lowPowerText(L)}: running at ${Math.round(c.sat * 100)}%`); };
+  const powerWarn = () => { const L = lowPowerOf(b, c); if (L) warn(`${lowPowerText(L)}: running at ${Math.round(L.f * 100)}%`); };
   if (b.type === 'settlement') {
     const lvl = cityLevel(b), D = levelDef(lvl), cap = settlementCap(b), pop = b.pop || 0, ST = CFG.storage;
     const unp = unpoweredHousing(lvl) * hpShare(b), maxPow = poweredHousing(lvl) * hpShare(b), powered = Math.max(0, cap - unp - (b.garrison || 0));   // (a damaged city: its hit points' share)
