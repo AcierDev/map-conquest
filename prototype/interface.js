@@ -1164,7 +1164,7 @@ const EARLY = [
         : `Drag the Logger's cabin onto the trees in the ring. It floats above your finger so you can see it: line up the cabin, not your finger, then let go.`)
       : say(`You can only build on your own land. Click toward the trees in the ring to expand onto them, then build a Logger's cabin there.`,
         `You can only build on your own land. Tap toward the trees in the ring to expand onto them, then build a Logger's cabin there.`),
-    mark: () => tipForestSpot(), when: () => !cam.follow && countryWorld(activeCountry()) === HOME,   // (trees grow at home only: it waits while you are on, or look at, another world)
+    mark: () => tipForestSpot(), when: () => !cam.follow && !game.flying && countryWorld(activeCountry()) === HOME,   // (trees grow at home only: it waits while you fly a rocket, or are on, or look at, another world)
     start: () => { tips.had = myOfType('cabin').length; }, done: () => myOfType('cabin').length > tips.had },
 ];
 // these come up by themselves when their moment arrives (after: which opening tip must be done first)
