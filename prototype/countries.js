@@ -559,6 +559,8 @@ function checkEliminations() {
   const out = new Set();
   for (const c of game.countries) if (c.alive && c.tiles && !pCity[c.player]) out.add(c.player);
   for (const p of [...out].sort((a, b) => a - b)) eliminate(null, p);
+  // (someone whose last tile was taken together with their last city holds no country to find above: their rockets and trucks go now)
+  for (const v of [...game.flights, ...game.expeditions]) if (!v.done && !myCountries(v.player ?? 0).length) eliminate(null, v.player ?? 0, true);
   // (only once the countries are counted again: while netDirty, a piece cut off may still be filed under its old country)
   if (!game.netDirty) for (const c of game.countries) if (c.alive && c.tiles && !cCity[c.id]) abandonCountry(c);
 }
