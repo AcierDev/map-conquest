@@ -277,27 +277,6 @@ function paintHephaestus(b) {            // sulfur-yellow volcanic moon (like Io
     out[0] = col[0]; out[1] = col[1]; out[2] = col[2]; out[3] = bio; out[4] = glow;
   }, 0.3);
 }
-function paintHermes(b) {                // dark ancient crust peppered with bright craters (like Callisto)
-  const S = b.size, c0 = S / 2, R = b.texR, s = SEED + 1820, rnd = mulberry32(s);
-  const bright = new Float32Array(S * S);
-  for (let k = 0; k < 320; k++) {
-    const a = rnd() * Math.PI * 2, dist = Math.sqrt(rnd()) * R, cr = 1 + Math.pow(rnd(), 3) * 7;
-    const cx = c0 + Math.cos(a) * dist, cy = c0 + Math.sin(a) * dist;
-    for (let y = Math.max(0, (cy - cr * 2) | 0); y <= Math.min(S - 1, (cy + cr * 2) | 0); y++)
-      for (let x = Math.max(0, (cx - cr * 2) | 0); x <= Math.min(S - 1, (cx + cr * 2) | 0); x++) {
-        const dd = Math.hypot(x - cx, y - cy) / cr;
-        if (dd < 2) bright[y * S + x] = Math.max(bright[y * S + x], dd < 1 ? 0.9 : (2 - dd) * 0.45);
-      }
-  }
-  const bx = c0 + (rnd() - 0.5) * R, by = c0 + (rnd() - 0.5) * R, br = R * 0.25;   // a giant ringed impact basin
-  paintBody(b, (x, y, u, v, out, i) => {
-    let col = mix([74, 68, 62], [98, 90, 82], fbm(x / 20, y / 20, s, 4));
-    const bd = Math.hypot(x - bx, y - by) / br;
-    if (bd < 2.2) col = mix(col, [140, 132, 122], (0.5 + 0.5 * Math.cos(bd * Math.PI * 5)) * 0.35 * (1 - bd / 2.2));
-    col = mix(col, [212, 206, 196], bright[i]);
-    out[0] = col[0]; out[1] = col[1]; out[2] = col[2]; out[3] = bright[i] > 0.3 ? 1 : 0;
-  });
-}
 
 // ---------- moons of Poseidon ----------
 function paintTriton(b) {                // pinkish nitrogen ice, cantaloupe terrain, dark geyser streaks
@@ -338,9 +317,6 @@ function paintAmphitrite(b) {            // blue-white ice plates over a frozen 
   makeBody({ id: 'hephaestus', name: 'Hephaestus', parent: 'zeus', r: 140, tex: 1, orbit: Rz * 2.4, period: 70, spin: 'locked', seedOff: 41,
     halo: '240,210,110', dot: '#e0c25a', label: '#f5dd8a', ring: '240,210,120', frame: 'rotating',
     biomes: ['Sulfur plains', 'Volcanic vent'], blurb: 'volcanic moon of Zeus', paint: paintHephaestus });
-  makeBody({ id: 'hermes', name: 'Hermes', parent: 'zeus', r: 190, tex: 1, orbit: Rz * 5, period: 200, spin: 'locked', seedOff: 43,
-    halo: '200,195,190', dot: '#8d8680', label: '#d6d0c8', ring: '200,195,190', frame: 'rotating',
-    biomes: ['Dark crust', 'Bright craters'], blurb: 'ancient cratered moon of Zeus', paint: paintHermes });
   makeBody({ id: 'amphitrite', name: 'Amphitrite', parent: 'poseidon', r: 90, tex: 1, orbit: Rp * 2.6, period: 80, spin: 'locked', seedOff: 51,
     halo: '200,225,245', dot: '#c8e0f0', label: '#d8ecfa', ring: '200,225,245', frame: 'rotating',
     biomes: ['Ice plates', 'Frozen cracks'], blurb: 'frozen-ocean moon of Poseidon', paint: paintAmphitrite });
@@ -587,7 +563,7 @@ const GEN_MOON_IDS = [];
     world.followZoom = () => Math.min(cw, ch - 200) / (2 * reach);
   }
 }
-const DRAW_ORDER = ['zeus', 'hephaestus', 'hermes', 'poseidon', 'amphitrite', 'triton', 'seedworld', ...GEN_MOON_IDS];
+const DRAW_ORDER = ['zeus', 'hephaestus', 'poseidon', 'amphitrite', 'triton', 'seedworld', ...GEN_MOON_IDS];
 
 function drawBodyGeneric(b, z) {
   const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
@@ -666,7 +642,7 @@ const LOCKABLE = [
   ...AWAY.map(w => ({ id: w.key, name: w.the, short: w.name, frame: 'rotating', r: () => w.r, pos: () => { const P = placeAt(w, game.time); return [P.x, P.y, P.a]; },
     visible: z => w.orbitR * z >= 12,
     info: (wx, wy) => { const g = groundUnder(w, wx, wy); return `${Cap(w.the)}${g ? ' · ' + g : ''} · orbits ${w.round ? w.round.the : 'the Sun'} every ${Math.round(w.period / 60)} min`; } })),
-  ...['hephaestus', 'hermes', 'amphitrite', 'triton', ...GEN_MOON_IDS, 'zeus', 'poseidon', 'seedworld'].map(id => {
+  ...['hephaestus', 'amphitrite', 'triton', ...GEN_MOON_IDS, 'zeus', 'poseidon', 'seedworld'].map(id => {
     const b = BODY[id];
     return { id, name: b.name, short: b.name, key: b.key, frame: b.frame, r: () => b.r, pos: () => genericPos(b), zoom: b.followZoom,
       visible: z => b.parent === 'sun' || b.orbit * z >= 12,

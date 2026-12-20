@@ -235,6 +235,41 @@ window.CATALOG = {
      "file": "prototype/sprites/moonSettle4.png",
      "size": 32,
      "madeBy": "tools/moon_town_sprites.py"
+    },
+    {
+     "label": "Hermes: build menu",
+     "name": "hermesSettlement",
+     "file": "prototype/sprites/hermesSettlement.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes Village",
+     "name": "hermesSettle1",
+     "file": "prototype/sprites/hermesSettle1.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes Town",
+     "name": "hermesSettle2",
+     "file": "prototype/sprites/hermesSettle2.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes City",
+     "name": "hermesSettle3",
+     "file": "prototype/sprites/hermesSettle3.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes Metropolis and up",
+     "name": "moonSettle4",
+     "file": "prototype/sprites/moonSettle4.png",
+     "size": 32,
+     "madeBy": "tools/moon_town_sprites.py"
     }
    ],
    "angles": [],
@@ -541,6 +576,34 @@ window.CATALOG = {
      "file": "prototype/sprites/athenaRuin4.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes Village",
+     "name": "hermesRuin1",
+     "file": "prototype/sprites/hermesRuin1.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes Town",
+     "name": "hermesRuin2",
+     "file": "prototype/sprites/hermesRuin2.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes City",
+     "name": "hermesRuin3",
+     "file": "prototype/sprites/hermesRuin3.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes Metropolis and up",
+     "name": "hermesRuin4",
+     "file": "prototype/sprites/hermesRuin4.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -623,6 +686,13 @@ window.CATALOG = {
      "label": "Athena: everywhere",
      "name": "athenaRig",
      "file": "prototype/sprites/athenaRig.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes: everywhere",
+     "name": "hermesRig",
+     "file": "prototype/sprites/hermesRig.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -805,6 +875,10 @@ window.CATALOG = {
      "can't be built: no ice"
     ],
     [
+     "On Hermes",
+     "can't be built: no ice"
+    ],
+    [
      "Uses",
      "100 MW"
     ],
@@ -935,6 +1009,10 @@ window.CATALOG = {
     {
      "key": "WORLDS.athena.ores.helium",
      "value": "{ count: 12, size: [5, 9], apart: 39, on: { Ice sheet: 1, Cracked ridges: 1 } }"
+    },
+    {
+     "key": "WORLDS.hermes.ores.helium",
+     "value": "{ count: 30, size: [5, 9], apart: 39, on: { Dark crust: 1, Bright craters: 1 } }"
     }
    ],
    "table": null,
@@ -1056,6 +1134,13 @@ window.CATALOG = {
      "file": "prototype/sprites/athenaSolar.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes: build menu",
+     "name": "hermesSolar",
+     "file": "prototype/sprites/hermesSolar.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1125,6 +1210,13 @@ window.CATALOG = {
      "label": "Athena: build menu",
      "name": "athenaNuclear",
      "file": "prototype/sprites/athenaNuclear.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes: build menu",
+     "name": "hermesNuclear",
+     "file": "prototype/sprites/hermesNuclear.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -1222,6 +1314,13 @@ window.CATALOG = {
      "label": "Athena: build menu",
      "name": "athenaFusion",
      "file": "prototype/sprites/athenaFusion.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes: build menu",
+     "name": "hermesFusion",
+     "file": "prototype/sprites/hermesFusion.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -1353,6 +1452,20 @@ window.CATALOG = {
      "label": "Athena: on the map",
      "name": "athenaStationHouse",
      "file": "prototype/sprites/athenaStationHouse.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes: build menu",
+     "name": "hermesStation",
+     "file": "prototype/sprites/hermesStation.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes: on the map",
+     "name": "hermesStationHouse",
+     "file": "prototype/sprites/hermesStationHouse.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -1662,6 +1775,13 @@ window.CATALOG = {
      "file": "prototype/sprites/athenaMortar.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes: build menu",
+     "name": "hermesMortar",
+     "file": "prototype/sprites/hermesMortar.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1753,6 +1873,13 @@ window.CATALOG = {
      "label": "Athena: build menu",
      "name": "athenaTurret",
      "file": "prototype/sprites/athenaTurret.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes: build menu",
+     "name": "hermesTurret",
+     "file": "prototype/sprites/hermesTurret.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -1877,6 +2004,13 @@ window.CATALOG = {
      "file": "prototype/sprites/athenaAirdef.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes: build menu",
+     "name": "hermesAirdef",
+     "file": "prototype/sprites/hermesAirdef.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1980,6 +2114,13 @@ window.CATALOG = {
      "file": "prototype/sprites/athenaSilo.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes: build menu",
+     "name": "hermesSilo",
+     "file": "prototype/sprites/hermesSilo.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -2074,6 +2215,11 @@ window.CATALOG = {
      "label": "Athena: build menu",
      "name": "athenaNuke",
      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-15 -15 30 30\" width=\"64\" height=\"64\"><rect x=\"-11\" y=\"-10\" width=\"26\" height=\"25\" fill=\"#000\" opacity=\"0.25\"/>\n    <rect x=\"-13\" y=\"-13\" width=\"26\" height=\"26\" rx=\"2\" fill=\"#5f9aa6\" stroke=\"#274a54\" stroke-width=\"1\"/>\n    <rect x=\"-11.5\" y=\"-11.5\" width=\"23\" height=\"23\" rx=\"1.5\" fill=\"none\" stroke=\"#f2c14e\" stroke-width=\"2\" stroke-dasharray=\"3 2.5\"/>\n    <circle r=\"8.6\" fill=\"#1d2126\" stroke=\"#0e1013\" stroke-width=\"1.2\"/>\n    <circle r=\"6.6\" fill=\"#f2c14e\"/><circle r=\"1.4\" fill=\"#1d2126\"/>\n    <path d=\"M0 -1.8 L-2.9 -6.2 A6.6 6.6 0 0 1 2.9 -6.2 Z M1.6 0.9 L6.6 0.6 A6.6 6.6 0 0 1 3.7 5.6 Z M-1.6 0.9 L-3.7 5.6 A6.6 6.6 0 0 1 -6.6 0.6 Z\" fill=\"#1d2126\"/></svg>"
+    },
+    {
+     "label": "Hermes: build menu",
+     "name": "hermesNuke",
+     "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-15 -15 30 30\" width=\"64\" height=\"64\"><rect x=\"-11\" y=\"-10\" width=\"26\" height=\"25\" fill=\"#000\" opacity=\"0.25\"/>\n    <rect x=\"-13\" y=\"-13\" width=\"26\" height=\"26\" rx=\"2\" fill=\"#b8a06a\" stroke=\"#4f4226\" stroke-width=\"1\"/>\n    <rect x=\"-11.5\" y=\"-11.5\" width=\"23\" height=\"23\" rx=\"1.5\" fill=\"none\" stroke=\"#f2c14e\" stroke-width=\"2\" stroke-dasharray=\"3 2.5\"/>\n    <circle r=\"8.6\" fill=\"#1d2126\" stroke=\"#0e1013\" stroke-width=\"1.2\"/>\n    <circle r=\"6.6\" fill=\"#f2c14e\"/><circle r=\"1.4\" fill=\"#1d2126\"/>\n    <path d=\"M0 -1.8 L-2.9 -6.2 A6.6 6.6 0 0 1 2.9 -6.2 Z M1.6 0.9 L6.6 0.6 A6.6 6.6 0 0 1 3.7 5.6 Z M-1.6 0.9 L-3.7 5.6 A6.6 6.6 0 0 1 -6.6 0.6 Z\" fill=\"#1d2126\"/></svg>"
     }
    ],
    "angles": [],
@@ -2134,6 +2280,10 @@ window.CATALOG = {
     ],
     [
      "On Athena",
+     "can't be built: only on the Moon"
+    ],
+    [
+     "On Hermes",
      "can't be built: only on the Moon"
     ],
     [
@@ -2827,6 +2977,48 @@ window.CATALOG = {
      "label": "Ruined Athena home",
      "name": "athenaRuinHouse",
      "file": "prototype/sprites/athenaRuinHouse.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes home 1",
+     "name": "hermesHouse",
+     "file": "prototype/sprites/hermesHouse.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes home 2",
+     "name": "hermesHouseB",
+     "file": "prototype/sprites/hermesHouseB.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes home 3",
+     "name": "hermesHouseC",
+     "file": "prototype/sprites/hermesHouseC.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes townhouse 1",
+     "name": "hermesHouse2",
+     "file": "prototype/sprites/hermesHouse2.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Hermes townhouse 2",
+     "name": "hermesHouse2B",
+     "file": "prototype/sprites/hermesHouse2B.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Ruined Hermes home",
+     "name": "hermesRuinHouse",
+     "file": "prototype/sprites/hermesRuinHouse.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }

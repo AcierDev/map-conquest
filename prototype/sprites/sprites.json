@@ -16,4 +16,8 @@
  "athenaAirdef", "athenaDrill", "athenaFusion", "athenaHouse", "athenaHouse2", "athenaHouse2B", "athenaHouseB",
  "athenaHouseC", "athenaMortar", "athenaNuclear", "athenaRig", "athenaRuin1", "athenaRuin2", "athenaRuin3", "athenaRuin4",
  "athenaRuinHouse", "athenaSettle1", "athenaSettle2", "athenaSettle3", "athenaSettlement", "athenaSilo", "athenaSolar",
- "athenaStation", "athenaStationHouse", "athenaTurret"]
+ "athenaStation", "athenaStationHouse", "athenaTurret",
+ "hermesAirdef", "hermesFusion", "hermesHouse", "hermesHouse2", "hermesHouse2B", "hermesHouseB", "hermesHouseC",
+ "hermesMortar", "hermesNuclear", "hermesRig", "hermesRuin1", "hermesRuin2", "hermesRuin3", "hermesRuin4", "hermesRuinHouse",
+ "hermesSettle1", "hermesSettle2", "hermesSettle3", "hermesSettlement", "hermesSilo", "hermesSolar", "hermesStation",
+ "hermesStationHouse", "hermesTurret"]

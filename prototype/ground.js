@@ -230,7 +230,7 @@ function generateWorld() {
 // world's square: w.biome (which of the sheet's ground names, or 255: nothing there), w.hgt (its height) and w.rgb (its
 // colour, lit). Ground that shines by itself also gets w.light (red, green, blue and
 // how much), drawn over its night side.
-const GROUND_MAKERS = { moon: makeMoonGround, aries: makeAriesGround, vulcan: makeVulcanGround, athena: makeAthenaGround };
+const GROUND_MAKERS = { moon: makeMoonGround, aries: makeAriesGround, vulcan: makeVulcanGround, athena: makeAthenaGround, hermes: makeHermesGround };
 // All the ground out there plays like mountains (slow to spread over), but for lava, which is no ground at all. Every world draws its own random numbers, so one
 // never changes another.
 function generateAway(w) {
@@ -516,7 +516,7 @@ function layMoon(w, ground, relief) {
   }
   for (let i = 0; i < S * S; i++) {
     if (kind[i] === 255) continue;
-    const a = i - S - 1, b = i + S + 1, slope = (kind[a] === 255 ? hgt[i] : hgt[a]) - (kind[b] === 255 ? hgt[i] : hgt[b]), k = clamp(1 + slope * relief, 0.7, 1.3);
+    const a = i - S - 1, b = i + S + 1, slope = (kind[b] === 255 ? hgt[i] : hgt[b]) - (kind[a] === 255 ? hgt[i] : hgt[a]), k = clamp(1 + slope * relief, 0.7, 1.3);
     for (let c = i * 4; c < i * 4 + 3; c++) d[c] *= k;
   }
 }
@@ -531,6 +531,25 @@ function makeAthenaGround(w) {
     if (deep > 0) return [1, mix(col, [140, 86, 58], 0.5 + 0.4 * deep), h + 0.16 * (1 - deep)];
     return [0, col, h + (wide < 0.03 ? 0.1 : 0)];
   }, 1.6);
+}
+// Dark, ancient crust full of bright craters, with one giant ringed basin, like Callisto
+function makeHermesGround(w) {
+  const G = w.sheet.ground, S = w.size, c0 = S / 2, R = w.r, s = SEED + G.seed, rnd = mulberry32(s), bright = new Float32Array(S * S), dent = new Float32Array(S * S);
+  for (let k = 0; k < G.craters; k++) {
+    const a = rnd() * Math.PI * 2, dist = Math.sqrt(rnd()) * R, cr = 1 + Math.pow(rnd(), 5) * 13, cx = c0 + Math.cos(a) * dist, cy = c0 + Math.sin(a) * dist;
+    for (let y = Math.max(0, (cy - cr * 2) | 0); y <= Math.min(S - 1, (cy + cr * 2) | 0); y++) for (let x = Math.max(0, (cx - cr * 2) | 0); x <= Math.min(S - 1, (cx + cr * 2) | 0); x++) {
+      const i = y * S + x, dd = Math.hypot(x - cx, y - cy) / cr;
+      if (dd >= 2) continue;
+      bright[i] = Math.max(bright[i], dd < 1 ? (cr > 4 ? 0.45 + 0.45 * dd : 0.9) : (2 - dd) * 0.45);      // pale ice thrown out round it
+      dent[i] += (0.05 + cr * 0.012) * (dd < 1 ? dd * dd - 1 : dd < 1.4 ? 0.4 * (1 - Math.abs(dd - 1.15) / 0.25) : 0);   // a bowl with a rim
+    }
+  }
+  const bx = c0 + (rnd() - 0.5) * R, by = c0 + (rnd() - 0.5) * R, br = R * 0.25;
+  layMoon(w, (x, y, i) => {
+    const bd = Math.hypot(x - bx, y - by) / br, ring = bd < 2.2 ? (0.5 + 0.5 * Math.cos(bd * Math.PI * 5)) * (1 - bd / 2.2) : 0;
+    const col = mix(mix(mix([74, 68, 62], [98, 90, 82], fbm(x / 20, y / 20, s, 4)), [140, 132, 122], ring * 0.35), [204, 197, 186], bright[i] * (0.8 + hash2(x, y, s + 1) * 0.2));
+    return [bright[i] > 0.42 ? 1 : 0, col, fbm(x / 9, y / 9, s + 2, 3) * 0.25 + ring * 0.12 + dent[i]];
+  }, 2);
 }
 // In a square of S x S, every patch of kind `a` (joined 4 ways) smaller than `least` tiles turns into kind `b`. Returns the size of the biggest patch
 function dropSpecks(kind, S, a, b, least) {

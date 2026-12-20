@@ -64,7 +64,7 @@
 
 // the one big map every world has its square on: how many tiles wide, and how many rows
 // (Rows may be added at the end: saves still open)
-const MAP = { wide: 1000, rows: 1778 };
+const MAP = { wide: 1000, rows: 2172 };
 
 const WORLDS = {
   // ---------- your own world ----------
@@ -253,6 +253,43 @@ const WORLDS = {
       sleepers: '#8fa3ad', dust: [200, 230], dustTint: [0.96, 1, 1.04],
       dusty: { house: ['#a9dce0', '#5c98a4', '#6fadb8'], plate: ['#5f9aa6', '#274a54'] },   // (blue ice, to show up on the white)
       houses: 'athena',
+    },
+  },
+
+  // ---------- Hermes, the dark old moon of Zeus ----------
+  // The building yard among Zeus's moons: the biggest of them, with the most iron and stone. But no ice, so no rocket fuel, and no
+  // uranium: both come from its sisters.
+  hermes: {
+    num: 7, name: 'Hermes', icon: '🪽',
+    copies: 'moon',
+    grid: { x: 0, y: 1782, size: 386 },
+    sky: { radius: 190, around: 'zeus', orbit: 5, period: 200, spin: 'locked', start: [43, 7] },
+    needs: { landedOn: 'vulcan', people: 10000 },
+    ground: {
+      make: 'hermes', seed: 1820, sea: false,
+      names: ['Dark crust', 'Bright craters'],
+      craters: 320,
+    },
+    ores: {
+      iron: { per: 950, size: [8, 16], on: { 'Dark crust': 1, 'Bright craters': 0.25 } },
+      stone: { per: 1220, size: [8, 16], on: { 'Bright craters': 1, 'Dark crust': 0.08 } },
+      helium: { count: 30, size: [5, 9], apart: 39, on: { 'Dark crust': 1, 'Bright craters': 1 } },
+    },
+    power: { sun: 0.1 },
+    supplies: { trip: 300 },
+    cities: {
+      levels: ['Landing', 'Outpost', 'Base', 'Dome City', 'Arcology', 'Hermes Metropolis'],
+      names: ['Cyllene', 'Caduceus', 'Talaria', 'Petasos', 'Maia', 'Argus', 'Herald', 'Kerykeion', 'Autolycus', 'Pharae', 'Pheneos',
+        'Mercury', 'Tanagra', 'Messenger', 'Waypost', 'Crossroads', 'Valhalla', 'Asgard', 'Lofn', 'Heimdall', 'Adlinda'],
+      titles: [['Camp {}'], ['{} Base'], ['{} Station', '{} Outpost'], ['{} City', 'the {} Domes'], ['the {} Trade Authority', 'Greater {}']],
+    },
+    flight: { cruise: 150 },                             // it pulls like the Moon
+    look: {
+      card: '#5d564f',                                   // dark crust
+      text: '#d6d0c8', dot: '#8d8680', glow: [200, 195, 190], orbit: [200, 195, 190],
+      sleepers: '#8a8070', dust: [120, 150], dustTint: [1, 0.96, 0.9],
+      dusty: { house: ['#f0dfae', '#b39a62', '#c4ab74'], plate: ['#b8a06a', '#4f4226'] },   // (pale gold, to show up on the dark)
+      houses: 'hermes',
     },
   },
 };

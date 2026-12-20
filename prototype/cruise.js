@@ -241,8 +241,8 @@ function tripNote(f, btn) {
   const names = l => l.map(plain).join(', ').replace(/, ([^,]*)$/, ' and $1'), small = txt => `<div style="flex:1 1 100%;font-size:11px;opacity:0.85">${txt}</div>`;
   const dry = open.filter(d => !makesFuel(d)), dim = open.filter(d => d !== HOME && d.power.sun < 0.2);
   const go = open.map(d => `<div style="display:flex;flex:1 1 ${TOUCH ? '40%' : '100%'}">${btn('go:' + d.num, `${d.icon} ${plain(d)} <span style="opacity:0.7;font-weight:600">· ${Math.round(cruiseTime(w || HOME, d))} s</span>`)}</div>`).join('')
-    + (dry.length ? small(`❄️ No ice on ${names(dry)}, so no rocket fuel. ${f.fuel < CR().leave ? '<b style="color:#ffb0a0">This rocket has too little left to take off from there again</b>' : 'Keep some to take off again'}`) : '')
-    + (dim.length ? small(`🌑 Hardly any sun on ${names(dim)}: a colony there needs a nuclear plant, and uranium sent to it`) : '')
+    + (dry.length ? small(`❄️ No fuel is made on ${names(dry)}. ${f.fuel < CR().leave ? '<b style="color:#ffb0a0">This rocket has too little left to take off from there again</b>' : 'Keep some'}`) : '')
+    + (dim.length ? small(`🌑 It is dark on ${names(dim)}. Plan on nuclear power`) : '')
     + [...shut].map(([why, l]) => `<div style="flex:1 1 100%;padding:5px 8px;border-radius:7px;border:1px dashed rgba(255,255,255,0.18);font-size:12px;opacity:0.7">🔒 <b>${names(l)}</b>: ${why}</div>`).join('');
   const goTo = go && `<div style="margin-top:7px;opacity:0.75;font-size:11px;letter-spacing:0.05em">SEND IT TO</div><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${go}</div>`;
   if (!w) return goTo;
