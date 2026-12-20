@@ -1781,7 +1781,7 @@ function updateHoverTip() {
       const st = spaceState(T, kind), o = st.o, cost = o ? Object.entries(shotCost(o.Wp, o.b.i)).map(([r, n]) => `${n} ${r}`).join(' · ') : '';
       setTooltip(tip, `<div class="t">${kind === 'nuke' ? 'Nuclear bomb' : 'Missile'} into space${st.ok ? ': click' : ''}</div>
         <div class="${st.ok ? 'g' : 'r'}">${st.msg}</div>
-        ${T.goal ? '<div class="d">It flies to where that spot of ${T.A.w.the} will be when it gets there</div>' : '<div class="d">It burns out past the rim, then coasts on in a straight line, hitting whatever it meets: the Moon, rockets, warships</div>'}
+        ${T.goal ? `<div class="d">It flies to where that spot of ${T.A.w.the} will be when it gets there</div>` : '<div class="d">It burns out past the rim, then coasts on in a straight line, hitting whatever it meets: the Moon, rockets, warships</div>'}
         ${o ? `<div class="d">Cost: ${cost}</div>` : ''}
         <div class="d">You can only fire through a launch window: the stretch of rim inside a silo's range</div>`);
       tip.classList.toggle('bad', !st.ok);
