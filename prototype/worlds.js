@@ -79,9 +79,10 @@ for (const k in WORLD) WORLD_N[WORLD[k].num] = WORLD[k];
 // how hard a world pulls a rocket in space: this / distance squared
 function pullOf(w) { return w.sheet.sky.around ? w.flight.g * w.r * w.r : CFG.rocket.flight.mu; }
 
-// FAR worlds go round the sun, not your world: too far to fly to by hand. A rocket cruises there by itself (cruise.js), and no
-// missile from home reaches them. NEAR ones pull on a rocket in space, and it can fly onto them.
-const farWorld = w => w !== HOME && w.round !== HOME;
+// The planet a world belongs to: the one it circles, or itself. Worlds of one planet are neighbours. The rest are FAR apart, too
+// far to fly by hand: a rocket cruises there by itself (cruise.js), and no missile from home gets there. NEAR ones are home's
+// neighbours: they pull on a rocket in space, and it can fly onto them.
+const planetOf = w => w.round || w, nearby = (a, b) => planetOf(a) === planetOf(b), farWorld = w => !nearby(w, HOME);
 const NEAR = AWAY.filter(w => !farWorld(w));
 
 // Which world is tile i on? (No tile, i = -1: home.) The squares leave gaps between them, where there is nothing: `GAP`,

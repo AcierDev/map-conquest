@@ -97,6 +97,7 @@ function takeRocket(f) {
   game.driving = null; game.flying = f;
   setTool(null); setAiming(false); inspect(null);   // (off the pad now: its card closes)
   if (cam.zoom > 6) cam.zoom = 6;
+  flightView(f);
 }
 function gravityAt(x, y) {
   const F = CFG.rocket.flight, R = DISK.R, dx = x - DISK.cx, dy = y - DISK.cy, r = Math.max(1e-6, Math.hypot(dx, dy));
@@ -246,13 +247,16 @@ function canShipDock(f) {
   return !!k && k.d <= CFG.warship.dockSnap;
 }
 // what Space / the round button does over another world instead of the engine: settle a rocket, dock a warship (or null)
-const landCmd = f => canSettleHere(f) ? { t: 'settlehere', id: f.n } : canShipDock(f) ? { t: 'shipdock', id: f.n } : null;
+// (waiting in orbit round a world: go down to the spot picked, see cruise.js)
+const landCmd = f => f.hold ? downCmd(f) : canSettleHere(f) ? { t: 'settlehere', id: f.n } : canShipDock(f) ? { t: 'shipdock', id: f.n } : null;
+// words over a rocket: in space, or (over another world) on its ground, so they stay with it
+const floatAt = (f, up, text, color) => awayOver(f) ? floatText(f.gx, f.gy - up, text, color) : floatSpace(f.x, f.y - up, text, color);
 function touchDown(f) {
   const w = awayOver(f), kind = touchKind(f);
   const at = w ? [f.gx, f.gy] : [f.x, f.y];                            // (a spot on another world is one of its tiles)
   if (f.ship) return shipTouch(f, w, kind, at);
   if (kind !== 'ok') {
-    floatSpace(f.x, f.y, 'Rocket lost', '#ff7a6b');
+    floatAt(f, 0, 'Rocket lost', '#ff7a6b');
     tell(f.player ?? 0, kind === 'water' ? `Rocket ${f.n} came down in the ocean and sank.` : `Rocket ${f.n} hit the ground too fast${w ? ` on ${w.the}` : ''} and was lost.`);
     game.blasts.push({ x: at[0], y: at[1], t: 0, R: 2.5, life: 1.1, big: false, seed: (at[0] * 31 + at[1] * 17) | 0 });
     return endFlight(f);
@@ -260,7 +264,7 @@ function touchDown(f) {
   f.landed = true; f.h = 0; f.vh = 0; f.orbit = false;
   if (w) { f.gvx = f.gvy = 0; } else { f.vx = f.vy = 0; }
   f.trail = [[f.x, f.y]];
-  floatSpace(f.x, f.y - 6, w ? `ON ${w.the.toUpperCase()}!` : 'LANDED', '#f2c14e');
+  floatAt(f, 6, w ? `ON ${w.the.toUpperCase()}!` : 'LANDED', '#f2c14e');
   asPlayer(f.player ?? 0, () => settleRocket(f, w));
 }
 // A rocket down on the ground: on free land its settlers found a colony, with a launch pad where it stands and a
@@ -298,6 +302,7 @@ function viewWorldAt(gx, gy) {
   applyFollow();
 }
 function stepFlight(f, dt) {
+  if (f.trip || f.hold) return stepTrip(f, dt);   // flying itself, or waiting in orbit (cruise.js)
   const F = flightCfg(f), k = f.in || 0;          // its pilot's keys (see feedSteer)
   if (k & IN.max) f.throttle = 1;
   if (k & IN.up) f.throttle = Math.min(1, f.throttle + F.throttleRate * dt);
@@ -319,11 +324,19 @@ function stepFlight(f, dt) {
     const ev = flyStep(f, h, game.time - dt + j * h, Math.cos(f.a) * push, Math.sin(f.a) * push, lift);
     if (!f.landed) f.t += h;
     if (ev === 'touch') { touchDown(f); continue; }
-    if (was && !f.over) f.left = true;
-    if (awayOver(f) && was !== f.over) { f.trail = []; floatSpace(f.x, f.y - 6, `OVER ${awayOver(f).the.toUpperCase()}`, '#cfd6e0'); }
+    if (was && !f.over) {
+      f.left = true;
+      if (farWorld(WORLD_N[was])) {                // clear of a far world: up into orbit round it (a warship has no business there)
+        if (f.ship) return endFlight(f);
+        startTrip(f, WORLD_N[was], CFG.rocket.cruise.up);
+        return flightView(f);
+      }
+    }
+    if (awayOver(f) && was !== f.over) { f.trail = []; floatAt(f, 6, `OVER ${awayOver(f).the.toUpperCase()}`, '#cfd6e0'); }
     if (!f.over && Math.hypot(f.x - DISK.cx, f.y - DISK.cy) > DISK.R * F.lost) { endFlight(f); tell(f.player ?? 0, 'The rocket drifted off into deep space.'); return; }
   }
   if (f.landed || f.done) return;
+  if (awayOver(f) && awayOver(f).sky.spin !== 'locked') f.a += 2 * Math.PI / awayOver(f).sky.spin * dt;   // (it turns with the ground under it)
   if (!awayOver(f)) {                                          // (over another world, its trail would smear as that moves)
     const last = f.trail[f.trail.length - 1];
     if (!last || Math.hypot(f.x - last[0], f.y - last[1]) > 3) { f.trail.push([f.x, f.y]); if (f.trail.length > 1500) f.trail.shift(); }
@@ -349,6 +362,8 @@ const shownFlight = f => f.done || (f.landed && !awayOver(f)) ? [f.x, f.y] : [f.
 function flightStatus(f) {
   const F = CFG.rocket.flight, r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy), w = awayOver(f), near = !f.over && nearWorld(f);
   if (f.landed) return w ? `On ${w.the}` : f.left ? 'Landed' : 'On the pad';
+  if (f.hold) return `In orbit round ${theName(holdWorld(f))}`;
+  if (f.trip) return f.trip.spot ? 'Going down' : f.trip.dur <= CFG.rocket.cruise.up ? 'Climbing to orbit' : `On its way to ${theName(tripWorld(f))}`;
   if (w) return `Over ${w.the}`;
   if (f.over) return f.left ? 'Coming down' : 'Climbing';
   if (near) return `Near ${near.the}`;
@@ -419,7 +434,7 @@ function airAround(f) {
 function rocketEmit(f, z, dt) {
   const size = rocketSize(z), sc = size / (4 * z), fx = Math.cos(f.a), fy = Math.sin(f.a), nx = -fy, ny = fx;
   const [px, py] = shownFlight(f), tail = size * 0.42 / z, bx = px - fx * tail, by = py - fy * tail;
-  const air = airAround(f), thr = f.burning ? f.throttle : 0, rate = (r) => { let n = r * dt; let k = Math.floor(n); if (Math.random() < n - k) k++; return k; };
+  const air = airAround(f), thr = f.burning ? (f.trip ? 1 : f.throttle) : 0, rate = (r) => { let n = r * dt; let k = Math.floor(n); if (Math.random() < n - k) k++; return k; };
   if (thr > 0) {
     // the fire: sparks thrown out of each engine bell, in the size the rocket is drawn (bigger the higher it is over a map)
     const big = size * (1 + (f.over ? clamp(f.h || 0, 0, 90) : 0) / 90), L = rocketFire(px, py, fx, fy, big, z, thr, air, f.vx, f.vy, dt);
@@ -457,16 +472,17 @@ function rocketEmit(f, z, dt) {
   }
   // steering: puffs from the jets by the nose, out the side away from the turn
   const turn = ((f.in || 0) & IN.right ? 1 : 0) - ((f.in || 0) & IN.left ? 1 : 0);
-  if (turn && !f.landed) {
+  if (turn && !f.landed && !f.trip && !f.hold) {
+    const drag = awayOver(f) && farWorld(awayOver(f)) ? 0 : 3;   // (a far world rushes through space, and its air with it)
     const tip = size * 0.36 / z, tx = px + fx * tip, ty = py + fy * tip;
     for (let k = rate(30); k > 0; k--) {
       const s = frnd(5, 9) * sc;
-      puff(tx - nx * turn * 0.25 * sc, ty - ny * turn * 0.25 * sc, -nx * turn * s + f.vx, -ny * turn * s + f.vy, frnd(0.35, 0.6), 0.12 * sc, 0.6 * sc, 240, 0.8, { drag: 3 });
+      puff(tx - nx * turn * 0.25 * sc, ty - ny * turn * 0.25 * sc, -nx * turn * s + f.vx, -ny * turn * s + f.vy, frnd(0.35, 0.6), 0.12 * sc, 0.6 * sc, 240, 0.8, { drag });
     }
     const bt = size * 0.3 / z, ux = px - fx * bt, uy = py - fy * bt;   // and the jets by the tail, out the other side
     for (let k = rate(30); k > 0; k--) {
       const s = frnd(5, 9) * sc;
-      puff(ux + nx * turn * 0.25 * sc, uy + ny * turn * 0.25 * sc, nx * turn * s + f.vx, ny * turn * s + f.vy, frnd(0.35, 0.6), 0.12 * sc, 0.6 * sc, 240, 0.8, { drag: 3 });
+      puff(ux + nx * turn * 0.25 * sc, uy + ny * turn * 0.25 * sc, nx * turn * s + f.vx, ny * turn * s + f.vy, frnd(0.35, 0.6), 0.12 * sc, 0.6 * sc, 240, 0.8, { drag });
     }
   }
 }
@@ -643,7 +659,7 @@ function drawFlights(z) {
       const [ex, ey] = toScreen(...shownFlight(f)); ctx.lineTo(ex, ey);
       ctx.strokeStyle = mine ? 'rgba(242,193,78,0.55)' : 'rgba(242,193,78,0.25)'; ctx.lineWidth = 1.5; ctx.stroke();
     }
-    if (!f.landed && (mine || f.orbit)) {          // where it is going: a dotted line
+    if (f.trip || f.hold) { drawTrip(f, z); if (mine) flyPred = null; } else if (!f.landed && (mine || f.orbit)) {          // where it is going: a dotted line
       const P = predictPath(f), at = P.grid ? (x, y) => toScreen(...worldToSpace(P.grid, x, y)) : toScreen;
       const land = P.end === 'land', L = landOf(f, P.grid || P.entry && P.entry.to), E = P.entry;
       // how the touchdown goes: green gently, gold a little too fast, red too fast (or the ocean)
@@ -778,7 +794,7 @@ function drawShipDamage(f, sx, sy, len) {
 function nearNote(f) {
   if (f.over) return '';
   let w = null, M = null, d = DISK.R * 3.6;
-  for (const o of AWAY) { const P = placeAt(o, game.time), e = Math.hypot(f.x - P.x, f.y - P.y) - o.r; if (e <= d) { w = o; M = P; d = e; } }
+  for (const o of NEAR) { const P = placeAt(o, game.time), e = Math.hypot(f.x - P.x, f.y - P.y) - o.r; if (e <= d) { w = o; M = P; d = e; } }
   if (!w) return '';
   return `<div>${w.name} <b>${Math.max(0, Math.round(d))}</b> away · <b>${Math.hypot(f.vx - M.vx, f.vy - M.vy).toFixed(1)}</b> tiles/s to it</div>`;
 }
@@ -789,6 +805,10 @@ let hudMore = (() => { try { return localStorage.getItem('mc.flightMore') === '1
 function parkRocket() {
   const f = game.flying;
   if (!f) return;
+  if (f.trip || f.hold) {                          // it flies itself, or waits: nothing to warn about
+    game.flying = null;
+    return toast(`${vName(f)} ${f.hold ? `waits in orbit round ${theName(holdWorld(f))}` : 'flies on by itself'}. ${say('Press X', 'Tap Drive')} to go back to it.`);
+  }
   act({ t: 'engine', id: f.n, on: false }); game.flying = null;
   const tail = `You'll get a warning ${ALARM_S} s before it gets anywhere.`;
   toast(say(`Stopped flying ${vName(f)}: it coasts on, engine off. ${tail} Click it (or press X) to fly it again.`, `Stopped flying ${vName(f)}: it coasts on, engine off. ${tail} Tap it to fly it again.`));
@@ -804,14 +824,15 @@ function rocketAlarms() {
     if (!st) alarmOf.set(f, st = { next: 0, warned: null });
     if (now < st.next) continue;
     st.next = now + 1000;                          // (the path ahead is worked out once a second per rocket)
-    const P = predictPath(f);
+    const T = f.trip, P = T || f.hold ? {} : predictPath(f);
     let t = null, what = null;
     st.eta = null;
-    if (P.entry && P.entry.t > 0.5) { t = P.entry.t; what = P.entry.to ? `reaches ${P.entry.to.the}` : 'comes back down over home'; }
+    if (T) { t = T.t0 + T.dur - game.time; what = T.spot ? 'is over the ground' : `reaches ${theName(tripWorld(f))}`; if (T.dur <= CFG.rocket.cruise.up) t = null; }
+    else if (P.entry && P.entry.t > 0.5) { t = P.entry.t; what = P.entry.to ? `reaches ${P.entry.to.the}` : 'comes back down over home'; }
     else if (P.end === 'land') { t = P.t; what = P.kind === 'ok' ? 'touches down' : 'is about to hit the ground too fast'; }
     if (t == null || t > ALARM_S) continue;
     const key = what + '|' + (f.over || 0);
-    st.eta = game.time + t; st.what = P.entry && P.entry.t > 0.5 ? (P.entry.to ? P.entry.to.name : 'Re-entry') : P.kind === 'ok' ? 'Landing' : 'Crash';
+    st.eta = game.time + t; st.what = T ? (T.spot ? 'Landing' : tripWorld(f) === HOME ? 'Earth' : tripWorld(f).name) : P.entry && P.entry.t > 0.5 ? (P.entry.to ? P.entry.to.name : 'Re-entry') : P.kind === 'ok' ? 'Landing' : 'Crash';
     if (st.warned === key) continue;
     st.warned = key;
     toast(`${vName(f)} ${what} in ${Math.max(1, Math.round(t))} s! ${say('Click Drive (or press X) to fly it.', 'Tap Drive to fly it.')}`, { alert: true, urgent: true, cat: 'space', at: [f.x, f.y], go: () => canPilot(f) && takeRocket(f), goText: 'Drive ›' });
@@ -876,6 +897,8 @@ function flightHud() {
       if (!b || !game.flying) return;
       e.preventDefault();
       if (b.dataset.act === 'park') parkRocket();
+      if (b.dataset.act.startsWith('go:')) act({ t: 'cruise', id: game.flying.n, to: +b.dataset.act.slice(3) });
+      if (b.dataset.act === 'down' && game.flying.hold) act(downCmd(game.flying));
       if (b.dataset.act === 'fold') { hudFold = !hudFold; try { localStorage.setItem('mc.flightFold', hudFold ? '1' : '0'); } catch (err) { /* private mode */ } el.dataset.html = ''; }
       if (b.dataset.act === 'laser') toggleLaser();
       if (b.dataset.act === 'lview') toggleLaserView();
@@ -889,10 +912,10 @@ function flightHud() {
   const F = flightCfg(f), LL = landOf(f, awayOver(f)), r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy);
   const bar = (v, col) => `<div style="height:6px;background:rgba(255,255,255,0.12);border-radius:3px;margin:2px 0 5px"><div style="height:100%;width:${(clamp(v, 0, 1) * 100).toFixed(0)}%;background:${col};border-radius:3px"></div></div>`;
   const alt = d => `${Math.round(d - DISK.R)}`;
-  const st = flightStatus(f), stCol = f.orbit ? '#7be08a' : st === 'Falling back' ? '#ff7a6b' : '#f2c14e';
+  const st = flightStatus(f), stCol = f.orbit || f.hold ? '#7be08a' : st === 'Falling back' ? '#ff7a6b' : '#f2c14e';
   const air = airAt(r);
   const btn = (a, txt, gold) => `<button data-act="${a}" style="pointer-events:auto;flex:1;padding:${TOUCH ? '8px 11px' : '5px 4px'};${TOUCH ? 'white-space:nowrap;' : ''}border:1px solid ${gold ? '#f2c14e' : 'rgba(255,255,255,0.22)'};border-radius:7px;background:${gold ? 'rgba(242,193,78,0.15)' : 'rgba(255,255,255,0.06)'};color:${gold ? '#f2c14e' : '#cfd6e0'};font:700 ${small ? 11 : 12}px 'Segoe UI',Arial,sans-serif;cursor:pointer">${txt}</button>`;
-  const more = !hudMore ? '' : `<div style="border-top:1px solid rgba(255,255,255,0.1);margin-top:6px;padding-top:5px">
+  const more = !hudMore || f.trip || f.hold ? '' : `<div style="border-top:1px solid rgba(255,255,255,0.1);margin-top:6px;padding-top:5px">
     ${f.over ? '' : `<div>Speed <b>${Math.hypot(f.vx, f.vy).toFixed(1)}</b> tiles/s</div>`}${nearNote(f)}
     ${f.over ? `<div>Height <b>${Math.round(f.h)}</b> over ${awayOver(f) ? awayOver(f).the : 'the ground'}</div>
     <div>Falling <b style="color:${-f.vh > LL.vh ? '#ff9a8a' : '#7be08a'}">${Math.max(0, -f.vh).toFixed(1)}</b> · across <b style="color:${acrossOf(f) > LL.v ? '#ff9a8a' : '#7be08a'}">${acrossOf(f).toFixed(1)}</b></div>
@@ -909,11 +932,11 @@ function flightHud() {
   const fold = `<div data-act="fold" style="flex:1;min-width:0;cursor:pointer;display:flex;align-items:center;gap:6px"><span style="flex:none;font-size:12px;opacity:0.7">${hudFold ? '▾' : '▴'}</span><div style="min-width:0">${head}</div></div>`;
   const html = TOUCH ? (hudFold ? `<div style="display:flex;align-items:center;gap:8px">${fold}${f.ship ? hullChip(f) : ''}</div>`
     : `<div style="display:flex;align-items:center;gap:6px">${fold}${f.ship ? hullChip(f) : ''}<div style="display:flex;gap:6px;flex:none">${btn('more', hudMore ? 'Less ▴' : 'More ▾')}${btn('park', 'Stop flying', true)}</div></div>${landMeters(f)}
-${f.ship ? laserTip(f) : ''}${settleNote(f)}
+${f.ship ? laserTip(f) : ''}${settleNote(f)}${tripNote(f, btn)}
     ${more ? more.replace('<div style="border-top', shipMore + '<div style="border-top') : ''}`) : `${head}
     <div style="margin-top:3px;display:flex;justify-content:space-between"><span>ENGINE <b style="color:${f.engine ? (f.fuel > 0 ? '#ff9a3c' : '#ff7a6b') : '#97a3b6'}">${f.engine ? (f.fuel > 0 ? 'ON' : 'NO FUEL') : 'OFF'}</b></span><span style="opacity:0.75">${Math.round(f.throttle * 100)}%</span></div>${bar(f.throttle, f.engine ? '#ff9a3c' : 'rgba(255,154,60,0.35)')}
     <div style="display:flex;justify-content:space-between;opacity:0.75"><span>${f.ship ? 'HELIUM-3' : 'FUEL'}</span><span>${Math.round(f.fuel / tankOf(f) * 100)}%</span></div>${f.ship ? fuelBarShip(f) : bar(f.fuel / tankOf(f), '#5fc4f0')}${landMeters(f)}
-${f.ship ? laserHud(f, bar, btn) : ''}${settleNote(f)}
+${f.ship ? laserHud(f, bar, btn) : ''}${settleNote(f)}${tripNote(f, btn)}
     <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Stop flying (Esc)', 'Stop flying'), true)}${btn('more', hudMore ? 'Less ▴' : 'More ▾')}</div>${more}`;
   setHudHTML(el, html);                            // (unchanged: leave the buttons alone, so a press lands)
 }
@@ -961,6 +984,41 @@ const ferrying = b => !b.launch && !!shuttleOf(b);
 function shuttleNames(b, none = 'its colony') {
   const n = [...new Set(game.links.filter(L => L.kind === 'rocket' && L.a === b.i).map(L => countryAt(L.b)).filter(Boolean).map(C => C.short))];
   return !n.length ? none : n.length === 1 ? n[0] : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
+}
+// the pads of yours a pad's shuttle could supply: one for each of your other countries that has any (the countries of other
+// worlds first), and the one it flies to now
+function shuttleStops(b) {
+  const own = countryAt(b.i), by = new Map(), L = shuttleOf(b);
+  for (const p of game.buildings) {
+    const C = p.type === 'pad' && owner[p.i] === owner[b.i] ? countryAt(p.i) : null;
+    if (C && C !== own && (!by.has(C) || L && L.b === p.i)) by.set(C, p.i);
+  }
+  const away = i => worldOf(i) !== worldOf(b.i);
+  return [...by].map(([C, i]) => ({ C, i })).sort((p, q) => away(q.i) - away(p.i) || p.i - q.i);
+}
+// point pad b's shuttle at pad `to` (a new shuttle, if it has none). One that is out flying turns to it once it is back.
+function shuttleCmd(b, to) {
+  const s = shuttleStops(b).find(s => s.i === to) || null, L = shuttleOf(b);
+  if (!s) return;
+  b.launch = false;
+  if (!L) game.links.push({ kind: 'rocket', a: b.i, b: to, path: [b.i, to], t: 0, dir: 1 });
+  else { L.next = to === L.b ? null : to; if (shuttleGrounded(L)) turnShuttle(L); }
+  toast(L && L.next != null ? `Its shuttle goes to ${s.C.short} once it is back` : `This pad now supplies ${s.C.short}: each full tank sends a shuttle up`);
+}
+function turnShuttle(L) {                          // (on its home pad)
+  const to = L.next;
+  L.next = null;
+  if (to == null || !buildingAt(to) || buildingAt(to).type !== 'pad' || owner[to] !== owner[L.a]) return;   // (that pad is gone: it keeps its old one)
+  if (L.cargo) { unloadAt(L, countryAt(L.a)); L.cargo = null; }
+  L.b = to; L.path = [L.a, to]; L.wait = true;
+}
+// (screen only) the card's list of where its shuttle could go, opened by a button
+let stopsOf = null;
+function shuttleButtons(b, button) {
+  const list = shuttleStops(b), L = shuttleOf(b), open = stopsOf === b, now = L && (L.next ?? L.b);
+  if (!list.length || list.length === 1 && now === list[0].i) return;
+  button(open ? 'Close the list' : L ? 'Supply another country…' : 'Send a supply shuttle to…', 'stops');
+  if (open) for (const s of list) if (s.i !== now) button(`${worldOf(s.i).icon} ${s.C.short}`, 'stop:' + s.i);
 }
 // can this pad's rocket be flown now (ready, and not kept for a colony's supply runs)?
 const canFly = b => !b.paused && rocketState(b) === 'ready' && !ferrying(b);

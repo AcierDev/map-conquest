@@ -34,13 +34,15 @@
  *             apart    no two of them closer than this many tiles. With `then`: lay up to so many more, this close
  *             poles    true: half at each pole, more and bigger the nearer the pole (`thick`: how sharply)
  *   power     sun      how strong its sunlight is: a solar panel makes this many times what it makes at home
- *   supplies  trip     seconds a shuttle takes to or from here (between two worlds, the longer of the two)
+ *   supplies  trip     seconds a shuttle takes to or from here (between two planets, the longer of the two; between worlds of
+ *                      one planet, home's)
  *             never    goods nobody needs there, so shuttles don't bring them unless something asks for them
  *   cities    levels   what its cities are called as they grow (left out: the names in CFG.settlement.levels)
  *             names    the names its colonies take
  *             titles   their full names as they grow, one line for each size
  *   topCity   the name of its great city, the last level. Left out (it isn't copied): its cities stop one level below
- *   flight    how a rocket flies over its ground (home's air and its space are in CFG.rocket.flight)
+ *   flight    how a rocket flies over its ground (home's air and its space are in CFG.rocket.flight). `cruise`: seconds it takes
+ *             to fly itself there from another planet (between two, the longer of theirs; the rest of cruising is in CFG.rocket.cruise)
  *   look      its colours and which pictures it uses. Nothing here changes the game, only what you see
  *             card     what is behind the pictures on its build bar
  *             text, dot, glow, orbit   from far off: its name, the dot it is, the glow round it, its circle
@@ -159,7 +161,7 @@ const WORLDS = {
       titles: [['Camp {}'], ['{} Base'], ['{} Station', '{} Outpost'], ['{} City', 'the {} Domes'], ['the {} Red Authority', 'Greater {}']],
     },
     topCity: 'Ariopolis',
-    flight: { g: 0.8, drag: 0.4, settleV: 5 },           // it pulls harder than the Moon, and its thin air slows you
+    flight: { g: 0.8, drag: 0.4, settleV: 5, cruise: 90 },   // it pulls harder than the Moon, and its thin air slows you
     look: {
       card: '#96604a',                                   // rust
       text: '#ffb595', dot: '#d0704a', glow: [232, 120, 80], orbit: [230, 130, 90],

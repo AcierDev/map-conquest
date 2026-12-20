@@ -2022,7 +2022,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "rocket",
-     "value": "{ iron: 100, ironReserve: 20, tank: 400, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } }"
+     "value": "{ iron: 100, ironReserve: 20, tank: 400, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } }, cruise: { near: 30, up: 4, down: 5, above: 40, out: 1.25, glide: 45, brake: 10 } }"
     },
     {
      "key": "vehicles.rocket",
@@ -2825,7 +2825,7 @@ window.CATALOG = {
   },
   {
    "key": "rocket",
-   "value": "{ iron: 100, ironReserve: 20, tank: 400, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } }",
+   "value": "{ iron: 100, ironReserve: 20, tank: 400, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } }, cruise: { near: 30, up: 4, down: 5, above: 40, out: 1.25, glide: 45, brake: 10 } }",
    "about": "Rockets: a launch pad with no rocket builds one at once for `iron`, as soon as the country has that much on top of `ironReserve` (kept back so your mortars keep firing). Then the ice drills on the pad's pipe network pump fuel into its `tank`: drill.fuel a second each on full power, shared by the network's pads filling at once. Fuel is never a country stock: it's only ever in a rocket. With no rocket to fill on its network, a drill waits."
   },
   {

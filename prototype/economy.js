@@ -635,8 +635,9 @@ function recomputeBuildings(landOnly) {      // (landOnly: only land changed han
 // and iron, so the rest of the empire keeps them supplied. People move too: toward the country with more room.
 const CARGO_RES = ['wood', 'stone', 'iron', 'uranium', 'helium'];
 // how fast a link's vehicle runs, in route steps a second (a shuttle's route is a single step, pad to pad: between two
-// worlds it takes the longer of their trips)
-const linkSpeed = L => L.kind === 'rail' ? CFG.trainSpeed : L.kind === 'sea' ? CFG.shipSpeed : 1 / Math.max(worldOf(L.a).supplies.trip, worldOf(L.b).supplies.trip);
+// planets it takes the longer of their trips; between worlds of one planet, home's)
+const shuttleTrip = (a, b) => nearby(a, b) ? HOME.supplies.trip : Math.max(a.supplies.trip, b.supplies.trip);
+const linkSpeed = L => L.kind === 'rail' ? CFG.trainSpeed : L.kind === 'sea' ? CFG.shipSpeed : 1 / shuttleTrip(worldOf(L.a), worldOf(L.b));
 const cargoSum = o => CARGO_RES.reduce((a, r) => a + (o[r] || 0), 0);   // goods in a load (not people)
 function unloadAt(L, C) {
   if (L.cargo && C) {

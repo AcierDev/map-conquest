@@ -400,6 +400,7 @@ function clickAt(btn, x, y) {
   if (btn === 0 && game.aiming) { const sh = shipAt(x, y); if (sh) { act({ t: 'fire', ship: sh.n, w: game.aimKind || 'missile' }); return; } }
   if (btn === 0 && game.aiming) { const A = aimAt(x, y); if (A) act(fireCmd(A, game.aimKind || 'missile')); return; }   // (a spot past the rim: out through a launch window)
   if (btn === 2 && game.aiming) { setAiming(false); return; }
+  if (btn === 0 && !game.tool && pickDown(x, y)) return;   // your rocket waits in orbit: where it is to land
   if (btn === 0 && !game.tool && !game.flying) { const ss = spaceShotAt(x, y); if (ss) { if (!camRide || camRide.o !== ss) followShot(ss); return; } }
   if (camRide && !game.flying && pickAt(x, y) !== camRide.o) camRide = null;   // a click anywhere else lets go of a station
   if (btn === 0 && !game.tool) {
@@ -1002,8 +1003,8 @@ function showFlightPad(f) {
   const set = (k, v, fn) => { if (flightPadShown[k] !== v) { flightPadShown[k] = v; fn(v); } };
   const tank = tankOf(f), fuel = clamp(f.fuel / tank, 0, 1), empty = f.fuel <= 0, dock = canShipDock(f), land = dock || canSettleHere(f);
   const thr = leverV ?? f.throttle, eng = $('dp-engine');
-  set('eng', dock ? 'Dock here' : land ? (f.crew >= 2 ? 'Settle here' : 'Land here') : empty ? 'NO FUEL' : f.engine ? 'ON' : 'OFF', v => { eng.lastElementChild.textContent = v; });
-  set('engc', land ? 'land' : empty ? 'empty' : f.engine ? 'on' : '', v => { eng.className = v; });
+  set('eng', f.hold ? 'Go down' : f.trip ? 'AUTO' : dock ? 'Dock here' : land ? (f.crew >= 2 ? 'Settle here' : 'Land here') : empty ? 'NO FUEL' : f.engine ? 'ON' : 'OFF', v => { eng.lastElementChild.textContent = v; });
+  set('engc', land || f.hold ? 'land' : f.trip ? 'on' : land ? 'land' : empty ? 'empty' : f.engine ? 'on' : '', v => { eng.className = v; });
   set('ring', (fuel * 364.4).toFixed(1), v => $('dp-fuelring').setAttribute('stroke-dasharray', `${v} 365`));
   set('fcol', fuel < 0.15 ? '#ff7a6b' : f.ship ? '#c9d0e0' : '#5fc4f0', v => $('dpad').style.setProperty('--fuel', v));
   set('ftxt', `${f.ship ? 'HELIUM-3' : 'FUEL'} ${Math.round(fuel * 100)}%`, v => { $('dp-fuel').textContent = v; });
@@ -1138,7 +1139,8 @@ function fitLanding(dt) {
 }
 function panKeys(dt) {
   if (earthView()) { camRide = null; return; }      // laser on, view held on Earth: the camera stays put (wheel and pinch still zoom)
-  if (game.flying && !cam.follow && (!camRide || camRide.o !== game.flying)) rideWith(game.flying);
+  if (rideOver(game.flying, dt)) return;
+  if (game.flying && !game.flying.hold && !cam.follow && (!camRide || camRide.o !== game.flying)) rideWith(game.flying);
   if (camRide && !cam.follow) {
     if (!rideOn(camRide.o)) camRide = null;
     else {
@@ -1168,7 +1170,7 @@ function panKeys(dt) {
     cam.x += (ex - cam.x) * k; cam.y += (ey - cam.y) * k;
     return;
   }
-  const s = 600 / cam.zoom * dt;
+  const s = 600 / cam.zoom * dt;                   // (also while the rocket you fly waits in orbit: to look for a spot)
   let dx = 0, dy = 0;
   if (keys.has('arrowleft') || keys.has('a')) dx -= s;
   if (keys.has('arrowright') || keys.has('d')) dx += s;

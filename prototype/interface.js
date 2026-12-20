@@ -454,6 +454,7 @@ function cardBuilding(b, ui) {
         if (ferrying(b)) { row('Supplying', shuttleNames(b), 'g'); note('Each full tank of fuel sends a shuttle up with goods and people'); button('Launch rockets instead', 'ferryoff'); }
         else { warn(`Not supplying ${shuttleNames(b)}: the shuttle waits here while this pad launches rockets`); button(`Supply ${shuttleNames(b)} instead`, 'ferryon', true); }
       }
+      if (isMine(b.i)) shuttleButtons(b, button);
       for (const L of game.links.filter(L => L.kind === 'rocket' && (L.a === b.i || L.b === b.i))) {   // its shuttle to a colony
         const other = countryAt(L.a === b.i ? L.b : L.a), here = L.a === b.i ? 0 : 1, toHere = (L.dir > 0 ? 1 : 0) === here;
         row(`Shuttle to ${other ? other.short : '?'}`, L.wait && L.t <= 0 ? (here === 0 ? (b.paused ? 'waiting here: this pad is paused' : !ferrying(b) ? 'waiting here: this pad launches rockets' : 'waiting here for fuel') : 'waiting for fuel at home') : `${toHere ? 'here in' : 'there in'} ${secs(Math.abs((toHere ? here : 1 - here) - L.t) / linkSpeed(L))}`);
@@ -703,6 +704,7 @@ function compactCard(o) {
         if (sh) stat('rocket', ferrying(b) ? `Supplying ${shuttleNames(b, 'colony')}` : `Not supplying ${shuttleNames(b, 'colony')}`, ferrying(b) ? 'g' : 'r');
         if (mine && canFly(b)) button('Fly the rocket', 'pad', 'gold');
         if (mine && sh) button(ferrying(b) ? 'Launch rockets instead' : `Supply ${shuttleNames(b, 'colony')}`, ferrying(b) ? 'ferryoff' : 'ferryon');
+        if (mine) shuttleButtons(b, button);
         break;
       }
       default: break;
@@ -817,6 +819,8 @@ function buildMenu() {
     else if (what === 'war' && o.rival) act({ t: 'war', to: o.rival });
     else if (what === 'upgrade' && (o.type === 'settlement' || o.type === 'turret')) act({ t: 'upgrade', i: o.i });
     else if ((what === 'ferryon' || what === 'ferryoff') && o.type === 'pad') act({ t: 'ferry', i: o.i, on: what === 'ferryon' });
+    else if (what === 'stops') stopsOf = stopsOf === o ? null : o;
+    else if (what.startsWith('stop:')) { stopsOf = null; act({ t: 'shuttle', i: o.i, to: +what.slice(5) }); }
     else if (what === 'launch' && (o.type === 'station' || o.type === 'port')) act({ t: 'build', i: o.i, type: o.type === 'port' ? 'boat' : 'truck' });
     else if (what === 'pad' && o.type === 'pad') act({ t: 'pad', i: o.i });
     else if (what === 'padpause' && o.type === 'pad') act({ t: 'padpause', i: o.i });

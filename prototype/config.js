@@ -134,7 +134,12 @@ const CFG = {
       // `sink`, `airBrake`: how hard the air slows a fall, and a glide across the ground, at home (strong: re-entry is hot, and the
       // air takes most of the speed off a rocket coming in from space). Touching down faster than `land` is a crash: you have to
       // all but stop. Up to `close` times that shows gold (still a crash, but nearly there), beyond it red.
-      entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } },
+      entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } },
+    // Between worlds far apart it flies itself (cruise.js). How long that takes is each world's own (`flight.cruise` in
+    // world-sheets.js). Seconds: `near` between worlds of one planet, `up` from the ground to orbit, `down` from orbit to
+    // the ground. It waits `above` tiles over the air at home, `out` x the radius of any other world, and goes down `glide` tiles from its spot.
+    // brake: with less fuel than this it can't slow down enough to land at home (a warning).
+    cruise: { near: 30, up: 4, down: 5, above: 40, out: 1.25, glide: 45, brake: 10 } },
   // The fusion warship, built at a star dock (see stepDocks). `build`: seconds it takes on full power; `cost`: what it
   // takes in all, paid a slice at a time as it goes up (it waits while the dock's country is short of any of it).
   // `tank`: helium-3 it holds, filled from the country's stock at `refuel` a second, only while it sits on its dock

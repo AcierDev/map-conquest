@@ -203,7 +203,7 @@ function tick(dt) {
     L.t += speed * dt * L.dir;
     const end = L.path.length - 1;
     if (L.t >= end) { L.t = end; L.dir = -1; unloadAt(L, B); loadAt(L, B, A); }
-    else if (L.t <= 0) { L.t = 0; L.dir = 1; unloadAt(L, A); loadAt(L, A, B); }
+    else if (L.t <= 0) { L.t = 0; L.dir = 1; unloadAt(L, A); if (L.next != null) turnShuttle(L); loadAt(L, A, countryAt(L.b)); }
   }
   stepDemand(dt);
   for (const f of game.flights) stepFlight(f, dt);
@@ -365,7 +365,7 @@ function saveGame() {
         brokeAt: n.brokeAt || null, nukedAt: n.nukedAt || null, want: n.want || null, iron: n.iron ?? CFG.iron.aiStart, hitBy: n.hitBy || null })),
       truces: game.truces, truceCool: game.truceCool, truceBroken: game.truceBroken, pwar: game.pwar,
       buildings: game.buildings.map(b => { const x = keptState(b); return x ? [b.i, b.type, b.ready || 0, x] : [b.i, b.type, b.ready || 0]; }),
-      links: game.links.map(L => ({ kind: L.kind, a: L.a, b: L.b, path: L.path, t: L.t, dir: L.dir, cargo: L.cargo || null, to: L.to ?? -1, out: L.out || null, wait: L.wait })),
+      links: game.links.map(L => ({ kind: L.kind, a: L.a, b: L.b, path: L.path, t: L.t, dir: L.dir, cargo: L.cargo || null, to: L.to ?? -1, out: L.out || null, wait: L.wait, next: L.next ?? null })),
       routes: game.routes,
       missiles: game.missiles.filter(m => !m.done),
       spaceShots: (game.spaceShots || []).filter(m => !m.done), ssN: game.ssN || 0,
@@ -373,7 +373,7 @@ function saveGame() {
       rockets: game.buildings.filter(b => b.type === 'pad' && (b.rocket || b.paused)).map(b => [b.i, b.rocket ? b.rocket.iron : -1, b.rocket ? b.rocket.fuel : 0, b.paused ? 1 : 0]),
       flights: game.flights.filter(f => !f.done).map(f => [f.x, f.y, f.vx, f.vy, f.a, f.fuel, f.landed ? 1 : 0, f.everOrbit ? 1 : 0, f.n, f.throttle, f.pad ?? null, f.home ?? null,
         f.over || 0, f.h || 0, f.vh || 0, f.gx ?? null, f.gy ?? null, f.gvx || 0, f.gvy || 0, f.left ? 1 : 0, f.crew || 0, f.kit || null,
-        f.ship ? [f.sn, f.hp ?? 1, f.dock ?? null, f.heat || 0, f.hot ? 1 : 0] : null, f.player ?? 0]),
+        f.ship ? [f.sn, f.hp ?? 1, f.dock ?? null, f.heat || 0, f.hot ? 1 : 0] : null, f.player ?? 0, f.trip || null, f.hold || null]),
       runs, cam: { x: cam.x, y: cam.y, zoom: cam.zoom, follow: cam.follow, offX: cam.offX, offY: cam.offY, a0: cam.a0 },
       players: game.players || null, bots: game.bots || null, botMood: game.botMood || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null, boiled: game.boiled || null, landed: game.landed, shipN: game.shipN || 0,   // a shared world's players
     };
@@ -427,10 +427,10 @@ function loadGame(sv) {
     if (ready) nb.ready = ready;
     if (kept) for (const k of KEPT) if (kept[k] !== undefined) nb[k] = kept[k];
   }
-  game.flights = (sv.flights || []).map(([x, y, vx, vy, a, fuel, landed, everOrbit, n, throttle, pad, home, over, h, vh, gx, gy, gvx, gvy, left, crew, kit, sh, player]) => {
+  game.flights = (sv.flights || []).map(([x, y, vx, vy, a, fuel, landed, everOrbit, n, throttle, pad, home, over, h, vh, gx, gy, gvx, gvy, left, crew, kit, sh, player, trip, hold]) => {
     return { x, y, vx, vy, a, fuel, throttle: throttle ?? 1, engine: false, pad, home, over, h, vh, gx, gy, gvx, gvy, crew: crew || 0, kit: kit || { wood: 0, stone: 0, iron: 0 },
       landed: !!landed, left: !!left, orbit: false, everOrbit: !!everOrbit, t: 10, trail: [[x, y]], n: n || ++rocketCount,
-      player: player ?? game.countries[home ?? -1]?.player ?? 0, ...(sh ? { ship: true, sn: sh[0], hp: sh[1], dock: sh[2], heat: sh[3] || 0, hot: !!sh[4] } : {}) };
+      player: player ?? game.countries[home ?? -1]?.player ?? 0, ...(sh ? { ship: true, sn: sh[0], hp: sh[1], dock: sh[2], heat: sh[3] || 0, hot: !!sh[4] } : {}), ...(trip ? { trip } : {}), ...(hold ? { hold } : {}) };
   });
   rocketCount = Math.max(rocketCount, ...game.flights.map(f => f.n), 0);
   for (const [bi, iron, fuel, paused] of sv.rockets || []) {   // rockets being built or waiting on their pads
@@ -521,6 +521,7 @@ function newGame() {
 // action can come from this screen or (with multiplayer) from another player's screen over the network.
 // Checks that a player's own screen can't be trusted with (is that city, pad or station theirs?) live here.
 //   build {i, type} · bridge {s, i} · push {x, y, pct} · halt {} (stop your advances) · fire {x, y} · paste {x, y, items} · upgrade {i}
+//   cruise {id, to} (rocket, world number) · descend {id, x, y} · shuttle {i, to} (pad, the pad it supplies)
 //   pad {i} · supply {i, n} (n = null: stop) · expand {n} (station number) · settle {id} (expedition) · demolish {i}
 //   truce {to} · truceAns {from, yes} · untruce {to} (to: 'n' + nation index or 'p' + player id) · addbot {skill} (host)
 // ======================================================================
@@ -555,6 +556,7 @@ function applyAs(pid, cmd) {
         b.launch = !cmd.on;
         return toast(cmd.on ? `This pad now supplies ${shuttleNames(b)}: each full tank sends a shuttle up` : `This pad builds rockets for you to fly again; ${shuttleNames(b)} get${/ and /.test(shuttleNames(b)) ? '' : 's'} no supplies until you switch it back`);
       }
+      case 'shuttle': return own && b.type === 'pad' ? shuttleCmd(b, cmd.to) : undefined;   // which country this pad supplies
       case 'settle': {
         const e = game.expeditions.find(x => x.id === cmd.id && !x.done && (x.player ?? 0) === PID);
         return e ? settleExpedition(e) : undefined;
@@ -578,9 +580,15 @@ function applyAs(pid, cmd) {
         f.gx = d.i % W + 0.5; f.gy = ((d.i / W) | 0) + 0.5;
         return touchDown(f);
       }
+      case 'cruise': case 'descend': {             // send a rocket out in space to another planet, or down from its orbit (cruise.js)
+        const f = game.flights.find(q => q.n === cmd.id && !q.done);
+        if (!f || (f.player ?? 0) !== PID) return;
+        return cmd.t === 'cruise' ? cruiseCmd(f, cmd.to) : descendCmd(f, cmd.x, cmd.y);
+      }
       case 'engine': {
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
         if (!f || (f.player ?? 0) !== PID) return;
+        if (f.trip || f.hold) return cmd.on === false ? undefined : toast(f.trip ? 'It flies itself until it is there' : `Pick where it lands, then ${say('press Space', 'tap Go down')}`);
         if (cmd.on === false) { f.engine = false; return; }
         return toggleEngine(f, !!cmd.keep);
       }
