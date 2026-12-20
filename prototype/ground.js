@@ -240,7 +240,7 @@ function generateAway(w) {
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     if (w.biome[y * S + x] === 255) continue;
     const i = idx(w.x0 + x, w.y0 + y);
-    biome[i] = MOUNTAIN; landmass[i] = (w.num - 1) << 20; w.tiles.push(i);   // (a landmass of its own: rail never links to it)
+    biome[i] = MOUNTAIN; w.tiles.push(i);
   }
   w.land = w.tiles.length;
   layOres(w);
@@ -505,7 +505,7 @@ function falloutLand(cx, cy, R, k) {
 // unowned land touching players' land (where pushes go), and players' tiles touching another player's
 function rebuildFrontiers() {
   frontier.clear(); pfront.clear();
-  for (let t = 0; t < N; t++) {
+  for (const [a, b] of LIVED) for (let t = a; t < b; t++) {
     if (!owner[t]) continue;
     const x = t % W, y = (t / W) | 0;
     for (const [dx, dy] of DIRS4) {

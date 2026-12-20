@@ -427,11 +427,9 @@ function joinPlan(i, type, C) {
 const onLine = (i, type) => game.links.some(L => L.kind === (type === 'station' ? 'rail' : 'sea') && (L.a === i || L.b === i));
 const cutOff = C => !game.links.some(L => countryAt(L.a) === C || countryAt(L.b) === C)
   && !game.routes.some(r => building[r.home] && liveCountry(r.colony) === C);
-let railSeen = null, railStamp = 0, railFrom = null;
 function railHome(i, C) {
-  if (!railSeen) { railSeen = new Int32Array(W * H); railFrom = new Int32Array(W * H); }
-  const stamp = ++railStamp, dist = new Map([[i, 0]]), q = [i];
-  railSeen[i] = stamp; railFrom[i] = -1;
+  const seen = marked.fill(0), railFrom = scratch, dist = new Map([[i, 0]]), q = [i];
+  seen[i] = 1; railFrom[i] = -1;
   for (let h = 0; h < q.length; h++) {
     const cur = q[h];
     if (cur !== i && building[cur] === BLD_CODE.station) {
@@ -451,8 +449,8 @@ function railHome(i, C) {
     for (const [dx, dy] of DIRS8) {
       if (!inb(x + dx, y + dy)) continue;
       const n = idx(x + dx, y + dy);
-      if (railSeen[n] === stamp || !railable(n)) continue;
-      railSeen[n] = stamp; railFrom[n] = cur; dist.set(n, d + 1); q.push(n);
+      if (seen[n] || !railable(n)) continue;
+      seen[n] = 1; railFrom[n] = cur; dist.set(n, d + 1); q.push(n);
     }
   }
   return null;
@@ -507,7 +505,8 @@ function bridgeEndsOf(i) {
 }
 // Landmasses joined by bridges count as one, so a station finds the stations across a bridge.
 let landRoot = new Map();
-const landGroup = i => { let k = landmass[i]; while (landRoot.has(k)) k = landRoot.get(k); return k; };
+// (Every other world is one landmass of its own.)
+const landGroup = i => { let k = i < ND ? landmass[i] : -1 - worldOf(i).num; while (landRoot.has(k)) k = landRoot.get(k); return k; };
 function addBridge(br) {
   game.bridges.push(br);
   bridgeEnd[br.s]++; bridgeEnd[br.b]++;

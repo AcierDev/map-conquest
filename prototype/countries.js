@@ -303,7 +303,7 @@ function syncTruceBorders() {
   for (const k of mine) { const s = k.split('|').find(q => q !== me); if (s[0] === 'p') P.add(+s.slice(1) + 1); else Nn.add(+s.slice(1) + 1); }
   const touched = new Set([...TRUCE_SEEN.p, ...P]), touchedN = new Set([...TRUCE_SEEN.n, ...Nn]);
   TRUCE_SEEN.key = key; TRUCE_SEEN.p = P; TRUCE_SEEN.n = Nn;
-  for (let i = 0; i < owner.length; i++) if (owner[i] ? owner[i] === ME + 1 || touched.has(owner[i]) : aiOf[i] && touchedN.has(aiOf[i])) paintTerr(i, true);
+  for (const [a, b] of LIVED) for (let i = a; i < b; i++) if (owner[i] ? owner[i] === ME + 1 || touched.has(owner[i]) : aiOf[i] && touchedN.has(aiOf[i])) paintTerr(i, true);
 }
 function paintTerr(i, quiet = false) {             // (quiet: only the colours changed, not who owns it)
   if (!quiet) landTouch(i);                        // every change of hands repaints the tile: the land recompute only redoes these
@@ -354,7 +354,7 @@ function claim(i, cid, conquer = false) {
     if (!quietTake) { const pid = game.countries[cid].player; provoke(n, pid, 1); if (n.alive) warStat(n, pid).lost++; }
     game.bldDirty = true;
   }
-  owner[i] = game.countries[cid].player + 1;
+  owner[i] = game.countries[cid].player + 1; livedOn(worldOf(i));
   countryOf[i] = cid;
   game.landDirty = true;                           // the settlement in reach of this tile now holds more
   game.ownedCount++;
@@ -398,8 +398,7 @@ function addTileStats(c, i) {
 // name, people and resources. Links move people and cargo between them; when two
 // of your countries' borders touch, they merge into one.
 // ======================================================================
-const comp = new Int32Array(N).fill(-1);        // territory piece id per owned tile
-const netStack = new Int32Array(N), netOwned = new Int32Array(N);   // scratch space for recomputeNetwork
+const netStack = [];                            // tiles still to look at, while recomputeNetwork and releaseCutLand flood
 const countryOf = new Int16Array(N).fill(-1);   // which of your countries owns each tile
 function countryName(id) {
   const r = mulberry32(Math.floor(hash2(SEED, id + 1, 4242) * 4294967296));
@@ -499,14 +498,14 @@ function spawnNations() {
   buildFronts();
   recomputeBuildings();
   for (const n of game.nations) n.people = Math.round(n.cap * (A.fill[0] + r() * (A.fill[1] - A.fill[0])));
-  for (let i = 0; i < N; i++) if (aiOf[i]) paintTerr(i);
+  for (let i = 0; i < ND; i++) if (aiOf[i]) paintTerr(i);   // (AI nations are on your world only)
 }
 // A new world has AI players (aiplayer.js: spawnWorldBots) instead of the old AI nations. generateWorld still lays the
 // nations, so every map and every old save stays as it was; a new world then clears them away, land, buildings and
 // all, before anyone plays. (Its save has no nations, and loadGame drops them again from the map it loads into.)
 function dropNations() {
   const was = [];
-  for (let i = 0; i < N; i++) if (aiOf[i]) { aiOf[i] = 0; was.push(i); }
+  for (let i = 0; i < ND; i++) if (aiOf[i]) { aiOf[i] = 0; was.push(i); }
   for (const i of was) if (building[i]) removeBuilding(i);
   game.nations.length = 0;
   scanNationTiles(); buildFronts(); recomputeBuildings();
@@ -514,7 +513,7 @@ function dropNations() {
 }
 function scanNationTiles() {
   for (const n of game.nations) { n.tiles = 0; n.sx = 0; n.sy = 0; }
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < ND; i++) {
     if (!aiOf[i]) continue;
     const n = game.nations[aiOf[i] - 1];
     n.tiles++; n.sx += i % W; n.sy += (i / W) | 0;
@@ -568,7 +567,7 @@ function checkEliminations() {
 function abandonCountry(c) {
   const tiles = [];
   let sx = 0, sy = 0;
-  for (let i = 0; i < N; i++) if (owner[i] && countryOf[i] === c.id) { tiles.push(i); sx += i % W; sy += (i / W) | 0; }
+  for (const [a, b] of LIVED) for (let i = a; i < b; i++) if (owner[i] && countryOf[i] === c.id) { tiles.push(i); sx += i % W; sy += (i / W) | 0; }
   const at = tiles.length ? [sx / tiles.length + 0.5, sy / tiles.length + 0.5] : [c.lx, c.ly];
   const lost = Math.round(c.people);
   leaveRuins(tiles);                               // its ruins stay, holding its goods, for whoever claims them
@@ -607,11 +606,11 @@ function abandonCountry(c) {
 // world cleans itself up on its first check after loading). One pass over the map and a flood from each nation city:
 // a few milliseconds.
 const CUT_EVERY = 2;
-const cutMark = new Uint8Array(N);
 function releaseCutLand(dt) {
   if (!game.started) return 0;
   if (Math.floor(game.time / CUT_EVERY) === Math.floor((game.time - dt) / CUT_EVERY)) return 0;
-  cutMark.fill(0);
+  const cutMark = marked;
+  for (const [a, b] of LIVED) cutMark.fill(0, a, b);
   const stack = netStack, side = i => (aiOf[i] ? -aiOf[i] : owner[i]), held = new Set();   // (held: countries with a town)
   let sp = 0;
   for (const b of game.buildings) if (b.type === 'settlement' && (aiOf[b.i] || owner[b.i]) && !cutMark[b.i]) {
@@ -629,7 +628,7 @@ function releaseCutLand(dt) {
   }
   const freed = [];
   let nat = false;
-  for (let i = 0; i < N; i++) {
+  for (const [a, b] of LIVED) for (let i = a; i < b; i++) {
     if (cutMark[i]) continue;
     if (aiOf[i]) { freed.push(i); nat = true; }
     else if (owner[i] && held.has(countryOf[i])) freed.push(i);   // (a player's piece; a country with no town at all: abandonCountry)
@@ -685,7 +684,7 @@ function eliminate(n, p, quiet = false) {
   const mine = n ? i => aiOf[i] === n.id + 1 : i => owner[i] === p + 1;
   const tiles = [];
   let sx = 0, sy = 0;
-  for (let i = 0; i < N; i++) if (mine(i)) { tiles.push(i); sx += i % W; sy += (i / W) | 0; }
+  for (const [a, b] of LIVED) for (let i = a; i < b; i++) if (mine(i)) { tiles.push(i); sx += i % W; sy += (i / W) | 0; }
   const at = tiles.length ? [sx / tiles.length + 0.5, sy / tiles.length + 0.5] : n ? [n.lx, n.ly] : null;
   leaveRuins(tiles);                               // its cities stay as ruins, holding its goods, for whoever claims them
   for (const i of tiles) {                         // (the land first: a station that goes after it lays no road home)
@@ -726,7 +725,7 @@ const freeLand = i => isLand(i) && !owner[i] && !aiOf[i];
 // each nation's front: the free land touching its border (entries are re-checked when used, so stale ones are harmless)
 function buildFronts() {
   for (const n of game.nations) { n.front = new Set(); n.warFront = new Set(); n.nFront = new Set(); }   // nFront: other nations' tiles touching it   // warFront: your tiles touching its border
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < ND; i++) {
     if (!aiOf[i]) continue;
     const x = i % W, y = (i / W) | 0, f = game.nations[aiOf[i] - 1].front;
     for (const [dx, dy] of DIRS4) {
@@ -1345,19 +1344,18 @@ function mergeCountry(from, into) {
 
 function recomputeNetwork() {
   // 1) find the separate pieces of territory
-  // (runs whenever countries touch or split, so it's kept tight: one pass over the map to find the pieces,
-  // which also lists every owned tile; the later passes only walk that list, in map order as before)
-  comp.fill(-1);
+  // (runs whenever countries touch or split, so it's kept tight. comp: which piece each owned tile is in)
+  const comp = scratch;
+  for (const [a, b] of LIVED) comp.fill(-1, a, b);
   // (a piece is one player's: land of two players that touches stays two pieces)
-  let nc = 0, sp = 0, m = 0;
-  const stack = netStack, owned = netOwned, pieceOwner = [];
-  for (let s0 = 0; s0 < N; s0++) {
+  let nc = 0, sp = 0;
+  const stack = netStack, pieceOwner = [];
+  for (const [a, b] of LIVED) for (let s0 = a; s0 < b; s0++) {
     if (!owner[s0] || comp[s0] >= 0) continue;
     const o = owner[s0];
     comp[s0] = nc; stack[sp++] = s0; pieceOwner.push(o);
     while (sp) {
       const i = stack[--sp], x = i % W;
-      owned[m++] = i;
       let n;
       if (x > 0 && owner[n = i - 1] === o && comp[n] < 0) { comp[n] = nc; stack[sp++] = n; }
       if (x < W - 1 && owner[n = i + 1] === o && comp[n] < 0) { comp[n] = nc; stack[sp++] = n; }
@@ -1367,11 +1365,11 @@ function recomputeNetwork() {
     }
     nc++;
   }
-  const tiles = owned.subarray(0, m).sort();
   // 2) each piece is one country: whichever owns most of it. Countries that now share a piece merge.
   const tally = Array.from({ length: nc }, () => new Map()), live = new Map();
-  for (let q = 0; q < m; q++) {
-    const i = tiles[q], id = countryOf[i];
+  for (const [a, b] of LIVED) for (let i = a; i < b; i++) {
+    if (!owner[i]) continue;
+    const id = countryOf[i];
     let k = live.get(id);
     if (k === undefined) { const c = liveCountry(id); k = c && c.player === owner[i] - 1 ? c.id : -1; live.set(id, k); }
     const t = tally[comp[i]];
@@ -1387,8 +1385,9 @@ function recomputeNetwork() {
   }
   // 3) relabel tiles and recount every country
   for (const c of game.countries) resetTileStats(c);
-  for (let q = 0; q < m; q++) {
-    const i = tiles[q], c = game.countries[pieceCountry[comp[i]]];
+  for (const [a, b] of LIVED) for (let i = a; i < b; i++) {
+    if (!owner[i]) continue;
+    const c = game.countries[pieceCountry[comp[i]]];
     countryOf[i] = c.id;
     addTileStats(c, i);
   }

@@ -188,7 +188,8 @@ const NET = (() => {
     // this screen's own view: nothing driven or aimed, the HUD on one of its own countries, the land repainted
     game.driving = game.flying = null; game.aiming = false; game.over = false; game.bridgeStart = null; game.selection = [];
     clearLayers();
-    for (let t = 0; t < N; t++) if (owner[t] || aiOf[t]) paintTerr(t);
+    findLived();
+    for (const [a, b] of LIVED) for (let t = a; t < b; t++) if (owner[t] || aiOf[t]) paintTerr(t);
     resetSimCaches();
   }
   function encode(v) {

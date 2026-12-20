@@ -23,8 +23,12 @@ function ladderSteps(type, have) {
 const RES_ICON = { wood: 'log', stone: 'rock', iron: 'ore', fuel: 'fuel', uranium: 'uranium', helium: 'helium' };
 
 // ---------- settlements: the land holds the capacity, a settlement unlocks what's in its reach ----------
-const servStamp = new Int32Array(N), servD = new Uint16Array(N), servBy = new Int32Array(N);
+// (Stamps: a tile counts when its stamp is the number of the last recount, so nothing has to be cleared between recounts.
+// One byte each; after 255 recounts they are all cleared and it starts again at 1: see nextStamp.)
+const servStamp = new Uint8Array(N), servBy = new Int32Array(N);   // servBy: which settlement serves the tile
+const nearD = new Uint16Array(N);          // scratch paper, while finding the nearest settlement or collector: how far that is
 let servN = 0;
+const nextStamp = (n, ...lists) => { if (n < 255) return n + 1; for (const l of lists) l.fill(0); return 1; };
 const sideOf = i => (owner[i] ? countryOf[i] + 1 : -aiOf[i]);        // whose land a tile is: +country, -nation, 0 nobody
 const landCapAt = i => CFG.landCap[landKey(i)] || 0;
 const isServed = i => servStamp[i] === servN;
@@ -65,9 +69,9 @@ function reachDisk(R) {
 // settlements within reach of that area (found through 32 x 32-tile chunks). The result is the same as a full
 // pass, which still runs when countries merge or split (every tile's country can change then), when very many
 // tiles changed at once, and every 20 s as a safety net. servBy holds the serving settlement's id (b.sid).
-const landStamp = new Uint32Array(N), landTouched = [];
+const landStamp = new Uint8Array(N), landTouched = [];
 let landGen = 1, landFull = true, landFullAt = -1e9, landPrev = new Map(), settleSid = 0;
-const LCH = 32, LCW = Math.ceil(W / LCH), landChunk = new Uint32Array(LCW * Math.ceil(H / LCH));
+const LCH = 32, LCW = Math.ceil(W / LCH), landChunk = new Uint8Array(LCW * Math.ceil(H / LCH));
 function landTouch(i) {
   if (landFull || landStamp[i] === landGen) return;
   landStamp[i] = landGen;
@@ -77,7 +81,7 @@ function recomputeLand() {
   const S = [], { dx, dy, d2, n } = reachDisk(CFG.settlement.reach), R = CFG.settlement.reach;
   for (const b of game.buildings) if (b.type === 'settlement') { S.push(b); if (!b.sid) b.sid = ++settleSid; }
   if (landFull || game.time - landFullAt > 20 || game.time < landFullAt) {
-    servN++;
+    servN = nextStamp(servN, servStamp);
     for (const b of S) {
       const side = sideOf(b.i), cx = b.i % W, cy = (b.i / W) | 0;
       b.base = 0; b.tiles = 0; b._n = -1;
@@ -87,7 +91,7 @@ function recomputeLand() {
         if (x < 0 || y < 0 || x >= W || y >= H) continue;
         const t = y * W + x;
         if (sideOf(t) !== side || !isLand(t)) continue;
-        if (servStamp[t] !== servN || d2[j] < servD[t]) { servStamp[t] = servN; servD[t] = d2[j]; servBy[t] = b.sid; }
+        if (servStamp[t] !== servN || d2[j] < nearD[t]) { servStamp[t] = servN; nearD[t] = d2[j]; servBy[t] = b.sid; }
       }
     }
     landTotals(S, n, dx, dy);
@@ -125,7 +129,7 @@ function recomputeLand() {
           if (x < 0 || y < 0 || x >= W || y >= H) continue;
           const t = y * W + x;
           if (landStamp[t] !== landGen || sideOf(t) !== side || !isLand(t)) continue;
-          if (servStamp[t] !== servN || d2[j] < servD[t]) { servStamp[t] = servN; servD[t] = d2[j]; servBy[t] = b.sid; }
+          if (servStamp[t] !== servN || d2[j] < nearD[t]) { servStamp[t] = servN; nearD[t] = d2[j]; servBy[t] = b.sid; }
         }
       }
       for (const b of A) { b.base = 0; b.tiles = 0; b._n = -1; }
@@ -135,7 +139,7 @@ function recomputeLand() {
   }
   landPrev = new Map();
   for (const b of S) { landPrev.set(b.sid, b.i); b._side = sideOf(b.i); }
-  landGen++; landTouched.length = 0; landFull = false;
+  landGen = nextStamp(landGen, landStamp, landChunk); landTouched.length = 0; landFull = false;
   game.landDirty = false;
 }
 // the deposit tiles a country owns, by kind (counted when asked: a walk over every deposit tile on the map)
@@ -513,7 +517,7 @@ function settlementGain(i) {
 // ---------- collectors: each works the deposit tiles within its reach ----------
 // (an item that is `on` something is a collector: see items.js)
 const POWERED = t => !!(ITEMS[t].on && ITEMS[t].use);   // collectors that run on power, not workers
-const harvStamp = new Int32Array(N), harvD = new Uint16Array(N), harvBy = new Int32Array(N);
+const harvStamp = new Uint8Array(N);
 let harvN = 0;
 const isHarvested = i => harvStamp[i] === harvN;
 // can a collector of this type work tile t? `side` is whose land it stands on (see sideOf): yours or a nation's
@@ -539,7 +543,8 @@ function tallyHarvest() {
   }
 }
 function recomputeHarvest() {
-  harvN++;
+  harvN = nextStamp(harvN, harvStamp);
+  const harvBy = scratch;                          // which collector works the tile (its place in the list)
   const list = harvList = game.buildings.filter(b => CFG.buildings[b.type].on && sideOf(b.i)), { dx, dy, d2, n } = reachDisk(CFG.collectorReach);
   for (const q of game.nations) q.ironTiles = 0;
   for (let k = 0; k < list.length; k++) {
@@ -550,7 +555,7 @@ function recomputeHarvest() {
       if (x < 0 || y < 0 || x >= W || y >= H) continue;
       const t = y * W + x;
       if (!harvestable(t, side, kinds)) continue;
-      if (harvStamp[t] !== harvN || d2[j] < harvD[t]) { harvStamp[t] = harvN; harvD[t] = d2[j]; harvBy[t] = k; }
+      if (harvStamp[t] !== harvN || d2[j] < nearD[t]) { harvStamp[t] = harvN; nearD[t] = d2[j]; harvBy[t] = k; }
     }
   }
   for (let k = 0; k < list.length; k++) {

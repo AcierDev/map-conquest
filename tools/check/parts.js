@@ -63,6 +63,7 @@ function sane() {
   ok('the time', game.time);
   const tiles = new Map();
   for (let i = 0; i < owner.length; i++) if (owner[i]) {
+    if (!LIVED.some(([a, b]) => i >= a && i < b)) { say(`tile ${i} belongs to someone, on a world the game takes for empty (LIVED)`); break; }
     tiles.set(countryOf[i], (tiles.get(countryOf[i]) || 0) + 1);
     const c = game.countries[countryOf[i]];
     if (!c || c.player !== owner[i] - 1) { say(`tile ${i} belongs to player ${owner[i] - 1} but to country ${countryOf[i]}`); break; }
@@ -129,7 +130,7 @@ function ground() {
   const world = (x0, y0, w, rows, dep0, dep1, own) => {
     const out = {}, part = {}, at = [];
     for (let y = y0; y < y0 + rows; y++) for (let x = x0; x < x0 + w; x++) at.push(y * W + x);
-    const all = (...arrays) => print(put => { for (const A of arrays) for (const i of at) put(A[i]); });
+    const all = (...arrays) => print(put => { for (const A of arrays) for (const i of at) put(A[i] ?? 0); });   // (`boiled` is home's only)
     for (const i of at) { const k = `tiles of ${KINDS[biome[i]] || 'kind ' + biome[i]}`; if (biome[i] !== 6) out[k] = (out[k] || 0) + 1; }
     const left = new Set(), burnt = [0, 0];
     for (const i of at) { if (depositOf[i] >= 0) left.add(depositOf[i]); if (nuked[i]) burnt[0]++; if (boiled[i]) burnt[1]++; }
@@ -141,7 +142,6 @@ function ground() {
       for (const i of at) put(detail[i] ?? grainAt(i % W, (i / W) | 0));
       for (const i of at) put(iceT[i] ?? 0);
     });
-    part['coasts and landmasses'] = all(oceanDist, landmass);
     part['deposits (kind, place, order)'] = print(put => {
       for (let k = dep0; k < dep1; k++) { const d = deposits[k]; for (const c of d.type) put(c.charCodeAt(0)); put(d.cx - x0); put(d.cy - y0); for (const t of d.tiles) { put(t % W - x0); put(((t / W) | 0) - y0); } put(-1); }
     });
@@ -152,7 +152,7 @@ function ground() {
     return out;
   };
   const M = WORLD.moon;
-  return { home: world(0, 0, W, M.y0, 0, M.dep0, [['sea and mountain levels', [seaLevel, mtnLevel, maxElev]], ['starting place', [spawn.x, spawn.y]]]),
+  return { home: world(0, 0, W, M.y0, 0, M.dep0, [['coasts', oceanDist], ['landmasses', landmass], ['sea and mountain levels', [seaLevel, mtnLevel, maxElev]], ['starting place', [spawn.x, spawn.y]]]),
     Moon: world(M.x0, M.y0, M.size, M.size, M.dep0, M.dep1, [['plains and highlands', M.biome], ['craters', M.hgt]]) };
 }
 const PLACE = { home: 'home', Moon: 'Moon' };
@@ -384,10 +384,11 @@ async function refused() {
 function lost(before, after) {
   if (!after) return ['everything: the game did not save'];
   const flat = text => {
-    const o = {};
+    const o = {}, sv = JSON.parse(text);
+    if (sv.runs.at(-2) === 0) sv.runs.length -= 2;          // (the empty tiles at the end: more of them since rows were added to the map)
     (function walk(v, k, deep) {
       if (v && typeof v === 'object' && deep < 4) { if (Array.isArray(v)) o[k + '.length'] = v.length; for (const x in v) walk(v[x], k ? `${k}.${x}` : x, deep + 1); } else o[k] = JSON.stringify(v);
-    })(JSON.parse(text), '', 0);
+    })(sv, '', 0);
     return o;
   };
   const a = flat(before), b = flat(after);

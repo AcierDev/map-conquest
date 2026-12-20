@@ -395,7 +395,7 @@ function loadGame(sv) {
     if (!Number.isInteger(n) || n <= 0 || !Number.isInteger(v) || v > sv.countries.length || v < -game.nations.length) throw new Error('save has a broken territory run');
     tiles += n;
   }
-  if (!Number.isFinite(sv.time) || tiles !== N || !sv.countries.length || !Array.isArray(sv.links) || !Array.isArray(sv.buildings) ||
+  if (!Number.isFinite(sv.time) || tiles > N || tiles % W || !sv.countries.length || !Array.isArray(sv.links) || !Array.isArray(sv.buildings) ||
       sv.buildings.some(b => !Array.isArray(b) || !Number.isInteger(b[0]) || b[0] < 0 || b[0] >= N || !CFG.buildings[b[1]])) throw new Error('save does not fit this version');
   if (Array.isArray(sv.nations) && !sv.nations.length) game.nations.length = 0;   // (a world with AI players, no nations)
   owner.fill(0); countryOf.fill(-1); aiOf.fill(0); building.fill(0); frontier.clear(); pfront.clear();
@@ -420,6 +420,7 @@ function loadGame(sv) {
       if (v > 0) { owner[i] = game.countries[v - 1].player + 1; countryOf[i] = v - 1; game.ownedCount++; } else if (v < 0) aiOf[i] = -v;
     }
   }
+  findLived();
   for (const [bi, type, ready, kept] of sv.buildings) {
     placeBuilding(bi, type);
     const nb = game.buildings[game.buildings.length - 1];
@@ -445,7 +446,7 @@ function loadGame(sv) {
   game.routes = Array.isArray(sv.routes) ? sv.routes : [];
   clearBridges();
   for (const [s, b, len, tiles] of sv.bridges || []) addBridge({ s, b, len, tiles });
-  for (let t = 0; t < N; t++) {
+  for (const [a, b] of LIVED) for (let t = a; t < b; t++) {
     if (!owner[t]) continue;
     const x = t % W, y = (t / W) | 0;
     for (const [dx, dy] of DIRS4) {
@@ -480,7 +481,7 @@ function loadGame(sv) {
   buildFronts();
   recomputeNetwork();
   clearLayers();
-  for (let t = 0; t < N; t++) if (owner[t] || aiOf[t]) paintTerr(t);
+  for (const [a, b] of LIVED) for (let t = a; t < b; t++) if (owner[t] || aiOf[t]) paintTerr(t);
   // (a world whose last country has fallen still loads: you can watch it, or rejoin a shared one)
   if (sv.cam) { Object.assign(cam, sv.cam); applyFollow(); }   // (the camera lock on the Moon or a planet too)
   game.savedAt = game.time;

@@ -88,6 +88,21 @@ function worldOf(i) {
   for (const w of AWAY) if (i >= w.first && i <= w.last && x >= w.x0 && x < w.x0 + w.size) return w;
   return GAP;
 }
+// The rows people live on, as stretches of tiles [from, to): your world's, and those of every world someone has had land
+// on. What looks for owned land goes over these only, so worlds nobody has reached cost nothing: `for (const [a, b] of
+// LIVED) for (let i = a; i < b; i++)`. (In order, and never overlapping: worlds side by side share their rows.)
+let LIVED = [[0, HOME_END]];
+function livedOn(w) {                      // someone takes land on this world
+  if (w === HOME || w.lived) return;
+  w.lived = true;
+  LIVED = [[0, HOME_END]];
+  for (const q of AWAY.filter(q => q.lived).sort((p, q) => p.y0 - q.y0)) {
+    const last = LIVED[LIVED.length - 1], a = q.y0 * W, b = (q.y0 + q.size) * W;
+    if (a <= last[1]) last[1] = Math.max(last[1], b); else LIVED.push([a, b]);
+  }
+}
+// (after the maps were filled in from a save or from another screen)
+function findLived() { for (const w of AWAY) if (w.tiles.some(i => owner[i] || aiOf[i])) livedOn(w); }
 // the same for a spot (x, y), whole or not
 const worldXY = (x, y) => worldOf(Math.floor(y) * W + clamp(Math.floor(x), 0, W - 1));
 // Worlds are neighbours in the grid, but apart: whatever reaches out from a spot (a blast, a gun, air defense) must stay
@@ -106,25 +121,28 @@ const DIRS8 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [1, 1, 1], [1, -1, 
 const idx = (x, y) => y * W + x;
 const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
 
+// Lists of N have an entry for every tile of every world. Phones have little memory: what only your world needs is ND long.
 const elev = new Float32Array(ND), moist = new Float32Array(ND), detail = new Float32Array(ND);   // (your world's only)
-const oceanDist = new Uint8Array(N);
+const oceanDist = new Uint8Array(ND);      // how far each sea tile is from land (its shade of blue)
 const iceT = new Float32Array(ND);         // 0 = inner face of the ice wall, 1 = outer edge
 const biome = new Uint8Array(N);
 const isLand = i => biome[i] >= GRASS && biome[i] <= ICE;
-const landmass = new Int32Array(N).fill(-1);
+const landmass = new Int32Array(ND).fill(-1);
 const owner = new Uint8Array(N);
 const depositOf = new Int16Array(N).fill(-1);
 const building = new Uint8Array(N);
 const aiOf = new Uint8Array(N);              // which AI nation owns each tile (0 = none; else nation id + 1)
-const bridgeAt = new Uint8Array(N);          // how many bridges run over each water tile (rail follows these)
-const bridgeWide = new Uint8Array(N);        // bridge tiles and the water right beside them: where a truck can drive
-const bridgeEnd = new Uint8Array(N);         // land tiles a bridge lands on (one of its two ends)
+const bridgeAt = new Uint8Array(ND);         // how many bridges run over each water tile (rail follows these)
+const bridgeWide = new Uint8Array(ND);       // bridge tiles and the water right beside them: where a truck can drive
+const bridgeEnd = new Uint8Array(ND);        // land tiles a bridge lands on (one of its two ends)
 // 1 = nuked wasteland: land a nuclear bomb burned, for good (2: a fusion blast's, scorched clean, no green fallout). It belongs to no one after the blast, its deposits are
 // gone, and it's as hard to claim (and to lay track or drive across) as mountains. Kept as game.nuked (see scarLand).
 const nuked = new Uint8Array(N);
 // 1 = a sea a fusion blast boiled away: scorched, cracked seabed. Kept as game.boiled (see boilSea). How it looks only:
 // it is still water to boats and bridges.
-const boiled = new Uint8Array(N);
+const boiled = new Uint8Array(ND);
+// Scratch paper, so that no search keeps a list of its own: one job at a time, which clears what it reads first.
+const scratch = new Int32Array(N), marked = new Uint8Array(N);
 const landKey = i => (nuked[i] ? 'mountain' : BIOME_KEY[biome[i]]);   // which CFG costs a land tile uses
 const onBridge = i => bridgeAt[i] > 0 && biome[i] === OCEAN;
 const railable = i => isLand(i) || bridgeAt[i] > 0;

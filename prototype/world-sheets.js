@@ -55,7 +55,8 @@
  */
 
 // the one big map every world has its square on: how many tiles wide, and how many rows
-const MAP = { wide: 1000, rows: 1270 };
+// (rows 1270 to 1777 are empty, kept for Aries and Vulcan. Rows may be added at the end: saves still open)
+const MAP = { wide: 1000, rows: 1778 };
 
 const WORLDS = {
   // ---------- your own world ----------
