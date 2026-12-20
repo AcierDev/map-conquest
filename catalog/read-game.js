@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..'), GAME = path.join(ROOT, 'prototype');
 const read = f => fs.readFileSync(path.join(GAME, f), 'utf8').replace(/\r\n/g, '\n');
 
-const WANTED = ['CFG', 'ITEMS', 'SHAPES', 'SVG'];
+const WANTED = ['CFG', 'ITEMS', 'SHAPES', 'SVG', 'STAND_IN'];
 
 function readGame() {
   const source = read('game.js');

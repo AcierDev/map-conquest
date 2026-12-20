@@ -659,10 +659,12 @@ for (const [name, inner] of Object.entries(SHAPES)) {
   SPR[name] = img;
 }
 
+// A crate: what a new item shows until its picture has loaded, if nothing is drawn for it here
+const STAND_IN = '<path d="M-11 -9 H11 V11 H-11 Z" fill="#a0683e" stroke="#3e2414" stroke-width="2"/><path d="M-11 -9 L11 11 M11 -9 L-11 11" stroke="#6e4426" stroke-width="2"/>';
 // An item's pictures that have no drawing here (its Moon card, the harbour house of a port ...) come as PNGs, and its home
 // card's drawing stands in until they load. Which picture goes where: `pictures` in items.js.
 for (const { pictures: P } of Object.values(ITEMS)) for (const w in P) for (const place in P[w]) {
-  if (place !== 'turning') for (const name of [P[w][place]].flat()) SHAPES[name] = SHAPES[name] || SHAPES[P.base.card];
+  if (place !== 'turning') for (const name of [P[w][place]].flat()) SHAPES[name] = SHAPES[name] || SHAPES[P.base.card] || STAND_IN;
 }
 // The houses round a city are skins of their own: the Moon's are habitats under heaps of moon dust (tools/moon_town_sprites.py)
 Object.assign(SHAPES, { moonHouse: SHAPES.house, moonHouseB: SHAPES.house, moonHouseC: SHAPES.house, moonHouse2: SHAPES.house2,

@@ -31,6 +31,7 @@ const used = { sprites: new Set(), fx: new Set(), angles: new Set() };
 function look(who, [label, name]) {
   if (!has(SHAPES, name)) { problems.push(`${who}: "${name}" is not in SHAPES`); return null; }
   used.sprites.add(name);
+  if (SHAPES[name] === G.STAND_IN && !listed.includes(name)) problems.push(`${who}: there is no picture called "${name}": draw sprites/${name}.png and list it in sprites.json`);
   if (listed.includes(name) && pngs.includes(name)) return { label, name, file: `prototype/sprites/${name}.png`, size: pngSize(path.join(spriteDir, name + '.png'))[0], madeBy: madeBy(name) };
   return { label, name, svg: SVG[name] || `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-15 -15 30 30" width="64" height="64">${SHAPES[name]}</svg>` };
 }
