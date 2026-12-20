@@ -678,8 +678,6 @@ SHAPES.moonStationHouse = SHAPES.station;
 for (const n of ['ruin1', 'ruin2', 'ruin3', 'ruin4', 'moonRuin1', 'moonRuin2', 'moonRuin3', 'moonRuin4', 'moonRuin5', 'ruinHouse', 'ruinHouse2', 'ruinHouse3', 'moonRuinHouse']) SHAPES[n] = SHAPES.ruin;
 // the nuclear silo's Moon card: its plate in grey regolith instead of olive (drawn, no PNG)
 SVG.moonNuke = SVG.nuke.replace('#4f5a44', '#8a857c').replace('#1d2318', '#3f3c38');
-// and what can't go up there at all: the cards stay, dimmed, saying why
-const NOT_ON_MOON = { cabin: 'No trees', camp: 'Build a mining rig', burner: 'No air, no wood', port: 'No sea', boat: 'No sea', bridge: 'No sea' };
 const MOON_SKIN = { rig: 'moonRig' };
 const skinOf = (type, i) => onMoon(i) && RAS[MOON_SKIN[type]] ? MOON_SKIN[type] : type;
 // a settlement's centre at level l (0-based): a village to a capital, home or Moon look
@@ -815,19 +813,14 @@ function drawFx(fx, f, sx, sy, size, cy = 0.5, rot = 0, alpha = 1) {
   if (alpha !== 1) ctx.globalAlpha = 1;
   ctx.imageSmoothingEnabled = smooth;
 }
-const AIMED_BY = { silo: 'missile', nuke: 'nuke' };   // the buildings you aim yourself, and what they fire
 const DEP_SPRITE = { forest: 'tree', stone: 'rock', iron: 'ore' };
 const DEP_RES = { forest: 'wood', stone: 'stone', iron: 'iron', uranium: 'uranium', helium: 'helium' };
 const DEP_TYPES = ['forest', 'stone', 'iron', 'uranium', 'helium'];
 const DEP_COLOR = { forest: '#3f7a35', stone: '#a7adb3', iron: '#a8654a', uranium: '#7dff5a', helium: '#d6dcea' };
-const BLD_CODE = { settlement: 1, station: 3, port: 4, burner: 6, rig: 7, solar: 8, cabin: 9, camp: 10, silo: 11, mortar: 12, airdef: 13, turret: 14, drill: 15, pad: 16, nuclear: 17, nuke: 18, extractor: 19, fusion: 20, dock: 21, ruin: 22 };
-const BLD_COLOR = { settlement: '#de6d4c', station: '#8f979f', port: '#a67c52',
-  burner: '#8a5a44', rig: '#e0a93a', solar: '#1d3e78', cabin: '#a0683e', camp: '#c9a66b', silo: '#6c7480', mortar: '#8f7a52', airdef: '#4f7f8c', turret: '#6f7a4a', drill: '#7fb8d8', pad: '#c9ced3', nuclear: '#cfd6dc', nuke: '#4a5a3a', extractor: '#d6dcea', fusion: '#ffb347', dock: '#ff8a2a', ruin: '#6b625a' };
+// each building's number on the map's grid (building[i]): { settlement: 1, station: 3, ... }
+const BLD_CODE = Object.fromEntries(Object.keys(ITEMS).filter(t => ITEMS[t].code).map(t => [t, ITEMS[t].code]));
 const buildingAt = i => (building[i] ? game.buildings.find(b => b.i === i) : null);
 // the steps from `have` (or clear land) up to `type`, or null if `have` isn't below `type` on its ladder
-const MOON_RIG_ON = ['stone', 'iron', 'uranium'];   // what a rig built straight on Moon rock can stand on
-// what a new rig can stand on, here and on the Moon: rock (stone, iron, uranium). Rigs don't fell trees.
-const rigOn = () => MOON_RIG_ON;
 function ladderSteps(type, have) {
   const steps = [];
   for (let t = type; t;) {
@@ -915,10 +908,6 @@ let seaLevel = 0, mtnLevel = 0, maxElev = 1;
 let spawn = { x: 0, y: 0 };
 let capitalTile = 0;
 
-const BAR_START = ['station', 'port'];          // what the build bar's two recent slots hold before you've built anything else
-// the Moon has a bar of its own (no trees and no camps up there): Settlement, Mining rig and Solar panel fixed, then
-// your 2 latest Moon builds (an ice drill and a launch pad to start). Building on one world never touches the other's bar.
-const MOON_FIXED = ['settlement', 'rig', 'solar'], MOON_START = ['drill', 'pad'];
 const game = {
   countries: [],          // every country you have founded (merged ones stay, marked not alive)
   active: 0,              // the country the HUD is showing
@@ -932,9 +921,11 @@ const game = {
   bridgeStart: null,               // with the bridge tool: the tile of your coast the first click picked
   sendPct: 25, tool: null, netDirty: true,   // sendPct: every push sends a quarter of the free people (fixed: no send % buttons)
   nations: [],                     // AI nations
-  hotbar: ['settlement', 'cabin', 'camp', ...BAR_START],   // the build bar, keys 1-5: three fixed slots, then your 2 latest other builds (a station and a port to start)
+  // the build bar, keys 1-5: three fixed slots, then your 2 latest other builds (a station and a port to start). What it
+  // starts with is BUILD_BAR, in items.js. The Moon has a bar of its own: building on one world never touches the other's
+  hotbar: [...BUILD_BAR.base.fixed, ...BUILD_BAR.base.start],
   barUsed: [0, 0, 0, 0, 0], useTick: 0,           // when each recent slot was last built from: something new takes the older one
-  moonBar: [...MOON_FIXED, ...MOON_START], moonUsed: [0, 0, 0, 0, 0],   // the same, for the bar shown on the Moon
+  moonBar: [...BUILD_BAR.moon.fixed, ...BUILD_BAR.moon.start], moonUsed: [0, 0, 0, 0, 0],   // the same, for the bar shown on the Moon
   seenTech: new Set(),    // unlocked buildings you've looked at in the E menu (the rest show NEW)
   missiles: [], blasts: [], scorch: [], tracers: [], smoke: [], aiming: false,
   spaceShots: [], ssN: 0,          // missiles and nukes fired out of the world into space (see fireIntoSpace)
@@ -5338,7 +5329,7 @@ function eachInReach(i, fn, R = CFG.settlement.reach) {             // every til
 const REACH_DISK = new Map();
 // is there a collector within reach of deposit tile i? (if not, the tile changing hands changes nobody's harvest:
 // with a hundred AI players forest tiles change hands all the time, and each would redo every collector's reach)
-const COLLECTOR_CODE = new Set([BLD_CODE.cabin, BLD_CODE.camp, BLD_CODE.rig, BLD_CODE.extractor]);   // (the HARVESTS types)
+const COLLECTOR_CODE = new Set(Object.values(ITEMS).filter(it => it.on).map(it => it.code));
 function collectorNear(i) {
   const { dx, dy, n } = reachDisk(CFG.collectorReach), cx = i % W, cy = (i / W) | 0;
   for (let j = 0; j < n; j++) {
@@ -5807,8 +5798,8 @@ function settlementGain(i) {
 }
 
 // ---------- collectors: each works the deposit tiles within its reach ----------
-const HARVESTS = { cabin: ['forest'], camp: ['stone', 'iron', 'uranium'], rig: ['stone', 'iron', 'uranium'], extractor: ['helium'] };
-const POWERED = t => t === 'rig' || t === 'extractor';   // collectors run on power, not workers
+// (an item that is `on` something is a collector: see items.js)
+const POWERED = t => !!(ITEMS[t].on && ITEMS[t].use);   // collectors that run on power, not workers
 const harvStamp = new Int32Array(N), harvD = new Uint16Array(N), harvBy = new Int32Array(N);
 let harvN = 0;
 const isHarvested = i => harvStamp[i] === harvN;
@@ -5836,10 +5827,10 @@ function tallyHarvest() {
 }
 function recomputeHarvest() {
   harvN++;
-  const list = harvList = game.buildings.filter(b => HARVESTS[b.type] && sideOf(b.i)), { dx, dy, d2, n } = reachDisk(CFG.collectorReach);
+  const list = harvList = game.buildings.filter(b => CFG.buildings[b.type].on && sideOf(b.i)), { dx, dy, d2, n } = reachDisk(CFG.collectorReach);
   for (const q of game.nations) q.ironTiles = 0;
   for (let k = 0; k < list.length; k++) {
-    const b = list[k], side = sideOf(b.i), kinds = HARVESTS[b.type], cx = b.i % W, cy = (b.i / W) | 0;
+    const b = list[k], side = sideOf(b.i), kinds = CFG.buildings[b.type].on, cx = b.i % W, cy = (b.i / W) | 0;
     b.work = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
     for (let j = 0; j < n; j++) {
       const x = cx + dx[j], y = cy + dy[j];
@@ -5872,7 +5863,7 @@ function recomputeHarvest() {
 // how many tiles a work tally covers, every kind counted (uranium included)
 const tilesWorked = w => DEP_TYPES.reduce((n, k) => n + (w[k] || 0), 0);
 function harvestGain(i, type) {
-  const side = sideOf(i), kinds = HARVESTS[type], fresh = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
+  const side = sideOf(i), kinds = CFG.buildings[type].on, fresh = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
   let shared = 0;
   if (side) eachInReach(i, t => {
     if (!harvestable(t, side, kinds)) return;
@@ -5900,7 +5891,7 @@ function recomputeBuildings(landOnly) {      // (landOnly: only land changed han
     if (b.type === 'solar') c.pw.solar++;
     if (b.type === 'nuclear') c.pw.nukes++;
     if (b.type === 'fusion') c.pw.fusions++;
-    if (AIMED_BY[b.type]) for (const [r, n] of Object.entries(shotCost(CFG.weapons[AIMED_BY[b.type]], b.i)))   // a silo: keep a shot's worth in stock
+    if (def.aimed) for (const [r, n] of Object.entries(shotCost(CFG.weapons[def.weapon], b.i)))   // a silo: keep a shot's worth in stock
       c.pw.ammo[r] = Math.max(c.pw.ammo[r] || 0, n);
     if (b.type === 'drill') c.pw.drills++;
     if (b.type === 'rig') c.pw.rigs++;
@@ -6394,25 +6385,22 @@ function canBuild(i, type) {
     if (near) return `Too close to ${near.type === 'ruin' ? 'the ruins of a' : aiOf[near.i] ? nationAt(near.i).short + "'s" : 'your'} ${cityName(near).toLowerCase()}: cities need ${CFG.settlement.spacing} tiles between them`;
   }
   const def = CFG.buildings[type];
-  // The Moon has no camps or cabins: mining there starts with rigs, built straight on the rock
-  if (onMoon(i) && (type === 'cabin' || type === 'camp')) return 'No camps on the Moon: build a mining rig on the rock';
-  if (onMoon(i) && type === 'burner') return 'No wood burners on the Moon: no trees, and no air to burn it in. Use solar or nuclear';
+  const world = worldAt(i), refusal = forWorld(def.refusal, world);
+  if (refusal) return refusal;
   if (type === 'rig' && !onMoon(i) && building[i]) {   // on a camp: upgrade it
     const have = buildingAt(i).type;
     if (have === 'rig') return 'Already a mining rig';
     if (have === 'cabin') return "Mining rigs mine rock, not trees: a logger's cabin can't become one";
     if (have !== 'camp') return 'Something is already built here';
-  } else if (def.on || type === 'rig') {
+  } else if (def.on) {
     // collectors go on the deposit itself: a cabin in the forest, a camp (or a Moon rig) on the rock. They still work all within reach.
     if (building[i]) return 'Something is already built here';
-    if (depositOf[i] < 0 || !(def.on || rigOn(i)).includes(deposits[depositOf[i]].type))
-      return type === 'cabin' ? "Logger's cabins go in a forest: put it on the trees" : type === 'extractor' ? 'Helium-3 extractors go on the glittering helium-3 dust (on the Moon)'
-        : type === 'rig' && !onMoon(i) ? "Mining rigs go on stone, iron or uranium, or on a miner's camp to upgrade it" : `${def.name}s go on stone, iron or uranium: put it on the rock`;
+    if (depositOf[i] < 0 || !def.on.includes(deposits[depositOf[i]].type)) return forWorld(def.wrongSpot, world) || `${def.name}s go on ${def.on.join(' or ')}`;
     // and not inside the reach of another one of yours (or a rig, which works everything): each works its own patch
     const R = CFG.collectorReach, x = i % W, y = (i / W) | 0;
-    const near = game.buildings.find(b => owner[b.i] === owner[i] && HARVESTS[b.type]?.some(t => HARVESTS[type].includes(t))
+    const near = game.buildings.find(b => owner[b.i] === owner[i] && CFG.buildings[b.type].on?.some(t => def.on.includes(t))
       && (b.i % W - x) ** 2 + (((b.i / W) | 0) - y) ** 2 <= R * R);
-    if (near) return `Too close to your ${CFG.buildings[near.type].name.toLowerCase()}: it already works the ${type === 'cabin' ? 'trees' : type === 'extractor' ? 'helium-3' : 'rock'} within ${R} tiles of it`;
+    if (near) return `Too close to your ${CFG.buildings[near.type].name.toLowerCase()}: it already works the ${def.works} within ${R} tiles of it`;
   } else if (depositOf[i] >= 0 && !(type === 'drill' && deposits[depositOf[i]].type === 'ice')) return "Can't build on a resource deposit";
   if (building[i]) {
     const have = buildingAt(i).type, steps = ladderSteps(type, have);
@@ -6430,7 +6418,8 @@ function canBuild(i, type) {
   }
   if (type === 'port' && !isCoastal(i)) return 'Ports must be on the coast';
   if (def.coast && !isCoastal(i) && !onMoon(i)) return `${def.name}s must be on the coast: sea water cools them`;
-  return null;
+  const cant = forWorld(def.cantBuild, world);      // (most have said so more exactly by now)
+  return cant ? `${def.name}s can't be built here: ${cant}` : null;
 }
 function planFor(i, type) {
   return (type === 'station' || type === 'port') && !canBuild(i, type) ? linkPlan(i, type) : null;
@@ -7052,7 +7041,7 @@ function arriveAs(e) {
 // ======================================================================
 // select + copy/paste (left-drag a box over solar panels or burners, press C to paste at the cursor)
 // ======================================================================
-const COPYABLE = { solar: true, burner: true };   // collectors and rigs belong to one deposit   // stations/ports aren't copied (they'd all try to link)
+// (which ones: `copyable` in items.js. Collectors and rigs belong to one deposit; stations and ports would all try to link)
 let blueprint = null;                              // { items: [{dx, dy, type}] } relative to the selection's centre
 
 function finishSelection(ax, ay, bx, by) {
@@ -7063,7 +7052,7 @@ function finishSelection(ax, ay, bx, by) {
     const [x, y] = toScreen(...tileCenter(b.i));
     return x >= x0 && x <= x1 && y >= y0 && y <= y1;
   };
-  const sel = game.buildings.filter(b => COPYABLE[b.type] && inBox(b));
+  const sel = game.buildings.filter(b => CFG.buildings[b.type].copyable && inBox(b));
   if (!sel.length) { clearSelection(); return toast('Nothing to copy in that box (solar panels and burners can be copied)'); }
   setTool(null);
   game.selection = sel.map(b => b.i);
@@ -7074,7 +7063,7 @@ function finishSelection(ax, ay, bx, by) {
   }
   const cx = Math.floor((mnx + mxx) / 2), cy = Math.floor((mny + mxy) / 2);
   blueprint = { items: sel.map(b => ({ dx: b.i % W - cx, dy: ((b.i / W) | 0) - cy, type: b.type })) };
-  const skipped = game.buildings.filter(b => inBox(b) && !COPYABLE[b.type]).length;
+  const skipped = game.buildings.filter(b => inBox(b) && !CFG.buildings[b.type].copyable).length;
   toast(`Selected ${sel.length} building${sel.length > 1 ? 's' : ''}${skipped ? ` (${skipped} skipped)` : ''}. Move the mouse and press C to paste.`);
 }
 
@@ -7084,7 +7073,7 @@ function pastePlan(tx, ty, items = blueprint.items) {
   const tiles = [], taken = new Set();
   let cost = {}, fit = 0;
   for (const it of items) {
-    if (!it || !Object.hasOwn(COPYABLE, it.type) || !Number.isInteger(it.dx) || !Number.isInteger(it.dy)) continue;
+    if (!it || !Object.hasOwn(ITEMS, it.type) || !ITEMS[it.type].copyable || !Number.isInteger(it.dx) || !Number.isInteger(it.dy)) continue;
     const x = tx + it.dx, y = ty + it.dy, i = idx(x, y);
     const ok = inb(x, y) && !taken.has(i) && isUnlocked(it.type) && !canBuild(i, it.type);
     if (ok) taken.add(i);
@@ -7581,26 +7570,27 @@ function loadGame(sv) {
     }
   }
   Object.assign(game, { time: sv.time, active: sv.active, peakPop: sv.peakPop, unlocked: new Set(sv.unlocked) });
+  const HOME = BUILD_BAR.base, UP = BUILD_BAR.moon;
   if (sv.hotbar) {                                 // keep the 2 most recently used builds that aren't one of the fixed three
     const used = sv.barUsed || sv.hotbar.map((t, k) => 10 - k);
-    const recent = sv.hotbar.map((t, k) => ({ t, u: used[k] || 0 })).filter(o => o.t && CFG.buildings[o.t] && !FIXED_SLOTS.includes(o.t))
+    const recent = sv.hotbar.map((t, k) => ({ t, u: used[k] || 0 })).filter(o => o.t && CFG.buildings[o.t] && !HOME.fixed.includes(o.t))
       .sort((a, b) => b.u - a.u).slice(0, 2);
     const slot = t => (t && CFG.buildings[t] && !CFG.buildings[t].vehicle ? t : null);   // trucks and boats launch from their card now
-    if (sv.hotbar.length === 5) game.hotbar = [...FIXED_SLOTS, slot(sv.hotbar[3]), slot(sv.hotbar[4])];   // already the new bar: same places
-    else game.hotbar = [...FIXED_SLOTS, recent[0] ? recent[0].t : null, recent[1] ? recent[1].t : null];
+    if (sv.hotbar.length === 5) game.hotbar = [...HOME.fixed, slot(sv.hotbar[3]), slot(sv.hotbar[4])];   // already the new bar: same places
+    else game.hotbar = [...HOME.fixed, recent[0] ? recent[0].t : null, recent[1] ? recent[1].t : null];
     game.barUsed = sv.hotbar.length === 5 && sv.barUsed ? sv.barUsed : [0, 0, 0, 2, 1];
     game.useTick = Math.max(2, sv.useTick || 0);
-    for (const k of [3, 4]) if (!game.hotbar[k]) game.hotbar[k] = BAR_START.find(t => !game.hotbar.includes(t)) || null;   // an empty slot gets a starter
+    for (const k of [3, 4]) if (!game.hotbar[k]) game.hotbar[k] = HOME.start.find(t => !game.hotbar.includes(t)) || null;   // an empty slot gets a starter
   }
-  game.moonBar = [...MOON_FIXED, ...MOON_START]; game.moonUsed = [0, 0, 0, 0, 0];
+  game.moonBar = [...UP.fixed, ...UP.start]; game.moonUsed = [0, 0, 0, 0, 0];
   if (Array.isArray(sv.moonBar) && sv.moonBar.length === 5) {
-    const ok = t => (t && fitsBar(t, true) && !MOON_FIXED.includes(t) ? t : null);
-    game.moonBar = [...MOON_FIXED, ok(sv.moonBar[3]), ok(sv.moonBar[4])];
+    const ok = t => (t && fitsBar(t, true) && !UP.fixed.includes(t) ? t : null);
+    game.moonBar = [...UP.fixed, ok(sv.moonBar[3]), ok(sv.moonBar[4])];
     if (Array.isArray(sv.moonUsed) && sv.moonUsed.length === 5) game.moonUsed = sv.moonUsed;
-    for (const k of [3, 4]) if (!game.moonBar[k]) game.moonBar[k] = MOON_START.find(t => !game.moonBar.includes(t)) || null;
+    for (const k of [3, 4]) if (!game.moonBar[k]) game.moonBar[k] = UP.start.find(t => !game.moonBar.includes(t)) || null;
   }
   // an Earth bar from before the Moon had its own: Moon-only builds leave it
-  for (const k of [3, 4]) if (game.hotbar[k] && !fitsBar(game.hotbar[k], false)) game.hotbar[k] = BAR_START.find(t => !game.hotbar.includes(t)) || null;
+  for (const k of [3, 4]) if (game.hotbar[k] && !fitsBar(game.hotbar[k], false)) game.hotbar[k] = HOME.start.find(t => !game.hotbar.includes(t)) || null;
   game.seenTech = new Set(sv.seenTech || sv.unlocked);   // from before NEW tags: nothing is new
   if (sv.cheaters) game.cheaters = sv.cheaters;
   game.nuked = Array.isArray(sv.nuked) ? sv.nuked : [];
@@ -7662,9 +7652,9 @@ function newGame() {
 const weaponOf = b => CFG.weapons[CFG.buildings[b.type].weapon];
 const weaponsOf = () => game.buildings.filter(b => owner[b.i] && CFG.buildings[b.type].weapon);
 // the weapons you aim yourself: missiles (F) and nuclear bombs (K). game.aimKind says which one you're aiming.
-const AIMED = { missile: 'silo', nuke: 'nuke' };
+const AIMED = Object.fromEntries(Object.keys(ITEMS).filter(t => ITEMS[t].aimed).map(t => [ITEMS[t].weapon, t]));   // { missile: 'silo', ... }
 const silosOf = (kind = game.aimKind || 'missile') => game.buildings.filter(b => isMine(b.i) && b.type === AIMED[kind]);
-const anySilo = () => game.buildings.some(b => isMine(b.i) && (b.type === 'silo' || b.type === 'nuke'));
+const anySilo = () => game.buildings.some(b => isMine(b.i) && CFG.buildings[b.type].aimed);
 const tileDist = (i, x, y) => Math.hypot(i % W - x, ((i / W) | 0) - y);
 const isRocketShot = w => w === 'missile' || w === 'nuke';   // climbs out of a silo and dives (see flight)
 function setAiming(on, kind = 'missile') {
@@ -8535,7 +8525,7 @@ function drawClaimFlash(z, x0, y0, x1, y1) {
 // A cabin, camp or rig's own share of its country's output: the tiles it works times the yield, slowed by too few
 // people (cabins, camps) or too little power (rigs). An AI nation's collectors just work.
 function outputOf(b) {
-  if (!HARVESTS[b.type] || !b.work) return null;
+  if (!CFG.buildings[b.type].on || !b.work) return null;
   const c = owner[b.i] ? game.countries[countryOf[b.i]] : null, out = {};
   const k = !c ? 1 : POWERED(b.type) ? CFG.power.rigMult * satOf(b, c) : (c.staff ?? 1);
   for (const t of DEP_TYPES) if (b.work[t]) out[DEP_RES[t]] = b.work[t] * CFG.prodPerTile[t] * k;
@@ -8555,7 +8545,7 @@ function buildingCard(b) {
   const def = CFG.buildings[b.type], foe = nationAt(b.i), c = owner[b.i] ? game.countries[countryOf[b.i]] : null;
   const rows = [`<div class="t">${def.name}${foe ? ` · ${foe.full}` : ''}</div>`], line = (cls, s) => rows.push(`<div class="${cls}">${s}</div>`);
   let bad = false;
-  const verb = { cabin: 'Chopping', camp: 'Mining', rig: 'Drilling' }[b.type];
+  const verb = def.doing;
   if (verb) {
     const tiles = DEP_TYPES.filter(k => b.work && b.work[k]).map(k => `${b.work[k]} ${k}`).join(', ');
     if (!tiles) { line('r', 'Nothing in reach to work'); bad = true; }
@@ -8594,7 +8584,7 @@ function stepPops(dt) {
   for (const p of pops) p.t += dt;
   while (pops.length && pops[0].t > 1.6) pops.shift();
   for (const b of game.buildings) {
-    if (!b.spots || !owner[b.i] || !HARVESTS[b.type]) continue;
+    if (!b.spots || !owner[b.i] || !CFG.buildings[b.type].on) continue;
     const c = game.countries[countryOf[b.i]], out = outputOf(b);
     let acc = popAcc.get(b);
     if (!acc) popAcc.set(b, acc = {});
@@ -8627,7 +8617,6 @@ function drawPops(z) {
 // A worker out on the nearest tile a cabin or camp works: a lumberjack swinging an axe into a tree, a miner
 // bringing a pickaxe down on rock. Slow wind-up, fast strike, chips flying off on the hit. Fewer people means a
 // slower swing; nobody, or full storage, and the tool rests. A rig (powered) shakes its tile with dust instead.
-const SWING = { cabin: 1.15, camp: 0.95 };
 function drawWorkers(b, z) {
   const spots = b.spots;
   if (!spots || spots[0] === undefined) return;
@@ -8652,7 +8641,7 @@ function drawWorkers(b, z) {
     const tx = t % W, ty = (t / W) | 0, face = tx > bx || (tx === bx && ty > by) ? 1 : -1;   // face the tile, away from home
     const [fx, fy] = toScreen(tx + 0.5 - face * 0.1, ty + 0.8);                                    // feet: out at the tree or rock
     const iron = depositOf[t] >= 0 && deposits[depositOf[t]].type === 'iron';
-    const period = SWING[b.type] / Math.max(0.35, effort), v = hash2(t, w, 78);
+    const period = CFG.buildings[b.type].swing / Math.max(0.35, effort), v = hash2(t, w, 78);
     const p = effort > 0 ? (game.time / period + v) % 1 : 0.9;
     // tool angle (0 = straight ahead, negative = raised back over the head)
     const a = p < 0.62 ? -0.3 - 2.0 * Math.sin(p / 0.62 * Math.PI / 2)           // wind up
@@ -10876,7 +10865,7 @@ function drawDetail(V, z) {
   for (const b of near) {                         // workers out on the tiles, then smoke on top of everything
     const x = b.i % W, y = (b.i / W) | 0;
     if (x < x0 - 5 || x > x1 + 5 || y < y0 - 5 || y > y1 + 5) continue;
-    if (HARVESTS[b.type]) drawWorkers(b, z);
+    if (CFG.buildings[b.type].on) drawWorkers(b, z);
   }
   for (const b of near) {
     const x = b.i % W, y = (b.i / W) | 0;
@@ -11945,7 +11934,7 @@ function paintFar(g, z, m, tier, moon = false) {
       if (b.type === 'nuclear' || b.type === 'fusion') { (sq[b.type] || (sq[b.type] = new Path2D())).rect(sx - z * 0.6, sy - z * 0.6, z * 2.2, z * 2.2); continue; }   // a landmark: bigger
       (sq[b.type] || (sq[b.type] = new Path2D())).rect(sx + z * 0.12, sy + z * 0.12, z * 0.76, z * 0.76);
     }
-    for (const t in sq) { g.fillStyle = BLD_COLOR[t]; g.fill(sq[t]); }
+    for (const t in sq) { g.fillStyle = ITEMS[t].color; g.fill(sq[t]); }
   } else {                                         // map view: stations, ports and pads
     const edge = new Path2D(), core = {};
     for (const b of game.buildings) {
@@ -11961,7 +11950,7 @@ function paintFar(g, z, m, tier, moon = false) {
       if (SPR[b.type].complete) g.drawImage(SPR[b.type], sx - 8, sy - 8, 16, 16); else miss = true;
     }
     g.fillStyle = 'rgba(20,26,37,0.9)'; g.fill(edge);
-    for (const t in core) { g.fillStyle = BLD_COLOR[t]; g.fill(core[t]); }
+    for (const t in core) { g.fillStyle = ITEMS[t].color; g.fill(core[t]); }
   }
   if (z < 0.15) return miss;                       // from orbit the whole disk is only a few pixels
   if (z < TOWN_DOT_BELOW) return miss;             // far out a town is a dot, drawn fresh each frame (drawTownCentres)
@@ -12274,7 +12263,7 @@ function drawReachPreview(i, z) {
 }
 // placing a collector: deposit tiles it would work in green, tiles another collector already works in grey
 function drawHarvestPreview(i, type, z) {
-  const cid = sideOf(i), kinds = HARVESTS[type], upgrade = type === 'rig' && !!building[i];
+  const cid = sideOf(i), kinds = CFG.buildings[type].on, upgrade = type === 'rig' && !!building[i];
   if (owner[i] && z >= 1.5) eachInReach(i, t => {
     if (!harvestable(t, cid, kinds)) return;
     const [sx, sy] = toScreen(t % W, (t / W) | 0);
@@ -13184,7 +13173,7 @@ function compactCard(o) {
 // how far a building reaches, as a ring: [colour, dash, tiles], or null (collectors gather, weapons fire)
 function reachOf(b) {
   const foe = aiOf[b.i];
-  if (HARVESTS[b.type]) return ['#f2c14e', [5, 5], CFG.collectorReach];
+  if (CFG.buildings[b.type].on) return ['#f2c14e', [5, 5], CFG.collectorReach];
   if ((b.type === 'port' || b.type === 'station') && !foe && onLine(b.i, b.type)) return ['#7fc8ff', [3, 5], CFG.joinReach];   // a new one inside joins its line
   if (b.type === 'mortar') return [foe ? 'rgba(255,122,107,0.9)' : '#f2c14e', [4, 5], CFG.weapons.shell.range];
   if (b.type === 'turret') return [foe ? 'rgba(255,122,107,0.9)' : '#f2c14e', [4, 5], turretRange(b)];
@@ -14610,12 +14599,10 @@ function iconFill() {
 // and Miner's camp. The last two are your 2 latest builds of anything else: something new takes the slot you
 // built from less recently, so the other one keeps its key. Empty, a slot opens the build menu.
 const SLOT_KEYS = ['1', '2', '3', '4', '5'];
-const FIXED_SLOTS = ['settlement', 'cabin', 'camp'];
-// which bar: the Moon's (MOON_FIXED) or home's, and what can go on each (nothing that can't be built on that world)
-const MOON_ONLY = { extractor: 'Only on the Moon', dock: 'Only on the Moon' };
-const fitsBar = (type, moon) => !!CFG.buildings[type] && !CFG.buildings[type].vehicle && !(moon ? NOT_ON_MOON[type] : MOON_ONLY[type]);
-const barOf = moon => moon ? { slots: game.moonBar, used: game.moonUsed, fixed: MOON_FIXED, moon }
-  : { slots: game.hotbar, used: game.barUsed, fixed: FIXED_SLOTS, moon };
+// which bar: the Moon's or home's, and what can go on each (nothing that can't be built on that world)
+const fitsBar = (type, moon) => !!CFG.buildings[type] && !CFG.buildings[type].vehicle && !forWorld(CFG.buildings[type].cantBuild, moon ? 'moon' : 'base');
+const barOf = moon => moon ? { slots: game.moonBar, used: game.moonUsed, fixed: BUILD_BAR.moon.fixed, moon }
+  : { slots: game.hotbar, used: game.barUsed, fixed: BUILD_BAR.base.fixed, moon };
 const shownBar = () => barOf(pricesOnMoon());
 // the E menu's tabs, each with the groups of buildings in it (an item's `group`: see items.js)
 const BUILD_TABS = [
@@ -14647,11 +14634,9 @@ function noteBuilt(type, i = -1) {
 }
 // a build card's picture: the Moon one while the bar shows Moon prices (see MOON_CARD), and why a card is no use up there
 // phones: the bar's slots are narrow, so each shows a short name under its icon (PC shows the full one)
-const BAR_SHORT = { cabin: 'Logger', camp: 'Miner', rig: 'Mining rig', solar: 'Solar', burner: 'Burner', nuclear: 'Nuclear', fusion: 'Fusion',
-  turret: 'Turret', airdef: 'Air def.', silo: 'Missile', nuke: 'Nuke silo', extractor: 'Helium-3', pad: 'Launch pad' };
-const barShort = type => BAR_SHORT[type] || CFG.buildings[type].name;
+const barShort = type => CFG.buildings[type].short || CFG.buildings[type].name;
 const cardIcon = (type, moon) => moon && MOON_CARD[type] && SVG[MOON_CARD[type]] || SVG[type];
-const offMoon = (type, moon) => moon && NOT_ON_MOON[type];
+const offMoon = (type, moon) => moon && forWorld(CFG.buildings[type].cantBuild, 'moon');   // the card stays, dimmed, saying why
 function renderBuildBar() {
   const wrap = $('build'), moon = pricesOnMoon();
   wrap.innerHTML = '';
@@ -15730,7 +15715,7 @@ function updateHoverTip() {
     } else if (building[t.i]) {
       const hb = buildingAt(t.i);
       info += ` · ${CFG.buildings[hb.type].name}`;
-      if (HARVESTS[hb.type] && hb.work) info += ` · works ${DEP_TYPES.filter(k => hb.work[k]).map(k => `${hb.work[k]} ${k} tiles`).join(', ') || 'nothing in reach'}`;
+      if (CFG.buildings[hb.type].on && hb.work) info += ` · works ${DEP_TYPES.filter(k => hb.work[k]).map(k => `${hb.work[k]} ${k} tiles`).join(', ') || 'nothing in reach'}`;
       const hc = owner[t.i] ? countryAt(t.i) : null;
       if (hb.type === 'drill' && hc) {
         const net = pipeNetOf(t.i), rate = drillRate(t.i);
@@ -15845,7 +15830,7 @@ function updateHoverTip() {
     if (type === 'burner') html += `<div class="d">Burns up to ${CFG.power.burnerWood} wood/s, only as much as is needed</div>`;
     if (type === 'fusion') html += `<div class="d">Burns up to ${CFG.power.fusionHelium} helium-3/s, only as much as is needed${TC ? ` · ${TC.short} has ${fmtNum(TC.res.helium || 0)} helium-3` : ''}</div>`;
     if (type === 'nuclear') html += `<div class="d">Burns up to ${CFG.power.nukeUranium} uranium/s, only as much as is needed${TC ? ` · ${TC.short} has ${fmtNum(TC.res.uranium || 0)} uranium` : ''}.${onMoon(t.i) ? '' : ' Must be on the coast.'}</div>`;
-  } else if (type === 'rig' || bdef.on) {
+  } else if (bdef.on) {
     const R = CFG.collectorReach, rate = w => DEP_TYPES.filter(k => w[k]).map(k => `${(w[k] * CFG.prodPerTile[k] * (POWERED(type) ? CFG.power.rigMult : 1)).toFixed(type === 'extractor' ? 2 : 1)} ${DEP_RES[k]}/s`).join(' · ');
     if (type === 'rig' && !onMoon(t.i) && building[t.i]) {
       const old = buildingAt(t.i);
@@ -15853,10 +15838,9 @@ function updateHoverTip() {
       html += `<div class="d">Uses ${bdef.use} MW and frees the workers; no power, no output</div>`;
     } else {
       const g = owner[t.i] ? harvestGain(t.i, type) : { fresh: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }, shared: 0 }, n = tilesWorked(g.fresh);
-      const on = bdef.on || rigOn(t.i);
-      html += `<div class="${n ? 'g' : 'r'}">${n ? `+${rate(g.fresh)} from ${n} tiles in reach` : `No ${on.join(' or ')} to work within ${R} tiles`}</div>`;
+      html += `<div class="${n ? 'g' : 'r'}">${n ? `+${rate(g.fresh)} from ${n} tiles in reach` : `No ${bdef.on.join(' or ')} to work within ${R} tiles`}</div>`;
       if (g.shared) html += `<div class="d">${g.shared} more tiles here are already worked by another collector</div>`;
-      html += `<div class="d">Works ${on.join(' and ')} within ${R} tiles · ${bdef.workers ? `employs ${bdef.workers} people` : `uses ${bdef.use} MW; no power, no output`}</div>`;
+      html += `<div class="d">Works ${bdef.on.join(' and ')} within ${R} tiles · ${bdef.workers ? `employs ${bdef.workers} people` : `uses ${bdef.use} MW; no power, no output`}</div>`;
     }
   } else if (bdef.gun) {
     const T = CFG.turret, L0 = T.levels[0];
@@ -16479,7 +16463,7 @@ function drawMushroom(f, z) {
 // placing a cabin, camp or rig: every resource tile of yours on screen, grey where a collector already works it and
 // glowing yellow where nothing does yet, with the reach of the ones you have. Shown without hovering (phones too).
 function drawWorkedTiles(type, z) {
-  const kinds = HARVESTS[type];
+  const kinds = CFG.buildings[type].on;
   if (!kinds || z < 4) return;
   for (const V of viewRanges()) drawWorkedRange(type, kinds, z, V);
 }
@@ -16493,7 +16477,7 @@ function drawWorkedRange(type, kinds, z, { x0, y0, x1, y1 }) {
     if (isHarvested(t) && type !== 'rig') { ctx.fillStyle = 'rgba(40,46,56,0.35)'; ctx.fillRect(sx, sy, z, z); }
     else { ctx.strokeStyle = `rgba(255,214,90,${pulse})`; ctx.strokeRect(sx + 1, sy + 1, z - 2, z - 2); }
   }
-  const mine = game.buildings.filter(b => owner[b.i] === ME + 1 && HARVESTS[b.type] && HARVESTS[b.type].some(k => kinds.includes(k)));
+  const mine = game.buildings.filter(b => owner[b.i] === ME + 1 && CFG.buildings[b.type].on && CFG.buildings[b.type].on.some(k => kinds.includes(k)));
   if (mine.length) unionRings(mine.map(b => ringAt(b.i, CFG.collectorReach, z)), { color: 'rgba(255,255,255,0.45)', dash: [3, 6] });
 }
 // placing a star dock: the whole patch it needs, each tile green if it's clear ground of yours, red if not
@@ -16534,7 +16518,7 @@ function drawBuildPreview(z) {
   const ok = !canBuild(t.i, type) && !missingFor(totalCost(type, plan, t.i), countryAt(t.i) || activeCountry());
   if (plan && plan.path) strokeRoute(plan.path, type === 'station' ? 'rail' : 'sea', z, true);
   if (type === 'settlement') drawReachPreview(t.i, z);
-  if (HARVESTS[type]) drawHarvestPreview(t.i, type, z);
+  if (CFG.buildings[type].on) drawHarvestPreview(t.i, type, z);
   if (type === 'port' || type === 'station')     // the join rings of your ports (stations) on a line nearby: one built inside adds a ship (train) to it
     for (const i of type === 'port' ? game.ports : game.stations)
       if (isMine(i) && Math.abs(i % W - t.x) < 40 && Math.abs(((i / W) | 0) - t.y) < 40 && onLine(i, type)) reachRing(i, '#7fc8ff', z, [3, 5], CFG.joinReach);
