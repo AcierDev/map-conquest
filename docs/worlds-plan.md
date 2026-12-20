@@ -79,7 +79,7 @@ Everything is in `prototype/game.js` unless another file is named. "Sheet" means
 
 - `pickWeapon` keeps ordinary weapons on one world. `fireIntoSpace`, `spaceWhy`, `spaceShot`, `shotHitsMoon`, `shotLands` and `shotHitsBody` handle fusion shots between worlds and when the target is in view. The range rings have their own Moon case.
 - `boilSea` skips the Moon.
-- **These never ask which world they are on:** `blastTiles` (used by `explodeOnce` and `truceInBlast`), `scarLand`, `tryIntercept`, `yourMortars`, `gunStep` and `frontNear`, `underGuns`, `crowdingCity`, `joinReach`.
+- **These never ask which world they are on:** `blastTiles` (used by `explodeOnce` and `truceInBlast`), `scarLand`, `tryIntercept`, `yourMortars`, `gunStep` and `frontNear`, `underGuns`, `crowdingCity`. (The rail and port joining rule, `CFG.joinReach`, only looks inside one country, so it is safe.)
 - Measured in seed 7: home's southernmost land is stored 15 tiles from the Moon's north. A nuclear bomb (radius 16) there covers up to 138 Moon tiles. A fusion blast (radius 90) near there scarred 6,300 and cut into ore. By the same code it works in reverse.
 
 ### Warship (code)
@@ -282,9 +282,9 @@ With Moon art and existing ores this is a small job. Art and a new reward are mo
 | Phones slow down | Use the free space; draw only worlds on screen; measure on a real phone at steps 7 and 9 |
 | Names used by the catalog or `mp.js` are missed | Search every file, not just `game.js`; test with two screens |
 | Lots of work, then an empty planet nobody visits | Settle decision 3 before step 10 |
-| Step 3 touches combat | It only removes effects across worlds. Test blasts, air defence, mortars and rail joins on each world |
+| Step 3 touches combat | It only removes effects across worlds. Test blasts, air defence, mortars and turrets on each world |
 
-Not checked in this study: real phones, two screens together, flying a rocket from a Moon pad, and air defence, mortars or rail acting across worlds (read in the code, not tried).
+Not checked in this study: real phones, two screens together, flying a rocket from a Moon pad, and air defence, mortars or turrets acting across worlds (read in the code, not tried).
 
 ## 7. Decisions for the owner
 
