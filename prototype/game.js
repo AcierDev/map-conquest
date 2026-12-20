@@ -15087,8 +15087,8 @@ const tipSeen = new Set(tipStore.seen || []);      // building tips closed
 const tipDone = new Set(tipStore.early || []);     // first-game tips done
 // someone who got through the old starting tips already knows the basics
 if (!tipStore.early && tipStore.prog && tipStore.prog.step >= 4) for (const id of ['land', 'grow', 'regrow', 'goods', 'wood', 'stone', 'house', 'grew']) tipDone.add(id);
-// touch screens: every new game starts the tips over from Tip 1 (× hides them for that game only); a resumed save carries on
-if (TOUCH && !RESUME && !ARENA) { tipDone.clear(); tipSeen.clear(); tipStore.off = false; saveTips(); }
+// every new game starts the tips over from Tip 1 (× hides them for that game only); a resumed save carries on
+if (!RESUME && !ARENA) { tipDone.clear(); tipSeen.clear(); tipStore.off = false; saveTips(); }
 const newPlayer = !tipDone.has('land') && !tipStore.off;
 function saveTips() {
   tipStore.seen = [...tipSeen]; tipStore.early = [...tipDone]; delete tipStore.prog;
@@ -15270,7 +15270,7 @@ function updateTips() {
         <div class="tip-d">${tip.text}</div>
         <div class="tip-btns">${tipButton(tip)}</div>
       </div>
-      <button class="tip-x" title="${say('Hide tips (bring them back under Build menu → Tips)', 'Hide tips for this game (bring them back under Menu → Tips)')}">×</button>`;
+      <button class="tip-x" title="Hide tips for this game (bring them back under ${say('Build menu', 'Menu')} → Tips)">×</button>`;
   box.dataset.key = tip.key;
 }
 // ---------- phones: the opening's "tap here" ring on the map (screen only: it never touches the game) ----------
@@ -15397,7 +15397,7 @@ function closeTip(all) {
   const key = $('tip').dataset.key || '';
   if (all) {
     tipStore.off = true; saveTips();
-    toast(say(`Tips hidden. Bring them back any time: Build menu → Tips.`, `Tips hidden for this game: a new game starts them again. Bring them back now: Menu → Tips.`), { good: true });
+    toast(`Tips hidden for this game: a new game starts them again. Bring them back now: ${say('Build menu', 'Menu')} → Tips.`, { good: true });
   } else if (key[0] === 'e' || key[0] === 'v') { tipDone.add(key.slice(1)); saveTips(); }
   else if (key[0] === 'b') { tipSeen.add(key.slice(1)); saveTips(); }
   tips.shown = null; updateTips(); renderTipsButton();
