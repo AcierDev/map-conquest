@@ -1,7 +1,7 @@
 'use strict';
 /*
  * The sky: stars, the Sun, and the planets and moons that nobody can land on yet.
- * Vulcan, Aries, Zeus, Poseidon, their moons and the planet made from the map's seed: where they are, how they are
+ * Vulcan, Zeus, Poseidon, their moons and the planet made from the map's seed: where they are, how they are
  * painted, and locking the camera onto one (LOCKABLE). The worlds you can stand on are in worlds.js.
  */
 
@@ -349,7 +349,7 @@ function drawSun(z) {
 }
 
 // ======================================================================
-// the wider solar system: Aries, Zeus, Poseidon and their moons.
+// the wider solar system: Zeus, Poseidon and their moons.
 // Every body here shares one recipe: an orbit around a parent, a spin, a seeded texture,
 // sunlight from the real sun, an optional glow layer (lava), optional rings, hover + lock-on.
 // ======================================================================
@@ -415,67 +415,6 @@ function paintBody(b, fn, limbK = 0.25) {
     b.glow = document.createElement('canvas'); b.glow.width = b.glow.height = S;
     b.glow.getContext('2d').putImageData(gimg, 0, 0);
   }
-}
-
-// ---------- Aries: the red planet ----------
-function paintAries(b) {
-  const S = b.size, c0 = S / 2, R = b.texR, rnd = mulberry32(SEED + 6161), s = SEED + 1600;
-  // one giant shield volcano and a few smaller ones
-  const vol = [{ x: c0 + (rnd() - 0.5) * R * 0.9, y: c0 + (rnd() - 0.5) * R * 0.5, r: R * 0.17 }];
-  for (let k = 0; k < 3; k++) vol.push({ x: c0 + (rnd() - 0.5) * R * 1.1, y: c0 + (rnd() - 0.5) * R * 0.9, r: R * (0.05 + rnd() * 0.04) });
-  // a huge canyon rift
-  const ca = (rnd() - 0.5) * 0.6, dir = [Math.cos(ca), Math.sin(ca)], perp = [-dir[1], dir[0]];
-  const p0 = [c0 + (rnd() - 0.5) * R * 0.3, c0 + (rnd() - 0.2) * R * 0.35], half = R * 0.6, cw0 = R * 0.045;
-  const hgt = new Float32Array(S * S), zone = new Uint8Array(S * S);   // zone: 1 canyon, 2 volcano, 3 caldera
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const i = y * S + x;
-    if (Math.hypot(x + 0.5 - c0, y + 0.5 - c0) > R) continue;
-    let h = fbm(x / 26, y / 26, s, 5) * 0.55;
-    for (const v of vol) {
-      const dd = Math.hypot(x - v.x, y - v.y) / v.r;
-      if (dd < 1.6) {
-        h += 0.7 * Math.pow(1 - dd / 1.6, 1.4) * (v.r / (R * 0.17));
-        if (dd < 1.05) zone[i] = 2;
-        if (dd < 0.14) { zone[i] = 3; h -= 0.12; }
-      }
-    }
-    const qx = x - p0[0], qy = y - p0[1], along = qx * dir[0] + qy * dir[1];
-    const across = qx * perp[0] + qy * perp[1] + (fbm(along / 14, 3.3, s + 4, 2) - 0.5) * R * 0.08;
-    if (Math.abs(along) < half) {
-      const w = cw0 * (1 - Math.pow(along / half, 2) * 0.7);
-      if (Math.abs(across) < w) { h -= 0.28 * (1 - Math.abs(across) / w); zone[i] = 1; }
-    }
-    hgt[i] = h;
-  }
-  for (let k = 0; k < 70; k++) {                       // craters
-    const a = rnd() * Math.PI * 2, dist = Math.sqrt(rnd()) * R * 0.95;
-    const cx = c0 + Math.cos(a) * dist, cy = c0 + Math.sin(a) * dist, cr = 1.5 + Math.pow(rnd(), 4) * 14, dep = 0.03 + 0.008 * cr;
-    for (let y = Math.max(0, (cy - cr * 1.4) | 0); y <= Math.min(S - 1, (cy + cr * 1.4) | 0); y++)
-      for (let x = Math.max(0, (cx - cr * 1.4) | 0); x <= Math.min(S - 1, (cx + cr * 1.4) | 0); x++) {
-        const i = y * S + x;
-        if (zone[i] >= 2) continue;
-        const dd = Math.hypot(x - cx, y - cy) / cr;
-        if (dd < 1) hgt[i] -= dep * (1 - dd * dd);
-        else if (dd < 1.35) hgt[i] += dep * 0.4 * (1 - Math.abs(dd - 1.1) / 0.25);
-      }
-  }
-  paintBody(b, (x, y, u, v, out, i) => {
-    const h = hgt[i], z = zone[i];
-    const ha = (x > 1 && y > 1) ? hgt[i - 2 * S - 2] : h, hb = (x < S - 2 && y < S - 2) ? hgt[i + 2 * S + 2] : h;
-    const shade = clamp(1 + (ha - hb) * 2.8, 0.6, 1.4);
-    const fine = fbm(x / 4, y / 4, s + 9, 2), dark = fbm(x / 48, y / 48, s + 2, 4);
-    const cap = Math.abs(v) > 0.83 + (fbm(x / 10, y / 10, s + 3, 2) - 0.5) * 0.14;
-    let col, bio;
-    if (cap) { col = mix([244, 240, 236], [222, 200, 186], fine * 0.6); bio = 2; }
-    else if (z === 3) { col = [96, 54, 42]; bio = 4; }
-    else if (z === 2) { col = mix([186, 104, 70], [160, 88, 60], fine); bio = 4; }
-    else if (z === 1) { col = mix([126, 64, 46], [96, 50, 38], fine); bio = 3; }
-    else if (dark > 0.6) { col = mix([108, 62, 46], [86, 50, 40], fine); bio = 1; }
-    else if (h > 0.33) { col = mix([214, 140, 94], [196, 122, 80], fine); bio = 5; }
-    else { col = mix([202, 110, 66], [176, 90, 56], fine); bio = 0; }
-    if (!cap) col = [col[0] * shade, col[1] * shade, col[2] * shade];
-    out[0] = col[0]; out[1] = col[1]; out[2] = col[2]; out[3] = bio;
-  });
 }
 
 // ---------- gas giants: banded clouds, a great storm, white ovals ----------
@@ -595,11 +534,6 @@ function paintAmphitrite(b) {            // blue-white ice plates over a frozen 
 // ---------- the bodies themselves ----------
 {
   const P = CFG.planets;
-  makeBody({ id: 'aries', name: 'Aries', parent: 'sun', r: DISK.R * P.aries.size, tex: 2,
-    orbit: SUN.dist * P.aries.orbit, period: kepler(P.aries.orbit), spin: P.aries.spin, seedOff: 21,
-    halo: '232,120,80', dot: '#d0704a', label: '#ffb595', ring: '230,130,90', key: 'r', frame: 'rotating',
-    biomes: ['Rust plains', 'Dark basalt', 'Polar ice', 'Canyon', 'Volcano', 'Cratered highlands'],
-    blurb: 'the red planet', paint: paintAries });
   makeBody({ id: 'zeus', name: 'Zeus', parent: 'sun', r: DISK.R * P.zeus.size, tex: 12,
     orbit: SUN.dist * P.zeus.orbit, period: kepler(P.zeus.orbit), spin: P.zeus.spin, seedOff: 31,
     halo: '235,200,150', dot: '#d9b98c', label: '#f3d9b0', ring: '235,200,150', key: 'z', frame: 'translate',
@@ -865,7 +799,7 @@ const GEN_MOON_IDS = [];
     world.followZoom = () => Math.min(cw, ch - 200) / (2 * reach);
   }
 }
-const DRAW_ORDER = ['aries', 'zeus', 'hephaestus', 'athena', 'hermes', 'poseidon', 'amphitrite', 'triton', 'seedworld', ...GEN_MOON_IDS];
+const DRAW_ORDER = ['zeus', 'hephaestus', 'athena', 'hermes', 'poseidon', 'amphitrite', 'triton', 'seedworld', ...GEN_MOON_IDS];
 
 function drawBodyGeneric(b, z) {
   const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
@@ -944,7 +878,7 @@ const LOCKABLE = [
   ...AWAY.map(w => ({ id: w.key, name: w.the, short: w.name, frame: 'rotating', r: () => w.r, pos: () => { const P = placeAt(w, game.time); return [P.x, P.y, P.a]; },
     visible: z => w.orbitR * z >= 12,
     info: (wx, wy) => { const g = groundUnder(w, wx, wy); return `${Cap(w.the)}${g ? ' · ' + g : ''} · orbits ${w.round ? w.round.the : 'the Sun'} every ${Math.round(w.period / 60)} min`; } })),
-  ...['hephaestus', 'athena', 'hermes', 'amphitrite', 'triton', ...GEN_MOON_IDS, 'aries', 'zeus', 'poseidon', 'seedworld'].map(id => {
+  ...['hephaestus', 'athena', 'hermes', 'amphitrite', 'triton', ...GEN_MOON_IDS, 'zeus', 'poseidon', 'seedworld'].map(id => {
     const b = BODY[id];
     return { id, name: b.name, short: b.name, key: b.key, frame: b.frame, r: () => b.r, pos: () => genericPos(b), zoom: b.followZoom,
       visible: z => b.parent === 'sun' || b.orbit * z >= 12,

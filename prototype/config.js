@@ -75,7 +75,7 @@ const CFG = {
   // with more than they want to the ones down the line that are short (see loadAt).
   supply: { base: { wood: 100, stone: 100, iron: 30, uranium: 0, helium: 0 }, keep: 0.3, ice: { wood: 0, stone: 200, iron: 250, uranium: 0, helium: 0 },
            nuke: 40,   // uranium a country with a nuclear plant keeps in stock (on top of the rest), so ships bring it in
-           fusion: 10, // helium-3 a country with a fusion plant keeps in stock, so the shuttles bring it down from the Moon
+           fusion: 10, // helium-3 a country with a fusion plant keeps in stock, so the shuttles bring it home from the Moon and Aries
   // People too: every country wants a crew of `crew` free people (on top of its workers) to claim land and build
   // with, an ice colony `iceCrew` (ice is costly to claim and holds almost nobody). Trains and ships bring people
   // from countries with more than their crew to the ones short of theirs, hop by hop like goods. A crew never
@@ -279,7 +279,6 @@ const CFG = {
   // the outer planets (size = x your world's radius, orbit = x your world's distance from the sun,
   // spin = seconds per turn). Years follow Kepler's law: farther out = slower.
   planets: {
-    aries:    { size: 0.53, orbit: 1.5, spin: 120 },   // the red planet
     zeus:     { size: 5.0,  orbit: 3.2, spin: 40 },    // banded gas giant with 3 moons
     poseidon: { size: 3.8,  orbit: 5.0, spin: 50 },    // blue ringed gas giant with 2 moons
     seedWorld: { orbit: 7.5 },                          // the far planet, generated from the map seed

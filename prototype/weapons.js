@@ -102,6 +102,7 @@ function spaceWeapon(tx, ty, kind, goal) {
   const inR = all.filter(o => o.p.d1 <= o.Wp.range).sort((p, q) => p.p.d1 - q.p.d1);
   return { all, inR, ready: preferStocked(inR.filter(o => (o.b.ready || 0) <= game.time)) };
 }
+const tooFar = w => `${Cap(w.the)} is too far off: no missile from Earth gets there. A silo on ${w.the} can fire at it`;
 function spaceWhy(kind) {
   const name = CFG.buildings[AIMED[kind]].name.toLowerCase(), mine = silosOf(kind).filter(b => worldOf(b.i) === HOME);
   if (!mine.length) return `Build a ${name} on Earth first`;
@@ -112,6 +113,7 @@ function spaceWhy(kind) {
 function fireIntoSpace(tx, ty, kind, goal) {
   if (!AIMED[kind]) return;
   const gw = goal && awayAt(goal[0], goal[1]);
+  if (gw && farWorld(gw)) return toast(tooFar(gw));
   if (goal ? !gw : Math.hypot(tx - DISK.cx, ty - DISK.cy) <= DISK.R) return;
   const r = spaceWeapon(tx, ty, kind, goal);
   if (!r.inR.length) return toast(spaceWhy(kind));
@@ -183,7 +185,7 @@ function spaceHit(m, ax, ay, len, dt = 0) {
     } else near(f.x, f.y, reach + 1, (x, y) => shotHitsFlight(m, f, x, y));
   }
   const to = m.goal && worldXY(m.goal[0], m.goal[1]);
-  for (const w of AWAY) if (w !== to) { const M = placeAt(w, game.time); near(M.x, M.y, w.r, (x, y) => shotHitsWorld(m, x, y, w, M)); }
+  for (const w of AWAY) if (w !== to) { const M = placeAt(w, game.time); near(M.x, M.y, w.r, (x, y) => farWorld(w) ? shotHitsBody(m, x, y, w.the) : shotHitsWorld(m, x, y, w, M)); }
   for (const b of Object.values(BODY)) { const [bx, by] = genericPos(b); near(bx, by, b.r, (x, y) => shotHitsBody(m, x, y, b.name)); }
   { const [vx, vy] = vulcanPos(); near(vx, vy, VULCAN.r, (x, y) => shotHitsBody(m, x, y, 'Vulcan')); }
   { const [sx, sy] = sunPos(); near(sx, sy, SUN.r, (x, y) => shotHitsBody(m, x, y, 'the Sun', true)); }
@@ -285,6 +287,7 @@ const fireCmd = (A, kind) => A.sp ? { t: 'fire', x: Math.round(A.x * 10) / 10, y
 // can it fire there, and what to say (the Fire button's line, the mouse's card)
 function spaceState(T, kind) {
   const nuke = kind === 'nuke', word = nuke ? 'Nuke' : 'Fire', what = nuke ? 'a nuclear bomb' : 'a missile';
+  if (T.goal && farWorld(T.A.w)) return { c: T.A, space: T.A, T, r: { all: [], inR: [], ready: null }, ok: false, inR: false, msg: tooFar(T.A.w), btn: 'Too far' };
   const r = spaceWeapon(T.tx, T.ty, kind, T.goal), base = { c: T.A, space: T.A, T, r };
   if (!r.inR.length) return { ...base, ok: false, inR: false, msg: spaceWhy(kind), btn: 'No window' };
   if (T.goal) { const partner = truceInBlast(T.goal[0], T.goal[1], kind, 'p' + ME); if (partner) return { ...base, ok: false, inR: false, msg: `Truce with ${sideName(partner)}: break it first to attack`, btn: 'Truce' }; }

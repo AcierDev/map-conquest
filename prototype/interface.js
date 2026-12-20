@@ -338,7 +338,7 @@ function cardBuilding(b, ui) {
       hero('Makes', `${fmtNum(load * def.gen)} / ${fmtNum(def.gen)} MW`, 'p');
       bar(load, 'power');
       if (per <= (nuke ? 0.0001 : 0.001)) {
-        if ((c.res[fuel] || 0) < (fus ? 0.01 : nuke ? 0.05 : 1)) warn(fus ? 'Out of helium-3: shuttles bring it from the Moon' : `Out of ${fuel}: ${nuke ? 'mine some, or ship it in' : 'the fire is out'}`);
+        if ((c.res[fuel] || 0) < (fus ? 0.01 : nuke ? 0.05 : 1)) warn(fus ? `Out of helium-3: ${worldOf(b.i) === HOME ? 'shuttles bring it from the Moon or Aries' : 'mine it with a helium-3 extractor, or have a shuttle bring some'}` : `Out of ${fuel}: ${nuke ? 'mine some, or ship it in' : 'the fire is out'}`);
         else note('Idle: nothing needs its power right now');
       }
       break;
@@ -1022,7 +1022,7 @@ function msgCat(msg) {
   const m = msg.toLowerCase();
   if (/truce|at war|declared war|massing troops/.test(m)) return 'war';
   if (/nuclear|fusion|nuke|bomb|missile|laser|meltdown|blast/.test(m)) return 'weapons';
-  if (/rocket|station|warship|moon|orbit|expedition|shuttle|space/.test(m)) return 'space';
+  if (/rocket|station|warship|moon|aries|orbit|expedition|shuttle|space/.test(m)) return 'space';
   if (/attack|raid|pushing into|fallen|destroyed|ruins|wiped out|eliminated|defenders|took a |lost its|gone/.test(m)) return 'attack';
   if (/joined the world|left the world|welcome|is back/.test(m)) return 'players';
   if (/order|goods|supply|shipping|shipped|rail|on its way|lane/.test(m)) return 'trade';
@@ -1665,7 +1665,7 @@ function updateHud() {
       const cap = storeOf(C, 'helium'), f = cap ? clamp(u / cap, 0, 1) : 0;
       $('val-helium').style.whiteSpace = 'nowrap';
       setHudHTML($('val-helium'), `${u < 10 ? u.toFixed(2) : fmtNum(u)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(cap)}</span>
-        <div title="Helium-3: from the Moon's glittering deposits" style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
+        <div title="Helium-3: from glittering deposits on the Moon and Aries" style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
         <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : '#dfe6f5'};border-radius:2px"></div></div>`);
       const el = $('rate-helium');
       setHudText(el, `${rate < 0 ? '' : '+'}${rate.toFixed(3)}/s`);
@@ -1726,7 +1726,7 @@ function updateHud() {
     : cam.zoom > fitZoom() * 0.8 ? 'Map' : 'Orbit');
   setHudText($('people-lbl'), alive > 1 ? `PEOPLE · EMPIRE ${fmtNum(game.population)}` : 'PEOPLE');
   setHudText($('val-people'), `${fmtNum(C.people)} / ${fmtNum(C.cap)}`);
-  setHudTitle($('val-people'), `${C.short}'s ${C.pw.cities} ${C.pw.cities === 1 ? 'city houses' : 'cities house'} ${fmtNum(C.capBase)} without power, plus ${fmtNum(powPeople(C))} of up to ${fmtNum(C.pw.capReal)} more on power (${CFG.settlement.perMW} people per spare MW; a Moonopolis's life support takes far more). Keeps a crew of ${fmtNum(crewOf(C))}: trains and ships bring people when it's short.`);
+  setHudTitle($('val-people'), `${C.short}'s ${C.pw.cities} ${C.pw.cities === 1 ? 'city houses' : 'cities house'} ${fmtNum(C.capBase)} without power, plus ${fmtNum(powPeople(C))} of up to ${fmtNum(C.pw.capReal)} more on power (${CFG.settlement.perMW} people per spare MW; a great city's life support, on another world, takes far more). Keeps a crew of ${fmtNum(crewOf(C))}: trains and ships bring people when it's short.`);
   $('people-fill').style.width = (C.cap ? clamp(C.people / C.cap, 0, 1) * 100 : 0) + '%';
   updateOrders(C);
   setHudHTML($('people-rate'), (inc.people >= 1 ? `<span class="incoming">+${fmtNum(inc.people)} arriving</span> ` : '') + (C.growth > 0 ? `+${C.growth.toFixed(1)} / sec` : C.growth < 0 ? `<span style="color:var(--bad)"><span class="rlbl">Overcrowded: </span>${C.growth.toFixed(1)} / sec</span>` : (C.people > C.cap + 0.5 ? 'Crew on hand' : C.people >= C.cap - 0.5 ? 'Full' : '')) + (C.fireCap > 0 ? ` <span class="rfire" style="color:var(--bad)">Under fire</span>` : ''));
@@ -1781,7 +1781,7 @@ function updateHoverTip() {
       const st = spaceState(T, kind), o = st.o, cost = o ? Object.entries(shotCost(o.Wp, o.b.i)).map(([r, n]) => `${n} ${r}`).join(' · ') : '';
       setTooltip(tip, `<div class="t">${kind === 'nuke' ? 'Nuclear bomb' : 'Missile'} into space${st.ok ? ': click' : ''}</div>
         <div class="${st.ok ? 'g' : 'r'}">${st.msg}</div>
-        ${T.goal ? `<div class="d">It flies to where that spot of ${T.A.w.the} will be when it gets there</div>` : '<div class="d">It burns out past the rim, then coasts on in a straight line, hitting whatever it meets: the Moon, rockets, warships</div>'}
+        ${T.goal ? `<div class="d">It flies to where that spot of ${T.A.w.the} will be when it gets there</div>` : '<div class="d">It burns out past the rim, then coasts on in a straight line, hitting whatever it meets: a world, rockets, warships</div>'}
         ${o ? `<div class="d">Cost: ${cost}</div>` : ''}
         <div class="d">You can only fire through a launch window: the stretch of rim inside a silo's range</div>`);
       tip.classList.toggle('bad', !st.ok);

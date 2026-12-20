@@ -185,10 +185,10 @@ function flyStep(s, h, t, tx, ty, tl) {
     if (dx * dx + dy * dy > DISK.R * DISK.R && dx * s.vx + dy * s.vy > 0) s.over = 0;   // past the rim: in space
     return null;
   }
-  // out in space: every world pulls, and there's air just over your world's rim
+  // out in space: every world near yours pulls (NEAR), and there's air just over your world's rim
   const [gx, gy, r] = gravityAt(s.x, s.y);
   let ax = gx, ay = gy;
-  for (const o of AWAY) {
+  for (const o of NEAR) {
     const M = placeAt(o, t), mx = M.x - s.x, my = M.y - s.y, md = Math.max(1, Math.hypot(mx, my)), gm = pullOf(o) / (md * md);
     ax += mx / md * gm; ay += my / md * gm;
   }
@@ -201,7 +201,7 @@ function flyStep(s, h, t, tx, ty, tl) {
     s.over = FLY_HOME; s.h = F.entryH; s.vh = (dx * s.vx + dy * s.vy) / rr * F.entrySink;
     return null;
   }
-  for (const o of AWAY) {
+  for (const o of NEAR) {
     const M2 = placeAt(o, t + h), ex = s.x - M2.x, ey = s.y - M2.y;
     if (ex * ex + ey * ey >= (o.r - 0.75) ** 2) continue;               // else: over its ground
     const rvx = s.vx - M2.vx, rvy = s.vy - M2.vy, rd = Math.max(1e-6, Math.hypot(ex, ey));
@@ -338,7 +338,7 @@ function stepFlight(f, dt) {
   } else if (!inOrbit) f.orbit = false;
 }
 // the world a rocket out in space is close to, close enough that its pull bends the path
-const nearWorld = f => AWAY.find(w => { const M = placeAt(w, game.time); return Math.hypot(f.x - M.x, f.y - M.y) < w.r * 4; });
+const nearWorld = f => NEAR.find(w => { const M = placeAt(w, game.time); return Math.hypot(f.x - M.x, f.y - M.y) < w.r * 4; });
 function endFlight(f) {
   f.done = true;
   if (game.flying === f) game.flying = null;

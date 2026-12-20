@@ -17,7 +17,7 @@ window.CATALOG = {
    "id": "settlement",
    "name": "Settlement",
    "group": "Cities",
-   "about": "A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis: 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.",
+   "about": "A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (on Aries, an Aries Metropolis an Ariopolis): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.",
    "facts": [
     [
      "Unlocks at",
@@ -549,7 +549,7 @@ window.CATALOG = {
    "id": "drill",
    "name": "Ice drill",
    "group": "Mining",
-   "about": "Only on polar ice, or the Moon's ice. Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.",
+   "about": "Only on polar ice, or the ice of the Moon or Aries. Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.",
    "facts": [
     [
      "Unlocks at",
@@ -607,7 +607,7 @@ window.CATALOG = {
    "id": "extractor",
    "name": "Helium-3 extractor",
    "group": "Mining",
-   "about": "Build it on a helium-3 deposit (only on the Moon): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant's worth. No power, no output. Its tanks hold 150 helium-3.",
+   "about": "Build it on a helium-3 deposit (only on the Moon and Aries): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant's worth. No power, no output. Its tanks hold 150 helium-3.",
    "facts": [
     [
      "Unlocks at",
@@ -622,7 +622,7 @@ window.CATALOG = {
     ],
     [
      "At home",
-     "can't be built: only on the Moon"
+     "can't be built: only on the Moon and Aries"
     ],
     [
      "Uses",
@@ -667,6 +667,10 @@ window.CATALOG = {
     {
      "key": "WORLDS.moon.ores.helium",
      "value": "{ count: 4, size: [5, 9], on: { Basalt plains: 1, Highlands: 1 }, apart: 91, then: [{ upTo: 7, apart: 52 }, { upTo: 14, apart: 36.4 }] }"
+    },
+    {
+     "key": "WORLDS.aries.ores.helium",
+     "value": "{ count: 51, size: [5, 9], apart: 39, on: { Rust plains: 1, Dark basalt: 1, Cratered highlands: 1, Volcano: 1, Canyon: 1 } }"
     }
    ],
    "table": null,
@@ -692,6 +696,10 @@ window.CATALOG = {
     [
      "On the Moon",
      "can't be built: no air, no wood"
+    ],
+    [
+     "On Aries",
+     "can't be built: air too thin to burn wood"
     ],
     [
      "Makes",
@@ -782,7 +790,7 @@ window.CATALOG = {
    "id": "nuclear",
    "name": "Nuclear plant",
    "group": "Power",
-   "about": "Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on the Moon it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.",
+   "about": "Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on the Moon and Aries it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.",
    "facts": [
     [
      "Unlocks at",
@@ -858,7 +866,7 @@ window.CATALOG = {
    "id": "fusion",
    "name": "Fusion plant",
    "group": "Power",
-   "about": "Makes 24,000 MW from helium-3, ten nuclear plants' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Takes 100 helium-3 to light it: mine it first with a helium-3 extractor on a nuclear plant's power. Helium-3 comes from the Moon: shuttles bring it down.",
+   "about": "Makes 24,000 MW from helium-3, ten nuclear plants' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Takes 100 helium-3 to light it: mine it first with a helium-3 extractor on a nuclear plant's power. Helium-3 comes from the Moon and Aries: shuttles bring it home.",
    "facts": [
     [
      "Unlocks at",
@@ -1126,7 +1134,7 @@ window.CATALOG = {
    "id": "pad",
    "name": "Launch pad",
    "group": "Transport",
-   "about": "Has its own depot (100 stone, 150 iron; on the Moon 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad for its card: Fly the rocket, or pause the pad.",
+   "about": "Has its own depot (100 stone, 150 iron; on the Moon or Aries 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad for its card: Fly the rocket, or pause the pad.",
    "facts": [
     [
      "Unlocks at",
@@ -1649,6 +1657,10 @@ window.CATALOG = {
      "can't be built: only on the Moon"
     ],
     [
+     "On Aries",
+     "can't be built: only on the Moon"
+    ],
+    [
      "Uses",
      "4,000 MW"
     ],
@@ -1788,7 +1800,7 @@ window.CATALOG = {
     }
    ],
    "table": null,
-   "note": "On the Moon it is the crawler. Not in the build menu: it is launched from a station's card."
+   "note": "On the Moon and Aries it is the crawler. Not in the build menu: it is launched from a station's card."
   },
   {
    "id": "boat",
@@ -2938,7 +2950,7 @@ window.CATALOG = {
   },
   {
    "key": "planets",
-   "value": "{ aries: { size: 0.53, orbit: 1.5, spin: 120 }, zeus: { size: 5, orbit: 3.2, spin: 40 }, poseidon: { size: 3.8, orbit: 5, spin: 50 }, seedWorld: { orbit: 7.5 } }",
+   "value": "{ zeus: { size: 5, orbit: 3.2, spin: 40 }, poseidon: { size: 3.8, orbit: 5, spin: 50 }, seedWorld: { orbit: 7.5 } }",
    "about": "the outer planets (size = x your world's radius, orbit = x your world's distance from the sun, spin = seconds per turn). Years follow Kepler's law: farther out = slower."
   },
   {

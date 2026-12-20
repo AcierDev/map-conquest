@@ -69,7 +69,7 @@ const ITEMS = {
   // The one housing building: every person lives in one. Its levels, power, zones and storage: CFG.settlement.
   settlement: {
     name: 'Settlement', group: 'Housing', code: 1, color: '#de6d4c',
-    desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis: 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant\'s power, 24,000 MW.',
+    desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (on Aries, an Aries Metropolis an Ariopolis): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant\'s power, 24,000 MW.',
     howTo: 'Houses more people. Must be 10 tiles from your other cities.',
     unlock: 0, people: 20,
     cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } },   // no trees on the Moon, so no wood
@@ -137,7 +137,7 @@ const ITEMS = {
     pictures: { base: { card: 'truck', far: 'truck', turning: 'truck' }, moon: { card: 'moonTruck', turning: 'crawler' } },
     find: {
       draw: ['drawVehicle', 'drawAngled'], rules: ['launchVehicle', 'settleExpedition'], settings: ['drive.truck', 'truckSpeed', 'expeditionKit'],
-      note: 'On the Moon it is the crawler. Not in the build menu: it is launched from a station\'s card.',
+      note: 'On the Moon and Aries it is the crawler. Not in the build menu: it is launched from a station\'s card.',
     },
   },
   boat: {
@@ -158,8 +158,9 @@ const ITEMS = {
     desc: 'Burns wood for 8 MW of power, up to 0.25 wood/s. It only burns what your country needs.',
     howTo: 'Burns wood for power. Bigger cities need power to fill up.',
     unlock: 200, cost: { base: { wood: 50, stone: 50 } }, gen: 8, copyable: true,
-    cantBuild: { moon: 'No air, no wood' },
-    refusal: { moon: 'No wood burners on {world}: no trees, and no air to burn it in. Use solar or nuclear' },
+    cantBuild: { moon: 'No air, no wood', aries: 'Air too thin to burn wood' },
+    refusal: { moon: 'No wood burners on {world}: no trees, and no air to burn it in. Use solar or nuclear',
+      aries: 'No wood burners on {world}: no trees, and its air is too thin to burn wood. Use solar or nuclear' },
     pictures: { base: { card: 'burner', map: 'burner' } },
     find: { draw: ['drawBurnerSmoke'], rules: ['newPower'], settings: ['power.burnerWood'] },
   },
@@ -185,8 +186,8 @@ const ITEMS = {
   // = 776 MW to fill, so one plant powers 3 of them with a little to spare (fusion is the step up).
   nuclear: {
     name: 'Nuclear plant', short: 'Nuclear', group: 'Energy', code: 17, color: '#cfd6dc',
-    desc: 'Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on the Moon it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship\'s laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.',
-    howTo: 'Huge power from uranium. Goes on the coast, or anywhere on the Moon.',
+    desc: 'Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on the Moon and Aries it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship\'s laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.',
+    howTo: 'Huge power from uranium. Goes on the coast, or anywhere on the Moon or Aries.',
     unlock: 1500, cost: { base: { iron: 2000, uranium: 100 } }, gen: 2400, coast: true,
     pictures: { base: { card: 'nuclear', far: 'nuclear' }, moon: { card: 'moonNuclear' } },
     find: {
@@ -195,14 +196,14 @@ const ITEMS = {
       note: 'On the map it is painted by code, not from a PNG: change the paint functions. Steam, fans and glow are added live.',
     },
   },
-  // The step up from nuclear. A ring of three lasers holds a little sun burning helium-3, brought down from the Moon.
+  // The step up from nuclear. A ring of three lasers holds a little sun burning helium-3, mined on the Moon and Aries.
   // 24,000 MW (ten nuclear plants, about 30 Megalopolises) from 0.04 helium-3 a second, and it goes anywhere.
   // Building one takes 100 helium-3 to light it: about 18 minutes of an extractor on a full nuclear plant's power,
   // so a few solar panels can't start a fusion plant that then powers its own extractor (the Moon's ladder is nuclear first).
   fusion: {
     name: 'Fusion plant', short: 'Fusion', group: 'Energy', code: 20, color: '#ffb347',
-    desc: 'Makes 24,000 MW from helium-3, ten nuclear plants\' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Takes 100 helium-3 to light it: mine it first with a helium-3 extractor on a nuclear plant\'s power. Helium-3 comes from the Moon: shuttles bring it down.',
-    howTo: 'Vast power from the Moon\'s helium-3. Goes anywhere.',
+    desc: 'Makes 24,000 MW from helium-3, ten nuclear plants\' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Takes 100 helium-3 to light it: mine it first with a helium-3 extractor on a nuclear plant\'s power. Helium-3 comes from the Moon and Aries: shuttles bring it home.',
+    howTo: 'Vast power from helium-3, mined on the Moon and Aries. Goes anywhere.',
     unlock: 2000, landing: 'moon', cost: { base: { iron: 2000, helium: 100 } }, gen: 24000,
     pictures: { base: { card: 'fusion', far: 'fusion' }, moon: { card: 'moonFusion' } },
     find: {
@@ -292,32 +293,32 @@ const ITEMS = {
   // `fuel`: made a second on full power; `reach`: how far its pipe goes to a pad or another pipe.
   drill: {
     name: 'Ice drill', group: 'Resources', code: 15, color: '#7fb8d8',
-    desc: 'Only on polar ice, or the Moon\'s ice. Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.',
-    howTo: 'Goes on polar ice or Moon ice. Makes rocket fuel for a launch pad.',
+    desc: 'Only on polar ice, or the ice of the Moon or Aries. Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.',
+    howTo: 'Goes on ice: at the poles, on the Moon or on Aries. Makes rocket fuel for a launch pad.',
     unlock: 800, cost: { base: { stone: 20, iron: 25 } }, use: 100, fuel: 0.5, reach: 30,
     pictures: { base: { card: 'drill', map: 'drill' }, moon: { card: 'moonDrill' } },
     find: { draw: ['drawDrill', 'drawPipes'], rules: ['buildPipes', 'drillRate'] },
   },
-  // Helium-3: a few glittering deposits on the Moon, worked only by this, and only with a lot of power: the dust is
+  // Helium-3: a few glittering deposits on the Moon and on Aries, worked only by this, and only with a lot of power: the dust is
   // baked at furnace heat to drive the gas out, so one extractor takes a whole nuclear plant's output.
   extractor: {
     name: 'Helium-3 extractor', short: 'Helium-3', group: 'Resources', code: 19, color: '#d6dcea',
-    desc: 'Build it on a helium-3 deposit (only on the Moon): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant\'s worth. No power, no output. Its tanks hold 150 helium-3.',
-    howTo: 'Put it on the Moon\'s glittering helium-3 dust. Needs 2,400 MW: a whole nuclear plant.',
+    desc: 'Build it on a helium-3 deposit (only on the Moon and Aries): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant\'s worth. No power, no output. Its tanks hold 150 helium-3.',
+    howTo: 'Put it on glittering helium-3 dust, on the Moon or Aries. Needs 2,400 MW: a whole nuclear plant.',
     unlock: 1500, landing: 'moon', cost: { base: { stone: 200, iron: 150 } }, use: 2400,
     on: ['helium'], works: 'helium-3',
-    wrongSpot: { base: 'Helium-3 extractors go on the glittering helium-3 dust (on the Moon)' },
-    cantBuild: { base: 'Only on the Moon', moon: false },
+    wrongSpot: { base: 'Helium-3 extractors go on the glittering helium-3 dust (on the Moon and Aries)' },
+    cantBuild: { base: 'Only on the Moon and Aries', moon: false },
     store: { base: { helium: 150 } },   // its tanks: room to save up the 100 helium-3 a fusion plant takes (a Moon base stores only ~20)
     pictures: { base: { card: 'extractor', map: 'extractor' } }, size: 2.4,   // a big plant: its picture is 64x64
-    find: { draw: ['drawKiln'], rules: ['recomputeHarvest', 'effortOf'], settings: ['prodPerTile', 'WORLDS.moon.ores.helium'] },
+    find: { draw: ['drawKiln'], rules: ['recomputeHarvest', 'effortOf'], settings: ['prodPerTile', 'WORLDS.moon.ores.helium', 'WORLDS.aries.ores.helium'] },
   },
   pad: {
     name: 'Launch pad', group: 'Transport', code: 16, color: '#c9ced3',
-    desc: 'Has its own depot (100 stone, 150 iron; on the Moon 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad for its card: Fly the rocket, or pause the pad.',
+    desc: 'Has its own depot (100 stone, 150 iron; on the Moon or Aries 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad for its card: Fly the rocket, or pause the pad.',
     howTo: 'Builds rockets. Ice drills fuel them.',
     unlock: 800, cost: { base: { stone: 80, iron: 60 } },
-    store: { base: { stone: 100, iron: 150 }, moon: { stone: 500, iron: 2500, uranium: 150 } },   // a big depot on the Moon, for the shuttles' loads
+    store: { base: { stone: 100, iron: 150 }, moon: { stone: 500, iron: 2500, uranium: 150 } },   // a big depot on another world, for the shuttles' loads
     pictures: { base: { card: 'pad', map: 'padDeck', far: 'pad' } }, size: 1.7,
     find: {
       draw: ['drawRockets'], rules: ['stepRockets', 'launchRocket'], settings: ['rocket.iron', 'rocket.ironReserve', 'rocket.tank'],
@@ -332,7 +333,7 @@ const ITEMS = {
     desc: 'The late-game goal. Only on the Moon, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (short of any of it, it goes on more slowly, using what comes in). As soon as it\'s built the dock fills the warship\'s tank with helium-3: the only place a warship can refuel. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.',
     howTo: () => `The late-game goal: builds fusion warships. Only on the Moon, once you have a fusion plant, on a clear patch of your land ${2 * DOCK_SPAN.w + 1} tiles across and ${2 * DOCK_SPAN.h + 1} deep.`,
     unlock: 5000, landing: 'moon', peak: 5000, cost: { base: { stone: 2500, iron: 2400, uranium: 100, helium: 100 } }, use: 4000,
-    cantBuild: { base: 'Only on the Moon', moon: false },
+    cantBuild: { base: 'Only on the Moon', moon: false, aries: 'Only on the Moon' },
     store: { base: { stone: 3000, iron: 6000, uranium: 300, helium: 300 } },
     pictures: { base: { card: 'dock', far: 'dock' } }, size: 4,
     find: {

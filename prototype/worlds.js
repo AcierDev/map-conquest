@@ -79,6 +79,11 @@ for (const k in WORLD) WORLD_N[WORLD[k].num] = WORLD[k];
 // how hard a world pulls a rocket in space: this / distance squared
 function pullOf(w) { return w.sheet.sky.around ? w.flight.g * w.r * w.r : CFG.rocket.flight.mu; }
 
+// FAR worlds go round the sun, not your world: too far to fly to by hand. A rocket cruises there by itself (cruise.js), and no
+// missile from home reaches them. NEAR ones pull on a rocket in space, and it can fly onto them.
+const farWorld = w => w !== HOME && w.round !== HOME;
+const NEAR = AWAY.filter(w => !farWorld(w));
+
 // Which world is tile i on? (No tile, i = -1: home.) The squares leave gaps between them, where there is nothing: `GAP`,
 // which is like home but is no world's. (The few empty rows just under your world count as its own.)
 const GAP = Object.create(HOME), HOME_END = Math.min(...AWAY.map(w => w.y0)) * W;
@@ -292,7 +297,7 @@ function drawAway(w, z) {
   if (w.orbitR * z < 6) return;   // from far out it would just sit on top of what it circles
   const F = frameOf(w), [sx, sy] = toScreen(F.x, F.y), rr = w.r * z, glow = w.look.glow.join(',');
   // faint orbit line when zoomed out
-  if (z < 1.6) {
+  if (z < 1.6 && w.orbitR * z < 60000) {   // (closer in than that, a far world's circle is a straight line)
     const P = w.round && w.round !== HOME ? frameOf(w.round) : null, [cx, cy] = toScreen(...(P ? [P.x, P.y] : w.round ? [DISK.cx, DISK.cy] : sunPos()));
     ctx.setLineDash([3, 10]); ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(${w.look.orbit.join(',')},0.2)`;
     ctx.beginPath(); ctx.arc(cx, cy, w.orbitR * z, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);

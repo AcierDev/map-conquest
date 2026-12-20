@@ -122,7 +122,7 @@ function state(DRAWN) {
   for (const k in R.vars) out[k] = text(R.vars[k]);
   return out;
 }
-// What lies in the ground, your world's and the Moon's apart: what generation laid down, less what blasts have burned since.
+// What lies in the ground, each world's apart: what generation laid down, less what blasts have burned since.
 // Counts a person can read, and fingerprints (by place within that world, so moving a world about the grid changes nothing).
 function ground() {
   const f32 = new Float32Array(1), bits = new Int32Array(f32.buffer), KINDS = ['ocean', 'grass', 'desert', 'mountain', 'ice', 'wall', 'void'];
@@ -151,11 +151,12 @@ function ground() {
     for (const k in part) out['part: ' + k] = part[k];
     return out;
   };
-  const M = WORLD.moon;
+  const M = WORLD.moon, A = WORLD.aries;
   return { home: world(0, 0, W, M.y0, 0, M.dep0, [['coasts', oceanDist], ['landmasses', landmass], ['sea and mountain levels', [seaLevel, mtnLevel, maxElev]], ['starting place', [spawn.x, spawn.y]]]),
-    Moon: world(M.x0, M.y0, M.size, M.size, M.dep0, M.dep1, [['plains and highlands', M.biome], ['craters', M.hgt]]) };
+    Moon: world(M.x0, M.y0, M.size, M.size, M.dep0, M.dep1, [['plains and highlands', M.biome], ['craters', M.hgt]]),
+    Aries: world(A.x0, A.y0, A.size, A.size, A.dep0, A.dep1, [['kinds of ground', A.biome], ['heights', A.hgt]]) };
 }
-const PLACE = { home: 'home', Moon: 'Moon' };
+const PLACE = { home: 'home', Moon: 'Moon', Aries: 'Aries' };
 const groundOf = w => {                                  // {'Moon helium-3 deposits': 7, 'part: Moon terrain': 123...}
   const out = {}, g = w.call(ground);
   for (const p in PLACE) for (const k in g[p]) out[k.startsWith('part: ') ? `part: ${PLACE[p]} ${k.slice(6)}` : `${PLACE[p]} ${k}`] = g[p][k];
@@ -292,7 +293,7 @@ function planets() {
   for (const t of [0, 1000]) {
     game.time = t;
     for (const id in BODY) if (BODY[id].parent && BODY[id].orbit) out[`${id} at ${t} s`] = genericPos(BODY[id]).map(v => v.toFixed(3)).join(' ');
-    const m = placeAt(MOON, t); out[`the Moon at ${t} s`] = [m.x, m.y].map(v => v.toFixed(3)).join(' ');
+    for (const w of AWAY) { const m = placeAt(w, t); out[`${w.the} at ${t} s`] = [m.x, m.y].map(v => v.toFixed(3)).join(' '); }
   }
   game.time = was;
   return out;
@@ -306,6 +307,7 @@ async function newWorlds() {
     if (seed === 42) {                                  // a bomb's crater in the middle of each world: what it burns, and that the other stays whole
       points.push({ after: 'finding the planets', ground: w.call(planets) });
       w.run('falloutLand(MOON.gx, MOON.gy, 12)'); points.push({ after: 'a bomb on the Moon', ground: groundOf(w) });
+      w.run('falloutLand(WORLD.aries.gx, WORLD.aries.gy, 12)'); points.push({ after: 'a bomb on Aries', ground: groundOf(w) });
       w.run('falloutLand(spawn.x, spawn.y, 12)'); points.push({ after: 'a bomb at home', ground: groundOf(w) });
       const sea = w.call(() => { for (let k = 0; k < ND; k++) { const i = (k * 7919) % ND; if (biome[i] === OCEAN && oceanDist[i] > 12) return i; } });   // (open sea)
       w.run(`fusionBlast(${sea} % W, Math.floor(${sea} / W), 'The check set off a')`);

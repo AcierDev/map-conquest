@@ -229,7 +229,7 @@ function generateWorld() {
 // Each maker lays one kind of ground, for any world whose sheet names it (`make`). It fills in, for every spot of the
 // world's square: w.biome (which of the sheet's ground names, or 255: nothing there), w.hgt (its height) and w.rgb (its
 // colour, lit).
-const GROUND_MAKERS = { moon: makeMoonGround };
+const GROUND_MAKERS = { moon: makeMoonGround, aries: makeAriesGround };
 // All the ground out there plays like mountains (slow to spread over). Every world draws its own random numbers, so one
 // never changes another.
 function generateAway(w) {
@@ -366,6 +366,66 @@ function makeMoonGround(w) {
     k *= clamp(1 + slope * 8, 0.85, 1.15);                       // and a little soft relief
     const col = high[i] > 0.5 ? HIGH : PLAINS, j = (hash2(x, y, s + 3) - 0.5) * 6;
     d[o] = clamp(col[0] * k + j, 0, 255); d[o + 1] = clamp(col[1] * k + j, 0, 255); d[o + 2] = clamp(col[2] * k + j, 0, 255); d[o + 3] = 255;
+  }
+}
+// The red planet's ground: rust plains with patches of dark basalt and cratered highlands, ice at both poles, one giant
+// volcano and three smaller ones, and a long canyon. Lit from the upper left, like the Moon's.
+function makeAriesGround(w) {
+  const G = w.sheet.ground, S = w.size, c0 = S / 2, R = w.r, u = R / 132, rnd = mulberry32(SEED + 6161 + G.seed), s = SEED + 1600 + G.seed;   // (u: its shapes were drawn for a radius of 132)
+  const hgt = w.hgt, d = w.rgb, zone = new Uint8Array(S * S), OFF = 255, CANYON = 1, VOLCANO = 2, CALDERA = 3;
+  const vol = [{ x: c0 + (rnd() - 0.5) * R * 0.9, y: c0 + (rnd() - 0.5) * R * 0.5, r: R * 0.17 }];
+  for (let k = 0; k < 3; k++) vol.push({ x: c0 + (rnd() - 0.5) * R * 1.1, y: c0 + (rnd() - 0.5) * R * 0.9, r: R * (0.05 + rnd() * 0.04) });
+  const ca = (rnd() - 0.5) * 0.6, dir = [Math.cos(ca), Math.sin(ca)], perp = [-dir[1], dir[0]];
+  const p0 = [c0 + (rnd() - 0.5) * R * 0.3, c0 + (rnd() - 0.2) * R * 0.35], half = R * 0.6, wide = R * 0.045;
+  // 1) height, with the volcanoes and the canyon
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const i = y * S + x;
+    if (Math.hypot(x + 0.5 - c0, y + 0.5 - c0) > R) { zone[i] = OFF; continue; }
+    let h = fbm(x / 26 / u, y / 26 / u, s, 5) * 0.55;
+    for (const v of vol) {
+      const dd = Math.hypot(x - v.x, y - v.y) / v.r;
+      if (dd >= 1.6) continue;
+      h += 0.7 * Math.pow(1 - dd / 1.6, 1.4) * (v.r / (R * 0.17));
+      if (dd < 1.05) zone[i] = VOLCANO;
+      if (dd < 0.14) { zone[i] = CALDERA; h -= 0.12; }
+    }
+    const qx = x - p0[0], qy = y - p0[1], along = qx * dir[0] + qy * dir[1];
+    if (Math.abs(along) < half) {
+      const across = qx * perp[0] + qy * perp[1] + (fbm(along / 14 / u, 3.3, s + 4, 2) - 0.5) * R * 0.08, half2 = wide * (1 - Math.pow(along / half, 2) * 0.7);
+      if (Math.abs(across) < half2) { h -= 0.28 * (1 - Math.abs(across) / half2); zone[i] = CANYON; }
+    }
+    hgt[i] = h;
+  }
+  // 2) craters: a bowl with a raised rim (none on the volcanoes, which are young)
+  for (let k = 0; k < G.craters; k++) {
+    const a = rnd() * Math.PI * 2, dist = Math.sqrt(rnd()) * R * 0.95, cx = c0 + Math.cos(a) * dist, cy = c0 + Math.sin(a) * dist;
+    const size = 1.5 + Math.pow(rnd(), 4) * 14, dep = 0.03 + 0.008 * size, cr = size * u, e = cr * 1.4;
+    for (let y = Math.max(0, (cy - e) | 0); y <= Math.min(S - 1, (cy + e) | 0); y++) for (let x = Math.max(0, (cx - e) | 0); x <= Math.min(S - 1, (cx + e) | 0); x++) {
+      const i = y * S + x;
+      if (zone[i] >= VOLCANO) continue;
+      const dd = Math.hypot(x - cx, y - cy) / cr;
+      if (dd < 1) hgt[i] -= dep * (1 - dd * dd);
+      else if (dd < 1.35) hgt[i] += dep * 0.4 * (1 - Math.abs(dd - 1.1) / 0.25);
+    }
+  }
+  // 3) what kind of ground it is, and its colour, lighter on the slopes that face the light
+  const g = Math.max(1, Math.round(1.5 * u)), at = (x, y, h) => (x >= 0 && y >= 0 && x < S && y < S && zone[y * S + x] !== OFF ? hgt[y * S + x] : h);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const i = y * S + x, o = i * 4, z = zone[i];
+    if (z === OFF) continue;
+    const h = hgt[i], shade = clamp(1 + (at(x - g, y - g, h) - at(x + g, y + g, h)) * 2.8, 0.6, 1.4);
+    const fine = fbm(x / 5, y / 5, s + 9, 2), dark = fbm(x / 48 / u, y / 48 / u, s + 2, 4);
+    const cap = Math.abs(y + 0.5 - c0) / R > 0.83 + (fbm(x / 10 / u, y / 10 / u, s + 3, 2) - 0.5) * 0.14;
+    let col, kind;
+    if (cap) { col = mix([244, 240, 236], [222, 200, 186], fine * 0.6); kind = 2; }
+    else if (z === CALDERA) { col = [96, 54, 42]; kind = 4; }
+    else if (z === VOLCANO) { col = mix([186, 104, 70], [160, 88, 60], fine); kind = 4; }
+    else if (z === CANYON) { col = mix([126, 64, 46], [96, 50, 38], fine); kind = 3; }
+    else if (dark > 0.6) { col = mix([108, 62, 46], [86, 50, 40], fine); kind = 1; }
+    else if (h > 0.33) { col = mix([214, 140, 94], [196, 122, 80], fine); kind = 5; }
+    else { col = mix([202, 110, 66], [176, 90, 56], fine); kind = 0; }
+    const k = cap ? 1 : shade, j = (hash2(x, y, s + 3) - 0.5) * 5;
+    w.biome[i] = kind; d[o] = col[0] * k + j; d[o + 1] = col[1] * k + j; d[o + 2] = col[2] * k + j; d[o + 3] = 255;
   }
 }
 const seabedCol = (x, y) => (hash2(x, y, SEED + 31) < 0.08 ? [196, 200, 188]       // salt
@@ -557,6 +617,7 @@ function paintTerrain(w) {
   const GR_LO = [166, 199, 122], GR_HI = [182, 194, 132], HILL = [212, 192, 148];
   const DS_A = [231, 210, 152], DS_B = [212, 186, 124];
   const MT_LO = [150, 146, 136], MT_HI = [240, 240, 236];
+  const oreCol = w.look.ore;
   const FOREST_A = [78, 126, 60], FOREST_B = [98, 146, 72], STONE = [168, 172, 176], IRON = [156, 98, 74];
   for (let k = 0; k < S * S; k++) {
     const x = w.x0 + k % S, y = w.y0 + ((k / S) | 0), i = idx(x, y), o = k * 4;
@@ -599,7 +660,7 @@ function paintTerrain(w) {
       else if (t === 'uranium' && away && !away.look.uraniumGlows) c = mix([58, 74, 56], [88, 106, 72], hash2(x, y, SEED + 5));   // dull green-black ore: no glow there
       else if (t === 'uranium') c = hash2(x, y, SEED + 4) < 0.45 ? mix([150, 255, 90], [200, 255, 120], hash2(x, y, SEED + 5))   // glowing green ore
         : mix([46, 52, 50], [64, 70, 66], hash2(x, y, SEED + 5));   // in near-black rock: nothing else on the map looks like it
-      else c = mix(IRON, [110, 66, 50], hash2(x, y, SEED + 3) * 0.5);
+      else c = mix(...(oreCol && oreCol.iron || [IRON, [110, 66, 50]]), hash2(x, y, SEED + 3) * 0.5);
     }
     if (nuked[i]) c = wasteCol(x, y, nuked[i]);              // nuked wasteland (see scarLand)
     if (boiled[i]) c = seabedCol(x, y);            // a sea a fusion blast boiled dry (see boilSea)

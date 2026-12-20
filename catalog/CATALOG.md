@@ -46,7 +46,7 @@ A drawn look has no PNG: it is the `SHAPES` entry of that name. Running a sprite
 <a id="settlement"></a>
 ## Settlement
 
-A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis: 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.
+A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (on Aries, an Aries Metropolis an Ariopolis): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.
 
 - **Defined in:** `ITEMS.settlement` in `prototype/items.js`
 - **Unlocks at:** the start
@@ -126,7 +126,7 @@ Build it on stone, iron or uranium: it mines the rock within 4 tiles of it. Empl
 <a id="drill"></a>
 ## Ice drill
 
-Only on polar ice, or the Moon's ice. Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.
+Only on polar ice, or the ice of the Moon or Aries. Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.
 
 - **Defined in:** `ITEMS.drill` in `prototype/items.js`
 - **Unlocks at:** 800 people
@@ -141,19 +141,19 @@ Only on polar ice, or the Moon's ice. Drills ice into icy rocket fuel: 0.5 fuel/
 <a id="extractor"></a>
 ## Helium-3 extractor
 
-Build it on a helium-3 deposit (only on the Moon): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant's worth. No power, no output. Its tanks hold 150 helium-3.
+Build it on a helium-3 deposit (only on the Moon and Aries): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant's worth. No power, no output. Its tanks hold 150 helium-3.
 
 - **Defined in:** `ITEMS.extractor` in `prototype/items.js`
 - **Unlocks at:** a landing on the Moon
 - **Cost:** 200 stone, 150 iron
-- **At home:** can't be built: only on the Moon
+- **At home:** can't be built: only on the Moon and Aries
 - **Uses:** 2,400 MW
 - **Works on:** helium
 - **Stores:** 150 helium
 - **Pictures (tools/moon_town_sprites.py):** Everywhere `extractor`
 - **Drawing:** pictures.js: `drawKiln`
 - **Rules:** economy.js: `recomputeHarvest`, `effortOf`
-- **Settings:** `CFG.prodPerTile`, `WORLDS.moon.ores.helium`
+- **Settings:** `CFG.prodPerTile`, `WORLDS.moon.ores.helium`, `WORLDS.aries.ores.helium`
 
 <a id="burner"></a>
 ## Wood burner
@@ -164,6 +164,7 @@ Burns wood for 8 MW of power, up to 0.25 wood/s. It only burns what your country
 - **Unlocks at:** 200 people
 - **Cost:** 50 wood, 50 stone
 - **On the Moon:** can't be built: no air, no wood
+- **On Aries:** can't be built: air too thin to burn wood
 - **Makes:** 8 MW
 - **Pictures (tools/pixel_sprites.py):** Everywhere `burner`
 - **Drawing:** pictures.js: `drawBurnerSmoke`
@@ -187,7 +188,7 @@ Burns wood for 8 MW of power, up to 0.25 wood/s. It only burns what your country
 <a id="nuclear"></a>
 ## Nuclear plant
 
-Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on the Moon it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.
+Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on the Moon and Aries it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.
 
 - **Defined in:** `ITEMS.nuclear` in `prototype/items.js`
 - **Unlocks at:** 1,500 people
@@ -204,7 +205,7 @@ Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/
 <a id="fusion"></a>
 ## Fusion plant
 
-Makes 24,000 MW from helium-3, ten nuclear plants' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Takes 100 helium-3 to light it: mine it first with a helium-3 extractor on a nuclear plant's power. Helium-3 comes from the Moon: shuttles bring it down.
+Makes 24,000 MW from helium-3, ten nuclear plants' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Takes 100 helium-3 to light it: mine it first with a helium-3 extractor on a nuclear plant's power. Helium-3 comes from the Moon and Aries: shuttles bring it home.
 
 - **Defined in:** `ITEMS.fusion` in `prototype/items.js`
 - **Unlocks at:** a landing on the Moon
@@ -265,7 +266,7 @@ Click your own coast, then the land across the water. Costs stone for every tile
 <a id="pad"></a>
 ## Launch pad
 
-Has its own depot (100 stone, 150 iron; on the Moon 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad for its card: Fly the rocket, or pause the pad.
+Has its own depot (100 stone, 150 iron; on the Moon or Aries 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad for its card: Fly the rocket, or pause the pad.
 
 - **Defined in:** `ITEMS.pad` in `prototype/items.js`
 - **Unlocks at:** 800 people
@@ -375,6 +376,7 @@ The late-game goal. Only on the Moon, with nothing else built close by, and only
 - **Unlocks at:** a landing on the Moon, and 5,000 people
 - **Cost:** 2500 stone, 2400 iron, 100 uranium, 100 helium
 - **At home:** can't be built: only on the Moon
+- **On Aries:** can't be built: only on the Moon
 - **Uses:** 4,000 MW
 - **Stores:** 3000 stone, 6000 iron, 300 uranium, 300 helium
 - **Drawn looks:** Build menu `dock`
@@ -399,7 +401,7 @@ Launched from a station. Drive it to free land and settle: the colony gets its o
 - **Drawing:** transport.js: `drawVehicle` · pictures.js: `drawAngled`
 - **Rules:** transport.js: `launchVehicle`, `settleExpedition`
 - **Settings:** `CFG.drive.truck`, `CFG.truckSpeed`, `CFG.expeditionKit`
-- **Note:** On the Moon it is the crawler. Not in the build menu: it is launched from a station's card.
+- **Note:** On the Moon and Aries it is the crawler. Not in the build menu: it is launched from a station's card.
 
 <a id="boat"></a>
 ## Boat

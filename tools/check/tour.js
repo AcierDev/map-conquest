@@ -199,7 +199,7 @@ async function tour() {
     return n;
   };
   const overMoon = (n, dx, dy) => { for (const s of R.all) s.call((n, dx, dy) => { const f = game.flights.find(f => f.n === n); Object.assign(f, { over: MOON.num, h: 8, vh: 0, gx: MOON.gx + dx, gy: MOON.gy + dy, gvx: 0.2, gvy: 0, engine: false, left: true }); }, n, dx, dy); };
-  const helium = H.call(() => { const d = deposits.filter(d => d.type === 'helium' && d.tiles.length).map(d => [Math.round(d.cx - MOON.gx), Math.round(d.cy - MOON.gy)]); return d.sort((a, b) => Math.hypot(...a) - Math.hypot(...b)); });
+  const helium = H.call(() => { const d = deposits.filter(d => d.type === 'helium' && d.tiles.length && onMoon(d.tiles[0])).map(d => [Math.round(d.cx - MOON.gx), Math.round(d.cy - MOON.gy)]); return d.sort((a, b) => Math.hypot(...a) - Math.hypot(...b)); });
   for (const [w, pad, [dx, dy]] of [[H, H1.pad, helium[0]], [G, G1.pad, helium[helium.length - 1]]]) {
     const n = await fly(w, pad);
     overMoon(n, dx + 3, dy); await R.on(0.5);

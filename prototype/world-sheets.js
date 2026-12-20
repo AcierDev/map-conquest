@@ -49,13 +49,14 @@
  *             sleepers what lies under its rails
  *             dust     how light the dust is that rockets and trucks throw up, from and to. dustTint: its colour, as how much
  *                      red, green and blue (1 is all of it: grey)
+ *             ore      the colour an ore's ground has from far off, where the usual one would not show: { iron: [from, to] }
  *             uraniumGlows   its uranium glows green, as at home
  *             topCity  how its great city is drawn: `tiles` wide, set `lift` tiles up, `lights` the picture its lit windows fit
  *   key       the key that locks the view onto it, if it has one
  */
 
 // the one big map every world has its square on: how many tiles wide, and how many rows
-// (rows 1270 to 1777 are empty, kept for Aries and Vulcan. Rows may be added at the end: saves still open)
+// (the right half of rows 1274 to 1777 is empty, kept for Vulcan. Rows may be added at the end: saves still open)
 const MAP = { wide: 1000, rows: 1778 };
 
 const WORLDS = {
@@ -124,6 +125,46 @@ const WORLDS = {
       text: '#dfe4ee', dot: '#c9ccd4', glow: [225, 230, 240], orbit: [200, 215, 255],
       houses: 'moon', roads: false, sleepers: '#77736c', dust: [150, 180], uraniumGlows: false,   // (no wood: sleepers of grey regolith concrete)
       topCity: { tiles: 8.5, lift: 2.4, lights: 'moonSettle5' },
+    },
+  },
+
+  // ---------- Aries, the red planet ----------
+  // The second home: nearly four times the Moon's land, but far off. Land near the poles for ice, or nearer the middle for
+  // everything else. It copies the Moon: no trees, no sea, the same prices; what is below is where it differs.
+  aries: {
+    num: 3, name: 'Aries', icon: '🔴',
+    copies: 'moon',
+    grid: { x: 0, y: 1274, size: 504 },
+    sky: { radius: 249, around: 'sun', orbit: 1.5, period: 0, spin: 120, start: [21, 7] },
+    needs: { landedOn: 'moon' },
+    ground: {
+      make: 'aries', seed: 7171, sea: false,
+      names: ['Rust plains', 'Dark basalt', 'Polar ice', 'Canyon', 'Volcano', 'Cratered highlands'],
+      craters: 70,
+    },
+    ores: {
+      ice: { per: 950, size: [6, 70], on: { 'Polar ice': 1 } },                                                     // about half the ice caps
+      iron: { per: 900, size: [8, 16], on: { 'Rust plains': 1, 'Cratered highlands': 1, Volcano: 1, Canyon: 1 } },
+      stone: { per: 1500, size: [8, 16], on: { 'Dark basalt': 1, 'Cratered highlands': 1, Volcano: 1, Canyon: 1 } },
+      uranium: { per: 6500, size: [7, 14], on: { 'Dark basalt': 1, 'Rust plains': 1, Volcano: 1, Canyon: 1 } },     // worth looking for: about 30 deposits on the whole planet
+      helium: { count: 51, size: [5, 9], apart: 39,                                                                 // as many for its size as the Moon
+                on: { 'Rust plains': 1, 'Dark basalt': 1, 'Cratered highlands': 1, Volcano: 1, Canyon: 1 } },
+    },
+    power: { sun: 0.45 },                                // half as far again from the sun
+    supplies: { trip: 180 },
+    cities: {
+      levels: ['Landing', 'Outpost', 'Base', 'Dome City', 'Arcology', 'Aries Metropolis'],
+      names: ['Olympus', 'Tharsis', 'Elysium', 'Utopia', 'Hellas', 'Argyre', 'Arcadia', 'Amazonis', 'Chryse',
+        'Isidis', 'Meridiani', 'Gale', 'Jezero', 'Gusev', 'Valles', 'Syrtis', 'Noctis', 'Pavonis', 'Arsia', 'Ascraeus', 'Cydonia', 'Daedalia', 'Nereidum'],
+      titles: [['Camp {}'], ['{} Base'], ['{} Station', '{} Outpost'], ['{} City', 'the {} Domes'], ['the {} Red Authority', 'Greater {}']],
+    },
+    topCity: 'Ariopolis',
+    flight: { g: 0.8, drag: 0.4, settleV: 5 },           // it pulls harder than the Moon, and its thin air slows you
+    look: {
+      card: '#96604a',                                   // rust
+      text: '#ffb595', dot: '#d0704a', glow: [232, 120, 80], orbit: [230, 130, 90],
+      sleepers: '#8a6a58', dust: [170, 205], dustTint: [1, 0.66, 0.5],
+      ore: { iron: [[92, 34, 38], [70, 26, 34]] },       // dark red, to show up on rust
     },
   },
 };
