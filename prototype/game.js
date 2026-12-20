@@ -6852,19 +6852,15 @@ function startPush(tx, ty, pct = pctNow()) {
   if (n < 1) return toast(`${src.short} doesn't have enough people. Wait for them to regrow.`);
   src.people -= n;
   const [lx, ly] = tileCenter(tile);
-  // `calm`: sent onto land that's no one's. It spreads up to a neighbour you're at peace with and stops there: only
-  // clicking (or tapping) their land itself starts a war (see calmBlock)
+  // `calm`: sent onto land that's no one's. It takes free land only and stops at anyone's border, even a side you're
+  // already at war with: only clicking (or tapping) their land itself attacks them (see calmBlock)
   const calm = rivalAt(target, PID) ? undefined : 1;
   game.pushes.push({ id: pushId++, country: src.id, tx, ty, budget: n, start: n, work: 0, mx: null, my: null, lx, ly, calm });
 }
-// a side you're not at war with, whose land is tile i: a calm push stops there (null: go ahead). (A city's zone only
-// guards its own side's land, so stopping at the land is enough.)
-function calmBlock(i, pid) {
-  const r = rivalAt(i, pid);
-  if (!r) return null;
-  const war = r[0] === 'n' ? atWar(game.nations[+r.slice(1)], pid) : !!game.pwar[tkey('p' + pid, r)] && !inTruce('p' + pid, r);
-  return war ? null : r;
-}
+// the side whose land is tile i, at war with you or not: a calm push stops there (null: no one's, go ahead). (A city's
+// zone only guards its own side's land, so stopping at the land is enough.)
+const calmBlock = (i, pid) => rivalAt(i, pid) || null;
+const warWith = (r, pid) => r[0] === 'n' ? atWar(game.nations[+r.slice(1)], pid) : !!game.pwar[tkey('p' + pid, r)] && !inTruce('p' + pid, r);
 
 // stop every advance of yours: the people not used up yet walk back home and count as free again
 function haltPushes() {
@@ -6932,7 +6928,7 @@ function stepPush(p, dt) {
   for (const m of mine) {
     if (m.d > minD + band || truceAt(m.i, owner0.player)) continue;
     const r = p.calm ? calmBlock(m.i, owner0.player) : null;
-    if (r) { if (!p.stopped) { p.stopped = 1; tell(owner0.player, `Your advance stopped at the border of ${sideName(r)}: you're at peace. ${TOUCH ? 'Tap' : 'Click'} their land to attack them.`, { at: [m.i % W + 0.5, ((m.i / W) | 0) + 0.5] }); } continue; }
+    if (r) { if (!p.stopped) { p.stopped = 1; tell(owner0.player, `Your advance stopped at the border of ${sideName(r)}${warWith(r, owner0.player) ? '' : `: you're at peace`}. ${TOUCH ? 'Tap' : 'Click'} their land to ${warWith(r, owner0.player) ? 'push into' : 'attack'} them.`, { at: [m.i % W + 0.5, ((m.i / W) | 0) + 0.5] }); } continue; }
     cands.push({ i: m.i, s: (m.d - minD) / band * 1.2 - m.on * 0.45 + pushRand() });
   }
   cands.sort((a, b) => a.s - b.s);
