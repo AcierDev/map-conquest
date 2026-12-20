@@ -15086,10 +15086,10 @@ const tipStore = (() => { try { return JSON.parse(localStorage.getItem(TIP_KEY))
 const tipSeen = new Set(tipStore.seen || []);      // building tips closed
 const tipDone = new Set(tipStore.early || []);     // first-game tips done
 // someone who got through the old starting tips already knows the basics
-if (!tipStore.early && tipStore.prog && tipStore.prog.step >= 4) for (const id of ['land', 'grow', 'regrow', 'goods', 'wood', 'stone', 'house', 'grew']) tipDone.add(id);
+if (!tipStore.early && tipStore.prog && tipStore.prog.step >= 4) for (const id of ['grow', 'regrow', 'goods', 'wood', 'stone', 'house', 'grew']) tipDone.add(id);
 // every new game starts the tips over from Tip 1 (× hides them for that game only); a resumed save carries on
 if (!RESUME && !ARENA) { tipDone.clear(); tipSeen.clear(); tipStore.off = false; saveTips(); }
-const newPlayer = !tipDone.has('land') && !tipStore.off;
+const newPlayer = !tipDone.has('grow') && !tipStore.off;
 function saveTips() {
   tipStore.seen = [...tipSeen]; tipStore.early = [...tipDone]; delete tipStore.prog;
   try { localStorage.setItem(TIP_KEY, JSON.stringify(tipStore)); } catch (e) { /* storage blocked: tips just come back */ }
@@ -15126,12 +15126,9 @@ const tipPhone = () => innerWidth <= 760;
 const tipFits = s => !s.phone || TOUCH;            // phone-only tips (how to drag a building out) don't apply with a mouse
 // the opening, in order. info: just read it (closes by itself after a while, no "done!")
 const EARLY = [
-  { id: 'land', icon: 'settlement', info: true, title: () => say('This is your land', 'This is your country'),
-    text: () => say(`Your town sits inside your territory. It houses your people.`, `Everything inside the blue border is yours. Your town in the middle houses your people.`),
-    done: () => tipSec() > 10 || tips.pushed },
   { id: 'grow', icon: 'settlement', title: 'Grow your land',
-    text: () => say(`Click just outside your border. Some of your people walk out and take the land.`,
-      `Tap the unclaimed land just outside your border (the ring) to expand. Some of your people walk out and take it.`),
+    text: () => say(`Everything inside your border is yours, and your town houses your people. Click just outside the border to expand: some of your people walk out and take the land.`,
+      `Everything inside the blue border is yours. Tap outside it (the ring) to expand: some of your people walk out and take the land.`),
     mark: () => TOUCH && tipGrowSpot(), done: () => tips.pushed },
   { id: 'regrow', icon: 'settlement', info: true, title: 'People grow back',
     text: () => `Pushing uses people. They grow back at home: watch the People bar fill, then push again. (Stop advance calls back the ones still walking.)`,
@@ -15167,7 +15164,7 @@ const EARLY = [
     text: () => `More people, more storage, and a road joins your cities.`,
     done: () => tipSec() > 15 },
 ];
-if (TOUCH) { const by = id => EARLY.find(s => s.id === id), order = ['land', 'grow', 'menu', 'wood', 'regrow', 'goods', 'stone', 'house', 'grew'];
+if (TOUCH) { const by = id => EARLY.find(s => s.id === id), order = ['grow', 'menu', 'wood', 'regrow', 'goods', 'stone', 'house', 'grew'];
   EARLY.splice(0, EARLY.length, ...order.map(by)); }
 else EARLY.splice(EARLY.findIndex(s => s.id === 'menu'), 1);   // (computers: the opening as it always was)
 // these come up by themselves when their moment arrives (after: which opening tip must be done first)
@@ -15188,7 +15185,7 @@ const EVENT_TIPS = [
     start: () => { tips.levels = myCityLevels(); },
     done: () => { const now = myCityLevels(); return Object.keys(now).some(i => tips.levels[i] && now[i] > tips.levels[i]); } },
   // phones (now: shown straight away, ahead of the opening, while it applies)
-  { id: 'demolish', icon: 'settlement', info: true, phone: true, now: true, title: 'Demolish a building', after: 'land',
+  { id: 'demolish', icon: 'settlement', info: true, phone: true, now: true, title: 'Demolish a building', after: 'grow',
     when: () => ownCardOpen(),
     text: () => `Hold your finger on one of your buildings on the map to demolish it: a ring fills, then it goes. Lift or move your finger to cancel.`,
     done: () => !ownCardOpen() },
@@ -15377,6 +15374,34 @@ function drawTipMark() {
   ctx.fillText(tips.markKey === 'egrow' ? 'Tap here' : tipSpot('cabin') ? 'Cabin here' : 'Trees', sx, sy - r - 6);
   ctx.restore();
 }
+// phones, the Logger's cabin tip: a ghost of the cabin, with a finger dot under it, slides from its slot in the bar onto the
+// ringed trees, fades and goes again; it floats above the finger as the real one does. Screen only, never in the way of a tap.
+let tipGhostEl = null;
+function tipGhost() {
+  const slot = TOUCH && tips.markKey === 'ewood' && tips.mark >= 0 && !barDrag && !game.tool && !$('tip').hidden && !tipStore.off
+    && tipSpot('cabin') && (!tipTabs() || buildTabOpen()) && $('build').querySelector('.bbtn[data-type="cabin"]');
+  // (no ghost while the trees are out of sight)
+  const r = slot && slot.getBoundingClientRect(), [tx, ty] = r ? toScreen(...tileXY(tips.mark)) : [0, 0];
+  if (!r || !r.width || r.bottom > ch + 2 || r.top < 0 || tx < 10 || tx > cw - 10 || ty < 10 || ty > r.top) { if (tipGhostEl && tipGhostEl.style.display !== 'none') { tipGhostEl.style.display = 'none'; tips.ghostT = 0; } return; }
+  if (!tipGhostEl) {
+    tipGhostEl = document.createElement('div'); tipGhostEl.id = 'tipghost';
+    tipGhostEl.innerHTML = `<div class="tg-line"></div><div class="tg-dot"></div><div class="tg-b">${SVG.cabin || ''}</div>`;
+    document.body.appendChild(tipGhostEl);
+  }
+  const now = performance.now();
+  if (!tips.ghostT) tips.ghostT = now;
+  const T = 2600, p = ((now - tips.ghostT) % T) / T;
+  const sx = r.left + r.width / 2, sy = r.top + r.height * 0.4, ease = q => q < 0.5 ? 2 * q * q : 1 - (-2 * q + 2) ** 2 / 2;
+  // 0-.16 press the slot and lift the cabin off it; .16-.66 carry it over (finger under, cabin above); .66-.82 rest on the trees; then fade
+  const lift = Math.min(1, p / 0.16), m = ease(Math.min(1, Math.max(0, (p - 0.16) / 0.5)));
+  const fx = sx + (tx - sx) * m, fy = sy + (ty + DRAG_LIFT - sy) * m, gy = fy - DRAG_LIFT * lift;
+  const op = p < 0.06 ? p / 0.06 : p > 0.82 ? Math.max(0, 1 - (p - 0.82) / 0.14) : 1;
+  const st = tipGhostEl.style;
+  st.display = ''; st.opacity = op.toFixed(3);
+  st.setProperty('--fx', fx.toFixed(1) + 'px'); st.setProperty('--fy', fy.toFixed(1) + 'px');
+  st.setProperty('--gy', gy.toFixed(1) + 'px'); st.setProperty('--ll', (fy - gy).toFixed(1) + 'px');
+  st.setProperty('--sc', (p < 0.16 ? 0.85 + 0.15 * lift : 1).toFixed(3));
+}
 // phones: a card covers the tip's place, so tips hide while one is open; the demolish tip is about that card, so it sits just above it
 function tipOverCard(box, tip) {
   const card = $('inspect'), on = !!tip && tip.key === 'vdemolish' && innerWidth <= 760 && card.classList.contains('open');
@@ -15416,7 +15441,7 @@ function restartTips() {
 }
 // ---------- the tips book: every tip by topic (done, showing now, or still to come), every building you can build, and the on/off switch ----------
 let bookOpen = false;
-const BOOK = [['First minutes', ['land', 'grow', 'menu', 'wood', 'regrow', 'goods', 'stone']], ['Building on a phone', ['demolish']], ['People and storage', ['house', 'grew', 'store', 'upgrade']], ['The sea', ['sea']]];
+const BOOK = [['First minutes', ['grow', 'menu', 'wood', 'regrow', 'goods', 'stone']], ['Building on a phone', ['demolish']], ['People and storage', ['house', 'grew', 'store', 'upgrade']], ['The sea', ['sea']]];
 function toggleTipBook(force) {
   bookOpen = force === undefined ? !bookOpen : force;
   if (bookOpen) { if (menuOpen) toggleBuildMenu(false); if (techOpen) toggleTechTree(false); $('mt-morepanel')?.classList.remove('show'); renderTipBook(); $('tipbook').scrollTop = 0; }
@@ -16737,6 +16762,7 @@ function start() {
       render();
       drawHold();
       drawTipMark();
+      tipGhost();
     } finally { game.time = simTime; drawnTime = simTime + lead; lead = 0; drawing = false; }
     hudT += dt;
     // touch buttons first: they read the layout, which is only clean before the HUD writes into the page

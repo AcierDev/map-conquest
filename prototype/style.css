@@ -958,3 +958,14 @@ body.picking #bottom,body.picking #tbar,body.picking #inspect,body.picking #mtab
 [data-act="drive"] .eta { display: block; font-size: 11px; font-weight: 800; color: #ffe08a; letter-spacing: 0.02em; white-space: nowrap; }
 #tbar [data-act="drive"].alarm { flex-direction: column; gap: 1px; animation: drivealarm 1s ease-in-out infinite; }
 @keyframes drivealarm { 50% { filter: brightness(1.35); box-shadow: 0 0 0 3px #f2c14e, 0 0 18px rgba(242, 193, 78, 0.8); } }
+/* phones, the Logger's cabin tip: a ghost cabin and finger dot that show the drag (game.js moves it; it never takes a tap) */
+#tipghost { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 6; pointer-events: none; }
+#tipghost > div { position: absolute; left: 0; top: 0; }
+#tipghost .tg-dot { width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: rgba(255,255,255,0.35);
+  border: 2px solid rgba(255,255,255,0.9); box-shadow: 0 2px 8px rgba(0,0,0,0.45); transform: translate(var(--fx), var(--fy)); }
+#tipghost .tg-line { width: 0; height: var(--ll); margin-left: -1px; border-left: 2px dashed rgba(255,255,255,0.8);
+  transform: translate(var(--fx), var(--gy)); }
+#tipghost .tg-b { width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 9px; background: rgba(60,80,50,0.55);
+  border: 2px solid #f2c14e; display: grid; place-items: center; box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+  transform: translate(var(--fx), var(--gy)) scale(var(--sc)); }
+#tipghost .tg-b svg { width: 36px; height: 36px; }
