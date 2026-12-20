@@ -353,7 +353,8 @@ function render() {
     // middle view: buildings as solid squares; map view: station/port icons (deposits show as their own coloured
     // ground). Either way the settlements as clusters of house pixels. All from the cached far layer; another
     // world's buildings are drawn fresh, on it wherever it is.
-    drawFar(z);
+    if (ranges.some(V => V.w === HOME)) drawFar(z);   // (looking at another world, there is nothing of home's to draw)
+    drawTownCentres(z);
     for (const V of ranges) if (V.w !== HOME) paintFar(ctx, z, 0, farTier(z), V.w);
   }
 
@@ -686,7 +687,6 @@ function drawFar(z) {
   if (r === 1) { px = Math.round(px * dpr) / dpr; py = Math.round(py * dpr) / dpr; ctx.imageSmoothingEnabled = false; }   // pixel for pixel
   ctx.drawImage(FARL.c, px, py, FARL.c.width / dpr * r, FARL.c.height / dpr * r);
   ctx.imageSmoothingEnabled = smooth;
-  drawTownCentres(z);
 }
 // a town's dot far out: its country's colour, darkened, so it sits quietly on its own territory
 function townDotCol(i) {

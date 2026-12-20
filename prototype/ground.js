@@ -593,6 +593,7 @@ function paintCrater(cx, cy, R, k) {
     d[o] = c[0] + j; d[o + 1] = c[1] + j; d[o + 2] = c[2] + j; d[o + 3] = 255;
   }
   g.putImageData(img, x0 - on.x0, y0 - on.y0);
+  on.heldAs = null;                                // (what is drawn of another world is a copy: heldPic)
 }
 // put back every crater in game.nuked: after loading a save, or joining a shared world (whose snapshot carries
 // game.nuked and the tile owners, but not this screen's own terrain and deposit list)

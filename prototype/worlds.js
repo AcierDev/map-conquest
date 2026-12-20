@@ -324,12 +324,7 @@ function drawAway(w, z) {
   clipAway(w);
   ctx.translate(sx, sy); ctx.rotate(Math.atan2(F.s, F.c) + cam.rot);   // (it turns as it goes round, and its tiles with it)
   const h = w.size / 2 * z, image = c => ctx.drawImage(c, -h, -h, h * 2, h * 2);
-  image(groundPic(w));
-  if (w.layers) {
-    flushLayer(w.layers.fill); flushLayer(w.layers.border);
-    image(w.layers.fill.c);
-    if (z < PIXEL_BORDER_BELOW) image(w.layers.border.c);
-  }
+  image(w.layers ? heldPic(w, z < PIXEL_BORDER_BELOW) : groundPic(w));
   ctx.restore();
   // sunlight comes from the actual sun, so the day/night shadow swings round as it goes round (phases)
   const [ssx, ssy] = toScreen(...sunPos().slice(0, 2));
@@ -344,6 +339,18 @@ function drawAway(w, z) {
   ctx.restore();
   ctx.imageSmoothingEnabled = true;
   if (z < 2.5) pill(sx, sy + Math.max(rr, 4) + 18, Cap(w.the), { fg: w.look.text, size: 12 });
+}
+// Another world's ground with who holds it already on it: one picture to scale and turn each frame instead of three, which is
+// most of what a big world costs to draw. Only what changed is painted again. `borders`: with their pixels (not up close).
+function heldPic(w, borders) {
+  const { fill, border } = w.layers, ground = groundPic(w), P = w.held || (w.held = Object.assign(document.createElement('canvas'), { width: w.size, height: w.size })), g = P.getContext('2d');
+  let a = w.size, b = a, c = -1, d = -1;
+  if (w.heldAs !== borders || w.heldOn !== ground) { a = b = 0; c = d = w.size - 1; w.heldAs = borders; w.heldOn = ground; }
+  for (const L of [fill, border]) if (L.dirty) { a = Math.min(a, L.x0); b = Math.min(b, L.y0); c = Math.max(c, L.x1); d = Math.max(d, L.y1); flushLayer(L); }
+  if (c < a) return P;
+  g.clearRect(a, b, c - a + 1, d - b + 1);
+  for (const q of borders ? [ground, fill.c, border.c] : [ground, fill.c]) g.drawImage(q, a, b, c - a + 1, d - b + 1, a, b, c - a + 1, d - b + 1);
+  return P;
 }
 // Cut what's drawn next to a world's round edge (the same circle its ground is cut to), so its square tiles'
 // borders and glows don't stick out into space. Undo with ctx.restore().
