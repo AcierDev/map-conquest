@@ -716,6 +716,6 @@ function drawLockHover(z) {
   const [sx, sy] = toScreen(tx, ty);
   const r = Math.max(br * z, 10) + 7;
   dashRing(sx, sy, r, '#f2c14e', { march: 6 });
-  pill(sx, sy - r - 20, 'Click to lock on', { fg: '#f2c14e', border: '#f2c14e', size: 12 });
+  pill(sx, sy - r - 20, say('Click to lock on', 'Tap to lock on'), { fg: '#f2c14e', border: '#f2c14e', size: 12 });
   canvas.style.cursor = 'pointer';
 }
