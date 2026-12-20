@@ -16,9 +16,9 @@
  *   grid      where it lies on the one big map all worlds share (MAP): its first column x, first row y, and `size`, how
  *             many tiles wide and high its square is (twice its radius and a few more). Squares must not overlap
  *   sky       radius   how big it is, in tiles of ground from the middle to the edge
- *             around   the world it circles, or 'sun'
+ *             around   the world it circles, or 'sun', or a gas giant ('zeus', 'poseidon': CFG.planets)
  *             orbit    how far out: x the radius of the world it circles, or x your world's distance from the sun
- *             period   seconds for one time round (0: what gravity gives)
+ *             period   seconds for one time round (0: what gravity gives. Round a gas giant, always say). Below 0: backwards
  *             spin     seconds for one turn on itself ('locked': it keeps one face to what it circles)
  *             start    two numbers that pick where on its circle each map starts it
  *   needs     what you must have done before you may settle there: { landedOn: 'moon', people: 5000 }. Empty: nothing
@@ -54,6 +54,9 @@
  *             dust     how light the dust is that rockets and trucks throw up, from and to. dustTint: its colour, as how much
  *                      red, green and blue (1 is all of it: grey)
  *             ore      the colour an ore's ground has from far off, where the usual one would not show: { iron: [from, to] }
+ *             dusty    its buildings are the Moon's in its own dust (PNGs made by tools/world_sprites.py), and these are the
+ *                      colours of what is drawn instead: a house from far off (roof, wall, and the wall of a bigger one), and
+ *                      the plate of a nuclear silo (and its edge)
  *             uraniumGlows   its uranium glows green, as at home
  *             topCity  how its great city is drawn: `tiles` wide, set `lift` tiles up, `lights` the picture its lit windows fit
  *   key       the key that locks the view onto it, if it has one
@@ -168,6 +171,7 @@ const WORLDS = {
       card: '#96604a',                                   // rust
       text: '#ffb595', dot: '#d0704a', glow: [232, 120, 80], orbit: [230, 130, 90],
       sleepers: '#8a6a58', dust: [170, 205], dustTint: [1, 0.66, 0.5],
+      dusty: { house: ['#e0a088', '#a86850', '#b0705a'], plate: ['#a5684a', '#4a2a1e'] },
       houses: 'aries', topCity: { tiles: 8.5, lift: 2.4, lights: 'ariesSettle5' },
       ore: { iron: [[92, 34, 38], [70, 26, 34]] },       // dark red, to show up on rust
     },
@@ -209,6 +213,7 @@ const WORLDS = {
       card: '#4a4058',                                   // purple basalt
       text: '#ffb08a', dot: '#d9653a', glow: [255, 110, 50], orbit: [255, 120, 80],
       sleepers: '#5a5068', dust: [70, 110], dustTint: [1, 0.9, 1.08],
+      dusty: { house: ['#a893ba', '#5f5270', '#6f6080'], plate: ['#72627f', '#2e2636'] },
       houses: 'vulcan', topCity: { tiles: 8.5, lift: 2.4, lights: 'vulcanSettle5' },
       ore: { iron: [[176, 92, 62], [140, 66, 46]] },     // rusty, to show up on black glass
     },

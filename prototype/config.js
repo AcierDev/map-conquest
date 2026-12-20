@@ -277,8 +277,8 @@ const CFG = {
   // the outer planets (size = x your world's radius, orbit = x your world's distance from the sun,
   // spin = seconds per turn). Years follow Kepler's law: farther out = slower.
   planets: {
-    zeus:     { size: 5.0,  orbit: 3.2, spin: 40 },    // banded gas giant with 3 moons
-    poseidon: { size: 3.8,  orbit: 5.0, spin: 50 },    // blue ringed gas giant with 2 moons
+    zeus:     { name: 'Zeus', size: 5.0, orbit: 3.2, spin: 40, start: [31, 7] },        // banded gas giant with 3 moons
+    poseidon: { name: 'Poseidon', size: 3.8, orbit: 5.0, spin: 50, start: [32, 7] },    // blue ringed gas giant with 2 moons
     seedWorld: { orbit: 7.5 },                          // the far planet, generated from the map seed
   },
 

@@ -337,13 +337,11 @@ function paintAmphitrite(b) {            // blue-white ice plates over a frozen 
 
 // ---------- the bodies themselves ----------
 {
-  const P = CFG.planets;
-  makeBody({ id: 'zeus', name: 'Zeus', parent: 'sun', r: DISK.R * P.zeus.size, tex: 12,
-    orbit: SUN.dist * P.zeus.orbit, period: kepler(P.zeus.orbit), spin: P.zeus.spin, seedOff: 31,
+  const giant = id => { const G = GIANT[id]; return { id, name: G.name, parent: 'sun', r: G.r, orbit: G.orbitR, period: G.period, spin: G.sky.spin }; };   // (worlds.js)
+  makeBody({ ...giant('zeus'), tex: 12, seedOff: 31,
     halo: '235,200,150', dot: '#d9b98c', label: '#f3d9b0', ring: '235,200,150', key: 'z', frame: 'translate',
     biomes: ['Cloud bands', 'Great Red Storm'], blurb: 'gas giant', paint: b => paintGasGiant(b, ZEUS_STYLE) });
-  makeBody({ id: 'poseidon', name: 'Poseidon', parent: 'sun', r: DISK.R * P.poseidon.size, tex: 9,
-    orbit: SUN.dist * P.poseidon.orbit, period: kepler(P.poseidon.orbit), spin: P.poseidon.spin, seedOff: 32,
+  makeBody({ ...giant('poseidon'), tex: 9, seedOff: 32,
     halo: '110,160,240', dot: '#4f86d6', label: '#a9c8ff', ring: '120,170,240', key: 'p', frame: 'translate',
     rings: { inner: 1.3, outer: 2.05, gaps: [[1.55, 1.6], [1.83, 1.87]] },
     biomes: ['Cloud bands', 'Dark Storm'], blurb: 'ringed gas giant', paint: b => paintGasGiant(b, POSEIDON_STYLE) });
@@ -365,8 +363,8 @@ function paintAmphitrite(b) {            // blue-white ice plates over a frozen 
     biomes: ['Nitrogen ice', 'Geyser streaks', 'Polar cap'], blurb: 'moon of Poseidon that orbits backwards', paint: paintTriton });
   // locking onto a gas giant zooms out to show its whole family of moons
   for (const gid of ['zeus', 'poseidon']) {
-    const kids = Object.values(BODY).filter(m => m.parent === gid);
-    const reach = Math.max(...kids.map(m => m.orbit + m.r)) * 1.1;
+    const kids = [...Object.values(BODY).filter(m => m.parent === gid).map(m => m.orbit + m.r), ...AWAY.filter(w => w.round === GIANT[gid]).map(w => w.orbitR + w.r)];
+    const reach = Math.max(...kids) * 1.1;
     BODY[gid].followZoom = () => Math.min(cw, ch - 200) / (2 * reach);
   }
 }

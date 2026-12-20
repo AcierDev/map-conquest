@@ -55,9 +55,17 @@ const SUN = {
 // gx, gy), its circle in the sky, and later its ground. `power`, `supplies`, `cities`, `flight` and `look` are its
 // sheet's, filled in from the world it copies.
 const WORLD = {};                          // by key: WORLD.moon
+// The gas giants (CFG.planets): nobody can land on one, but worlds can circle it
+const GIANT = {};
+for (const key of ['zeus', 'poseidon']) {
+  const P = CFG.planets[key];
+  GIANT[key] = { key, name: P.name, the: P.name, r: DISK.R * P.size, sky: P, round: null, orbitR: SUN.dist * P.orbit,
+    period: SUN.year * Math.pow(P.orbit, 1.5), phase: hash2(SEED, ...P.start) * Math.PI * 2 };
+}
 for (const key in WORLDS) {
-  const S = WORLDS[key], from = WORLD[S.copies], { x, y, size } = S.grid, sky = S.sky, round = sky.around && sky.around !== 'sun' ? WORLD[sky.around] : null;
+  const S = WORLDS[key], from = WORLD[S.copies], { x, y, size } = S.grid, sky = S.sky, round = sky.around && sky.around !== 'sun' ? WORLD[sky.around] || GIANT[sky.around] : null;
   if (S.copies && !from || sky.around && sky.around !== 'sun' && !round) throw new Error(`world-sheets.js: ${S.name} must come after the worlds it copies and circles`);
+  if (round && round === GIANT[sky.around] && !sky.period) throw new Error(`world-sheets.js: ${S.name} circles a gas giant, so it needs its own period`);
   if (x < 0 || y < 0 || x + size > W || y + size > H) throw new Error(`world-sheets.js: ${S.name}'s square sticks out of the map (MAP)`);
   for (const o of Object.values(WORLD)) {
     if (x < o.x0 + o.size && o.x0 < x + size && y < o.y0 + o.size && o.y0 < y + size) throw new Error(`world-sheets.js: ${S.name}'s square overlaps ${o.name}'s`);
@@ -104,6 +112,7 @@ let LIVED = [[0, HOME_END]];
 function livedOn(w) {                      // someone takes land on this world
   if (w === HOME || w.lived) return;
   w.lived = true;
+  if (w.look.dusty) loadPixelSprites(w.key);   // (its buildings' pictures: they wear the Moon's until these are in)
   LIVED = [[0, HOME_END]];
   for (const q of AWAY.filter(q => q.lived).sort((p, q) => p.y0 - q.y0)) {
     const last = LIVED[LIVED.length - 1], a = q.y0 * W, b = (q.y0 + q.size) * W;

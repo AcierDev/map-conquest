@@ -485,7 +485,7 @@ The homes that spread around a city as it fills. The game picks one look for eac
 - **Pictures (tools/moon_town_sprites.py):** Moon home 1 `moonHouse` · Moon home 2 `moonHouseB` · Moon home 3 `moonHouseC` · Moon townhouse 1 `moonHouse2` · Moon townhouse 2 `moonHouse2B` · Moon city block 1 `moonHouse3` · Moon city block 2 `moonHouse3B`
 - **Pictures (tools/world_sprites.py):** Aries home 1 `ariesHouse` · Aries home 2 `ariesHouseB` · Aries home 3 `ariesHouseC` · Aries townhouse 1 `ariesHouse2` · Aries townhouse 2 `ariesHouse2B` · Ruined Aries home `ariesRuinHouse` · Vulcan home 1 `vulcanHouse` · Vulcan home 2 `vulcanHouseB` · Vulcan home 3 `vulcanHouseC` · Vulcan townhouse 1 `vulcanHouse2` · Vulcan townhouse 2 `vulcanHouse2B` · Ruined Vulcan home `vulcanRuinHouse`
 - **Drawing:** pictures.js: `lookOf`, `ruinHouseLook`, `drawSettlementDetail`
-- **Note:** To add another look: the PNG, a SHAPES entry, its name in sprites.json, and its name in HOUSE_SETS. The Aries and Vulcan ones are recoloured from the Moon ones by tools/world_sprites.py.
+- **Note:** To add another look: the PNG, a SHAPES entry, its name in sprites.json, and its name in HOUSE_SETS. Those of worlds beyond the Moon are recoloured from the Moon ones by tools/world_sprites.py.
 
 <a id="trees"></a>
 ## Trees

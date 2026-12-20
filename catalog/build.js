@@ -26,7 +26,8 @@ for (const n of listed) if (!pngs.includes(n)) problems.push(`sprites.json lists
 const SCRIPTS = ['rocket_sprites', 'moon_town_sprites', 'pixel_sprites'].map(n => [`tools/${n}.py`, readText(path.join(ROOT, 'tools', n + '.py'))]);
 // (world_sprites.py recolours the Moon's for other worlds: its names are the Moon's without `moon`)
 const RECOLOURED = readText(path.join(ROOT, 'tools', 'world_sprites.py'));
-const madeBy = n => /^(aries|vulcan)/.test(n) && RECOLOURED.includes(`'${n.replace(/^[a-z]+/, '')}'`) ? 'tools/world_sprites.py' : (SCRIPTS.find(([, t]) => t.includes(`'${n}':`) || t.includes(`SPRITES['${n}']`)) || [null])[0];
+const DUSTY = new RegExp(`^(${Object.keys(WORLDS).filter(k => WORLDS[k].look.dusty).join('|')})`);
+const madeBy = n => DUSTY.test(n) && RECOLOURED.includes(`'${n.replace(/^[a-z]+/, '')}'`) ? 'tools/world_sprites.py' : (SCRIPTS.find(([, t]) => t.includes(`'${n}':`) || t.includes(`SPRITES['${n}']`)) || [null])[0];
 const pngSize = file => { const b = fs.readFileSync(file); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
 
 const used = { sprites: new Set(), fx: new Set(), angles: new Set() };

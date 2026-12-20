@@ -2647,7 +2647,7 @@ window.CATALOG = {
    "code": [],
    "settings": [],
    "table": null,
-   "note": "To add another look: the PNG, a SHAPES entry, its name in sprites.json, and its name in HOUSE_SETS. The Aries and Vulcan ones are recoloured from the Moon ones by tools/world_sprites.py."
+   "note": "To add another look: the PNG, a SHAPES entry, its name in sprites.json, and its name in HOUSE_SETS. Those of worlds beyond the Moon are recoloured from the Moon ones by tools/world_sprites.py."
   },
   {
    "id": "trees",
@@ -3352,7 +3352,7 @@ window.CATALOG = {
   },
   {
    "key": "planets",
-   "value": "{ zeus: { size: 5, orbit: 3.2, spin: 40 }, poseidon: { size: 3.8, orbit: 5, spin: 50 }, seedWorld: { orbit: 7.5 } }",
+   "value": "{ zeus: { name: 'Zeus', size: 5, orbit: 3.2, spin: 40, start: [31, 7] }, poseidon: { name: 'Poseidon', size: 3.8, orbit: 5, spin: 50, start: [32, 7] }, seedWorld: { orbit: 7.5 } }",
    "about": "the outer planets (size = x your world's radius, orbit = x your world's distance from the sun, spin = seconds per turn). Years follow Kepler's law: farther out = slower."
   },
   {
