@@ -1667,8 +1667,8 @@ function updateHud() {
   const fromTxt = [...inc.bySrc].map(([s, n]) => `${s.short} (${fmtNum(n)})`).join(', ');
   if (!TOUCH) showOnWay(C);
   for (const r of ['wood', 'stone', 'iron']) {
-    const amount = fmtNum(shownRes(C, r)) + (inc[r] >= 1 && TOUCH ? `<span class="incoming" title="On its way by ship or train${fromTxt ? ' from ' + fromTxt : ''}">+${fmtNum(inc[r])}</span>`
-      : askOf(C, r) + orderOf(C, r) >= 1 ? `<span class="incoming" style="color:var(--bad)" title="${C.short} ordered ${Math.ceil(askOf(C, r) + orderOf(C, r))} ${r} from your empire: ships and trains bring it as soon as a country can spare it">ordered</span>` : '');
+    const amount = fmtNum(shownRes(C, r)) + (inc[r] >= 1 && TOUCH ? `<span class="incoming" title="On its way${fromTxt ? ' from ' + fromTxt : ''}">+${fmtNum(inc[r])}</span>`
+      : askOf(C, r) + orderOf(C, r) >= 1 ? `<span class="incoming" style="color:var(--bad)" title="${C.short} ordered ${Math.ceil(askOf(C, r) + orderOf(C, r))} ${r} from your empire: it comes by your supply lines as soon as a country can spare it">ordered</span>` : '');
     {                                               // every store has a ceiling: show it, and how full it is
       $('val-' + r).style.whiteSpace = 'nowrap';
       const cap = C.store ? C.store[r] : CFG.storage[r].base, f = clamp(C.res[r] / cap, 0, 1);
@@ -1750,7 +1750,7 @@ function updateHud() {
     : cam.zoom > fitZoom() * 0.8 ? 'Map' : 'Orbit');
   setHudText($('people-lbl'), alive > 1 ? `PEOPLE · EMPIRE ${fmtNum(game.population)}` : 'PEOPLE');
   setHudText($('val-people'), `${fmtNum(C.people)} / ${fmtNum(C.cap)}`);
-  setHudTitle($('val-people'), `${C.short}'s ${C.pw.cities} ${C.pw.cities === 1 ? 'city houses' : 'cities house'} ${fmtNum(C.capBase)} without power, plus ${fmtNum(powPeople(C))} of up to ${fmtNum(C.pw.capReal)} more on power (${CFG.settlement.perMW} people per spare MW; a great city's life support, on another world, takes far more). Keeps a crew of ${fmtNum(crewOf(C))}: trains and ships bring people when it's short.`);
+  setHudTitle($('val-people'), `${C.short}'s ${C.pw.cities} ${C.pw.cities === 1 ? 'city houses' : 'cities house'} ${fmtNum(C.capBase)} without power, plus ${fmtNum(powPeople(C))} of up to ${fmtNum(C.pw.capReal)} more on power (${CFG.settlement.perMW} people per spare MW; a great city's life support, on another world, takes far more). Keeps a crew of ${fmtNum(crewOf(C))}: its supply lines bring people when it's short.`);
   $('people-fill').style.width = (C.cap ? clamp(C.people / C.cap, 0, 1) * 100 : 0) + '%';
   updateOrders(C);
   setHudHTML($('people-rate'), (inc.people >= 1 ? `<span class="incoming">+${fmtNum(inc.people)} arriving</span> ` : '') + (C.growth > 0 ? `+${C.growth.toFixed(1)} / sec` : C.growth < 0 ? `<span style="color:var(--bad)"><span class="rlbl">Overcrowded: </span>${C.growth.toFixed(1)} / sec</span>` : (C.people > C.cap + 0.5 ? 'Crew on hand' : C.people >= C.cap - 0.5 ? 'Full' : '')) + (C.fireCap > 0 ? ` <span class="rfire" style="color:var(--bad)">Under fire</span>` : ''));
