@@ -1338,7 +1338,7 @@ function tipForestSpot() {
 function tipMark(tip) {
   const i = tip && tip.mark && !tipStore.off ? tip.mark() : -1;
   tips.mark = typeof i === 'number' ? i : -1; tips.markKey = tip ? tip.key : '';
-  if (tips.mark < 0 || barDrag || cam.anim) return;
+  if (tips.mark < 0 || barDrag || cam.anim || cam.follow) return;   // (nor while the view is locked onto another world)
   const fk = tips.markKey + ':' + tips.mark;
   if (tips.flown === fk || inClearBand(tips.mark)) return;
   tips.flown = fk;
