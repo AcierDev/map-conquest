@@ -733,7 +733,9 @@ function start() {
     // touch buttons first: they read the layout, which is only clean before the HUD writes into the page
     if (hudT > 0.1) { updateLaunchPad(); if (TOUCH) updateTouchButtons(); else updatePcButtons(); updateHaltButtons(); updateHud(); checkAwaiting(); updateInspect(); truceAskUI(); hudT = 0; }
   }
-  requestAnimationFrame(frame);
+  // a frame's time is when the browser began it, and the first one may have begun before this, while the world was still
+  // loading: then the clock starts there (or time would run backwards, and everything be drawn behind where it is)
+  requestAnimationFrame(now => { last = Math.min(last, now); frame(now); });
 }
 
 // handy for debugging/testing in the browser console
