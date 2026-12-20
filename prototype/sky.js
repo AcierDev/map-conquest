@@ -68,7 +68,28 @@ function drawSpace(z) {
   const gr = ctx.createRadialGradient(dx, dy, R * 0.97, dx, dy, R * 1.1);
   gr.addColorStop(0, 'rgba(170,210,255,0.42)'); gr.addColorStop(0.35, 'rgba(120,170,255,0.14)'); gr.addColorStop(1, 'rgba(120,170,255,0)');
   ctx.fillStyle = gr;
-  ctx.beginPath(); ctx.arc(dx, dy, R * 1.1, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(dx, dy, R * 1.1, 0, Math.PI * 2); ctx.arc(dx, dy, R * 0.97, 0, Math.PI * 2, true); ctx.fill();   // (a ring: the ground covers the rest)
+}
+
+// A faint dashed circle: the way a world goes round another, or round the Sun. Only the pieces of it on the screen are
+// drawn: the whole circle can be 60,000 pixels from its middle, tens of thousands of dashes that nobody sees, and the
+// browser works out every one of them, every frame. The dashes stay where the whole circle's would be.
+function orbitRing(cx, cy, r, col, dash = 3) {
+  const m = 12, x0 = -m, y0 = -m, x1 = cw + m, y1 = ch + m, TAU = Math.PI * 2, at = [];   // (a margin for the screen shake)
+  const far = Math.hypot(Math.max(cx - x0, x1 - cx), Math.max(cy - y0, y1 - cy));
+  const near = Math.hypot(Math.max(x0 - cx, 0, cx - x1), Math.max(y0 - cy, 0, cy - y1));
+  if (r < near || r > far) return;                 // all of it is off the screen
+  for (const x of [x0, x1]) { const k = (x - cx) / r; if (Math.abs(k) < 1) { const a = Math.acos(k); at.push(a, TAU - a); } }
+  for (const y of [y0, y1]) { const k = (y - cy) / r; if (Math.abs(k) < 1) { const a = Math.asin(k); at.push((a + TAU) % TAU, Math.PI - a); } }
+  at.push(0, TAU); at.sort((a, b) => a - b);       // where it crosses the lines of the screen's edges: between two of them it is all on, or all off
+  ctx.lineWidth = 1.5; ctx.strokeStyle = col; ctx.setLineDash([dash, 10]);
+  for (let k = 1; k < at.length; k++) {
+    const a = at[k - 1], b = at[k], mid = (a + b) / 2, x = cx + Math.cos(mid) * r, y = cy + Math.sin(mid) * r;
+    if (b - a < 1e-9 || x < x0 || x > x1 || y < y0 || y > y1) continue;
+    ctx.lineDashOffset = a * r % (dash + 10);
+    ctx.beginPath(); ctx.arc(cx, cy, r, a, b); ctx.stroke();
+  }
+  ctx.lineDashOffset = 0; ctx.setLineDash([]);
 }
 
 // ---------- the sun ----------
@@ -130,8 +151,7 @@ function drawSun(z) {
   const [sx, sy] = toScreen(wx, wy), rr = SUN.r * z;
   // your world's orbit around the sun (faint dashed ring), when zoomed far enough out to matter
   if (z < 0.03) {
-    ctx.setLineDash([4, 10]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,205,130,0.22)';
-    ctx.beginPath(); ctx.arc(sx, sy, SUN.dist * z, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    orbitRing(sx, sy, SUN.dist * z, 'rgba(255,205,130,0.22)', 4);
   }
   const glowR = Math.max(rr * 3.2, 28);
   if (sx + glowR < 0 || sy + glowR < 0 || sx - glowR > cw || sy - glowR > ch) return;
@@ -520,8 +540,7 @@ function drawBodyGeneric(b, z) {
   if (orbitPx > 14 && orbitPx < 60000 && (isMoon || z < 0.01)) {
     const [px, py] = isMoon ? genericPos(BODY[b.parent]) : sunPos();
     const [cx, cy] = toScreen(px, py);
-    ctx.setLineDash([3, 10]); ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(${b.ring},0.2)`;
-    ctx.beginPath(); ctx.arc(cx, cy, orbitPx, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    orbitRing(cx, cy, orbitPx, `rgba(${b.ring},0.2)`);
   }
   const extent = Math.max(rr * (b.rings ? b.rings.outer + 0.05 : 1.2), 20);
   if (sx + extent < 0 || sy + extent < 0 || sx - extent > cw || sy - extent > ch) return;

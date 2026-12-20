@@ -82,6 +82,7 @@ function drawClaimFlash(z, x0, y0, x1, y1) {
 const RES_COLOR = { wood: '#e0a96d', stone: '#d6dade', iron: '#ef9a6a' };
 const pops = [], popAcc = new WeakMap();
 function stepPops(dt) {
+  if (cam.zoom < CFG.cityZoom) { pops.length = 0; return; }   // (too far out to show any)
   for (const p of pops) p.t += dt;
   while (pops.length && pops[0].t > 1.6) pops.shift();
   for (const b of game.buildings) {
@@ -263,6 +264,7 @@ function drawWorldImage(img) {
   ctx.restore();
 }
 const tileCenter = i => [i % W + 0.5, ((i / W) | 0) + 0.5];
+const HELD_BELOW = 1.5;                           // below this zoom your world, with who holds it, is one ready-made picture (heldPic)
 const fitZoom = () => Math.min(cw / W, (ch - 200) / DISK_H) * 0.96;
 
 function pill(x, y, text, { bg = 'rgba(20,26,37,0.9)', fg = '#eef2f8', border = null, dot = null, size = 12, bold = 700 } = {}) {
@@ -323,11 +325,15 @@ function render() {
   // the ice wall's outer edge is tiles, so it would be a staircase against space: cut it to a true circle (as the
   // other worlds' are), just inside the outermost tiles so no gap shows
   { const [dx, dy] = toScreenRaw(DISK.cx, DISK.cy); ctx.save(); ctx.beginPath(); ctx.arc(dx, dy, (DISK.R - 0.75) * z, 0, Math.PI * 2); ctx.clip(); }
-  drawWorldImage(groundPic(HOME));
-  { const L = layersOf(HOME);
+  const L = layersOf(HOME);
+  if (z < HELD_BELOW) drawWorldImage(heldPic(HOME, true, 250));   // from far out: one ready-made picture, kept up to date four times a second
+  else {
+    if (L.fill.dirty || L.border.dirty) HOME.heldAs = null;   // (what changes meanwhile isn't in that picture)
+    drawWorldImage(groundPic(HOME));
     flushLayer(L.fill); flushLayer(L.border);
     drawWorldImage(L.fill.c);
-    if (z < PIXEL_BORDER_BELOW) drawWorldImage(L.border.c); }
+    if (z < PIXEL_BORDER_BELOW) drawWorldImage(L.border.c);
+  }
   ctx.restore();
   ctx.imageSmoothingEnabled = true;
 
@@ -558,7 +564,8 @@ function drawDetail(V, z) {
 const FAR_MARK = 1.5;                             // below this zoom a port, station or pad is a few pixels, not an icon
 // A city's levels of detail, by zoom (screen pixels per tile):
 //   below 0.15         nothing: from orbit the disk is only a few pixels
-//   0.15 to TOWN_DOT   one small dot in a dark shade of its country's colour: the territories are what stand out
+//   0.15 to TOWN_DOT   one small dot in a dark shade of its country's colour: the territories are what stand out (the
+//                      far layer too; a town under fire or damaged, and other worlds' towns, fresh on top)
 //   TOWN_DOT to city   a pixel per house, and a pale centre pixel (the far layer: drawn once, then moved)
 //   cityZoom and up    the houses' own sprites
 const TOWN_DOT_BELOW = 2.5;
@@ -621,7 +628,7 @@ function paintFar(g, z, m, tier, on = HOME) {
     for (const t in core) { g.fillStyle = ITEMS[t].color; g.fill(core[t]); }
   }
   if (z < 0.15) return miss;                       // from orbit the whole disk is only a few pixels
-  if (z < TOWN_DOT_BELOW) return miss;             // far out a town is a dot, drawn fresh each frame (drawTownCentres)
+  if (z < TOWN_DOT_BELOW) { if (on === HOME) paintTownDots(g, z, off); return miss; }   // far out a town is a dot
   // Every house goes into one shape per colour, filled once at the end: a handful of fills instead of
   // two rectangles and two colour changes per house.
   const px = housePx(z), edge = px >= 4 ? 1 : 0.5, edges = new Path2D(), fills = {};
@@ -659,7 +666,7 @@ function sprawlAhead() {                           // (while you're close in: a 
 }
 function townSig() {
   let h = 0;
-  for (const b of game.buildings) if (b.type === 'settlement') { sprawlOf(b); h = (Math.imul(h, 31) + b._n * 5 + b._lvl) | 0; }
+  for (const b of game.buildings) if (b.type === 'settlement') { sprawlOf(b); h = (Math.imul(h, 31) + b._n * 5 + b._lvl + owner[b.i] * 101 + aiOf[b.i] * 211) | 0; }   // (and whose it is: its dot's colour)
   return h;
 }
 function drawFar(z) {
@@ -698,6 +705,24 @@ function drawFar(z) {
 function townDotCol(i) {
   const c = owner[i] ? playerCol(owner[i] - 1) : aiOf[i] ? game.nations[aiOf[i] - 1].col : [110, 110, 110];
   return `rgb(${(c[0] * 0.4) | 0},${(c[1] * 0.4) | 0},${(c[2] * 0.4) | 0})`;
+}
+// how big a town's dot is (a little bigger for bigger cities), and its colour (worked out again only when the town changes hands)
+const dotSize = (b, z) => clamp(1.6 + z * 0.8 + (cityLevel(b) - 1) * 0.4, 2, 4.5);
+function dotCol(b) {
+  const k = owner[b.i] * 1000 + aiOf[b.i];
+  if (b._dk !== k) { b._dk = k; b._dc = townDotCol(b.i); }
+  return b._dc;
+}
+function paintTownDots(g, z, off) {                // your world's, into the far layer: a hundred colours is too much to fill every frame
+  const byCol = {};
+  for (const b of game.buildings) {
+    if (b.type !== 'settlement' || b.i >= HOME_END) continue;
+    const [cx, cy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
+    if (off(cx, cy, 5)) continue;
+    const d = dotSize(b, z), c = dotCol(b);
+    (byCol[c] || (byCol[c] = new Path2D())).rect(Math.round(cx - d / 2), Math.round(cy - d / 2), d, d);
+  }
+  for (const c in byCol) { g.fillStyle = c; g.fill(byCol[c]); }
 }
 // Each settlement on top of the far layer. Far out: a small dot (a little bigger for bigger cities), red and
 // blinking while it's being shelled. Closer: its centre pixel on top of its houses, pale gold or red.
@@ -841,23 +866,21 @@ function drawTownCentres(z) {
       continue;
     }
     if (b.type !== 'settlement') continue;
+    const fire = underFire(b), away = b.i >= HOME_END;
+    if (dots && !fire && !away && !(b.harm > 0.02)) continue;   // (its dot is in the far layer)
     const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy;
     let cx = dx * zc - dy * zs + hw, cy = dx * zs + dy * zc + hh;
     if (b.i >= HOME_END) [cx, cy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
     if (cx < -20 || cy < -20 || cx > cw + 20 || cy > ch + 20) continue;
     if (dots) {
-      const d = clamp(1.6 + z * 0.8 + (cityLevel(b) - 1) * 0.4, 2, 4.5), x = Math.round(cx - d / 2), y = Math.round(cy - d / 2);
-      if (underFire(b)) hit.rect(x - 0.5, y - 0.5, d + 1, d + 1);
-      else {
-        const k = owner[b.i] * 1000 + aiOf[b.i];   // (its colour, worked out again only when the city changes hands)
-        if (b._dk !== k) { b._dk = k; b._dc = townDotCol(b.i); }
-        (byCol[b._dc] || (byCol[b._dc] = new Path2D())).rect(x, y, d, d);
-      }
+      const d = dotSize(b, z), x = Math.round(cx - d / 2), y = Math.round(cy - d / 2);
+      if (fire) hit.rect(x - 0.5, y - 0.5, d + 1, d + 1);
+      else if (away) { const c = dotCol(b); (byCol[c] || (byCol[c] = new Path2D())).rect(x, y, d, d); }
       if (b.harm > 0.02) dent.rect(x - 0.5, y - 0.5, d + 1, (d + 1) * Math.max(0.35, b.harm));
       continue;
     }
     const sx = cx - cs / 2, sy = cy - cs / 2;
-    cEdges.rect(sx - edge, sy - edge, cs + edge * 2, cs + edge * 2); (underFire(b) ? hit : cCalm).rect(sx, sy, cs, cs);
+    cEdges.rect(sx - edge, sy - edge, cs + edge * 2, cs + edge * 2); (fire ? hit : cCalm).rect(sx, sy, cs, cs);
     if (b.harm > 0.02) dent.rect(sx, sy, cs, cs * b.harm);
   }
   ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(20,16,14,0.95)'; ctx.stroke(ruins);
