@@ -4,7 +4,7 @@
 // every line. No real parser: it splits the code into words and, where it isn't sure, says nothing.
 const WORDS = new Set(('break case catch class const continue debugger default delete do else export extends false finally for function if import in instanceof new null return static super switch this ' +
   'throw true try typeof var void while with yield let of async await get set undefined arguments NaN Infinity').split(' '));
-const PLAIN = /^(Object|Array|String|Number|Boolean|Symbol|BigInt|Function|Math|JSON|Date|RegExp|Promise|Map|Set|WeakMap|WeakSet|WeakRef|Proxy|Reflect|Intl|Error|[A-Z]\w*Error|\w+Array|ArrayBuffer|DataView|Atomics|globalThis|parseInt|parseFloat|isNaN|isFinite|encodeURIComponent|decodeURIComponent|encodeURI|decodeURI|structuredClone)$/;
+const PLAIN = /^(Object|Array|String|Number|Boolean|Symbol|BigInt|Function|Math|JSON|Date|RegExp|Promise|Map|Set|WeakMap|WeakSet|WeakRef|Proxy|Reflect|Intl|Error|[A-Z]\w*Error|\w+Array|ArrayBuffer|DataView|Atomics|globalThis|sessionStorage|AbortSignal|parseInt|parseFloat|isNaN|isFinite|encodeURIComponent|decodeURIComponent|encodeURI|decodeURI|structuredClone)$/;
 
 // the code as tokens [kind, text, line]: n a name, p punctuation, v a value (number, string, regular expression)
 function tokens(code) {

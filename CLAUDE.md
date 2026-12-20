@@ -31,6 +31,7 @@ Plain HTML, CSS and JavaScript, no build step and no dependencies to install. Gi
 | `prototype/input.js` | Mouse, keyboard, touch, the phone's buttons, moving the camera |
 | `prototype/game.js` | Runs it all, loaded last: `tick()`, `applyCommand()`, saving and loading, the start |
 | `prototype/mp.js` | Multiplayer |
+| `prototype/gamelog.js` | Sends the owner a short note of who plays and how far they get. It only reads the game. The log itself is on branch `claude/game-log` |
 | `prototype/aiplayer.js` | The computer players |
 | `prototype/arena.js` | AI-only test world (`?arena`) |
 | `prototype/bot.js`, `warbot.js` | Playtest bots, not part of normal play |

@@ -20,7 +20,7 @@
     // Old links (?seed=42, ?join=ROOM, ?host=ROOM, cheat links) still go straight into the game.
     if (/[?&](seed|join|host|cheat|garrison|fresh|name|nation|perf)=?/.test(location.search)) location.replace('prototype/' + location.search);
   </script>
-  <link rel="stylesheet" href="home/home.css?v=9">
+  <link rel="stylesheet" href="home/home.css?v=10">
 </head>
 <body>
   <canvas id="scene"></canvas>
@@ -35,6 +35,7 @@
         <input id="name" maxlength="24" placeholder="Type your name" autocomplete="nickname">
       </label>
       <p class="namehint">Type your name to start or join a game.</p>
+      <p class="nameuse">Your name and how you play are saved for the game's maker. Use a nickname.</p>
 
       <button class="big start" id="start"><span class="em">▶</span> Start a game</button>
       <div id="startform" class="drawer" hidden>

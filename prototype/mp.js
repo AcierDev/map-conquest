@@ -767,6 +767,7 @@ const NET = (() => {
     if (!localName()) {
       const box = el(`<div id="mp-ov"><form class="mp-card"><h2>Join the world</h2>
         <label>Your name<input required maxlength="24" autocomplete="nickname"></label>
+        <p style="font-size:12px;margin:0;opacity:.75">Your name and how you play are saved for the game's maker. Use a nickname.</p>
         <button class="mp-go">Join</button><button type="button" class="mp-go mp-leave" onclick="location.href='../'">Leave world</button></form></div>`);
       const input = box.querySelector('input');
       for (const ev of ['keydown', 'keyup']) input.addEventListener(ev, e => e.stopPropagation());
