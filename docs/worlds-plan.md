@@ -2,7 +2,7 @@
 
 Written 20 December 2026 against `main` at `a826c4f`. This file changes no game code.
 
-**Done since:** steps 1 to 7 (part 9). A world is now a sheet in `prototype/world-sheets.js`; `CLAUDE.md` says how to add one. Next is step 8, Aries.
+**Done since:** steps 1 to 11 (part 9): the Moon, Aries and Vulcan can be settled. A world is now a sheet in `prototype/world-sheets.js`; `CLAUDE.md` says how to add one. Next is step 12, one moon of Zeus.
 
 **Decided by the owner**
 
@@ -102,9 +102,9 @@ Ground shares were measured with the game's own painters (map 7, today's sizes).
 
 Vulcan's "Heavy-metal ridges" should become **Metal ridges**, since there is no heavy metal to find.
 
-Per world, the settings (`per`) would be: Aries iron 900, stone 1,500, uranium 6,500. Vulcan iron 900, stone 1,000, uranium 2,500. Hephaestus stone 1,000, uranium 1,000. Athena iron and stone 2,000. Hermes iron 1,000, stone 1,300. Amphitrite iron 2,500, stone 1,800. Triton iron 1,500, stone 2,000. Deposit sizes are as on the Moon. Helium-3 is scattered over any ground. On the Moon and Aries it avoids the poles. On the icy moons it may lie on the ice too, or there would be no room for it.
+Per world, the settings (`per`) would be: Aries iron 900, stone 1,500, uranium 6,500. Vulcan iron 900, stone 1,000, uranium 2,500. Hephaestus stone 1,000, uranium 1,000. Athena iron and stone 2,000. Hermes iron 1,000, stone 1,300. Amphitrite iron 2,500, stone 1,800. Triton iron 1,500, stone 2,000. (*Built: Vulcan needed iron 720, stone 800, uranium 2,000 to come out at the shares above. On map 7 that is 2,334 iron, 2,083 stone, 729 uranium and 250 helium-3 tiles on 146,720 of solid ground.*) Deposit sizes are as on the Moon. Helium-3 is scattered over any ground. On the Moon and Aries it avoids the poles. On the icy moons it may lie on the ice too, or there would be no room for it.
 
-**Helium-3 deposits must sit closer together than now.** On the Moon the first 4 are kept 91 tiles apart and the others 52 (`apart` 0.7 and `apart2` 0.4, as shares of its radius). In 2,000 random layouts worked out outside the game, 52 tiles left room for all 14 only 7% of the time, and sometimes for just 8. At **39 tiles** (`apart2` 0.3) all 14 fitted every time. Use 39 tiles on every world, not a share of its radius, or big worlds would spread them too far and small ones too little. The same test found room for every amount above, except on Vulcan, which I didn't test because of its lava.
+**Helium-3 deposits must sit closer together than now.** On the Moon the first 4 are kept 91 tiles apart and the others 52 (`apart` 0.7 and `apart2` 0.4, as shares of its radius). In 2,000 random layouts worked out outside the game, 52 tiles left room for all 14 only 7% of the time, and sometimes for just 8. At **39 tiles** (`apart2` 0.3) all 14 fitted every time. Use 39 tiles on every world, not a share of its radius, or big worlds would spread them too far and small ones too little. The same test found room for every amount above, except on Vulcan, which I didn't test because of its lava. *Built since: all 39 fitted on each of 44 maps.*
 
 ## 2. Is each world playable?
 
@@ -419,7 +419,7 @@ Each can ship alone. Until step 8, players should notice only two things: the bl
 | 8 ✓ | **Rough Aries, hidden:** real ground and ores, Moon pictures, a button to found a colony | Two screens match for 30 minutes, then **phone test 1** |
 | 9 ✓ | **The journey:** trip, landing, shuttles, unlock | Works by touch and keyboard |
 | 10 ✓ | **Aries pictures, and Ariopolis,** then open to everyone. *Built, with step 9's shuttle choice; the owner's phone tests are still to do* | **Phone test 2**, then open |
-| 11 | **Vulcan:** lava, strong sun | Phone test, then open |
+| 11 ✓ | **Vulcan:** lava, strong sun. *Built; the owner's phone test is still to do* | Phone test, then open |
 | 12 | **One moon of Zeus,** with strip B. I suggest Athena: it has ice, iron and stone | Phone test, then open |
 | 13 | **Hephaestus and Hermes** (choosing a shuttle's other end came with step 9) | Phone test, then open |
 | – | **Stop and look.** Poseidon's moons only if people use Zeus | |

@@ -697,7 +697,7 @@ Three mock screenshots of the **same map** at different points in one game. All 
 - **The Moon** orbits the disk at 30× its radius (half the real Earth–Moon distance): a smaller world that turns as it goes, always facing the disk. It has two biomes, **basalt plains** (dark, smooth, the friendly lowlands) and **highlands** (bright, mountainous, heavily cratered), generated from the same seed as the disk.
 - **The Sun:** your world circles a big Sun once a "year" (12 minutes). Seen from your world, the Sun circles you; lock onto the Sun to see the truth.
 - **Beyond your world:** **Aries**, a Mars-like red planet; then two gas giants, **Zeus** (banded, Great Red Storm, moons Hephaestus, Athena, Hermes) and **Poseidon** (blue, ringed, moons Amphitrite and Triton).
-- **Vulcan:** a smaller lava-hellscape planet circles the Sun inside your orbit: lava seas, volcanoes, sulfur flats, heavy-metal ridges, ash wastes, obsidian plains. A future place to mine heavy metals and sulfur?
+- **Vulcan:** a smaller lava-hellscape planet circles the Sun inside your orbit: lava seas, volcanoes, sulfur flats, metal ridges, ash wastes, obsidian plains. You can settle it since v380.
 - **Later idea:** the ice wall and space are where a future "space" stage could happen: climbing the wall, launching off the disk, **settling the Moon**, other disks.
 
 #### 1. Territory
@@ -847,15 +847,15 @@ A browser prototype of the core loop is in [`prototype/`](prototype/). To play, 
 - **The Sun:** a big glowing star, **12× the disk's radius**, sitting **24× the Earth–Moon distance** away, about 360,000 tiles (the real Sun is ~109× Earth's size and ~390× the Moon's distance; scaled down so it fits). It has a boiling, granulated surface, sunspots, a deep orange edge, and a corona glow, and it slowly spins. Your world circles it once every **12 minutes** (one "year"). The game stays centred on your world, so normally the Sun appears to circle *you*, just like from Earth.
 - **Lock onto the Sun:** **click** it or press **U**. The camera switches into the Sun's frame and zooms out to show the whole orbit, so you watch **your world (with its Moon) travel around the Sun**. Press **U** or **Esc** to let go.
 - **Lock onto your world:** every body works the same way. From far out (orbit or solar view), or while locked onto the Moon or Sun, hovering your world shows the gold ring and clicking it brings the camera back to your world's frame, showing the whole disk. Up close, clicking your land still pushes your border as usual.
-- **Vulcan:** a lava-hellscape planet orbiting the Sun **inside** your world's orbit (45% of your distance), **70% of your world's size**. Being closer to the Sun, it goes round faster (about every 3½ minutes), and it spins on its own axis. Generated from the same seed, with six biomes:
+- **Vulcan:** a lava-hellscape planet orbiting the Sun **inside** your world's orbit (45% of your distance), about **half your world's size** (smaller than it was, so that it can be settled). Being closer to the Sun, it goes round faster (about every 3½ minutes), and it spins on its own axis. Generated from the same seed, with six biomes:
   - **Lava seas:** dark crust plates split by glowing cracks, with open orange-red melt where it's deepest
   - **Volcanoes:** dark basalt cones with glowing calderas and lava flows winding down their slopes
   - **Sulfur flats:** yellows and oranges around the vents, greenish right by them, with crystal specks
-  - **Heavy-metal ridges:** rust-red rock with metallic glints
+  - **Metal ridges:** rust-red rock with metallic glints
   - **Ash wastes:** grey-brown dust plains
   - **Obsidian plains:** black glassy rock with glowing fissures
 
-  The lava has its own light layer, so it keeps glowing on Vulcan's night side. Hover it to see the biome under your cursor; **click it or press V** to lock on (it holds still, like the Moon).
+  The lava has its own light layer, so it keeps glowing on Vulcan's night side. Hover it to see the biome under your cursor; **click it** to lock on (it holds still, like the Moon).
 - **The outer planets** (beyond your world), each with its own seeded surface, sunlight from the real Sun, and hover info:
   - **Aries** (press **R**): the red planet, about half your world's size, at 1.5× your distance from the Sun. Rusty dust plains, dark basalt regions, white polar ice caps, a giant shield volcano, a huge canyon rift, and cratered highlands.
   - **Zeus** (press **Z**): a gas giant 5× your world's size, at 3.2× your distance. Cream, tan and rust cloud belts with turbulence, white ovals, and a **Great Red Storm**. Three moons:
@@ -867,7 +867,7 @@ A browser prototype of the core loop is in [`prototype/`](prototype/). To play, 
     - **Triton:** pinkish nitrogen ice with cantaloupe ridges, a bright polar cap with dark geyser streaks, and it **orbits backwards**, like the real Triton
   - Lock-on keys now also include **G** for the seed world.
   - Years follow Kepler's law, so farther planets are slower: Aries ~22 min, Zeus ~69 min, Poseidon ~2¼ hours. Moons are tidally locked to their planets.
-  - **Lock-on works on every body:** click it, or use its key (**L** Moon, **V** Vulcan, **R** Aries, **Z** Zeus, **P** Poseidon, **U** Sun). Rocky worlds and moons hold perfectly still (the camera turns with them); locking onto a gas giant zooms out to show its whole family of moons orbiting it.
+  - **Lock-on works on every body:** click it, or press **L** for the Moon (the other keys were removed: they sent players off by accident). Rocky worlds and moons hold perfectly still (the camera turns with them); locking onto a gas giant zooms out to show its whole family of moons orbiting it.
 - **The seed world** (press **G**): a planet generated entirely from the map seed, beyond Poseidon. See "The seed world" section for the rules.
 - **Moon phases:** the Moon is lit from the Sun's real direction, so as it orbits your world its lit side swings round: real phases.
 - **The full core loop:** people regrow toward house capacity; **click** to push your border (a gold number counts down as land is claimed); deposits inside connected territory produce; build **House / Apartment / City block / Station / Port** with keys 1–5; **right-click** sends an expedition, which turns into a boat over water.
@@ -919,7 +919,7 @@ A browser prototype of the core loop is in [`prototype/`](prototype/). To play, 
 - [ ] Prototype next: AI neighbors to compete with, a win condition
 - [ ] Decide what the ice wall and outer space are for (a late-game "space" stage?)
 - [ ] Decide what the Moon is for: a place to settle? rare resources? something launched from the disk to reach it?
-- [ ] Decide what Vulcan is for: heavy metals and sulfur for late-game buildings?
+- [x] Decide what Vulcan is for: a world to settle, after Aries, with today's ores (iron, stone, uranium, helium-3) and strong sunlight, but no ice. No new metals for now.
 - [ ] Decide what the outer planets and their moons are for (a late-game space-travel layer?)
 - [x] Unlock system: population unlocks the tech tree; build menu on **E**
 - [x] People are per country, like resources; countries get generated names
