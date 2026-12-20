@@ -4136,7 +4136,7 @@ window.CATALOG = {
   },
   {
    "key": "supply",
-   "value": "{ base: { wood: 100, stone: 100, iron: 30, uranium: 0, helium: 0 }, keep: 0.3, ice: { wood: 0, stone: 200, iron: 250, uranium: 0, helium: 0 }, nuke: 40, fusion: 10, crew: 40, iceCrew: 100, askTau: 150, usedTau: 90, busyMin: 40 }",
+   "value": "{ base: { wood: 100, stone: 100, iron: 30, uranium: 0, helium: 0 }, keep: 0.3, ice: { wood: 0, stone: 200, iron: 250, uranium: 0, helium: 0 }, nuke: 40, fusion: 10, crew: 40, iceCrew: 100, askPeople: 2, askPeopleMax: 2000, askTau: 150, usedTau: 90, busyMin: 40 }",
    "about": "Smart shipments: each country wants `base` of each resource in stock (or `keep` x its storage, if that's more); an ice colony (polar ice, drills or a launch pad) wants `ice` on top. Trains and ships carry goods from countries with more than they want to the ones down the line that are short (see loadAt)."
   },
   {

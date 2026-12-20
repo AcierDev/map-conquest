@@ -81,6 +81,10 @@ const CFG = {
   // from countries with more than their crew to the ones short of theirs, hop by hop like goods. A crew never
   // dies off for lack of housing: only people above both housing and crew do.
              crew: 40, iceCrew: 100,
+  // A colony that sends people out to expand asks home for more: each push adds `askPeople` times the people it sent
+  // to its crew (at most `askPeopleMax`), so trains, ships and shuttles bring it reinforcements. The order fades
+  // like a goods request (askTau) once it stops expanding. An empire's biggest country never asks: it is home.
+             askPeople: 2, askPeopleMax: 2000,
   // Demand. A build that fails for lack of goods asks the empire for them (`ask` = one build's worth per try, fading
   // with time constant `askTau` s); what a country spends on building it wants back (`used`, fading over `usedTau` s),
   // so a colony that is building a lot keeps getting stocked. For goods someone asks for (or is busy spending),

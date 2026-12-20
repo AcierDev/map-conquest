@@ -363,7 +363,7 @@ function saveGame() {
     const data = {
       v: SAVE_V, seed: SEED, savedAt: Date.now(), time: game.time, active: game.active, peakPop: game.peakPop,
       sendPct: game.sendPct, unlocked: [...game.unlocked], bars: game.bars, useTick: game.useTick, seenTech: [...game.seenTech],
-      countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, world: c.world, ask: c.ask, askCost: c.askCost, used: c.used, orders: c.orders || null, alive: c.alive, mergedInto: c.mergedInto,
+      countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, world: c.world, ask: c.ask, askCost: c.askCost, askPpl: c.askPpl || 0, used: c.used, orders: c.orders || null, alive: c.alive, mergedInto: c.mergedInto,
         people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
       nations: game.nations.map(n => ({ people: n.people, alive: n.alive, hostile: !!n.hostile, war: n.war || {}, ws: n.ws || null, warn: n.warn || null,
         brokeAt: n.brokeAt || null, nukedAt: n.nukedAt || null, want: n.want || null, iron: n.iron ?? CFG.iron.aiStart, hitBy: n.hitBy || null })),
@@ -410,6 +410,7 @@ function loadGame(sv) {
     if (sc.ask) c.ask = sc.ask;                    // (supply requests and use tallies)
     if (sc.used) c.used = sc.used;
     if (sc.askCost) c.askCost = sc.askCost;
+    if (sc.askPpl) c.askPpl = sc.askPpl;
     if (sc.orders) c.orders = sc.orders;
   }
   game.nations.forEach((n, k) => { const sn = sv.nations[k]; if (sn) { n.people = sn.people; n.alive = sn.alive; n.hostile = !!sn.hostile;
@@ -681,12 +682,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=392';
+    sc.src = 'arena.js?v=394';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=392';
+    sc.src = 'bot.js?v=394';
     document.body.appendChild(sc);
   }
   window.addEventListener('beforeunload', saveGame);

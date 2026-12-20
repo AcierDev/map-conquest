@@ -665,7 +665,7 @@ function unloadAt(L, C) {
 }
 const isRocketCountry = C => C.geo.ice > 0 || C.pw.drills > 0 || C.pw.pads > 0;
 // how many people a country keeps on hand: its workers plus a crew to expand with (see CFG.supply)
-const crewOf = C => C.pw.workers + (isRocketCountry(C) ? CFG.supply.iceCrew : CFG.supply.crew);
+const crewOf = C => C.pw.workers + (isRocketCountry(C) ? CFG.supply.iceCrew : CFG.supply.crew) + (C.askPpl || 0);
 // what a country wants in stock: enough to keep building, a reserve once it's established, and for an
 // ice colony the stone and iron for drills, a launch pad and rockets. Never more than it can store.
 // On top of that: what it asked for and couldn't build, what it has been spending on buildings lately, and the iron
@@ -725,6 +725,7 @@ function stepDemand(dt) {
   const S = CFG.supply, ka = Math.exp(-dt / S.askTau), ku = Math.exp(-dt / S.usedTau);
   for (const C of game.countries) {
     if (!C.alive) continue;
+    if (C.askPpl) C.askPpl = C.askPpl * ka < 0.5 ? 0 : C.askPpl * ka;   // (people a colony asked for, while expanding)
     for (const r of CARGO_RES) {
       if (C.ask) C.ask[r] = (C.ask[r] || 0) * ka < 0.5 ? 0 : C.ask[r] * ka;
       if (C.askCost && !(C.ask && C.ask[r] > 0)) C.askCost[r] = 0;   // the request has faded out

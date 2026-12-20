@@ -1452,6 +1452,10 @@ function startPush(tx, ty, pct = pctNow()) {
   const n = sendFrom(src, pct);
   if (n < 1) return toast(`${src.short} doesn't have enough people. Wait for them to regrow.`);
   src.people -= n;
+  // a colony expanding asks home for people to replace them (see CFG.supply.askPeople); home itself never asks
+  const S = CFG.supply;
+  if (game.countries.some(c => c.alive && c !== src && c.player === src.player && c.people > src.people))
+    src.askPpl = Math.min(S.askPeopleMax, (src.askPpl || 0) + S.askPeople * n);
   const [lx, ly] = tileCenter(tile);
   // `calm`: sent onto land that's no one's. It takes free land only and stops at anyone's border, even a side you're
   // already at war with: only clicking (or tapping) their land itself attacks them (see calmBlock)
