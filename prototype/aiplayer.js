@@ -57,7 +57,10 @@ function addBot(skill = 3, at, quiet) {
 // stays only so old saves load as they were). Their spots and skills come from the world's seed. They start on grass
 // with room round them, on a big landmass (a small island only if nothing else is left), as far from each other as
 // they'll fit, and further still from where people start. Skills: mostly Learner, Player and Veteran.
-const WORLD_BOTS = 20, WORLD_MIX = [1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5];
+// (CROWD is the number the spacing and the thinking pace are tuned for: with more AI players than that, they start
+// closer together and each thinks less often. It stays 20 whatever the default is: every screen must use the same one)
+const WORLD_BOTS = 100, CROWD = 20;
+const WORLD_MIX = [1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5];
 // how many a new world gets: WORLD_BOTS, or the link's &ai=N (0 to BOT_MAX)
 function worldBotCount() {
   const q = typeof params !== 'undefined' && params.get('ai');
@@ -77,7 +80,7 @@ function spawnWorldBots(N = worldBotCount()) {
   };
   const taken = game.countries.filter(c => c.alive && c.tiles).map(c => ({ x: c.lx, y: c.ly, person: true }));
   const spots = [];
-  let gap = DISK.R * 0.4 * Math.sqrt(WORLD_BOTS / Math.max(WORLD_BOTS, N));   // (more of them: closer together)
+  let gap = DISK.R * 0.4 * Math.sqrt(CROWD / Math.max(CROWD, N));   // (more of them: closer together)
   for (let round = 0; spots.length < N && round < 10; round++, gap *= 0.85) {
     for (let t = 0; t < 3000 && spots.length < N; t++) {
       const a = r() * Math.PI * 2, rr = Math.sqrt(r());
@@ -140,11 +143,11 @@ function botCrowded(i) {
 function botsStep(dt) {
   if (!game.bots || !game.bots.length) return;
   botIdx = botCities = null;
-  // (more than the usual 20 alive: each thinks a little less often, up to half as often at 80 and more, so a world of a
+  // (more than CROWD (20) alive: each thinks a little less often, up to half as often at 80 and more, so a world of a
   // hundred costs about what forty would. Their trucks and boats still steer every step)
   let live = 0;
   for (const B of game.bots) if (B.out == null) live++;
-  const slow = live > WORLD_BOTS ? Math.min(2, Math.sqrt(live / WORLD_BOTS)) : 1;
+  const slow = live > CROWD ? Math.min(2, Math.sqrt(live / CROWD)) : 1;
   for (const B of game.bots) {
     if (!myCountries(B.pid).length) { B.out = B.out ?? game.time; continue; }
     botDrive(B);

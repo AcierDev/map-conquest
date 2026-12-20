@@ -600,6 +600,7 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
   #mt-all .newn:empty { display: none; }
   .mt-pane { grid-column: 1 / -1; order: 2; padding: 2px 2px 8px; }
   #bottom[data-tab="players"] #mt-players, #bottom[data-tab="menu"] #mt-menu { display: flex; flex-wrap: wrap; gap: 6px; }
+  #mt-players { max-height: 60vh; max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; }   /* (a hundred AI players: the list scrolls, the sheet never covers the whole screen) */
   #bottom:not([data-tab="build"]) #build, #bottom:not([data-tab="build"]) #mt-all { display: none; }
   #mt-menu button, #mt-players button { flex: 1 1 40%; padding: 10px 6px; border-radius: 9px; background: #1b2231; border: 1px solid #3a4560; color: var(--text); font-weight: 700; font-size: 13px; }
   #mt-menu button[hidden] { display: none; }
