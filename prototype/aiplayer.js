@@ -190,7 +190,7 @@ function botThink(B) {
     for (const k of order) {
       const d = deposits[k];
       const type = d.type === 'forest' ? 'cabin' : d.type === 'helium' ? null : 'camp';
-      if (!type || !afford(C, CFG.buildings[type].cost)) continue;
+      if (!type || !afford(C, CFG.buildings[type].cost.base)) continue;
       const r = d.type === 'forest' ? 'wood' : d.type;
       if ((C.res[r] || 0) >= storeOf(C, r) * 0.9) continue;      // its store of that is full: more would go to waste
       if (S >= 1 && r === 'wood' && ((C.prod || {}).wood || 0) >= 3 && ((C.prod || {}).stone || 0) <= 0) continue;   // (cabins cost stone: keep it for a camp)
@@ -210,15 +210,15 @@ function botThink(B) {
       const step = big && upgradeStep(cityLevel(big), big.i);   // (on the Moon a Moon Metropolis can go on to a Moonopolis, once it's unlocked)
       const stepMW = !step ? 0 : levelDef(cityLevel(big) + 1).perMW ? step.mw : step.add / CFG.settlement.perMW;   // (the Moonopolis: its own life-support power)
       const forCity = step && !step.lock && C.people >= C.cap * 0.8 && mw.max - mw.need < stepMW * 0.5;   // (a bigger city needs power)
-      if (unlocked('burner') && ((mw.need > 0 && mw.need >= mw.max - 0.5) || dark || forCity) && built(C, 'burner').length < (dark ? 16 : 4) && afford(C, CFG.buildings.burner.cost, 20)) {
+      if (unlocked('burner') && ((mw.need > 0 && mw.need >= mw.max - 0.5) || dark || forCity) && built(C, 'burner').length < (dark ? 16 : 4) && afford(C, CFG.buildings.burner.cost.base, 20)) {
         const s = botSpot(C, pid, 'burner', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'burner' });
       }
-      if (unlocked('solar') && mw.need > mw.max * 0.6 && built(C, 'solar').length < 2 + Math.floor(C.tiles / 1500) && afford(C, CFG.buildings.solar.cost, 40)) {
+      if (unlocked('solar') && mw.need > mw.max * 0.6 && built(C, 'solar').length < 2 + Math.floor(C.tiles / 1500) && afford(C, CFG.buildings.solar.cost.base, 40)) {
         const s = botSpot(C, pid, 'solar', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'solar' });
       }
       if (step && !step.lock && (unlocked('burner') || onMoon(big.i)) && (poweredShare(C) >= 0.95 || !C.pw.capPow) && mw.max - mw.need >= stepMW * 0.5 && afford(C, step.cost, 20))
         cmd({ t: 'upgrade', i: big.i });
-      if (unlocked('rig') && mw.max - mw.need >= 4 && afford(C, CFG.buildings.rig.cost, 30)) {
+      if (unlocked('rig') && mw.max - mw.need >= 4 && afford(C, CFG.buildings.rig.cost.base, 30)) {
         const camps = built(C, 'camp');
         const col = camps.find(b => depositOf[b.i] >= 0 && deposits[depositOf[b.i]].type === 'iron') || camps[0];
         if (col && can(col.i, 'rig')) cmd({ t: 'build', i: col.i, type: 'rig' });
@@ -228,7 +228,7 @@ function botThink(B) {
     // (at war: two more of each, on the side facing the foe)
     if (BOT.arms[S] && ironIn > 0) {
       const extra = foes.size ? 2 : 0, face = botFoeAt(C, foes);
-      const want = ['turret', 'mortar', 'silo', 'airdef'].find(t => unlocked(t) && built(C, t).length < Math.min(4, 1 + Math.floor(C.tiles / 600)) + extra && afford(C, CFG.buildings[t].cost, foes.size ? 20 : 50));
+      const want = ['turret', 'mortar', 'silo', 'airdef'].find(t => unlocked(t) && built(C, t).length < Math.min(4, 1 + Math.floor(C.tiles / 600)) + extra && afford(C, CFG.buildings[t].cost.base, foes.size ? 20 : 50));
       if (want) { const s = botEdgeSpot(C, pid, want, BOT.look[S], face); if (s >= 0) cmd({ t: 'build', i: s, type: want }); }
     }
     // 4) homes. A new settlement wherever a good patch of its land has none in reach. And when it needs homes (its
@@ -237,7 +237,7 @@ function botThink(B) {
     // Every skill does this; better ones look harder for the spot. (With none of that, it's boxed in: step 5 pushes.)
     const nearFull = r => (C.res[r] || 0) >= storeOf(C, r) * 0.8;
     const need = C.people >= C.cap * 0.85 || nearFull('wood') || nearFull('stone');
-    const canSettle = afford(C, CFG.buildings.settlement.cost) && freePeople(C) >= CFG.buildings.settlement.people + 10;
+    const canSettle = afford(C, CFG.buildings.settlement.cost.base) && freePeople(C) >= CFG.buildings.settlement.people + 10;
     let s = canSettle ? botSettleSite(C, pid, BOT.look[S], false) : -1;
     if (s < 0 && need) {
       const v = built(C, 'settlement').find(b => cityLevel(b) === 1 && !onMoon(b.i)), up = v && upgradeStep(1, v.i);
@@ -278,8 +278,8 @@ function botMeets(d, C) {
 // camp), or it could spend its last on everything else and never afford the one building that brings more in
 function botAfford(C, cost, keep, S) {
   const flow = r => ((C.prod || {})[r] || 0) > 0;
-  const hold = { wood: cost === CFG.buildings.cabin.cost || flow('wood') ? 0 : CFG.buildings.cabin.cost.wood + CFG.buildings.camp.cost.wood,
-                 stone: cost === CFG.buildings.camp.cost || flow('stone') || S < 1 ? 0 : CFG.buildings.camp.cost.stone + CFG.buildings.cabin.cost.stone };
+  const hold = { wood: cost === CFG.buildings.cabin.cost.base || flow('wood') ? 0 : CFG.buildings.cabin.cost.base.wood + CFG.buildings.camp.cost.base.wood,
+                 stone: cost === CFG.buildings.camp.cost.base || flow('stone') || S < 1 ? 0 : CFG.buildings.camp.cost.base.stone + CFG.buildings.cabin.cost.base.stone };
   return Object.entries(cost).every(([r, n]) => (C.res[r] || 0) - keep - (hold[r] || 0) >= n);
 }
 
@@ -594,12 +594,12 @@ function botVoyage(B, mine) {
   const afford = (cost, keep = 0) => botAfford(C, cost, keep, S);
   let home = botBuilt(C, depot)[0];
   if (!home) {
-    if (!afford(CFG.buildings[depot].cost, 20)) return;
+    if (!afford(CFG.buildings[depot].cost.base, 20)) return;
     const s = depot === 'port' ? botCoast(C, pid) : botSpot(C, pid, depot, BOT.look[S]);
     if (s >= 0) botCmd(pid, { t: 'build', i: s, type: depot });
     return;                                        // (launch next time)
   }
-  if (!afford(CFG.buildings[kind].cost, 30)) return;
+  if (!afford(CFG.buildings[kind].cost.base, 30)) return;
   const before = game.expeditions.length;
   botCmd(pid, { t: 'build', i: home.i, type: kind, pct: 40 });
   const e = game.expeditions[game.expeditions.length - 1];

@@ -100,7 +100,7 @@
     const keep = 15;
     const want = [['mortar', 3], ['turret', 3], ['silo', 1], ['airdef', 1]];
     for (const [t, max] of want) {
-      if (!G.isUnlocked(t) || ofType(C, t).length >= max || !afford(C, B[t].cost, keep)) continue;
+      if (!G.isUnlocked(t) || ofType(C, t).length >= max || !afford(C, B[t].cost.base, keep)) continue;
       let i;
       if (t === 'airdef') {                            // by its biggest settlement
         const town = ofType(C, 'settlement').sort((a, b) => G.settlementCap(b) - G.settlementCap(a))[0];

@@ -73,20 +73,20 @@
       const mid = k => (k % W - d.cx) ** 2 + (((k / W) | 0) - d.cy) ** 2;
       const t = free.reduce((a, b) => (mid(a) <= mid(b) ? a : b));
       const type = d.type === 'forest' ? 'cabin' : 'camp';
-      if (afford(C, B[type].cost) && tryB(t, type)) { if (d.type === 'iron') mark('first iron collector'); }
+      if (afford(C, B[type].cost.base) && tryB(t, type)) { if (d.type === 'iron') mark('first iron collector'); }
     }
     const mw = C.mw || { need: 0, max: 0 };
     // 2) power: a burner when short (machines, or cities that can't fill their powered housing), solar when there's iron to spare
     const citiesDark = C.pw && C.pw.capPow > 0 && G.poweredShare(C) < 0.95;
-    if (G.isUnlocked('burner') && (mw.need >= mw.max - 0.5 || citiesDark) && owned(C, 'burner').length < (citiesDark ? 16 : 4) && afford(C, B.burner.cost, 10)) {
+    if (G.isUnlocked('burner') && (mw.need >= mw.max - 0.5 || citiesDark) && owned(C, 'burner').length < (citiesDark ? 16 : 4) && afford(C, B.burner.cost.base, 10)) {
       const s = freeSpots(C, 1)[0]; if (s !== undefined && tryB(s, 'burner')) mark('first wood burner');
     }
-    if (G.isUnlocked('solar') && mw.need > mw.max * 0.6 && afford(C, B.solar.cost, 20)) {
-      for (const s of freeSpots(C, 3)) if (afford(C, B.solar.cost, 20)) { if (tryB(s, 'solar')) mark('first solar panel'); }
+    if (G.isUnlocked('solar') && mw.need > mw.max * 0.6 && afford(C, B.solar.cost.base, 20)) {
+      for (const s of freeSpots(C, 3)) if (afford(C, B.solar.cost.base, 20)) { if (tryB(s, 'solar')) mark('first solar panel'); }
     }
     // 2a) nuclear: once the empire has uranium and the cities want power, a plant on this country's coast
     const empireU = alive().reduce((n, c) => n + (c.res.uranium || 0) + ((c.prod || {}).uranium || 0) * 60, 0);
-    if (G.isUnlocked('nuclear') && (citiesDark || mw.need >= mw.max - 0.5) && empireU >= 10 && owned(C, 'nuclear').length < 3 && afford(C, B.nuclear.cost, 20)) {
+    if (G.isUnlocked('nuclear') && (citiesDark || mw.need >= mw.max - 0.5) && empireU >= 10 && owned(C, 'nuclear').length < 3 && afford(C, B.nuclear.cost.base, 20)) {
       const s = coastSpot(C);
       if (s !== undefined && tryB(s, 'nuclear')) mark('first nuclear plant');
     }
@@ -103,18 +103,18 @@
       }
     }
     // 3) rigs: upgrade a collector when there's spare power
-    if (G.isUnlocked('rig') && mw.max - mw.need >= 4 && afford(C, B.rig.cost, 10)) {
+    if (G.isUnlocked('rig') && mw.max - mw.need >= 4 && afford(C, B.rig.cost.base, 10)) {
       const col = g.buildings.find(b => b.type === 'camp' && mine(C, b.i))
         || g.buildings.find(b => (b.type === 'camp' || b.type === 'cabin') && mine(C, b.i));
       if (col && tryB(col.i, 'rig')) mark('first mining rig');
     }
     // 4) a station in every country once there are two (they link themselves)
-    if (alive().length > 1 && !owned(C, 'station').length && afford(C, B.station.cost, 0)) {
+    if (alive().length > 1 && !owned(C, 'station').length && afford(C, B.station.cost.base, 0)) {
       const s = freeSpots(C, 1)[0]; if (s !== undefined && tryB(s, 'station') && g.links.length) mark('first rail link');
     }
     // 5) a new settlement wherever a good patch of land has none in reach
     const needStation = alive().length > 1 && alive().some(c => !owned(c, 'station').length);
-    if (afford(C, B.settlement.cost, needStation ? 25 : 0) && G.freePeople(C) >= B.settlement.people + 10) {
+    if (afford(C, B.settlement.cost.base, needStation ? 25 : 0) && G.freePeople(C) >= B.settlement.people + 10) {
       const site = settlementSite(C);
       if (site.gain >= 40 && tryB(site.i, 'settlement')) mark("first new settlement");
     }

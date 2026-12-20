@@ -49,23 +49,23 @@ const CFG = {
   // while it has people, enemies can't claim that land, and pushing into it fights the city's people one for one
   // until none are left. Shells and missiles knock down a city's hit points, which shrinks its housing (down to at
   // least `shellFloor` of it while it stands); at 0% it is destroyed, with everyone in it: see CFG.cityHp.
-  // Each city also stores goods: `store` x the per-city amounts in CFG.storage.
+  // Each city also stores goods: `store` x the per-city amounts in CFG.storage. `cost`: to upgrade to it, by world (see items.js).
   // People above a country's housing die off slowly (`shrink` = share of the excess per second).
   // `hp`: a city's hit points at that level when healthy (a shell knocks off 5, a missile 20: see weapons' hpHit). So a
   // Village falls to 3 missiles or 12 shells, a Town 5 / 20, a City 8 / 32, a Metropolis 12 / 48, a Megacity 17 / 68,
   // a Megalopolis 24 / 96.
   settlement: { reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, unpowered: 300, shellFloor: 0.1,
                 levels: [{ name: 'Village', hp: 60, housing: 120, zone: 5, store: 1 },
-                         { name: 'Town', hp: 100, housing: 300, zone: 6, store: 2, cost: { wood: 100, stone: 100 }, moonCost: { stone: 100, iron: 100 } },
-                         { name: 'City', hp: 160, housing: 700, zone: 8, store: 4, cost: { stone: 300, iron: 80 } },
-                         { name: 'Metropolis', hp: 240, housing: 1600, zone: 10, store: 8, cost: { stone: 900, iron: 300 } },
-                         { name: 'Megacity', hp: 340, housing: 4000, zone: 12, store: 16, cost: { stone: 2500, iron: 1000 } },
-                         { name: 'Megalopolis', hp: 480, housing: 10000, zone: 14, store: 32, cost: { stone: 6000, iron: 2500 } },
+                         { name: 'Town', hp: 100, housing: 300, zone: 6, store: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } },
+                         { name: 'City', hp: 160, housing: 700, zone: 8, store: 4, cost: { base: { stone: 300, iron: 80 } } },
+                         { name: 'Metropolis', hp: 240, housing: 1600, zone: 10, store: 8, cost: { base: { stone: 900, iron: 300 } } },
+                         { name: 'Megacity', hp: 340, housing: 4000, zone: 12, store: 16, cost: { base: { stone: 2500, iron: 1000 } } },
+                         { name: 'Megalopolis', hp: 480, housing: 10000, zone: 14, store: 32, cost: { base: { stone: 6000, iron: 2500 } } },
                          // the Moonopolis: only on the Moon, the step up from a Moon Metropolis, once the empire has reached `peak`
                          // people and owns a fusion plant. Its life support runs on a whole fusion plant: its powered housing
                          // fills at its own `perMW` (39,700 people on 24,000 MW), not the 12.5 a city on Earth gets. Its cost
                          // fits what a Moon Metropolis and one launch pad can store (see storeOf).
-                         { name: 'Moonopolis', moon: true, peak: 20000, hp: 800, housing: 40000, zone: 18, store: 64, perMW: 39700 / 24000, cost: { stone: 9000, iron: 4000, helium: 100 } }] },
+                         { name: 'Moonopolis', moon: true, peak: 20000, hp: 800, housing: 40000, zone: 18, store: 64, perMW: 39700 / 24000, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] },
   startResources: { wood: 100, stone: 100, iron: 0 },   // enough for one more settlement
   // An expedition takes the same share of its country's stockpile as of its people (the send %),
   // and at least this much if home has it: enough for a cabin and a camp.
@@ -114,81 +114,10 @@ const CFG = {
   iron: { aiStart: 30, aiTrickle: 0.15 },
   prodPerTile: { forest: 0.1, stone: 0.12, iron: 0.1, uranium: 0.02, helium: 0.005 },   // stone a bit richer: it's in almost everything   // per owned, connected deposit tile, per second
 
-  // unlock = how many people your whole empire must reach (at its peak) before you can build it.
-  // moonCost = its price on the Moon, where it differs (there are no trees up there, so no wood): see costAt
-  buildings: {
-    // the one housing building: every person lives in one. See CFG.settlement for levels, power, zones and storage.
-    settlement: { cat: 'Housing', name: 'Settlement', unlock: 0, cost: { wood: 100, stone: 100 }, moonCost: { stone: 100, iron: 100 }, people: 20,
-               desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis: 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant\'s power, 24,000 MW.' },
-    // what a city shelled to 0% leaves (never built): empty, it houses and stores nothing and doesn't mend. Whoever
-    // takes its land next gets it back as a living city, with the goods it holds (see takeSpoils).
-    ruin: { cat: 'Ruin', name: 'Ruins', unlock: 1e15, cost: {},
-               desc: 'The ruins of a city shelled to nothing. Nobody lives here and it serves no one. Whoever takes this land gets it back as a living city, with its share of its old owner\'s goods.' },
-    station: { cat: 'Transport', name: 'Station', cap: 0,  unlock: 0, cost: { wood: 50, stone: 50 }, moonCost: { stone: 50, iron: 50 },
-               desc: 'Launch trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.' },
-    port:    { cat: 'Transport', name: 'Port',    cap: 0,  unlock: 0, cost: { wood: 60, stone: 60 },
-               desc: 'On the coast. Launch boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.' },
-    // not a building on one tile: a span over the water, built in two clicks (see bridgePlan). The cost shown is
-    // its first tile of water; every tile after that costs a little more (CFG.bridge).
-    bridge:  { cat: 'Transport', name: 'Bridge', span: true, unlock: 0, cost: { stone: 8 },
-               desc: 'Click your own coast, then the land across the water. Costs stone for every tile of water it crosses, and each tile costs more than the last, so long bridges get expensive fast. Joins the land on both ends into one country; trucks drive over it and rail follows it. A bridge to free land claims the tile it lands on.' },
-    // vehicles: not buildings, and not in the build menu. Launch on a station's (truck) or port's (boat) card: it rolls
-    // out from there with settlers and a starter package, and you drive it to found a colony (see launchVehicle).
-    truck:   { cat: 'Vehicles', name: 'Truck', vehicle: 'station', unlock: 0, cost: { wood: 20, stone: 10 }, moonCost: { stone: 10, iron: 20 },
-               desc: 'Launched from a station. Drive it to free land and settle: the colony gets its own station, with rail back along the road the truck took.' },
-    boat:    { cat: 'Vehicles', name: 'Boat', vehicle: 'port', unlock: 0, cost: { wood: 30 },
-               desc: 'Launched from a port. Sail it to free land and settle: the colony gets its own port, with a shipping lane back along the way the boat sailed.' },
-    // energy: every country has its own power budget (supply from plants, demand from machines)
-    burner:  { cat: 'Energy', name: 'Wood burner', cap: 0, unlock: 200, cost: { wood: 50, stone: 50 }, gen: 8,
-               desc: 'Burns wood for 8 MW of power, up to 0.25 wood/s. It only burns what your country needs.' },
-    rig:     { cat: 'Resources', name: 'Mining rig',  cap: 0, unlock: 500, cost: { stone: 50, iron: 50 }, use: 4,
-               from: ['camp'],
-               desc: 'Build it straight on stone, iron or uranium, or click a miner\'s camp to upgrade it: 3x a camp\'s output with no workers, but runs on 4 MW. No power, no output. It mines rock, not trees.' },
-    solar:   { cat: 'Energy', name: 'Solar panel', cap: 0, unlock: 700, cost: { stone: 10, iron: 5 }, gen: 1.5,
-               desc: '1.5 MW, free, forever. Each panel takes a tile you can\'t use for anything else. Cover land with them.' },
-    // a nuclear plant: huge power from a little uranium, but it needs the sea to cool it. 2,400 MW: a Megalopolis
-    // needs (10,000 - 300) / 12.5 = 776 MW to fill, so one plant powers 3 of them with a little to spare (fusion is the step up).
-    nuclear: { cat: 'Energy', name: 'Nuclear plant', cap: 0, unlock: 1500, cost: { iron: 2000, uranium: 100 }, gen: 2400, coast: true,
-               desc: 'Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on the Moon it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship\'s laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.' },
-    // fusion: the step up from nuclear. A ring of three lasers holds a little sun burning helium-3, brought down from the
-    // Moon. 24,000 MW (ten nuclear plants, about 30 Megalopolises) from 0.04 helium-3 a second, and it goes anywhere.
-    // Building one takes 100 helium-3 to light it: about 18 minutes of an extractor on a full nuclear plant's power,
-    // so a few solar panels can't start a fusion plant that then powers its own extractor (the Moon's ladder is nuclear first)
-    fusion:  { cat: 'Energy', name: 'Fusion plant', cap: 0, unlock: 2000, moon: true, cost: { iron: 2000, helium: 100 }, gen: 24000,
-               desc: 'Makes 24,000 MW from helium-3, ten nuclear plants\' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Takes 100 helium-3 to light it: mine it first with a helium-3 extractor on a nuclear plant\'s power. Helium-3 comes from the Moon: shuttles bring it down.' },
-    // collectors: a deposit only produces once something works it. Early on that's people.
-    cabin:   { cat: 'Resources', name: "Logger's cabin", cap: 0, unlock: 0, cost: { wood: 50, stone: 10 }, workers: 5, on: ['forest'],
-               desc: 'Build it in a forest: it cuts the trees within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. It can\'t go within 4 tiles of another cabin.' },
-    camp:    { cat: 'Resources', name: "Miner's camp",   cap: 0, unlock: 0, cost: { wood: 10, stone: 50 }, workers: 5, on: ['stone', 'iron', 'uranium'],
-               desc: 'Build it on stone, iron or uranium: it mines the rock within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. It can\'t go within 4 tiles of another camp.' },
-    // weapons
-    mortar:  { cat: 'Military', name: 'Mortar', cap: 0, unlock: 300, cost: { stone: 40, iron: 100 }, weapon: 'shell',
-               desc: 'Fires by itself at the weapons and defenses of any nation you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell knocks 5 hit points off a city (a Village has 60, a Metropolis 240) and kills a few of its people. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.' },
-    turret:  { cat: 'Military', name: 'Gun turret', cap: 0, unlock: 400, cost: { stone: 20, iron: 50 }, gun: true,
-               desc: 'Guns down enemy soldiers pushing into your land within 10 tiles of it, by itself: 50 a second, for a little iron. Enough of them stop a wave dead.' },
-    airdef:  { cat: 'Military', name: 'Air defense', cap: 0, unlock: 500, cost: { stone: 100, iron: 400 }, use: 2, defense: true,
-               desc: 'Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 8 iron, then it reloads for 3 seconds. Uses 2 MW; short on power, it reloads slower.' },
-    silo:    { cat: 'Military', name: 'Missile silo', cap: 0, unlock: 600, cost: { stone: 100, iron: 400 }, use: 3, weapon: 'missile',
-               desc: 'Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: a city it hits loses 20 hit points (a Village falls to 3, a City to 8, a Metropolis to 12) and stops growing for a while. Uses 3 MW; short on power, it reloads slower.' },
-    nuke:    { cat: 'Military', name: 'Nuclear silo', cap: 0, unlock: 2500, cost: { iron: 500, uranium: 100 }, use: 15, weapon: 'nuke',
-               desc: 'Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 50 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too. Air defense can\'t stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.' },
-    // space: ice drills turn polar ice into rocket fuel and pipe it to the launch pads, whose rockets hold it
-    drill:   { cat: 'Resources', name: 'Ice drill', cap: 0, unlock: 800, cost: { stone: 20, iron: 25 }, use: 100, fuel: 0.5, reach: 30,
-               desc: 'Only on polar ice, or the Moon\'s ice. Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.' },
-    // helium-3: a few glittering deposits on the Moon, worked only by this, and only with a lot of power: the dust is
-    // baked at furnace heat to drive the gas out, so one extractor takes a whole nuclear plant's output
-    extractor: { cat: 'Resources', name: 'Helium-3 extractor', cap: 0, unlock: 1500, moon: true, cost: { stone: 200, iron: 150 }, use: 2400, on: ['helium'],
-               store: { helium: 150 },   // its tanks: room to save up the 100 helium-3 a fusion plant takes (a Moon base stores only ~20)
-               desc: 'Build it on a helium-3 deposit (only on the Moon): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant\'s worth. No power, no output. Its tanks hold 150 helium-3.' },
-    // the late-game goal: a star dock builds fusion warships (see stepDocks). Only on the Moon, only for an empire that
-    // has reached `peak` people and has a fusion plant, and it runs on a fusion plant's worth of power. Its depot holds
-    // what a warship is built from, and it is the only place a warship refuels its helium-3.
-    dock:    { cat: 'Military', name: 'Star dock', cap: 0, unlock: 5000, peak: 5000, moon: true, cost: { stone: 2500, iron: 2400, uranium: 100, helium: 100 }, use: 4000,
-               store: { stone: 3000, iron: 6000, uranium: 300, helium: 300 },
-               desc: 'The late-game goal. Only on the Moon, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (short of any of it, it goes on more slowly, using what comes in). As soon as it\'s built the dock fills the warship\'s tank with helium-3: the only place a warship can refuel. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.' },
-    pad:     { cat: 'Transport', name: 'Launch pad', cap: 0, unlock: 800, cost: { stone: 80, iron: 60 }, store: { stone: 100, iron: 150 }, moonStore: { stone: 500, iron: 2500, uranium: 150 },
-               desc: 'Has its own depot (100 stone, 150 iron; on the Moon 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad for its card: Fly the rocket, or pause the pad.' },
-  },
+  // Everything you can build, and what the weapons fire: one entry each, in items.js
+  buildings: ITEMS,
+  weapons: WEAPONS,
+
   // Rockets: a launch pad with no rocket builds one at once for `iron`, as soon as the country has that much on top of
   // `ironReserve` (kept back so your mortars keep firing). Then the ice drills on the pad's pipe network pump fuel into its
   // `tank`: drill.fuel a second each on full power, shared by the network's pads filling at once. Fuel is never a country
@@ -312,19 +241,6 @@ const CFG = {
   // (a Moon tile you aim at, it flies to where that spot will be), rockets, warships, other worlds.
   // `reach`: how close it has to pass to something flying to hit it.
   spaceShot: { climb: 30, accel: 30, cruise: 90, burnForever: false, maxSpeed: 300, life: 1200, reach: { missile: 4, nuke: 9 } },
-  weapons: {
-    shell:   { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 5, speed: 9, minDur: 1.4, arc: 0.6, cost: { iron: 5 } },
-    missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 5, kill: 0.05, hpHit: 20, speed: 14, minDur: 3.5, arc: 0.35, cost: { wood: 10, iron: 60 }, moonCost: { iron: 70 } },   // no wood on the Moon
-    // a nuclear bomb: `wipe` destroys every building in the blast, cities included, and kills everyone living there;
-    // `noIntercept`: air defense can't touch it
-    nuke:    { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { iron: 200, uranium: 50 } },
-    // not a weapon you fire: what a warship's reactor or a nuked fusion plant does. `noBlame`: no one started a war by it
-    fusion:  { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 },   // shape 1: inShrapnel
-    // nor this: a nuclear plant that is destroyed goes up like a nuclear bomb (same size and shape). Its blame goes to
-    // whoever destroyed it (m.player / m.ai, carried over from the shot), as if they had nuked it
-    meltdown: { name: 'Nuclear plant blast', radius: 16, wipe: true, noIntercept: true, shape: 1 },
-  },
-
   // Bridges: tile k of water a bridge crosses costs `stone` + `grow` x (k - 1) stone, so a bridge of L tiles costs
   // stone x L + grow x L(L-1)/2: 10 tiles = 125, 20 = 350, 30 = 675, 50 = 1625. At most `maxLen` tiles of water.
   bridge: { stone: 8, grow: 1, maxLen: 50 },
@@ -963,6 +879,8 @@ const onMoon = i => i >= MOON_Y0 * W;
 // (a blast, a gun, air defense) must stay on that spot's own. Grid rows: is y on the Moon; are a and b on one world?
 const moonRow = y => y >= MOON_Y0;
 const sameWorld = (a, b) => moonRow(a) === moonRow(b);
+// tile i's world as items.js names them (no tile, i = -1: home). What an item has there: forWorld(item.cost, worldAt(i))
+const worldAt = i => (i >= 0 && onMoon(i) ? 'moon' : 'base');
 const rng = mulberry32(SEED);
 const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const DIRS8 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [1, 1, 1], [1, -1, 1], [-1, 1, 1], [-1, -1, 1]];
@@ -2361,7 +2279,7 @@ function aiThink(n) {
     : count('silo') < Math.min(A.maxSilos, 1 + Math.floor(n.tiles / A.tilesPerSilo)) ? 'silo'
     : count('turret') < Math.min(A.maxTurrets, Math.floor(n.tiles / A.tilesPerTurret)) ? 'turret'
     : count('airdef') < Math.min(A.maxAirDefs, Math.floor(n.tiles / A.tilesPerAirDef)) ? 'airdef' : null;
-  const price = want ? CFG.buildings[want].cost.iron || 0 : 0;      // nations only keep iron, so that's the part they pay
+  const price = want ? CFG.buildings[want].cost.base.iron || 0 : 0;      // nations only keep iron, so that's the part they pay (the home price, on the Moon too)
   if (want && (n.iron || 0) >= price) { const sp = aiSpot(n, base % W, (base / W) | 0, 6); if (sp >= 0) { placeBuilding(sp, want); n.iron -= price; game.bldDirty = true; } }
   // fully armed: upgrade a turret (iron only, as with its cities), up to CFG.turret.aiMaxLevel, once big enough
   else if (!want) {
@@ -5558,12 +5476,12 @@ const levelMW = lvl => poweredHousing(lvl) / levelPerMW(lvl);
 const powPeople = c => c && c.pw && c.pw.capPow > 0 ? clamp((c.powCap || 0) / c.pw.capPow, 0, 1) * c.pw.capReal : 0;
 const zoneOf = b => levelDef(cityLevel(b)).zone;
 // going from `lvl` to lvl + 1: { add: housing added, pow: how much of it runs on power, cost }, or null at the top
-// (on tile i: a level with a moonCost has its own recipe on the Moon, where there's no wood)
+// (on tile i: some levels have their own recipe on the Moon, where there's no wood)
 function upgradeStep(lvl, i = -1) {
   if (lvl >= topLevelAt(i)) return null;
   const a = levelDef(lvl), b = levelDef(lvl + 1);
   return { add: b.housing - a.housing, pow: poweredHousing(lvl + 1) - poweredHousing(lvl), mw: levelMW(lvl + 1) - levelMW(lvl),
-           cost: i >= 0 && onMoon(i) && b.moonCost || b.cost, lock: levelLock(lvl + 1, i) };
+           cost: forWorld(b.cost, worldAt(i)), lock: levelLock(lvl + 1, i) };
 }
 // why tile i's city can't go up to level `lvl` yet (null: it can): a level with a `peak` (the Moonopolis) waits for the
 // empire to reach that many people and to own a fusion plant
@@ -5975,7 +5893,7 @@ function recomputeBuildings(landOnly) {      // (landOnly: only land changed han
       c.pw.capPow += levelMW(lvl) * CFG.settlement.perMW * k; c.pw.capReal += poweredHousing(lvl) * k;   // (power in Earth people: see powPeople)
       c.pw.cities++; c.pw.cityStore += levelDef(lvl).store * k;
     }
-    const dep = def.moonStore && onMoon(b.i) ? def.moonStore : def.store;   // (a Moon pad: a big depot for the shuttles' loads)
+    const dep = forWorld(def.store, worldAt(b.i));   // (a Moon pad: a big depot for the shuttles' loads)
     if (dep) for (const r in dep) c.pw.depot[r] = (c.pw.depot[r] || 0) + dep[r];
     if (def.use) c.pw.need += def.use;
     if (b.type === 'burner') c.pw.burners++;
@@ -6301,12 +6219,12 @@ function nearestCountryTo(tx, ty) {
 // ---------- unlocks: your empire's peak population opens up new buildings ----------
 // (in a shared world every player's peak is kept in game.peaks; game.peakPop is this screen's player's)
 const peakOf = pid => (game.peaks ? game.peaks[pid] || 0 : game.peakPop);
-// moon: true = unlocked by landing on the Moon (holding land there, once), not by people. game.moonIn[pid] = 1 once a
+// landing: true = unlocked by landing on the Moon (holding land there, once), not by people. game.moonIn[pid] = 1 once a
 // player has had land on the Moon; set in the step from the countries, so every screen agrees (and old saves catch up)
 const landedMoon = pid => !!(game.moonIn && game.moonIn[pid]);
-const isUnlocked = (type, pid = PID) => { const b = CFG.buildings[type]; return isCheater(pid) || (b.moon ? landedMoon(pid) && peakOf(pid) >= (b.peak || 0) : peakOf(pid) >= (b.unlock || 0)); };
+const isUnlocked = (type, pid = PID) => { const b = CFG.buildings[type]; return isCheater(pid) || (b.landing ? landedMoon(pid) && peakOf(pid) >= (b.peak || 0) : peakOf(pid) >= (b.unlock || 0)); };
 // (the menus and the tech tree ask for this screen's player, ME: they are also redrawn from inside the step, where PID is the world)
-const lockedWhy = b => b.peak ? `${b.name}: land on the Moon and grow your empire to ${fmtNum(b.peak)} people to unlock it` : b.moon ? `${b.name}: land on the Moon to unlock it` : `${b.name} unlocks when your empire reaches ${fmtNum(b.unlock)} people`;
+const lockedWhy = b => b.peak ? `${b.name}: land on the Moon and grow your empire to ${fmtNum(b.peak)} people to unlock it` : b.landing ? `${b.name}: land on the Moon to unlock it` : `${b.name} unlocks when your empire reaches ${fmtNum(b.unlock)} people`;
 // No pop-up: what's new shows in the build menu (a NEW tag on the card, a count on its tab and on Build / All)
 function checkUnlocks(quiet = false) {
   let changed = quiet;                             // quiet = the first check at start: always draw the bar
@@ -6517,8 +6435,8 @@ function canBuild(i, type) {
 function planFor(i, type) {
   return (type === 'station' || type === 'port') && !canBuild(i, type) ? linkPlan(i, type) : null;
 }
-// the price of one `type` on tile i: on the Moon a building with a moonCost has its own recipe
-const costAt = (type, i) => { const d = CFG.buildings[type]; return i >= 0 && onMoon(i) && d.moonCost || d.cost; };
+// the price of one `type` on tile i: some have their own recipe on the Moon
+const costAt = (type, i) => forWorld(CFG.buildings[type].cost, worldAt(i));
 // the prices the build bar and menu show (looks only, never the sim): the Moon's while you point at the Moon; with no
 // tile under the pointer, the Moon's when the country you're running is up there
 function pricesOnMoon() {
@@ -6527,8 +6445,9 @@ function pricesOnMoon() {
   if (cam.follow === 'moon') return true;          // locked onto the Moon: its prices (and its build bar)
   return moonCountry(activeCountry());
 }
+const shownWorld = () => (pricesOnMoon() ? 'moon' : 'base');
 // a weapon's price per shot fired from tile i (the Moon has its own for some: no wood up there)
-const shotCost = (Wp, i) => i >= 0 && onMoon(i) && Wp.moonCost || Wp.cost;
+const shotCost = (Wp, i) => forWorld(Wp.cost, worldAt(i));
 // is this country on the Moon? (a country is all on one world)
 const moonCountry = C => !!C && C.tiles > 0 && C.box[1] >= MOON_Y0;
 // a building's description as this screen should read it: touch names for the weapon keys, and a weapon's Moon price
@@ -6538,10 +6457,11 @@ function descOf(type) {
   let d = b.desc || '';
   if (TOUCH) d = d.replace('Press F, then click', 'Tap Fire, then tap').replace('Press K, then click', 'Tap Nuke, then tap');
   const Wp = b.weapon && CFG.weapons[b.weapon], list = c => Object.entries(c).map(([r, n]) => `${n} ${r}`).join(' and ');
-  if (Wp && Wp.moonCost && pricesOnMoon()) d = d.replace(list(Wp.cost), `${list(Wp.moonCost)} (its price on the Moon)`);
+  const price = Wp && forWorld(Wp.cost, shownWorld());
+  if (price && price !== Wp.cost.base) d = d.replace(list(Wp.cost.base), `${list(price)} (its price on the Moon)`);
   return d;
 }
-const shownCost = type => { const d = CFG.buildings[type]; return pricesOnMoon() && d.moonCost || d.cost; };
+const shownCost = type => forWorld(CFG.buildings[type].cost, shownWorld());
 // cost to put `type` on tile i: the ladder steps from whatever is there now, plus any track
 function totalCost(type, plan, i = -1) {
   if (CFG.buildings[type].vehicle) return { ...costAt(type, i) };
@@ -8067,7 +7987,7 @@ function yourMortars() {
     if (b.type !== 'mortar' || !owner[b.i] || (b.ready || 0) > game.time) continue;
     if (!nations && !fighting.has(owner[b.i] - 1)) continue;
     const C = countryAt(b.i);
-    if (!C || C.res.iron < Wp.cost.iron + CFG.mortarReserve) continue;
+    if (!C || C.res.iron < shotCost(Wp, b.i).iron + CFG.mortarReserve) continue;
     theirs = theirs || game.buildings.filter(q => (isMilitary(q) || q.type === 'settlement') && (aiOf[q.i] ? game.nations[aiOf[q.i] - 1].hostile : !!owner[q.i]));   // (per player below)
     const bx = b.i % W, by = (b.i / W) | 0;
     let tgt = null, best = Wp.range, city = null, bestC = Wp.range;
@@ -8081,7 +8001,7 @@ function yourMortars() {
     }
     tgt = tgt || city;
     if (!tgt) continue;
-    C.res.iron -= Wp.cost.iron;
+    C.res.iron -= shotCost(Wp, b.i).iron;
     b.rd = Wp.reload; b.ready = game.time + b.rd; b.shots = (b.shots || 0) + 1;
     launchShot(b, ...tileCenter(tgt.i), 'shell');
   }
@@ -12909,7 +12829,7 @@ function cardBuilding(b, ui) {
       const Wp = CFG.weapons.shell;
       reloadRows(b, ui);
       row('Range', `${Wp.range} tiles`);
-      if (c.res.iron < Wp.cost.iron + CFG.mortarReserve) warn(`Holding fire: ${c.short} keeps ${CFG.mortarReserve} iron back`);
+      if (c.res.iron < shotCost(Wp, b.i).iron + CFG.mortarReserve) warn(`Holding fire: ${c.short} keeps ${CFG.mortarReserve} iron back`);
       break;
     }
     case 'silo': case 'nuke': {
@@ -13180,7 +13100,7 @@ function compactCard(o) {
         const Wp = CFG.weapons.shell;
         reload();
         stat('range', `${Wp.range} tiles`);
-        if (c.res.iron < Wp.cost.iron + CFG.mortarReserve) stat('warn', 'Low iron', 'r');
+        if (c.res.iron < shotCost(Wp, b.i).iron + CFG.mortarReserve) stat('warn', 'Low iron', 'r');
         break;
       }
       case 'silo': case 'nuke': {
@@ -14697,7 +14617,7 @@ const fitsBar = (type, moon) => !!CFG.buildings[type] && !CFG.buildings[type].ve
 const barOf = moon => moon ? { slots: game.moonBar, used: game.moonUsed, fixed: MOON_FIXED, moon }
   : { slots: game.hotbar, used: game.barUsed, fixed: FIXED_SLOTS, moon };
 const shownBar = () => barOf(pricesOnMoon());
-// the E menu's tabs, each a few of the buildings' categories
+// the E menu's tabs, each with the groups of buildings in it (an item's `group`: see items.js)
 const BUILD_TABS = [
   { id: 'settle', name: 'Settle', cats: ['Housing'] },
   { id: 'transport', name: 'Transport', cats: ['Transport'] },
@@ -14705,9 +14625,9 @@ const BUILD_TABS = [
   { id: 'power', name: 'Power', cats: ['Energy'] },
   { id: 'weapons', name: 'Weapons', cats: ['Military'] },
 ];
-const tabOf = type => BUILD_TABS.find(t => t.cats.includes(CFG.buildings[type].cat)) || BUILD_TABS[0];
-const tabTypes = tab => Object.keys(CFG.buildings).filter(t => tab.cats.includes(CFG.buildings[t].cat))
-  .sort((a, b) => (CFG.buildings[a].unlock || 0) - (CFG.buildings[b].unlock || 0) || tab.cats.indexOf(CFG.buildings[a].cat) - tab.cats.indexOf(CFG.buildings[b].cat));
+const tabOf = type => BUILD_TABS.find(t => t.cats.includes(CFG.buildings[type].group)) || BUILD_TABS[0];
+const tabTypes = tab => Object.keys(CFG.buildings).filter(t => tab.cats.includes(CFG.buildings[t].group))
+  .sort((a, b) => (CFG.buildings[a].unlock || 0) - (CFG.buildings[b].unlock || 0) || tab.cats.indexOf(CFG.buildings[a].group) - tab.cats.indexOf(CFG.buildings[b].group));
 // NEW: unlocked by your population, and not looked at in the E menu yet (the starting buildings never are)
 const isNewTech = type => isUnlocked(type, ME) && (CFG.buildings[type].unlock || 0) > 0 && !game.seenTech.has(type);
 const newCount = types => types.filter(isNewTech).length;
@@ -14836,7 +14756,7 @@ function renderNewBadges() {
   for (const el of document.querySelectorAll('.newn')) el.textContent = !n ? '' : el.closest('#tbar, #mt-all') ? String(n) : `${n} new`;   // the phone's buttons are tight
 }
 const bmSub = C => `Your empire: ${fmtNum(game.population)} people (peak ${fmtNum(game.peakPop)}) · building in ${C ? C.short : '-'}`;
-const bmToGo = b => b.moon ? (landedMoon(ME) ? `🔒 at ${fmtNum(b.peak || 0)} people · ${fmtNum(Math.max(1, Math.ceil((b.peak || 0) - game.peakPop)))} to go` : '🔒 Land on the Moon to unlock') : `🔒 at ${fmtNum(b.unlock)} people · ${fmtNum(Math.max(1, Math.ceil((b.unlock || 0) - game.peakPop)))} to go`;
+const bmToGo = b => b.landing ? (landedMoon(ME) ? `🔒 at ${fmtNum(b.peak || 0)} people · ${fmtNum(Math.max(1, Math.ceil((b.peak || 0) - game.peakPop)))} to go` : '🔒 Land on the Moon to unlock') : `🔒 at ${fmtNum(b.unlock)} people · ${fmtNum(Math.max(1, Math.ceil((b.unlock || 0) - game.peakPop)))} to go`;
 // the open menu's live numbers, changed in place (no rebuild, so hover and clicks aren't disturbed)
 function updateBuildMenu() {
   const C = activeCountry(), sub = $('bm-sub'), t = bmSub(C);
@@ -14908,7 +14828,7 @@ const ttSub = () => { const B = Object.keys(CFG.buildings).filter(t => t !== 'ru
 const techLevels = () => CFG.settlement.levels.map((L, j) => ({ L, lvl: j + 1 })).filter(o => o.L.peak).map(({ L, lvl }) => ({ key: 'level:' + lvl, lvl, unlock: L.peak, name: L.name,
   icon: SVG[L.moon ? 'moonSettle5' : 'settle4'] || SVG.settle4,
   desc: `A city level, not a building: on the Moon, open a Moon Metropolis's card and upgrade it. It houses ${fmtNum(L.housing)} people under glass domes (a Megalopolis: ${fmtNum(levelDef(lvl - 1).housing)}), protects ${L.zone} tiles, stores ${+(L.store / levelDef(lvl - 1).store).toFixed(1)}× as much and takes ${Math.ceil(L.hp / CFG.weapons.missile.hpHit)} missiles to destroy. Its life support runs on ${fmtNum(levelMW(lvl))} MW, a whole fusion plant's worth: short of power, its domes stay partly empty, like any city's. Needs a fusion plant in the same colony.`,
-  cost: L.cost }));
+  cost: forWorld(L.cost, L.moon ? 'moon' : 'base') }));
 function renderTechTree() {
   const peak = game.peakPop, B = CFG.buildings, LV = techLevels();
   const tiers = [...new Set([...Object.values(B).filter(b => b !== B.ruin).map(b => b.unlock || 0), ...LV.map(o => o.unlock)])].sort((a, b) => a - b);
