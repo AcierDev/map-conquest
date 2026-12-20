@@ -578,16 +578,16 @@ function packKit(C) {
   return kit;
 }
 // A vehicle's crew: the send-% of the country's free people, but at least CFG.drive.minCrew when it has them,
-// so a small country can still send a boat. 0 when fewer than 2 are free.
-function crewFor(C) {
+// so a small country can still send a boat, and at most CFG.drive.maxCrew[kind] (truck, boat or rocket). 0 when fewer than 2 are free.
+function crewFor(C, kind) {
   const free = Math.floor(freePeople(C));
-  return free < 2 ? 0 : Math.min(free, Math.max(sendFrom(C), CFG.drive.minCrew));
+  return free < 2 ? 0 : Math.min(free, CFG.drive.maxCrew[kind] ?? Infinity, Math.max(sendFrom(C), CFG.drive.minCrew));
 }
 // Vehicles (Launch, on a station's or port's card): a truck rolls out of one of your stations, a boat out of one of
 // your ports, with the send-% of the country's free people and a starter package. You drive it (see driveStep); where
 // it settles it founds a colony with its own station or port, linked home the way the vehicle came (see arriveAs).
 function launchVehicle(i, type, C, cost) {
-  const n = crewFor(C);
+  const n = crewFor(C, type);
   if (n < 2) return toast(`${C.short} has no free people to crew a ${type}: its ${Math.floor(C.people)} people are working its cabins and camps or out on a push. Wait for it to grow.`);
   let sx = i % W + 0.5, sy = ((i / W) | 0) + 0.5, a = 0;
   if (type === 'boat') {                           // a boat starts on the water beside its port, facing out to sea

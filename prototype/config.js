@@ -256,6 +256,7 @@ const CFG = {
     truck: { accel: 26, turn: 2.8, drag: { grass: 2.4, desert: 3.4, mountain: 6.5, ice: 6.5 } },   // about 11 / 7.5 / 4 tiles a second
     boat: { accel: 9, turn: 1.6, drag: 0.9 },                                            // about 10, and it drifts
     minCrew: 10,               // a truck or boat takes the send-% of free people, but at least this many if there are
+    maxCrew: { truck: 120, boat: 500, rocket: 1000 },   // and never more than this: a big empire can't land a whole army at once
     landReach: 2,              // a boat can put settlers ashore on free land this close
   },
   outpostRadius: 5,            // land claimed on arrival

@@ -267,7 +267,7 @@ function angIcon(name) {
 // Launch, on a station's or port's card, dressed like a city's Upgrade: from this depot to its vehicle, who goes and
 // what they take, the cost, and the big button
 function launchPanel(b, c) {
-  const veh = b.type === 'station' ? 'truck' : 'boat', V = { ...CFG.buildings[veh], cost: costAt(veh, b.i) }, miss = missingFor(V.cost, c), crew = crewFor(c);
+  const veh = b.type === 'station' ? 'truck' : 'boat', V = { ...CFG.buildings[veh], cost: costAt(veh, b.i) }, miss = missingFor(V.cost, c), crew = crewFor(c, veh);
   const chips = Object.entries(V.cost).filter(([, n]) => n > 0).map(([r, n]) => {
     const have = Math.floor(c.res[r] || 0);
     return `<span class="uc ${have >= n ? 'ok' : 'no'}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(Math.min(have, n))}</b><i>/ ${fmtNum(n)}</i></span>`;
@@ -633,7 +633,7 @@ function compactCard(o) {
         const asks = CARGO_RES.filter(r => pressing(c, r));
         if (asks.length) stat('route', `Asks its routes for ${asks.join(', ')}`, 'd');   // (a trade request, not something stopping it)
         if (mine) {
-          const V = { ...CFG.buildings[veh], cost: costAt(veh, b.i) }, miss = missingFor(V.cost, c), crew = crewFor(c);
+          const V = { ...CFG.buildings[veh], cost: costAt(veh, b.i) }, miss = missingFor(V.cost, c), crew = crewFor(c, veh);
           if (miss) button(`Ask for ${fmtNum(Math.ceil(V.cost[miss] - (c.res[miss] || 0)))} ${miss}`, 'launch', 'ask', costChips(V.cost, c));
           else if (crew < 2) button(`No free people for a ${veh}`, 'launch', 'wait');
           else button(`Launch ${veh}`, 'launch', 'gold', costChips(V.cost, c));
@@ -1940,10 +1940,10 @@ function updateHoverTip() {
     return;
   }
   if (bdef.vehicle) {
-    const n = TC ? crewFor(TC) : 0, kit = TC ? kitFor(TC, cost) : {};
+    const n = TC ? crewFor(TC, type) : 0, kit = TC ? kitFor(TC, cost) : {};
     const load = Object.entries(kit).filter(([, v]) => v > 0).map(([r, v]) => `${v} ${r}`).join(', ');
     html += `<div class="${n >= 2 ? 'g' : 'r'}">${n >= 2 ? `Carries ${n} people${load ? ', ' + load : ''}` : `No free people to crew it${TC ? ' in ' + TC.short : ''}`}</div>`;
-    html += `<div class="d">Crew and cargo: a quarter of ${TC ? TC.short + "'s" : 'the'} free people and stock, at least ${CFG.drive.minCrew} people and ${CFG.expeditionKit.wood} wood and ${CFG.expeditionKit.stone} stone when it has them</div>`;
+    html += `<div class="d">Crew and cargo: a quarter of ${TC ? TC.short + "'s" : 'the'} free people and stock, at least ${CFG.drive.minCrew} and at most ${CFG.drive.maxCrew[type]} people, and ${CFG.expeditionKit.wood} wood and ${CFG.expeditionKit.stone} stone when it has them</div>`;
     html += `<div class="d">You drive it to free land and settle a colony there. The colony gets its own ${bdef.vehicle}, linked home along the way it came.</div>`;
   } else if (type === 'settlement') {
     const S = CFG.settlement, V = S.levels[0];

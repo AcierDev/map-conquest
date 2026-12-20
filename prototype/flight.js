@@ -55,7 +55,7 @@ function launchRocket(b) {
   b.rocket = null; b.launchAt = game.time;         // (the gantry's arms swing back)
   // aboard: settlers and a starter kit, like a truck's, to found a colony wherever it lands (or crew a station)
   const C = countryAt(b.i);
-  f.crew = C ? crewFor(C) : 0; f.kit = { wood: 0, stone: 0, iron: 0 };
+  f.crew = C ? crewFor(C, 'rocket') : 0; f.kit = { wood: 0, stone: 0, iron: 0 };
   if (C && f.crew >= 2) { C.people -= f.crew; f.kit = packKit(C); } else f.crew = 0;
   game.flights.push(f);
   if (PID !== ME) return;                          // (another player's rocket: they fly it from their screen)

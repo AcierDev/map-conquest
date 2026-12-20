@@ -4276,7 +4276,7 @@ window.CATALOG = {
   },
   {
    "key": "drive",
-   "value": "{ truck: { accel: 26, turn: 2.8, drag: { grass: 2.4, desert: 3.4, mountain: 6.5, ice: 6.5 } }, boat: { accel: 9, turn: 1.6, drag: 0.9 }, minCrew: 10, landReach: 2 }",
+   "value": "{ truck: { accel: 26, turn: 2.8, drag: { grass: 2.4, desert: 3.4, mountain: 6.5, ice: 6.5 } }, boat: { accel: 9, turn: 1.6, drag: 0.9 }, minCrew: 10, maxCrew: { truck: 120, boat: 500, rocket: 1000 }, landReach: 2 }",
    "about": "Expeditions are vehicles you drive: a truck over land, a boat over water. One physics model for both: thrust along the heading, drag from whatever is underneath. Top speed = accel / drag (tiles per second)."
   },
   {
