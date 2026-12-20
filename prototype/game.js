@@ -356,8 +356,9 @@ const CFG = {
     ironPer: 1200, stonePer: 1500,         // one iron deposit per so many Moon tiles, one stone deposit per so many
     uraniumPer: 1000, uraniumSize: [7, 14], // uranium: far richer than on your world (about 50 deposits, bigger ones)
     // helium-3: a few small deposits, at least `apart` Moon radii from each other (room for only about 3 that far apart).
-    // Moon ores v3 tops them up to `total`, the new ones at least `apart2` from every other helium-3 deposit.
-    helium: { count: 4, size: [5, 9], apart: 0.7, total: 7, apart2: 0.4 },
+    // Moon ores v3 tops them up to 7, the new ones at least `apart2` from every other helium-3 deposit; v4 tops them up
+    // to `total`, at least `apart3` apart.
+    helium: { count: 4, size: [5, 9], apart: 0.7, apart2: 0.4, total: 14, apart3: 0.28 },
     // Ice near the poles: none nearer the equator than `from` (share of the radius); from there to the pole, the
     // chance a patch starts rises as (how far along)^`power`, and patches grow from `size[0]` tiles out there to
     // `size[1]` at the pole, so the ice thickens into a nearly solid cap. `count` patches in all, half at each pole.
@@ -1332,7 +1333,8 @@ function generateMoon() {
 // the basalt plains, iron only on the highlands, so where you land decides what you mine. A world keeps the version it
 // was made with (in its save, and in what the host sends a joining player), so no old Moon colony finds its ground changed.
 // v3: seven helium-3 deposits, not three or four (the old ones stay put, the new ones come after).
-const MOON_ORES = 3;
+// v4: twice as many again, fourteen, added the same way.
+const MOON_ORES = 4;
 let moonTileList = [], moonDep0 = 0;
 function moonOres(v) {
   const S = MOON_S, R = MOON.r, r = mulberry32(SEED + 6161), M = CFG.moon, moonTiles = moonTileList;
@@ -1367,12 +1369,14 @@ function moonOres(v) {
   const apart = (M.helium.apart * R) ** 2;
   const farOff = i => deposits.every(d => d.type !== 'helium' || (i % W - d.cx) ** 2 + (((i / W) | 0) - d.cy) ** 2 >= apart);
   scatter('helium', M.helium.count, M.helium.size, i => !polar(i) && farOff(i), i => !polar(i));
-  // v3: more of them (7 in all), laid after the ones above so those stay where they were; a little closer together
-  if (v >= 3) {
-    const apart2 = (M.helium.apart2 * R) ** 2, has = deposits.filter(d => d.type === 'helium').length;
-    const farOff2 = i => deposits.every(d => d.type !== 'helium' || (i % W - d.cx) ** 2 + (((i / W) | 0) - d.cy) ** 2 >= apart2);
-    scatter('helium', Math.max(0, M.helium.total - has), M.helium.size, i => !polar(i) && farOff2(i), i => !polar(i));
-  }
+  // v3: more of them (7 in all), then v4 (14): each laid after the ones above so those stay where they were; a little closer together
+  const topUp = (total, gap) => {
+    const gap2 = (gap * R) ** 2, has = deposits.filter(d => d.type === 'helium').length;
+    const far = i => deposits.every(d => d.type !== 'helium' || (i % W - d.cx) ** 2 + (((i / W) | 0) - d.cy) ** 2 >= gap2);
+    scatter('helium', Math.max(0, total - has), M.helium.size, i => !polar(i) && far(i), i => !polar(i));
+  };
+  if (v >= 3) topUp(7, M.helium.apart2);
+  if (v >= 4) topUp(M.helium.total, M.helium.apart3);
 }
 // a save or a host's world made with other Moon ores: lay those instead (the Moon's deposits are the last ones made)
 function matchMoon(v) {

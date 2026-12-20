@@ -646,7 +646,7 @@ window.CATALOG = {
     },
     {
      "key": "moon.helium",
-     "value": "{ count: 4, size: [5, 9], apart: 0.7, total: 7, apart2: 0.4 }"
+     "value": "{ count: 4, size: [5, 9], apart: 0.7, apart2: 0.4, total: 14, apart3: 0.28 }"
     }
    ],
    "table": null,
@@ -2448,7 +2448,7 @@ window.CATALOG = {
     },
     {
      "key": "moon.helium",
-     "value": "{ count: 4, size: [5, 9], apart: 0.7, total: 7, apart2: 0.4 }"
+     "value": "{ count: 4, size: [5, 9], apart: 0.7, apart2: 0.4, total: 14, apart3: 0.28 }"
     }
    ],
    "table": null,
@@ -2826,7 +2826,7 @@ window.CATALOG = {
   },
   {
    "key": "moon",
-   "value": "{ radius: 130, orbit: 6, period: 0, plainsShare: 0.42, craters: 340, ironPer: 1200, stonePer: 1500, uraniumPer: 1000, uraniumSize: [7, 14], helium: { count: 4, size: [5, 9], apart: 0.7, total: 7, apart2: 0.4 }, ice: { from: 0.55, power: 3, count: 100, size: [6, 70] } }",
+   "value": "{ radius: 130, orbit: 6, period: 0, plainsShare: 0.42, craters: 340, ironPer: 1200, stonePer: 1500, uraniumPer: 1000, uraniumSize: [7, 14], helium: { count: 4, size: [5, 9], apart: 0.7, apart2: 0.4, total: 14, apart3: 0.28 }, ice: { from: 0.55, power: 3, count: 100, size: [6, 70] } }",
    "about": "the moon: a smaller world orbiting the disk, with tiles of its own (see generateMoon) orbit 6: a tenth of the real Earth–Moon distance (the real Moon is ~60 Earth radii away), so the pair fit one view"
   },
   {
