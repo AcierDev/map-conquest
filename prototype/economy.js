@@ -385,7 +385,7 @@ function crowdingCity(i) {
   const x = i % W, y = (i / W) | 0, R = CFG.settlement.spacing;
   let best = null, bd = R * R;
   for (const b of game.buildings) {
-    if ((b.type !== 'settlement' && b.type !== 'ruin') || b.i === i || onMoon(b.i) !== onMoon(i)) continue;   // (ruins too: they can come back)
+    if ((b.type !== 'settlement' && b.type !== 'ruin') || b.i === i || !sameWorld(b.i, i)) continue;   // (ruins too: they can come back)
     const d = (b.i % W - x) ** 2 + (((b.i / W) | 0) - y) ** 2;
     if (d < bd) { bd = d; best = b; }
   }
@@ -883,10 +883,10 @@ function checkAwaiting() {
 // (the frontier holds every player's border; pfront the borders between players. A push starts at your nearest one
 // on the same world as the spot, so a Moon colony never sends troops to Earth or back; none there: no country)
 function nearestCountryTo(tx, ty) {
-  const moon = onMoon(idx(tx, ty));
+  const w = worldOf(idx(tx, ty));
   let country = null, tile = -1, bd = Infinity;
   const look = i => {
-    if (isMine(i) || onMoon(i) !== moon) return;
+    if (isMine(i) || worldOf(i) !== w) return;
     const x = i % W, y = (i / W) | 0, d = (x - tx) ** 2 + (y - ty) ** 2;
     if (d > bd || (d === bd && i > tile)) return;  // (the nearest; of two as near, the lower tile: whatever order the sets hold)
     for (const [dx, dy] of DIRS4) {

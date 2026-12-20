@@ -1,11 +1,11 @@
 'use strict';
-// Reads the items, settings and skins by running the first files of the game (items.js, config.js and pictures.js, which
-// need none of the others) with the browser parts stubbed out. The values are the game's own, never a copy kept by hand.
+// Reads the items, settings and skins by running the first files of the game (world-sheets.js, items.js, config.js and
+// pictures.js, which need none of the others) with the browser parts stubbed out. The values are the game's own, never a copy kept by hand.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..'), GAME = path.join(ROOT, 'prototype');
 const read = f => fs.readFileSync(path.join(GAME, f), 'utf8').replace(/\r\n/g, '\n');
 
-const WANTED = ['CFG', 'ITEMS', 'SHAPES', 'SVG', 'STAND_IN'];
+const WANTED = ['CFG', 'WORLDS', 'ITEMS', 'SHAPES', 'SVG', 'STAND_IN'];
 
 function readGame() {
   const html = read('index.html');
@@ -21,7 +21,7 @@ function readGame() {
   };
   sandbox.window = sandbox.self = sandbox;
   vm.createContext(sandbox);
-  for (const f of ['items.js', 'config.js', 'pictures.js']) vm.runInContext(sources[f], sandbox, { filename: 'prototype/' + f });
+  for (const f of ['world-sheets.js', 'items.js', 'config.js', 'pictures.js']) vm.runInContext(sources[f], sandbox, { filename: 'prototype/' + f });
   const game = vm.runInContext(`({ ${WANTED.join(', ')} })`, sandbox);
   const version = /game\.js\?v=(\d+)/.exec(html);
   // the file that declares a function, const or let at its top level, or undefined

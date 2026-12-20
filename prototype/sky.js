@@ -72,10 +72,6 @@ function drawSpace(z) {
 }
 
 // ---------- the sun ----------
-const SUN = {
-  r: DISK.R * CFG.sun.radius, dist: MOON.orbitR * CFG.sun.distance, year: CFG.sun.year,
-  phase: hash2(SEED, 9, 99) * Math.PI * 2,
-};
 const sunCanvas = document.createElement('canvas');
 
 function paintSun() {
@@ -107,10 +103,7 @@ function paintSun() {
 }
 
 // The world is centred on the disk, so the sun sits opposite the disk's position on its orbit.
-function sunPos() {
-  const a = SUN.phase + (game.time / SUN.year) * Math.PI * 2;
-  return [DISK.cx - Math.cos(a) * SUN.dist, DISK.cy - Math.sin(a) * SUN.dist, a];
-}
+const sunPos = () => { const S = sunAt(game.time); return [S.x, S.y, S.a]; };
 function overSun(wx, wy) {
   const [sx, sy] = sunPos();
   return Math.hypot(wx - sx, wy - sy) < Math.max(SUN.r, 24 / cam.zoom);

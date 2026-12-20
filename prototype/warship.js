@@ -282,7 +282,7 @@ function startShip(b) {
 function launchShip(b) {
   const k = b.ship;
   if (!k || k.built < 1 || k.fuel < 1) return;
-  const gx = b.i % W + 0.5, gy = ((b.i / W) | 0) + 0.5, M = moonAt(game.time), [x, y] = gridToWorldAt(gx, gy, M), C = countryAt(b.i);
+  const gx = b.i % W + 0.5, gy = ((b.i / W) | 0) + 0.5, M = moonAt(game.time), [x, y] = gridToWorldAt(MOON, gx, gy, M), C = countryAt(b.i);
   const f = { x, y, vx: M.vx, vy: M.vy, a: Math.atan2(y - M.y, x - M.x), fuel: k.fuel, throttle: 1, engine: false, landed: true, left: false, orbit: false, t: 0, trail: [[x, y]],
     n: ++rocketCount, over: FLY_MOON, h: 0, vh: 0, gx, gy, gvx: 0, gvy: 0, pad: null, home: C ? C.id : null, player: PID,
     crew: 0, kit: { wood: 0, stone: 0, iron: 0 }, ship: true, sn: k.n, hp: k.hp ?? 1, dock: b.i };
@@ -539,7 +539,7 @@ function laserHurt(f, g, d, dt, after) {
 // to its owner and only scorches it for a while. It hits anyone: no war needed, truces don't stop it. The map's
 // borders, networks and nations catch up a moment later, all at once (flushLaser), so a long sweep stays quick.
 function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
-  const cx = Math.floor(x), cy = Math.floor(y), pid = f.player ?? 0, crater = I >= LZ().beam.strong, mo = onMoonTile(x, y);   // (on the Moon: its tiles only)
+  const cx = Math.floor(x), cy = Math.floor(y), pid = f.player ?? 0, crater = I >= LZ().beam.strong, on = worldXY(x, y);
   const Z = game.lz || (game.lz = { at: game.time, before: everyone(), tiles: [], spots: [], lost: 0, cities: 0, wrecked: 0, hit: new Set(), x, y, pid });
   Z.x = x; Z.y = y;
   if (crater) { (game.nuked || (game.nuked = [])).push([cx, cy, R]); Z.spots.push([cx, cy, R]); }
@@ -549,7 +549,7 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
   for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
     if (!inBlast(cx, cy, R, dx, dy) || !inb(cx + dx, cy + dy)) continue;
     const i = idx(cx + dx, cy + dy);
-    if (onMoon(i) !== mo) continue;
+    if (worldOf(i) !== on) continue;   // (only the world it burns)
     if (building[i]) {
       const b = buildingAt(i);
       if (b.type === 'settlement') {
@@ -571,7 +571,7 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
     Z.tiles.push(i);
   }
   for (const e of game.expeditions) {              // anyone in its way: all of them in a crater, a share of them in a burn
-    if (e.done || !sameWorld(e.y, cy) || !inBlast(cx, cy, R, Math.floor(e.x) - cx, Math.floor(e.y) - cy)) continue;
+    if (e.done || worldXY(e.x, e.y) !== on || !inBlast(cx, cy, R, Math.floor(e.x) - cx, Math.floor(e.y) - cy)) continue;
     const k = crater ? e.n : Math.ceil(e.n * I);
     if (k >= e.n) {
       e.done = true; Z.lost += Math.floor(e.n);
@@ -580,7 +580,7 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
     } else { e.n -= k; Z.lost += k; }
   }
   for (const w of [...game.raids, ...game.pushes]) {
-    if (w.done || w.lx == null || !sameWorld(w.ly, cy) || !inBlast(cx, cy, R, Math.floor(w.lx) - cx, Math.floor(w.ly) - cy)) continue;
+    if (w.done || w.lx == null || worldXY(w.lx, w.ly) !== on || !inBlast(cx, cy, R, Math.floor(w.lx) - cx, Math.floor(w.ly) - cy)) continue;
     const k = crater ? w.budget || 0 : Math.ceil((w.budget || 0) * I);
     Z.lost += Math.floor(k); w.budget = (w.budget || 0) - k;
     if (w.budget <= 0) { w.budget = 0; w.done = true; }
@@ -601,7 +601,7 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
     flushLaser();
     for (const [px, py, t] of plants) {
       if (t === 'nuclear') meltdown(px, py, 'A warship\'s laser hit a nuclear plant: it went up in a', { w: 'laser', ai: -1, player: pid });
-      else fusionBlast(px, py, 'A warship\'s laser hit a fusion plant: it went up in a', moonRow(py));
+      else fusionBlast(px, py, 'A warship\'s laser hit a fusion plant: it went up in a', on);
     }
   }
 }

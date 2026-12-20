@@ -361,11 +361,11 @@ function inShrapnel(cx, cy, R, dx, dy) {
 function scarLand(cx, cy, R, k) {
   const tiles = [];
   let fresh = 0, deps = 0;
-  const reach = blastReach(R, k);
+  const reach = blastReach(R, k), w = worldXY(cx, cy);
   for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
-    if (!inb(cx + dx, cy + dy) || !sameWorld(cy + dy, cy) || !inBlast(cx, cy, R, dx, dy, k)) continue;
+    if (!inb(cx + dx, cy + dy) || !inBlast(cx, cy, R, dx, dy, k)) continue;
     const i = idx(cx + dx, cy + dy);
-    if (!isLand(i)) continue;
+    if (!isLand(i) || worldOf(i) !== w) continue;
     tiles.push(i);
     if (!nuked[i]) fresh++;
     nuked[i] = k ? 2 : 1;                          // (the last blast over it decides how it looks: 2 = a fusion blast's, clean)

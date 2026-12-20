@@ -8,7 +8,7 @@
  *
  * WORLDS. Anything that can differ from world to world is written by world: `base` is your home world, `moon` the Moon.
  *   cost: { base: { wood: 50, stone: 50 }, moon: { stone: 50, iron: 50 } }
- * A world that isn't mentioned uses the one it copies in WORLD_COPIES. So a thing that is the same everywhere needs only
+ * A world that isn't mentioned uses the one it copies (`copies` in world-sheets.js). So a thing that is the same everywhere needs only
  * `base`, and an item mentions the Moon only where the Moon is different.
  *
  * WHAT AN ENTRY CAN HAVE (leave out what doesn't apply):
@@ -52,12 +52,9 @@
  * The order here is the order in the tech tree.
  */
 
-// Which world each world copies. A new one, say Aries, would be `aries: 'moon'`: it then has the Moon's prices, pictures
-// and refusals, except where an item says something else for `aries`.
-const WORLD_COPIES = { moon: 'base' };
-// what something written by world is on this world
+// What something written by world is on this world: its own, or the one's it copies (`copies` in world-sheets.js).
 function forWorld(by, world) {
-  if (by) for (let w = world; w; w = WORLD_COPIES[w]) if (w in by) return by[w];
+  if (by) for (let w = world; w; w = WORLDS[w].copies) if (w in by) return by[w];
   return undefined;
 }
 

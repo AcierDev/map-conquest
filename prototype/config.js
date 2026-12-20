@@ -24,7 +24,6 @@
 // ======================================================================
 const CFG = {
   // The world is a disk floating in space, ringed by an ice wall.
-  mapW: 1000, mapH: 1000,
   continentScale: 115,         // bigger = bigger continents (noise feature size, in tiles)
   climateScale: 150,           // bigger = larger desert regions
   iceWall: { min: 2.5, extra: 4 },  // wall thickness in tiles: min + up to extra (wobbles around the rim)

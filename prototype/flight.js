@@ -138,7 +138,7 @@ function flyStep(s, h, t, tx, ty, tl) {
     const M = moonAt(t + h);
     if (s.landed) {
       if (tl > F.moonG) { s.landed = false; s.vh = 0; }
-      else { [s.x, s.y] = gridToWorldAt(s.gx, s.gy, M); s.vx = M.vx; s.vy = M.vy; return null; }
+      else { [s.x, s.y] = gridToWorldAt(MOON, s.gx, s.gy, M); s.vx = M.vx; s.vy = M.vy; return null; }
     }
     // No air on the Moon to stop you sliding across it, and seen from above every push of the engine is partly sideways.
     // So a burning engine's side jets hold it steady: its speed across the ground bleeds away, the faster the harder it
@@ -349,7 +349,7 @@ function predictPath(f) {
   const s = { x: f.x, y: f.y, vx: f.vx, vy: f.vy, over: f.over || 0, h: f.h || 0, vh: f.vh || 0, gx: f.gx, gy: f.gy, gvx: f.gvx, gvy: f.gvy, landed: false, m: rocketMass(f), ship: !!f.ship };
   const pts = [], grid = s.over === FLY_MOON;
   let t = game.time, ang = 0, prev = Math.atan2(s.y - DISK.cy, s.x - DISK.cx), ghost = null, entry = null;
-  const put = () => pts.push(s.over === FLY_MOON ? (grid ? [s.gx, s.gy] : gridToWorldAt(s.gx, s.gy, ghost)) : [s.x, s.y]);
+  const put = () => pts.push(s.over === FLY_MOON ? (grid ? [s.gx, s.gy] : gridToWorldAt(MOON, s.gx, s.gy, ghost)) : [s.x, s.y]);
   for (let k = 0; k < 4000; k++) {
     const h = s.over ? 0.1 : 0.2, was = s.over;
     const ev = flyStep(s, h, t, 0, 0, 0);

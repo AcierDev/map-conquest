@@ -1,10 +1,10 @@
 'use strict';
 /*
- * The worlds you can stand on, and what is stored about them.
- * Where each world lies in the one long list of tiles (onMoon, worldAt, MOON_Y0), the lists themselves (biome, owner,
+ * The worlds you can stand on, and what is stored about them. Each world's settings are in world-sheets.js.
+ * Where each world lies in the one long list of tiles (worldOf, sameWorld), the lists themselves (biome, owner,
  * building ...), `game` (everything else a save holds), and whose screen this is (ME, PID, asPlayer).
- * The Moon as a place: its ground (computeMoon), where it is in the sky (moonAt), from its tiles to space and back
- * (moonToWorld, worldToMoon), and drawing it (drawMoon). Its ores are in ground.js, the other planets in sky.js.
+ * Every world but home as a place: where it is in the sky (placeAt), from its tiles to space and back (worldToSpace,
+ * spaceToWorld), and drawing it (drawMoon). Their ground and ores are in ground.js, the other planets in sky.js.
  */
 
 // ======================================================================
@@ -38,19 +38,66 @@ const SEED = params.has('seed') ? (parseInt(params.get('seed'), 10) || 1) : SAVE
 const ARENA = params.has('arena');
 let arenaHold = ARENA;                             // (arena.js: paused; and held still until arena.js has set the world up)
 const RESUME = SAVED && SAVED.seed === SEED && !params.has('join') && !ARENA ? SAVED : null;   // (joining a friend's world: theirs, not yours)
-// The map grid: your world's CFG.mapH rows, then a square of rows for the Moon's own tiles. A Moon tile keeps its
-// plain grid (x, y) like any other; it is drawn wherever the Moon is in its orbit (see moonToWorld).
-const MOON_S = CFG.moon.radius * 2 + 6;                            // the Moon's square of tiles, edge to edge
-const DISK_H = CFG.mapH, MOON_X0 = (CFG.mapW - MOON_S) >> 1, MOON_Y0 = DISK_H + 4;
-const W = CFG.mapW, H = MOON_Y0 + MOON_S, N = W * H;
+// The map grid: every world has its own square in it (`grid` in its sheet), your world's first. A tile on another world keeps
+// its plain grid (x, y) like any other; it is drawn wherever that world is in the sky (see worldToSpace).
+const W = MAP.wide, H = MAP.rows, N = W * H;
+const DISK_H = WORLDS.base.grid.size;      // your world's rows
 const ND = W * DISK_H;                     // your world's tiles: its generation draws over these only, so maps stay the same
-const onMoon = i => i >= MOON_Y0 * W;
-// The Moon's rows sit right under your world's in the grid, but they are two worlds: whatever reaches out from a spot
-// (a blast, a gun, air defense) must stay on that spot's own. Grid rows: is y on the Moon; are a and b on one world?
-const moonRow = y => y >= MOON_Y0;
-const sameWorld = (a, b) => moonRow(a) === moonRow(b);
-// tile i's world as items.js names them (no tile, i = -1: home). What an item has there: forWorld(item.cost, worldAt(i))
-const worldAt = i => (i >= 0 && onMoon(i) ? 'moon' : 'base');
+const DISK = { cx: W / 2, cy: DISK_H / 2, R: WORLDS.base.sky.radius };   // R: the outer edge of the ice wall
+// the sun, and how far your world is from it. (The Moon's circle was the first thing measured, so it is the yardstick.)
+const SUN = {
+  r: DISK.R * CFG.sun.radius, dist: DISK.R * WORLDS.moon.sky.orbit * CFG.sun.distance, year: CFG.sun.year,
+  phase: hash2(SEED, 9, 99) * Math.PI * 2,
+};
+
+// ---------- the worlds ----------
+// One object for each sheet, with what a world has beyond its settings: its place in the grid (x0, y0, size; its middle
+// gx, gy), its circle in the sky, and later its ground. `power`, `supplies`, `cities`, `flight` and `look` are its
+// sheet's, filled in from the world it copies.
+const WORLD = {};                          // by key: WORLD.moon
+for (const key in WORLDS) {
+  const S = WORLDS[key], from = WORLD[S.copies], { x, y, size } = S.grid, sky = S.sky, round = sky.around && sky.around !== 'sun' ? WORLD[sky.around] : null;
+  if (S.copies && !from || sky.around && sky.around !== 'sun' && !round) throw new Error(`world-sheets.js: ${S.name} must come after the worlds it copies and circles`);
+  if (x < 0 || y < 0 || x + size > W || y + size > H) throw new Error(`world-sheets.js: ${S.name}'s square sticks out of the map (MAP)`);
+  for (const o of Object.values(WORLD)) {
+    if (x < o.x0 + o.size && o.x0 < x + size && y < o.y0 + o.size && o.y0 < y + size) throw new Error(`world-sheets.js: ${S.name}'s square overlaps ${o.name}'s`);
+    if (o.num === S.num) throw new Error(`world-sheets.js: ${S.name} and ${o.name} have the same number`);
+  }
+  const w = WORLD[key] = { key, num: S.num, name: S.name, the: S.the || S.name, icon: S.icon, sheet: S, needs: S.needs || {}, topCity: S.topCity || null,
+    x0: x, y0: y, size, first: y * W + x, last: (y + size - 1) * W + x + size - 1, gx: (size >> 1) + x, gy: (size >> 1) + y, r: sky.radius, sky, round,
+    tiles: [], land: 0, dep0: 0 };         // its tiles of ground, how many are land, and the first of its deposits
+  for (const part of ['power', 'supplies', 'cities', 'flight', 'look']) w[part] = { ...(from && from[part]), ...S[part] };
+  if (!sky.around) continue;               // (your world: everything is drawn round it)
+  // (no period given: what gravity makes it, round your world, round another, or round the sun)
+  w.orbitR = round ? round.r * sky.orbit : SUN.dist * sky.orbit;
+  w.period = sky.period || (round ? 2 * Math.PI * Math.sqrt(w.orbitR ** 3 / pullOf(round)) : SUN.year * Math.pow(sky.orbit, 1.5));
+  w.phase = hash2(SEED, ...sky.start) * Math.PI * 2;
+}
+const HOME = WORLD.base, AWAY = Object.values(WORLD).filter(w => w !== HOME), MOON = WORLD.moon;
+const WORLD_N = [];                        // by number: a rocket's `over` (0: out in space)
+for (const k in WORLD) WORLD_N[WORLD[k].num] = WORLD[k];
+// how hard a world pulls a rocket in space: this / distance squared
+function pullOf(w) { return w.sheet.sky.around ? w.flight.g * w.r * w.r : CFG.rocket.flight.mu; }
+
+// Which world is tile i on? (No tile, i = -1: home.) The squares leave gaps between them, where there is nothing: `GAP`,
+// which is like home but is no world's. (The few empty rows just under your world count as its own.)
+const GAP = Object.create(HOME), HOME_END = Math.min(...AWAY.map(w => w.y0)) * W;
+function worldOf(i) {
+  if (i < HOME_END) return HOME;
+  const x = i % W;
+  for (const w of AWAY) if (i >= w.first && i <= w.last && x >= w.x0 && x < w.x0 + w.size) return w;
+  return GAP;
+}
+// the same for a spot (x, y), whole or not
+const worldXY = (x, y) => worldOf(Math.floor(y) * W + clamp(Math.floor(x), 0, W - 1));
+// Worlds are neighbours in the grid, but apart: whatever reaches out from a spot (a blast, a gun, air defense) must stay
+// on that spot's own.
+const sameWorld = (i, j) => worldOf(i) === worldOf(j);
+const onMoon = i => worldOf(i) === MOON;
+// tile i's world as items.js names them. What an item has there: forWorld(item.cost, worldAt(i))
+const worldAt = i => worldOf(i).key;
+// (the Moon's place by its old names, used where the Moon itself is meant)
+const MOON_S = MOON.size, MOON_X0 = MOON.x0, MOON_Y0 = MOON.y0;
 const rng = mulberry32(SEED);
 const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const DIRS8 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [1, 1, 1], [1, -1, 1], [-1, 1, 1], [-1, -1, 1]];
@@ -62,7 +109,6 @@ const oceanDist = new Uint8Array(N);
 const iceT = new Float32Array(N);          // 0 = inner face of the ice wall, 1 = outer edge
 const biome = new Uint8Array(N);
 const isLand = i => biome[i] >= GRASS && biome[i] <= ICE;
-const DISK = { cx: W / 2, cy: DISK_H / 2, R: Math.min(W, DISK_H) / 2 - 2 };   // outer edge of the ice wall
 const landmass = new Int32Array(N).fill(-1);
 const owner = new Uint8Array(N);
 const depositOf = new Int16Array(N).fill(-1);
@@ -119,7 +165,7 @@ const game = {
 };
 // A set of tiles that also files each one under its 32x32 block, so a push finds the border tiles near its target
 // without walking every border on the map (with a hundred AI players that's most of the step's time)
-const BLK = 32, BLK_W = Math.ceil(CFG.mapW / BLK);
+const BLK = 32, BLK_W = Math.ceil(W / BLK);
 class TileSet extends Set {
   constructor() { super(); this.blk = new Map(); }
   add(i) {
@@ -167,29 +213,37 @@ let simRand = Math.random, pushRand = rng;
 // your world comes out the same as before. Ores are scattered over it (see moonOres: uranium on the dark basalt
 // plains, iron and most stone on the highlands); ice lies near its poles, in the floors of craters the sun never reaches.
 const MOON_LM = 1 << 20;                                           // the Moon's landmass id (rail never links to it)
-const moonGridX = (MOON_S >> 1) + MOON_X0, moonGridY = (MOON_S >> 1) + MOON_Y0;   // its middle, in grid coordinates
-// The Moon's tiles sit in the grid below your world's, but are drawn on the Moon: grid point -> where that spot of
-// the Moon is right now (it turns as it orbits, so the same face always points at your world), and back.
-const MF = { t: NaN, x: 0, y: 0, c: 1, s: 0 };
-function moonFrame() {
-  if (MF.t !== game.time) { const [mx, my, a] = moonPos(); MF.t = game.time; MF.x = mx; MF.y = my; MF.c = Math.cos(a); MF.s = Math.sin(a); }
-  return MF;
+const moonGridX = MOON.gx, moonGridY = MOON.gy;   // its middle, in grid coordinates
+// A world's tiles sit in the grid below your world's, but are drawn on that world: grid point -> where that spot of it is
+// right now (the Moon turns as it goes round, so the same face always points at your world), and back.
+function frameOf(w) {
+  let F = w.frame;
+  if (!F) F = w.frame = { t: NaN, x: 0, y: 0, c: 1, s: 0 };
+  if (F.t !== game.time) { const P = placeAt(w, game.time); F.t = game.time; F.x = P.x; F.y = P.y; F.c = Math.cos(P.a); F.s = Math.sin(P.a); }
+  return F;
 }
-const inMoonGrid = (x, y) => y >= MOON_Y0 - 1 && y <= H + 1 && x >= MOON_X0 - 1 && x <= MOON_X0 + MOON_S + 1;
-function moonToWorld(gx, gy) {
-  const F = moonFrame(), lx = gx - moonGridX, ly = gy - moonGridY;
+const moonFrame = () => frameOf(MOON);
+// is grid point (x, y) in world w's square (or just outside it)?
+const inGrid = (w, x, y) => y >= w.y0 - 1 && y <= w.y0 + w.size + 1 && x >= w.x0 - 1 && x <= w.x0 + w.size + 1;
+const inMoonGrid = (x, y) => inGrid(MOON, x, y);
+function worldToSpace(w, gx, gy) {
+  if (w === HOME) return [gx, gy];
+  const F = frameOf(w), lx = gx - w.gx, ly = gy - w.gy;
   return [F.x + lx * F.c - ly * F.s, F.y + lx * F.s + ly * F.c];
 }
+const moonToWorld = (gx, gy) => worldToSpace(MOON, gx, gy);
 // your building on the Moon at grid point (gx, gy), the tap's tile or (a star dock) anywhere on its deck
 function moonBuildingAt(gx, gy) {
   const tx = Math.floor(gx), ty = Math.floor(gy);
   return game.buildings.find(b => onMoon(b.i) && mineOf(b) && (b.type === 'dock'
     ? Math.abs(b.i % W + 0.5 - gx) <= DOCK_SPAN.w && Math.abs(((b.i / W) | 0) + 0.5 - gy) <= DOCK_SPAN.h : b.i === idx(tx, ty))) || null;
 }
-function worldToMoon(wx, wy) {
-  const F = moonFrame(), dx = wx - F.x, dy = wy - F.y;
-  return [moonGridX + dx * F.c + dy * F.s, moonGridY - dx * F.s + dy * F.c];
+function spaceToWorld(w, wx, wy) {
+  if (w === HOME) return [wx, wy];
+  const F = frameOf(w), dx = wx - F.x, dy = wy - F.y;
+  return [w.gx + dx * F.c + dy * F.s, w.gy - dx * F.s + dy * F.c];
 }
+const worldToMoon = (wx, wy) => spaceToWorld(MOON, wx, wy);
 function drawMoonImage(img) {
   const z = cam.zoom, F = moonFrame(), [sx, sy] = toScreenRaw(F.x, F.y), h = MOON_S / 2 * z;
   ctx.save();
@@ -199,11 +253,6 @@ function drawMoonImage(img) {
 }
 
 // ---------- the moon ----------
-const MOON = {
-  r: CFG.moon.radius, size: CFG.moon.radius * 2 + 6,
-  orbitR: DISK.R * CFG.moon.orbit, period: CFG.moon.period || 2 * Math.PI * Math.sqrt((DISK.R * CFG.moon.orbit) ** 3 / CFG.rocket.flight.mu),
-  phase: hash2(SEED, 7, 77) * Math.PI * 2,
-};
 // per-pixel moon biome (0 = basalt plains, 1 = highlands, 255 = off the moon), for hover info
 const moonBiome = new Uint8Array(MOON.size * MOON.size);
 const moonHgt = new Float32Array(MOON.size * MOON.size);          // height (crater floors are below 0)
@@ -310,13 +359,26 @@ function moonBiomeAt(wx, wy) {
   return b === 255 ? null : MOON_BIOME_NAME[b];
 }
 
-function moonPos() { const M = moonAt(game.time); return [M.x, M.y, M.a]; }
-// where the Moon is at time t, how fast it's going, and which way it faces (it keeps one face to your world)
-function moonAt(t) {
-  const w = 2 * Math.PI / MOON.period, a = MOON.phase + t * w, c = Math.cos(a), s = Math.sin(a), R = MOON.orbitR;
-  return { x: DISK.cx + c * R, y: DISK.cy + s * R, vx: -s * R * w, vy: c * R * w, a, c, s, w };
+const moonPos = () => { const M = moonAt(game.time); return [M.x, M.y, M.a]; };
+// Where a world is at time t, how fast it's going (vx, vy), which way its ground is turned (a, with its cos and sin) and how
+// fast that turns (w). Your world stays put, with the sun going round it; the rest circle one or the other.
+const HOME_PLACE = { x: DISK.cx, y: DISK.cy, vx: 0, vy: 0, a: 0, c: 1, s: 0, w: 0 };
+function sunAt(t) {
+  const w = 2 * Math.PI / SUN.year, a = SUN.phase + (t / SUN.year) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), R = SUN.dist;
+  return { x: DISK.cx - c * R, y: DISK.cy - s * R, vx: s * R * w, vy: -c * R * w, a };
 }
-const gridToWorldAt = (gx, gy, M) => { const lx = gx - moonGridX, ly = gy - moonGridY; return [M.x + lx * M.c - ly * M.s, M.y + lx * M.s + ly * M.c]; };
+function placeAt(o, t) {
+  if (o === HOME) return HOME_PLACE;
+  const P = o.round === HOME ? HOME_PLACE : o.round ? placeAt(o.round, t) : sunAt(t);
+  const w = 2 * Math.PI / o.period, a = o.phase + t * w, c = Math.cos(a), s = Math.sin(a), R = o.orbitR;
+  const at = { x: P.x + c * R, y: P.y + s * R, vx: P.vx - s * R * w, vy: P.vy + c * R * w, a, c, s, w };
+  // (one that turns on itself, rather than keeping one face to what it circles)
+  if (o.sky.spin !== 'locked') { at.w = 2 * Math.PI / o.sky.spin; at.a = o.phase + t * at.w; at.c = Math.cos(at.a); at.s = Math.sin(at.a); }
+  return at;
+}
+const moonAt = t => placeAt(MOON, t);
+// a spot of world w's ground in space, with w at place M (from placeAt)
+const gridToWorldAt = (w, gx, gy, M) => { const lx = gx - w.gx, ly = gy - w.gy; return [M.x + lx * M.c - ly * M.s, M.y + lx * M.s + ly * M.c]; };
 
 function drawMoon(z) {
   const toScreen = toScreenRaw;   // (out in space: plain world coordinates)

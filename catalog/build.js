@@ -8,7 +8,7 @@ const fs = require('fs'), path = require('path');
 const { ROOT, GAME, readGame } = require('./read-game.js');
 const notes = require('./notes.js');
 
-const G = readGame(), { CFG, ITEMS, SHAPES, SVG } = G, problems = [];
+const G = readGame(), { CFG, WORLDS, ITEMS, SHAPES, SVG } = G, problems = [];
 const CATS = { Housing: 'Cities', Ruin: 'Cities', Energy: 'Power', Resources: 'Mining', Transport: 'Transport', Military: 'Weapons', Vehicles: 'Vehicles' };
 const GROUPS = ['Cities', 'Mining', 'Power', 'Transport', 'Weapons', 'Vehicles', 'Scenery', 'Deposits', 'Effects', 'Icons'];
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -93,7 +93,7 @@ function readSettings() {
 }
 
 // ---------------------------------------------------------------- items (prototype/items.js)
-const worldName = w => ({ moon: 'the Moon' })[w] || w[0].toUpperCase() + w.slice(1);
+const worldName = w => WORLDS[w].the || WORLDS[w].name;
 const onWorld = w => w === 'base' ? '' : worldName(w).replace('the ', '') + ': ';
 // a city's pictures, one for each level: [[label, picture] ...], a run of the same picture as one
 function levelLooks(names, w) {

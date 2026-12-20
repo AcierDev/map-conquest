@@ -296,7 +296,7 @@ SVG.moonNuke = SVG.nuke.replace('#4f5a44', '#8a857c').replace('#1d2318', '#3f3c3
 function pictureFor(type, world, place, loaded = RAS, l = 0) {
   const P = ITEMS[type].pictures;
   let name;
-  for (let w = world; w; w = WORLD_COPIES[w]) {
+  for (let w = world; w; w = WORLDS[w].copies) {
     const p = P[w] && P[w][place];
     if (!p) continue;
     name = Array.isArray(p) ? p[Math.min(l, p.length - 1)] : p;

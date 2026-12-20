@@ -2681,19 +2681,9 @@ window.CATALOG = {
  },
  "settings": [
   {
-   "key": "mapW",
-   "value": "1000",
-   "about": "The world is a disk floating in space, ringed by an ice wall."
-  },
-  {
-   "key": "mapH",
-   "value": "1000",
-   "about": "The world is a disk floating in space, ringed by an ice wall."
-  },
-  {
    "key": "continentScale",
    "value": "115",
-   "about": "bigger = bigger continents (noise feature size, in tiles)"
+   "about": "The world is a disk floating in space, ringed by an ice wall. bigger = bigger continents (noise feature size, in tiles)"
   },
   {
    "key": "climateScale",

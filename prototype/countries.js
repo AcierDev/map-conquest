@@ -1253,7 +1253,7 @@ function aiFire() {
     let tgt = null, best = Infinity;
     // the best target in range whose blast reaches no one the nation has a truce with
     const consider = (x, y, tier) => {
-      if (!sameWorld(y, by)) return;
+      if (worldXY(x, y) !== worldOf(b.i)) return;
       const d = Math.hypot(x - bx, y - by);
       if (d >= Wp.range) return;
       const s = tier * 1000 + d;

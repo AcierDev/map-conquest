@@ -44,8 +44,8 @@
   const died = document.getElementById('died'); if (died) died.remove();
   const tip = document.getElementById('tip'); if (tip) tip.hidden = true;
   // the whole map in view
-  cam.x = W / 2; cam.y = CFG.mapH / 2;
-  cam.zoom = Math.max(0.2, Math.min(innerWidth / W, innerHeight / CFG.mapH) * 0.95);
+  cam.x = W / 2; cam.y = DISK_H / 2;
+  cam.zoom = Math.max(0.2, Math.min(innerWidth / W, innerHeight / DISK_H) * 0.95);
 
   // ---- numbers
   function stats(n) {
