@@ -1,0 +1,1115 @@
+'use strict';
+/*
+ * Cities, people, goods and building.
+ * What a settlement reaches and holds, city levels, people, collectors, what each country has and needs, what is unlocked,
+ * and what can be built where for how much (canBuild, costAt, tryBuild). What an item is and costs: items.js.
+ */
+
+// each building's number on the map's grid (building[i]): { settlement: 1, station: 3, ... }
+const BLD_CODE = Object.fromEntries(Object.keys(ITEMS).filter(t => ITEMS[t].code).map(t => [t, ITEMS[t].code]));
+const buildingAt = i => (building[i] ? game.buildings.find(b => b.i === i) : null);
+// the steps from `have` (or clear land) up to `type`, or null if `have` isn't below `type` on its ladder
+function ladderSteps(type, have) {
+  const steps = [];
+  for (let t = type; t;) {
+    if (t === have) return steps;
+    steps.unshift(t);
+    const f = CFG.buildings[t].from;
+    if (Array.isArray(f)) return f.includes(have) ? steps : null;   // a branching ladder: only as an upgrade
+    t = f;
+  }
+  return have ? null : steps;
+}
+const RES_ICON = { wood: 'log', stone: 'rock', iron: 'ore', fuel: 'fuel', uranium: 'uranium', helium: 'helium' };
+
+// ---------- settlements: the land holds the capacity, a settlement unlocks what's in its reach ----------
+const servStamp = new Int32Array(N), servD = new Uint16Array(N), servBy = new Int32Array(N);
+let servN = 0;
+const sideOf = i => (owner[i] ? countryOf[i] + 1 : -aiOf[i]);        // whose land a tile is: +country, -nation, 0 nobody
+const landCapAt = i => CFG.landCap[landKey(i)] || 0;
+const isServed = i => servStamp[i] === servN;
+function eachInReach(i, fn, R = CFG.settlement.reach) {             // every tile within R (a settlement's reach, by default) of tile i
+  const cx = i % W, cy = (i / W) | 0;
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= R * R && inb(cx + dx, cy + dy)) fn(idx(cx + dx, cy + dy), d2);
+  }
+}
+// Each owned land tile goes to the nearest settlement of the same country (or nation) within reach;
+// a settlement's `base` is the capacity of the land it ends up with.
+// the tiles within reach R of a tile, as offsets (made once per R): loops over these instead of a
+// callback per tile, since recomputeLand runs a few times a second while borders move
+const REACH_DISK = new Map();
+// is there a collector within reach of deposit tile i? (if not, the tile changing hands changes nobody's harvest:
+// with a hundred AI players forest tiles change hands all the time, and each would redo every collector's reach)
+const COLLECTOR_CODE = new Set(Object.values(ITEMS).filter(it => it.on).map(it => it.code));
+function collectorNear(i) {
+  const { dx, dy, n } = reachDisk(CFG.collectorReach), cx = i % W, cy = (i / W) | 0;
+  for (let j = 0; j < n; j++) {
+    const x = cx + dx[j], y = cy + dy[j];
+    if (x >= 0 && y >= 0 && x < W && y < H && COLLECTOR_CODE.has(building[y * W + x])) return true;
+  }
+  return false;
+}
+function reachDisk(R) {
+  let D = REACH_DISK.get(R);
+  if (D) return D;
+  const dx = [], dy = [], d2 = [];
+  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) if (x * x + y * y <= R * R) { dx.push(x); dy.push(y); d2.push(x * x + y * y); }
+  D = { dx: Int16Array.from(dx), dy: Int16Array.from(dy), d2: Int32Array.from(d2), n: dx.length };
+  REACH_DISK.set(R, D);
+  return D;
+}
+// Incremental: paintTerr notes every tile that changed hands (landTouch). recomputeLand then re-assigns only those
+// tiles, plus the reach of any settlement that appeared, vanished or changed hands, and re-totals only the
+// settlements within reach of that area (found through 32 x 32-tile chunks). The result is the same as a full
+// pass, which still runs when countries merge or split (every tile's country can change then), when very many
+// tiles changed at once, and every 20 s as a safety net. servBy holds the serving settlement's id (b.sid).
+const landStamp = new Uint32Array(N), landTouched = [];
+let landGen = 1, landFull = true, landFullAt = -1e9, landPrev = new Map(), settleSid = 0;
+const LCH = 32, LCW = Math.ceil(W / LCH), landChunk = new Uint32Array(LCW * Math.ceil(H / LCH));
+function landTouch(i) {
+  if (landFull || landStamp[i] === landGen) return;
+  landStamp[i] = landGen;
+  if (landTouched.length < 40000) landTouched.push(i); else landFull = true;
+}
+function recomputeLand() {
+  const S = [], { dx, dy, d2, n } = reachDisk(CFG.settlement.reach), R = CFG.settlement.reach;
+  for (const b of game.buildings) if (b.type === 'settlement') { S.push(b); if (!b.sid) b.sid = ++settleSid; }
+  if (landFull || game.time - landFullAt > 20 || game.time < landFullAt) {
+    servN++;
+    for (const b of S) {
+      const side = sideOf(b.i), cx = b.i % W, cy = (b.i / W) | 0;
+      b.base = 0; b.tiles = 0; b._n = -1;
+      if (!side) continue;
+      for (let j = 0; j < n; j++) {
+        const x = cx + dx[j], y = cy + dy[j];
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const t = y * W + x;
+        if (sideOf(t) !== side || !isLand(t)) continue;
+        if (servStamp[t] !== servN || d2[j] < servD[t]) { servStamp[t] = servN; servD[t] = d2[j]; servBy[t] = b.sid; }
+      }
+    }
+    landTotals(S, n, dx, dy);
+    landFullAt = game.time;
+    roadsDirty = true;
+  } else {
+    const region = landTouched;                    // the touched tiles are already stamped with landGen
+    const addDisk = i => {
+      const cx = i % W, cy = (i / W) | 0;
+      for (let j = 0; j < n; j++) {
+        const x = cx + dx[j], y = cy + dy[j];
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const t = y * W + x;
+        if (landStamp[t] !== landGen) { landStamp[t] = landGen; region.push(t); }
+      }
+    };
+    const now = new Set();
+    for (const b of S) { now.add(b.sid); if (!landPrev.has(b.sid) || b._side !== sideOf(b.i)) addDisk(b.i); }
+    for (const [sid, i] of landPrev) if (!now.has(sid)) addDisk(i);
+    if (region.length) {
+      for (const t of region) { servStamp[t] = 0; landChunk[(((t / W) | 0) / LCH | 0) * LCW + ((t % W) / LCH | 0)] = landGen; }
+      const A = [];                                // settlements whose reach overlaps a changed chunk, in the usual order
+      for (const b of S) {
+        const cx = b.i % W, cy = (b.i / W) | 0;
+        const c0 = Math.max(0, cx - R) / LCH | 0, c1 = Math.min(W - 1, cx + R) / LCH | 0, r0 = Math.max(0, cy - R) / LCH | 0, r1 = Math.min(H - 1, cy + R) / LCH | 0;
+        let hit = false;
+        for (let r = r0; r <= r1 && !hit; r++) for (let c = c0; c <= c1; c++) if (landChunk[r * LCW + c] === landGen) { hit = true; break; }
+        if (hit) A.push(b);
+      }
+      for (const b of A) {
+        const side = sideOf(b.i), cx = b.i % W, cy = (b.i / W) | 0;
+        if (!side) continue;
+        for (let j = 0; j < n; j++) {
+          const x = cx + dx[j], y = cy + dy[j];
+          if (x < 0 || y < 0 || x >= W || y >= H) continue;
+          const t = y * W + x;
+          if (landStamp[t] !== landGen || sideOf(t) !== side || !isLand(t)) continue;
+          if (servStamp[t] !== servN || d2[j] < servD[t]) { servStamp[t] = servN; servD[t] = d2[j]; servBy[t] = b.sid; }
+        }
+      }
+      for (const b of A) { b.base = 0; b.tiles = 0; b._n = -1; }
+      landTotals(A, n, dx, dy);
+      roadsDirty = true;
+    }
+  }
+  landPrev = new Map();
+  for (const b of S) { landPrev.set(b.sid, b.i); b._side = sideOf(b.i); }
+  landGen++; landTouched.length = 0; landFull = false;
+  game.landDirty = false;
+}
+// the deposit tiles a country owns, by kind (counted when asked: a walk over every deposit tile on the map)
+function ownedDepOf(c) {
+  const out = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0, ice: 0 };
+  for (const d of deposits) for (const t of d.tiles) if (owner[t] && countryOf[t] === c.id) out[d.type]++;
+  return out;
+}
+// add up the land each of these settlements serves
+function landTotals(list, n, dx, dy) {
+  for (const b of list) {
+    const cx = b.i % W, cy = (b.i / W) | 0;
+    if (!sideOf(b.i)) continue;
+    for (let j = 0; j < n; j++) {
+      const x = cx + dx[j], y = cy + dy[j];
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const t = y * W + x;
+      if (servStamp[t] === servN && servBy[t] === b.sid) { b.base += landCapAt(t); b.tiles++; }
+    }
+  }
+}
+// ---------- city levels ----------
+// level 1 = Village ... level 6 = Megalopolis (CFG.settlement.levels). The level is the name.
+const CITY_MAX = () => CFG.settlement.levels.length;
+// the top level a city on tile i can reach: the Moon-only levels (the Moonopolis) only on the Moon
+const topLevelAt = i => { const L = CFG.settlement.levels; let n = L.length; if (!(i >= 0 && onMoon(i))) while (n > 1 && L[n - 1].moon) n--; return n; };
+const cityLevel = b => clamp(b.up || 1, 1, CITY_MAX());
+const levelDef = lvl => CFG.settlement.levels[clamp(lvl, 1, CITY_MAX()) - 1];
+const settlementLevel = b => cityLevel(b) - 1;     // index into CFG.settlement.levels
+// on the Moon a settlement's size has its own names: Landing, Outpost, Base, Dome City, Arcology, Moon Metropolis
+const MOON_LEVELS = ['Landing', 'Outpost', 'Base', 'Dome City', 'Arcology', 'Moon Metropolis', 'Moonopolis'];
+const levelName = (lvl, i) => (i != null && onMoon(i) && MOON_LEVELS[clamp(lvl, 1, CITY_MAX()) - 1]) || levelDef(lvl).name;
+const cityName = b => levelName(cityLevel(b), b.i);
+const unpoweredHousing = lvl => Math.min(levelDef(lvl).housing, CFG.settlement.unpowered);
+const poweredHousing = lvl => Math.max(0, levelDef(lvl).housing - CFG.settlement.unpowered);   // only fills with power
+// people a MW powers at this level (the Moonopolis's life support takes far more than a city on Earth), and the MW
+// its powered housing needs when full
+const levelPerMW = lvl => levelDef(lvl).perMW || CFG.settlement.perMW;
+const levelMW = lvl => poweredHousing(lvl) / levelPerMW(lvl);
+// A country's power for its cities is counted in "Earth people" (MW x settlement.perMW, see capPow), so one share of it
+// lights every city alike; pw.capReal is the real people that powered housing holds. What its cities house on power:
+const powPeople = c => c && c.pw && c.pw.capPow > 0 ? clamp((c.powCap || 0) / c.pw.capPow, 0, 1) * c.pw.capReal : 0;
+const zoneOf = b => levelDef(cityLevel(b)).zone;
+// going from `lvl` to lvl + 1: { add: housing added, pow: how much of it runs on power, cost }, or null at the top
+// (on tile i: some levels have their own recipe on the Moon, where there's no wood)
+function upgradeStep(lvl, i = -1) {
+  if (lvl >= topLevelAt(i)) return null;
+  const a = levelDef(lvl), b = levelDef(lvl + 1);
+  return { add: b.housing - a.housing, pow: poweredHousing(lvl + 1) - poweredHousing(lvl), mw: levelMW(lvl + 1) - levelMW(lvl),
+           cost: forWorld(b.cost, worldAt(i)), lock: levelLock(lvl + 1, i) };
+}
+// why tile i's city can't go up to level `lvl` yet (null: it can): a level with a `peak` (the Moonopolis) waits for the
+// empire to reach that many people and to own a fusion plant
+function levelLock(lvl, i) {
+  const D = levelDef(lvl);
+  if (!D.peak || i < 0 || !owner[i]) return null;
+  // (its fusion plant must stand in the same country: power is shared within a country, and a colony on the Moon is a country of its own)
+  const pid = owner[i] - 1, fus = game.buildings.some(b => b.type === 'fusion' && countryOf[b.i] === countryOf[i]);
+  if (!isCheater(pid) && peakOf(pid) < D.peak) return `A ${D.name} unlocks once your empire has reached ${fmtNum(D.peak)} people`;
+  if (!isCheater(pid) && !fus) return `A ${D.name} runs on a fusion plant's power: build a fusion plant in this colony first`;
+  return null;
+}
+// how much of its powered housing a country can fill right now (0..1): its cities share the spare power evenly
+const poweredShare = c => c && c.pw && c.pw.capPow > 0 ? clamp((c.powCap || 0) / c.pw.capPow, 0, 1) : 0;
+// how many people a city houses right now: its unpowered housing, plus the part of the rest its country can power.
+// An AI nation's cities count as fully powered.
+// A damaged city houses only its hit points' share of that (but never less than the shell floor); `whole`: as if healthy.
+function settlementCap(b, whole) {
+  const lvl = cityLevel(b), k = whole ? 1 : hpShare(b);
+  const extra = b.garrison || 0;                   // a garrison (the ?garrison= cheat): that many more people it holds
+  if (!owner[b.i]) return levelDef(lvl).housing * k + extra;
+  return (unpoweredHousing(lvl) + poweredHousing(lvl) * poweredShare(countryAt(b.i))) * k + extra;
+}
+// a city's hit points, 0..1 (b.harm = the share lost; 0 or missing = healthy, so old saves load as healthy)
+const cityHp = b => 1 - clamp(b.harm || 0, 0, 1);
+const hpPct = b => `${Math.round(cityHp(b) * 100)}%`;
+// a city's hit points when healthy: its level's (b.harm stays a share, so a city that grows keeps its % and old saves load
+// with their level's hit points), and what it has left
+const cityMaxHp = b => levelDef(cityLevel(b)).hp || 100;
+const hpLeft = b => Math.max(0, Math.round(cityHp(b) * cityMaxHp(b)));
+const hpText = b => `${fmtNum(hpLeft(b))} / ${fmtNum(cityMaxHp(b))}`;
+// how many of a weapon's hits a healthy city of this level takes before it falls
+const hitsToFall = (b, w) => Math.ceil(cityMaxHp(b) / CFG.weapons[w].hpHit - 1e-9);
+// the share of its housing (and storage, and power) a city has right now: its hit points, down to the shell floor
+const hpShare = b => Math.max(cityHp(b), CFG.settlement.shellFloor);
+// How short of power one of your buildings is: null when it has all it needs (or needs none), else { have, need } in MW
+// and f, the share it gets. Machines get their country's share (satOf: rigs first, c.rsat; the rest c.sat); a city from City up gets the power its
+// powered housing can draw (the same numbers its card shows). Drawing and cards only.
+// the power a country's ice drills would draw while they have nothing to fill (no rocket filling on their pipes, or
+// no pipe to a pad at all): they stand still, so they draw none (see the power step)
+function idleDrillMW(c) {
+  const use = CFG.buildings.drill.use || 0, tank = CFG.rocket.tank;
+  if (!c.pw || !c.pw.drills || !use) return 0;
+  if (pipesDirty) buildPipes();
+  let busy = 0;
+  for (const net of pipeNets) if (net.c === c && net.pads.some(b => !b.paused && b.rocket && b.rocket.fuel < tank - 1e-6)) busy += net.drills.length;
+  return Math.max(0, c.pw.drills - busy) * use;
+}
+const drillIdle = b => { const net = pipeNetOf(b.i), tank = CFG.rocket.tank; return !net || !net.pads.some(p => !p.paused && p.rocket && p.rocket.fuel < tank - 1e-6); };
+// the share of the power it needs that one of a country's machines gets: rigs are served first (c.rsat), every other
+// machine gets what they leave (c.sat). (c.rsat is missing until the first power step: c.sat then)
+const satOf = (b, c) => b.type === 'rig' ? (c.rsat ?? c.sat ?? 1) : (c.sat ?? 1);
+function lowPowerOf(b, c = countryAt(b.i)) {
+  if (!c || !c.pw) return null;
+  if (b.type === 'settlement') {
+    const lvl = cityLevel(b), maxPow = poweredHousing(lvl) * hpShare(b);
+    if (maxPow <= 0) return null;
+    const powered = Math.max(0, settlementCap(b) - unpoweredHousing(lvl) * hpShare(b) - (b.garrison || 0));
+    if (maxPow - powered <= 0.5) return null;
+    const S = levelPerMW(lvl);
+    return { have: powered / S, need: maxPow / S, f: powered / maxPow };
+  }
+  const use = CFG.buildings[b.type]?.use, f = satOf(b, c);
+  if (b.type === 'drill' && drillIdle(b)) return null;   // (standing still: it draws nothing)
+  return use > 0 && f < 0.995 ? { have: use * f, need: use, f } : null;
+}
+const pctShort = f => f >= 0.9995 ? 100 : Math.min(99, Math.round(f * 100));   // a percentage that never shows 100 while it's short
+const fmtMW = v => v < 10 ? (Math.round(v * 10) / 10).toString() : fmtNum(v);
+const lowPowerText = L => `Low power: ${fmtMW(L.have)} of ${fmtMW(L.need)} MW`;
+// the people a city may not be shelled below (only troops finish it): the floor of its housing when healthy
+const shellFloor = b => CFG.settlement.shellFloor * settlementCap(b, true);
+// a shell or missile lands on a city: `frac` of its people die, it loses `hit` of its hit points, and whoever no longer
+// has a home there dies too. Returns how many died, or -1 if that hit took it to 0%: then the caller removes it
+// (razeCity), with everyone still in it.
+function damageCity(b, frac, hit) {
+  if ((b.harm || 0) + hit >= 1 - 1e-9) return -1;
+  let died = shellCity(b, frac);
+  const was = hpShare(b), cap = settlementCap(b) - (b.garrison || 0);
+  b.harm = (b.harm || 0) + hit;
+  const now = cap * hpShare(b) / was + (b.garrison || 0);   // (the country's power share holds until the next recompute)
+  if ((b.pop || 0) > now) died += hurtCity(b, b.pop - now);
+  b.hitAt = game.time;                             // and it stops regrowing for a while
+  b.hitFx = game.time;
+  game.bldDirty = true;                            // it houses, stores and draws less now
+  return died;
+}
+// who holds tile i: 'p<player>', 'n<nation>' or '' (free land). Ruins and loot remember this, not the country,
+// whose id can change when a country splits or joins another.
+const holderOf = i => owner[i] ? 'p' + (owner[i] - 1) : aiOf[i] ? 'n' + (aiOf[i] - 1) : '';
+const holderName = h => h[0] === 'p' ? playerName(+h.slice(1)) : h[0] === 'n' ? (game.nations[+h.slice(1)] || {}).full || 'a nation' : 'nobody';
+const RES_WORD = { wood: 'wood', stone: 'stone', iron: 'iron', uranium: 'uranium', helium: 'helium-3' };
+// a city becomes ruins: everyone left in it dies, and it houses, stores and guards nothing until someone else takes it
+function ruinCity(b) {
+  hurtCity(b, b.pop || 0);
+  b.type = 'ruin'; building[b.i] = BLD_CODE.ruin;
+  b.pop = 0; b.harm = 0; b.garrison = 0; b.hitAt = undefined;
+  b.lord = holderOf(b.i);                          // its own holder can't bring it back: only someone who takes the land
+  game.bldDirty = true;
+}
+// a city shelled down to 0% hit points (m: the shell or missile): everyone in it dies and it lies in ruins. Its
+// owner is told; losing a country's or a nation's last city is checkEliminations' to handle (next step).
+function razeCity(b, m) {
+  const i = b.i, c = countryAt(i), n = nationAt(i), died = Math.round(hurtCity(b, b.pop || 0)), name = cityName(b);
+  const how = m.w === 'missile' ? 'by missiles' : 'by shelling', [x, y] = tileCenter(i), pid = shotPlayer(m);
+  ruinCity(b);
+  floatText(x, y - 2.5, `${name} in ruins`, '#ff7a6b', false, [c && c.player, pid]);
+  const dead = died ? `: ${fmtNum(died)} people died` : '';
+  if (c) tell(c.player, `A ${name} in ${c.full} was destroyed ${how}${dead}. Its ruins house no one, and whoever takes that land gets it as a city, with a share of ${c.short}'s goods`, { alert: true, at: [x, y] });
+  if (n && pid >= 0) tell(pid, `You destroyed a ${name} of ${n.full}${dead}. Take its land and the ruins become your city, with a share of their iron`, { at: [x, y] });
+}
+// A city (or ruins) changing hands carries off its share of the loser's goods: the loser's stock split evenly over
+// all its cities and ruins in that country (a nation: its iron). They wait on the building as b.loot until the
+// next step hands them to whoever holds it then (takeSpoils).
+function plunderAt(b) {
+  const c = countryAt(b.i), n = c ? null : nationAt(b.i);
+  if (!c && !n) return;
+  const mine = c ? q => owner[q.i] && countryOf[q.i] === c.id : q => aiOf[q.i] === n.id + 1;
+  const k = game.buildings.filter(q => (q.type === 'settlement' || q.type === 'ruin') && mine(q)).length || 1;
+  const L = b.loot || (b.loot = {});
+  if (c) for (const r of CARGO_RES) { const v = (c.res[r] || 0) / k; if (v > 0) { c.res[r] -= v; L[r] = (L[r] || 0) + v; } }
+  else { const v = (n.iron || 0) / k; n.iron -= v; L.iron = (L.iron || 0) + v; }
+  b.lootFrom = holderOf(b.i);
+}
+// A country or nation that falls (land freed): its cities stay behind as ruins, and its whole stock is split
+// between them, for whoever claims each one first.
+function leaveRuins(tiles) {
+  const by = new Map();
+  for (const i of tiles) {
+    const b = building[i] && buildingAt(i), w = b && (b.type === 'settlement' || b.type === 'ruin') && (countryAt(i) || nationAt(i));
+    if (!w) continue;
+    let L = by.get(w);
+    if (!L) by.set(w, L = []);
+    L.push(b);
+  }
+  for (const [w, L] of by) {
+    const from = holderOf(L[0].i);
+    for (const b of L) {
+      if (b.type === 'settlement') ruinCity(b);
+      const T = b.loot || (b.loot = {});
+      if (w.res) { for (const r of CARGO_RES) if (w.res[r] > 0) T[r] = (T[r] || 0) + w.res[r] / L.length; }
+      else if (w.iron > 0) T.iron = (T.iron || 0) + w.iron / L.length;
+      b.lootFrom = from; b.lord = '';
+    }
+    if (w.res) for (const r of CARGO_RES) w.res[r] = 0; else w.iron = 0;
+  }
+}
+// Once a step: ruins whose land someone else now holds come back to life as their city, and loot lying on a city or
+// ruins goes to whoever holds it (not back to whoever it was taken from).
+function stepRuins() {
+  if (!game.started) return;
+  for (const b of game.buildings) {
+    if (b.type !== 'ruin' && !b.loot) continue;
+    const h = holderOf(b.i);
+    if (!h) { if (b.type === 'ruin') b.lord = ''; continue; }
+    const back = b.type === 'ruin' && h !== (b.lord ?? h), L = b.loot && h !== b.lootFrom ? b.loot : null;
+    if (back || L) takeSpoils(b, h, back, L);
+  }
+}
+function takeSpoils(b, h, back, L) {
+  const name = cityName(b), from = b.lootFrom, [x, y] = tileCenter(b.i);
+  if (back) { b.type = 'settlement'; building[b.i] = BLD_CODE.settlement; b.pop = 0; b.harm = 0; delete b.lord; b.bump = game.time; }
+  const got = [], gone = [];
+  if (L) {
+    const c = countryAt(b.i), n = c ? null : nationAt(b.i);
+    for (const r of CARGO_RES) {
+      const v = L[r] || 0;
+      if (v < 0.5) continue;
+      gone.push(`${fmtNum(Math.floor(v))} ${RES_WORD[r]}`);
+      if (c) { c.res[r] = (c.res[r] || 0) + v; got.push(`${fmtNum(Math.floor(v))} ${RES_WORD[r]}`); }
+      else if (n && r === 'iron') n.iron = (n.iron || 0) + v;
+    }
+    delete b.loot; delete b.lootFrom;
+  }
+  game.bldDirty = true;
+  const whose = countryAt(b.i)?.player ?? -1;     // (the one who took it)
+  if (back) floatText(x, y - 2.5, `${name} rebuilt`, '#f2c14e', false, whose);
+  if (got.length) floatText(x, y - 1.6, `+ ${got.join(', ')}`, '#f2c14e', false, whose);
+  if (h[0] === 'p') {
+    const what = back ? `You took the ruins of a ${name}: it's your city now, and your people will move in` : `You took a ${name}`;
+    if (back || got.length) tell(+h.slice(1), `${what}${got.length ? `. You carried off ${got.join(', ')}${from ? ` from ${holderName(from)}` : ''}` : ''}`, { good: true, at: [x, y] });
+  }
+  if (from && from[0] === 'p' && from !== h && gone.length) tell(+from.slice(1), `${Cap(holderName(h))} took a ${name} of yours, and the ${gone.join(', ')} stored there`, { alert: true, at: [x, y] });
+}
+// once a second of game time: cities no longer under fire get back CFG.cityHp.regrow of their hit points a minute
+function regrowCities(dt) {
+  const R = CFG.cityHp.regrow;
+  if (!(R > 0) || Math.floor(game.time) === Math.floor(game.time - dt)) return;
+  for (const b of game.buildings) {
+    if (b.type !== 'settlement' || !b.harm || underFire(b)) continue;
+    b.harm = Math.max(0, b.harm - R / 60);
+    if (b.harm < 1e-9) b.harm = 0;
+    game.bldDirty = true;
+  }
+}
+// the nearest city (anyone's) closer to tile i than CFG.settlement.spacing, or null: no new city may go there
+function crowdingCity(i) {
+  const x = i % W, y = (i / W) | 0, R = CFG.settlement.spacing;
+  let best = null, bd = R * R;
+  for (const b of game.buildings) {
+    if ((b.type !== 'settlement' && b.type !== 'ruin') || b.i === i || onMoon(b.i) !== onMoon(i)) continue;   // (ruins too: they can come back)
+    const d = (b.i % W - x) ** 2 + (((b.i / W) | 0) - y) ** 2;
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+// raise a city one level: paid by its country (no settlers: its own people fill it)
+function upgradeCity(b) {
+  const c = countryAt(b.i);
+  if (!c || b.type !== 'settlement') return;
+  const lvl = cityLevel(b), step = upgradeStep(lvl, b.i), S = CFG.settlement;
+  if (!step) return toast(`A ${levelName(lvl, b.i)} is as big as a city gets`);
+  if (step.lock) return toast(step.lock);
+  // (a price above what the country can store is fine: ordered goods are held for it beyond its storage, see heldOf)
+  if (missingFor(step.cost, c)) return askFor(c, step.cost, `${levelName(lvl + 1, b.i)} upgrade`, tileCenter(b.i));   // the rest of the empire ships it in
+  for (const [r, n] of Object.entries(step.cost)) c.res[r] -= n;
+  noteSpend(c, step.cost);
+  b.up = lvl + 1;
+  b.bump = game.time;
+  const [x, y] = tileCenter(b.i);
+  ringBurst(x, y, zoneOf(b), '#f2c14e');
+  for (let j = 0; j < 8; j++) {
+    const a = j / 8 * Math.PI * 2;
+    addSmoke(x, y + 0.3, 0, 0, false, { vx: Math.cos(a) * 0.9, vy: Math.sin(a) * 0.55, life: 0.9, size: 0.8, rise: 1.5 });
+  }
+  recomputeBuildings();
+  const mw = step.mw;
+  floatText(x, y - 2, `Now a ${cityName(b)}: +${fmtNum(step.add)} homes${mw > 0 ? `, ${fmtNum(step.pow)} of them on ${fmtNum(mw)} MW` : ''}`, '#f2c14e');
+  if (mw > 0) {
+    const spare = c.mw ? Math.max(0, c.mw.max - c.mw.need) : 0;
+    if (spare < mw * 0.99) toast(`${c.short}'s cities need ${fmtNum(Math.ceil((c.pw.capPow - (c.powCap || 0)) / S.perMW))} MW more power to fill their new housing: build burners or solar there`);
+  }
+}
+// ---------- people live in cities ----------
+// Each settlement keeps its own people (b.pop). The country (or nation) total, who.people, is still what most of the
+// game spends from and adds to; this keeps the two in step once a tick:
+// - people spent or lost from the total come out of every city in proportion to its people;
+// - people added to the total (growth, arrivals, troops coming home) move into the cities with room, except cities
+//   under fire, which don't regrow;
+// - a city holding more than it houses (its power dropped) sends the extra out: they wait in the total, move to a
+//   city with room, or die off slowly like any people over the country's housing.
+// Whatever hits one city on its own (shells, troops) comes off that city and the total together (hurtCity).
+function syncCityPop() {
+  const by = new Map();
+  for (const b of game.buildings) {
+    if (b.type !== 'settlement') continue;
+    const w = countryAt(b.i) || nationAt(b.i);
+    if (!w) continue;
+    let L = by.get(w);
+    if (!L) by.set(w, L = []);
+    L.push(b);
+  }
+  for (const [w, L] of by) {
+    let sum = 0;
+    for (const b of L) { b.pop = Math.min(b.pop || 0, settlementCap(b)); sum += b.pop; }
+    const d = w.people - sum;
+    if (d < -1e-6) {
+      const k = Math.max(0, w.people) / sum;
+      for (const b of L) b.pop *= k;
+    } else if (d > 1e-6) {
+      let room = 0;
+      for (const b of L) if (!underFire(b)) room += Math.max(0, settlementCap(b) - b.pop);
+      if (room > 0) { const k = Math.min(1, d / room); for (const b of L) if (!underFire(b)) b.pop += Math.max(0, settlementCap(b) - b.pop) * k; }
+    }
+  }
+}
+// k people of this city die (shelled, or fighting troops): off the city and its country's total. Returns how many.
+function hurtCity(b, k) {
+  const w = countryAt(b.i) || nationAt(b.i);
+  k = Math.min(k, b.pop || 0);
+  if (k <= 0) return 0;
+  b.pop -= k;
+  if (w) w.people = Math.max(0, w.people - k);
+  return k;
+}
+// a shell or missile hit kills `frac` of the people living there, but never takes the city below its shell floor
+const shellCity = (b, frac) => hurtCity(b, Math.min((b.pop || 0) * frac, Math.max(0, (b.pop || 0) - shellFloor(b))));
+// the city defending tile i against side `atk` (see sideOf): the nearest city of the tile's owner whose zone covers
+// it and that still has people. Its land can't be claimed until they're gone.
+function guardAt(i, atk, cities) {
+  const side = sideOf(i);
+  if (!side || side === atk) return null;
+  const x = i % W, y = (i / W) | 0;
+  let best = null, bd = Infinity;
+  for (const b of cities) {
+    if ((b.pop || 0) < 0.5 || sideOf(b.i) !== side) continue;
+    const R = zoneOf(b) + 0.5, d = (b.i % W - x) ** 2 + (((b.i / W) | 0) - y) ** 2;
+    if (d <= R * R && d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+const allCities = () => game.buildings.filter(b => b.type === 'settlement');
+// troops at a city's zone fight its people one for one: up to k on each side fall. Returns how many fell.
+// `mine` = the city is yours (so its losses show in red).
+function fightCity(b, k, mine, atk) {           // (atk: the attacking player, for whose screens the numbers show on)
+  const fell = hurtCity(b, k);
+  if (fell <= 0) return 0;
+  b.hitAt = game.time;                             // a city being fought doesn't regrow
+  if (game.time - (b.hitFx || -9) > 0.35) b.hitFx = game.time;
+  b.acc = (b.acc || 0) + fell;
+  if (b.pop < 0.5 || (b.acc >= 5 && game.time - (b.accAt ?? -9) >= 0.8)) {   // one number every so often, not a pile
+    const [x, y] = tileCenter(b.i);
+    floatText(x, y - 1.6, b.pop < 0.5 ? 'Defenders gone: the city can be taken' : `-${Math.round(b.acc)} defenders`, mine ? '#ff7a6b' : '#7bd389', false, [owner[b.i] - 1, atk]);
+    b.acc = 0; b.accAt = game.time;
+  }
+  return fell;
+}
+// hits a building can take (settlements have hit points as a share instead: see damageCity)
+const hpOf = () => CFG.hp.other;
+// a settlement hit in the last `underFire` seconds: it isn't regrowing
+const underFire = b => b.type === 'settlement' && (b.hitAt ?? -Infinity) > game.time - CFG.underFire;
+const fireLeft = b => Math.ceil(b.hitAt + CFG.underFire - game.time);
+// buildings that fight: what mortars aim at
+const isMilitary = b => { const d = CFG.buildings[b.type]; return !!(d.weapon || d.defense || d.gun); };
+// what a new settlement on tile i would add: the land in reach that nothing serves yet (and how much is already taken)
+function settlementGain(i) {
+  const side = sideOf(i);
+  let gain = 0, fresh = 0, shared = 0;
+  if (side) eachInReach(i, t => {
+    if (sideOf(t) !== side || !isLand(t)) return;
+    if (isServed(t)) shared++; else { fresh++; gain += landCapAt(t); }
+  });
+  return { gain, fresh, shared };
+}
+
+// ---------- collectors: each works the deposit tiles within its reach ----------
+// (an item that is `on` something is a collector: see items.js)
+const POWERED = t => !!(ITEMS[t].on && ITEMS[t].use);   // collectors that run on power, not workers
+const harvStamp = new Int32Array(N), harvD = new Uint16Array(N), harvBy = new Int32Array(N);
+let harvN = 0;
+const isHarvested = i => harvStamp[i] === harvN;
+// can a collector of this type work tile t? `side` is whose land it stands on (see sideOf): yours or a nation's
+const harvestable = (t, side, kinds) => depositOf[t] >= 0 && sideOf(t) === side && kinds.includes(deposits[depositOf[t]].type);
+// Every deposit tile goes to the nearest collector that can work it. For your countries the counts land in the
+// country's totals (people-run and rig-run separately) and on the collector itself (b.work, for the hover text).
+// Nations mine the same way; all that matters for them is how many iron tiles they work.
+// Which tiles every collector works. Only a deposit tile or a building changing hands (or a building coming or going)
+// changes that (game.bldDirty); when only other land moved, the step re-adds what each one already works (tallyHarvest)
+// instead of walking every collector's reach again: with a hundred AI players their borders move all the time.
+let harvList = null;
+function tallyHarvest() {
+  for (const q of game.nations) q.ironTiles = 0;
+  for (const b of harvList) {
+    if (building[b.i] !== BLD_CODE[b.type] || (!owner[b.i] && !aiOf[b.i])) continue;   // (gone, or its land just burned off: a laser's sweep catches up a moment later)
+    const mine = owner[b.i], pw = mine ? game.countries[countryOf[b.i]]?.pw : null, into = mine ? (POWERED(b.type) ? pw?.rigDep : pw?.colDep) : null;
+    if (mine && !into) continue;
+    for (const kind in b.work) {
+      const k = b.work[kind];
+      if (!k) continue;
+      if (mine) into[kind] += k; else if (kind === 'iron') game.nations[aiOf[b.i] - 1].ironTiles += k;
+    }
+  }
+}
+function recomputeHarvest() {
+  harvN++;
+  const list = harvList = game.buildings.filter(b => CFG.buildings[b.type].on && sideOf(b.i)), { dx, dy, d2, n } = reachDisk(CFG.collectorReach);
+  for (const q of game.nations) q.ironTiles = 0;
+  for (let k = 0; k < list.length; k++) {
+    const b = list[k], side = sideOf(b.i), kinds = CFG.buildings[b.type].on, cx = b.i % W, cy = (b.i / W) | 0;
+    b.work = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
+    for (let j = 0; j < n; j++) {
+      const x = cx + dx[j], y = cy + dy[j];
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const t = y * W + x;
+      if (!harvestable(t, side, kinds)) continue;
+      if (harvStamp[t] !== harvN || d2[j] < harvD[t]) { harvStamp[t] = harvN; harvD[t] = d2[j]; harvBy[t] = k; }
+    }
+  }
+  for (let k = 0; k < list.length; k++) {
+    const b = list[k], cx = b.i % W, cy = (b.i / W) | 0;
+    const mine = owner[b.i], pw = mine ? game.countries[countryOf[b.i]].pw : null, into = mine ? (POWERED(b.type) ? pw.rigDep : pw.colDep) : null;
+    let d1 = 1e9, d2b = 1e9;
+    b.spots = [];                                  // the two nearest tiles it works: where its workers stand (not saved)
+    for (let j = 0; j < n; j++) {
+      const x = cx + dx[j], y = cy + dy[j];
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const t = y * W + x;
+      if (harvStamp[t] !== harvN || harvBy[t] !== k || depositOf[t] < 0) continue;
+      const kind = deposits[depositOf[t]].type;
+      if (building[t]) { /* a building stands there (its own, or another): nowhere for a worker to stand */ }
+      else if (d2[j] < d1) { d2b = d1; b.spots[1] = b.spots[0]; d1 = d2[j]; b.spots[0] = t; }
+      else if (d2[j] < d2b) { d2b = d2[j]; b.spots[1] = t; }
+      b.work[kind]++;
+      if (mine) into[kind]++; else if (kind === 'iron') game.nations[aiOf[b.i] - 1].ironTiles++;
+    }
+  }
+}
+// what a new collector of this type on tile i would work: tiles nobody works yet, by kind, and tiles already taken
+// how many tiles a work tally covers, every kind counted (uranium included)
+const tilesWorked = w => DEP_TYPES.reduce((n, k) => n + (w[k] || 0), 0);
+function harvestGain(i, type) {
+  const side = sideOf(i), kinds = CFG.buildings[type].on, fresh = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
+  let shared = 0;
+  if (side) eachInReach(i, t => {
+    if (!harvestable(t, side, kinds)) return;
+    if (isHarvested(t)) shared++; else fresh[deposits[depositOf[t]].type]++;
+  }, CFG.collectorReach);
+  return { fresh, shared };
+}
+
+function recomputeBuildings(landOnly) {      // (landOnly: only land changed hands, no deposit tile or building: see recomputeHarvest)
+  recomputeLand();
+  for (const c of game.countries) { c.capBase = 0; c.ownedDep = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }; c.pw = newPower(); c.geo.port = 0; }
+  for (const b of game.buildings) {
+    if (!owner[b.i]) continue;                    // an AI nation's building
+    const def = CFG.buildings[b.type], c = game.countries[countryOf[b.i]];
+    if (b.type === 'settlement') {               // housing that needs no power, and what its levels add on power
+      const lvl = cityLevel(b), k = hpShare(b);    // a damaged city houses, powers and stores only its hit points' share
+      c.capBase += unpoweredHousing(lvl) * k + (b.garrison || 0);   // (a garrison: the ?garrison cheat)
+      c.pw.capPow += levelMW(lvl) * CFG.settlement.perMW * k; c.pw.capReal += poweredHousing(lvl) * k;   // (power in Earth people: see powPeople)
+      c.pw.cities++; c.pw.cityStore += levelDef(lvl).store * k;
+    }
+    const dep = forWorld(def.store, worldAt(b.i));   // (a Moon pad: a big depot for the shuttles' loads)
+    if (dep) for (const r in dep) c.pw.depot[r] = (c.pw.depot[r] || 0) + dep[r];
+    if (def.use) c.pw.need += def.use;
+    if (b.type === 'burner') c.pw.burners++;
+    if (b.type === 'solar') c.pw.solar++;
+    if (b.type === 'nuclear') c.pw.nukes++;
+    if (b.type === 'fusion') c.pw.fusions++;
+    if (def.aimed) for (const [r, n] of Object.entries(shotCost(CFG.weapons[def.weapon], b.i)))   // a silo: keep a shot's worth in stock
+      c.pw.ammo[r] = Math.max(c.pw.ammo[r] || 0, n);
+    if (b.type === 'drill') c.pw.drills++;
+    if (b.type === 'rig') c.pw.rigs++;
+    if (b.type === 'pad') { c.pw.pads++; c.pw.padList.push(b); }
+    if (b.type === 'dock') c.pw.dockList.push(b);
+    if (def.workers) c.pw.workers += def.workers;
+    if (b.type === 'port') c.geo.port++;
+  }
+  if (landOnly && harvList) tallyHarvest(); else recomputeHarvest();
+  pipesDirty = true;
+  for (const c of game.countries) { c.powCap = Math.min(c.powCap || 0, c.pw.capPow); c.cap = c.capBase + powPeople(c); }
+  for (const c of game.countries) if (c.alive && c.tiles) retitle(c, !game.started);
+  // (c.ownedDep used to be counted here over every deposit tile on the map; nothing reads it, so ownedDepOf(c) does it on demand)
+  recomputeNations();
+  game.bldDirty = false;
+}
+
+// Supply lines carry smart shipments. A station or port links to just one other: the one whose truck or boat founded
+// its colony (see arriveAs), along the way the vehicle came. Every country has a wish list (supplyWish): what it wants in stock. A train or
+// ship leaving a stop loads what the countries down the line are short of (needBeyond), out of what this country
+// has above its own wish list. So goods flow from the best-supplied countries to the neediest, hop by hop, and a
+// colony two links away gets fed through the one in between. Ice colonies (rocket country) wish for a lot of stone
+// and iron, so the rest of the empire keeps them supplied. People move too: toward the country with more room.
+const CARGO_RES = ['wood', 'stone', 'iron', 'uranium', 'helium'];
+// how fast a link's vehicle runs, in route steps a second (a shuttle's route is a single step: pad to pad)
+const linkSpeed = L => L.kind === 'rail' ? CFG.trainSpeed : L.kind === 'sea' ? CFG.shipSpeed : 1 / CFG.rocket.shuttleTrip;
+const cargoSum = o => CARGO_RES.reduce((a, r) => a + (o[r] || 0), 0);   // goods in a load (not people)
+function unloadAt(L, C) {
+  if (L.cargo && C) {
+    const O = C.orders, w = O && cargoSum(L.cargo) > 0 ? supplyWish(C) : null;
+    for (const r of CARGO_RES) C.res[r] = (C.res[r] || 0) + (L.cargo[r] || 0);
+    // an order fills with what lands above the country's ordinary wish list (orders come on top of the usual resupply)
+    if (w) {
+      for (const r of CARGO_RES) if (O.left[r] > 0) {
+        const d = Math.min(O.left[r], L.cargo[r] || 0, Math.max(0, C.res[r] - heldOf(C, r) - w[r]));   // (only this load counts)
+        O.left[r] -= d;
+        if (!O.hold) O.hold = {};
+        O.hold[r] = (O.hold[r] || 0) + d;              // kept for the build until it's spent (noteSpend)
+        if (O.left[r] < 0.5) O.left[r] = 0;
+      }
+    }
+    C.people += L.cargo.people;
+    const from = liveCountry(L.cargo.from ?? -1);
+    if (isRocketCountry(C) && from && from !== C && !C.fed && L.cargo.wood + L.cargo.stone + L.cargo.iron > 0) {
+      C.fed = true;                                // say so the first time an ice colony gets supplies
+    }
+  }
+  L.cargo = null; L.to = -1;
+}
+const isRocketCountry = C => C.geo.ice > 0 || C.pw.drills > 0 || C.pw.pads > 0;
+// how many people a country keeps on hand: its workers plus a crew to expand with (see CFG.supply)
+const crewOf = C => C.pw.workers + (isRocketCountry(C) ? CFG.supply.iceCrew : CFG.supply.crew);
+// what a country wants in stock: enough to keep building, a reserve once it's established, and for an
+// ice colony the stone and iron for drills, a launch pad and rockets. Never more than it can store.
+// On top of that: what it asked for and couldn't build, what it has been spending on buildings lately, and the iron
+// its launch pads still need for the rockets they're assembling.
+function supplyWish(C) {
+  const S = CFG.supply, w = { people: crewOf(C) };
+  const moon = moonCountry(C);
+  for (const r of CARGO_RES) {
+    if (moon && r === 'wood') { w[r] = Math.min(roomFor(C, r), demandOf(C, r)); continue; }   // nothing up there needs wood: only what it asks for
+    const store = storeOf(C, r);
+    w[r] = Math.min(roomFor(C, r), Math.max(S.base[r], store * S.keep) + (isRocketCountry(C) ? S.ice[r] : 0) + (r === 'uranium' && C.pw.nukes ? S.nuke : 0) + (r === 'helium' && C.pw.fusions ? S.fusion : 0) + (C.pw.ammo[r] || 0) + demandOf(C, r));
+  }
+  return w;
+}
+const storeOf = (C, r) => C.store ? C.store[r] : CFG.storage[r].base;
+// how much of a good a country can be supplied with: its storage, or more when it asked for more to build
+// something, or a weapon of its needs more per shot (goods shipped in don't need storage room)
+const roomFor = (C, r) => Math.max(storeOf(C, r), askOf(C, r), (C.pw && C.pw.ammo && C.pw.ammo[r]) || 0);
+// goods ordered and not yet delivered (see addOrder): wanted on top of the wish list, storage room or not (needBeyond)
+const orderOf = (C, r) => (C.orders && C.orders.left[r]) || 0;
+// goods delivered for an order and not yet spent: the country holds them for the build, whatever its storage, so
+// they're never counted as spare and shipped back out (a small Moon or ice-colony store would otherwise send them home)
+const heldOf = (C, r) => Math.min(C.res[r] || 0, (C.orders && C.orders.hold && C.orders.hold[r]) || 0);
+// (while a request is live, i.e. its ask hasn't faded out, it never counts for less than the build's whole cost, `cost`:
+// a fading ask would leave the wish a fraction under it, and a big build would wait forever for its last unit)
+const askOf = (C, r) => (C.ask ? Math.max(C.ask[r] || 0, (C.ask[r] > 0 && C.askCost ? C.askCost[r] || 0 : 0)) : 0);
+const usedOf = (C, r) => (C.used ? C.used[r] || 0 : 0);
+function padIronNeed(C) {
+  let n = 0;
+  for (const b of C.pw.padList || []) if (!b.paused) n += Math.max(0, CFG.rocket.iron - (b.rocket ? b.rocket.iron : 0));
+  return n;
+}
+const demandOf = (C, r) => askOf(C, r) + usedOf(C, r) + (r === 'iron' ? padIronNeed(C) : 0) + dockNeed(C, r);
+// is a country pressing for this resource: it asked for it, or it's busy building with it?
+const pressing = (C, r) => askOf(C, r) >= 1 || orderOf(C, r) >= 1 || usedOf(C, r) >= CFG.supply.busyMin;
+// the least a country keeps when another one is pressing for something: its base stock plus its own demand
+const floorOf = (C, r) => Math.min(roomFor(C, r), CFG.supply.base[r] + demandOf(C, r));
+// what a country can give away: above its wish list, or (to someone pressing for it) above its floor
+const spareOf = (C, r, press, wish = supplyWish(C)) => Math.max(0, C.res[r] - heldOf(C, r) - (press ? floorOf(C, r) : wish[r]));
+// spending on buildings: it wants that much back in stock, and it no longer needs what it had asked for
+function noteSpend(C, cost) {
+  if (!C.used) C.used = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
+  if (!C.ask) C.ask = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
+  const O = C.orders;
+  if (O && O.hold) {
+    for (const r of CARGO_RES) if (cost[r] > 0 && O.hold[r]) O.hold[r] = Math.max(0, O.hold[r] - cost[r]);
+    if (CARGO_RES.every(r => !O.left[r] && heldOf(C, r) < 0.5)) C.orders = null;
+  }
+  for (const r of CARGO_RES) if (cost[r] > 0) {
+    C.used[r] = Math.min(storeOf(C, r), (C.used[r] || 0) + cost[r]); C.ask[r] = Math.max(0, (C.ask[r] || 0) - cost[r]);
+    if (C.askCost && cost[r] >= (C.askCost[r] || 0)) C.askCost[r] = 0;   // the build it asked for (or a bigger one) is paid for
+  }
+}
+// asks and busy spending fade away when nothing renews them
+function stepDemand(dt) {
+  const S = CFG.supply, ka = Math.exp(-dt / S.askTau), ku = Math.exp(-dt / S.usedTau);
+  for (const C of game.countries) {
+    if (!C.alive) continue;
+    for (const r of CARGO_RES) {
+      if (C.ask) C.ask[r] = (C.ask[r] || 0) * ka < 0.5 ? 0 : C.ask[r] * ka;
+      if (C.askCost && !(C.ask && C.ask[r] > 0)) C.askCost[r] = 0;   // the request has faded out
+      if (C.used) C.used[r] = (C.used[r] || 0) * ku < 0.5 ? 0 : C.used[r] * ku;
+    }
+  }
+}
+// what the countries reached through `dst` (never back through `src`) still want, after counting what they
+// hold above their own wish lists and what's already on its way to them
+function needBeyond(src, dst) {
+  const adj = new Map(), link = (a, b) => { if (!adj.has(a)) adj.set(a, new Set()); adj.get(a).add(b); };
+  for (const L of game.links) {
+    const A = countryAt(L.a), B = countryAt(L.b);
+    if (A && B && A !== B && A.player === B.player) { link(A, B); link(B, A); }   // (a captured end carries nothing across)
+  }
+  const seen = new Set([src, dst]), q = [dst], need = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0 }, press = {}, ordered = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
+  for (let h = 0; h < q.length; h++) {
+    const C = q[h], w = supplyWish(C), inc = incomingTo(C);
+    // (an order is wanted on top: the goods still to come, plus whatever the stock is short of its wish list. It's
+    // counted apart, so a country further down the line holding more than it wants can't cancel it out)
+    for (const r of CARGO_RES) {
+      const o = orderOf(C, r), has = (C.res[r] || 0) - heldOf(C, r);
+      if (o > 0) ordered[r] += Math.max(0, Math.max(0, w[r] - has) + o - inc[r]);
+      else need[r] += w[r] - has - inc[r];
+      if (pressing(C, r)) press[r] = true;
+    }
+    need.people += w.people - C.people - inc.people;   // a country with more than its crew passes the rest on
+    for (const n of adj.get(C) || []) if (!seen.has(n)) { seen.add(n); q.push(n); }
+  }
+  for (const r in need) need[r] = Math.max(0, need[r]) + (ordered[r] || 0);
+  need.press = press;                              // goods someone down the line is pressing for
+  return need;
+}
+function loadAt(L, src, dst) {
+  L.cargo = null; L.to = -1;
+  if (!src || !dst || src === dst || src.player !== dst.player) return;
+  const V = CFG.vehicles[L.kind], cargo = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0, from: src.id };
+  const wish = supplyWish(src), need = needBeyond(src, dst);
+  let room = V.cargo;
+  for (const press of [true, false]) {             // goods someone down the line asked for first, then the rest
+    const rs = CARGO_RES.filter(r => !!need.press[r] === press), want = {};
+    let total = 0;
+    // (a pressed good's need is rounded up to whole units: 99.3 of 100 still needs the 100th unit brought)
+    for (const r of rs) { want[r] = Math.min(press ? Math.ceil(need[r] - 1e-6) : need[r], spareOf(src, r, press, wish)); total += want[r]; }
+    const k = total > room ? room / total : 1;     // a full hold is split across what's wanted
+    for (const r of rs) { cargo[r] = Math.floor(want[r] * k); room -= cargo[r]; }
+    // whole units the floors left over go to the largest remainders (ties in CARGO_RES order), never past what's wanted
+    const left = rs.filter(r => cargo[r] + 1 <= want[r]).sort((a, b) => (want[b] * k - cargo[b]) - (want[a] * k - cargo[a]));
+    for (const r of left) { if (room < 1) break; cargo[r]++; room--; }
+  }
+  for (const r of CARGO_RES) src.res[r] -= cargo[r];
+  // people: first to the countries down the line short of their crew, out of what this one has above its own crew
+  const spare = Math.max(0, src.people - wish.people);
+  let ppl = Math.min(V.people, need.people, spare);
+  // then, if there's room left on board, toward empty housing: from a fuller country to an emptier one next door
+  const full = c => (c.cap > 0 ? c.people / c.cap : 0);   // people in a country with no settlement stay put
+  if (full(src) > full(dst) + 0.05) ppl = Math.max(ppl, Math.min(V.people, Math.max(0, dst.cap - dst.people), spare * 0.5));
+  cargo.people = Math.floor(ppl);
+  src.people -= cargo.people;
+  if (cargoSum(cargo) + cargo.people > 0) { L.cargo = cargo; L.to = dst.id; }
+}
+// goods (and people) on their way to a country right now, and from where (bySrc: country -> amount of goods)
+function incomingTo(C) {
+  const inc = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0, bySrc: new Map() };
+  for (const L of game.links) {
+    if (!L.cargo || liveCountry(L.to) !== C) continue;
+    for (const r of ['wood', 'stone', 'iron', 'uranium', 'helium', 'people']) inc[r] += L.cargo[r] || 0;
+    const from = liveCountry(L.cargo.from ?? -1), goods = cargoSum(L.cargo);
+    if (from && goods) inc.bySrc.set(from, (inc.bySrc.get(from) || 0) + goods);
+  }
+  return inc;
+}
+
+// what T is short of right now: its wish list less what it holds and what's on its way
+function shortOf(T) {
+  const w = supplyWish(T), inc = incomingTo(T), s = {};
+  for (const r of CARGO_RES) { const o = orderOf(T, r), has = T.res[r] - heldOf(T, r); s[r] = Math.max(0, (o > 0 ? Math.max(0, w[r] - has) + o : w[r] - has) - inc[r]); }
+  return s;
+}
+// A build failed for lack of goods: the country asks for them, and its supply lines bring what's asked first.
+const aAn = s => (/^[aeiou]/i.test(s) ? 'an ' : 'a ') + s.toLowerCase();
+const awaiting = new Map();                      // (this screen only) country id -> the build it asked goods for
+// Orders: each time a build is refused for lack of goods, the country orders the full price of each good it's short
+// of, on top of what it already has on order. Its supply lines bring orders in on top of the usual resupply (they
+// count as demand), so a second click orders a second lot and more ports or stations on the line bring it faster.
+// Deliveries fill the orders (see unloadAt); nothing is built by itself. Clear them with the x on the orders line.
+function addOrder(C, goods, what) {
+  if (!C.orders) C.orders = { list: [], left: {} };
+  const O = C.orders;
+  for (const [r, n] of goods) O.left[r] = Math.min(CFG.orderMax, (O.left[r] || 0) + Math.ceil(n));
+  const e = O.list.find(x => x.what === what);
+  if (e) e.n++; else O.list.push({ what: what || 'goods', n: 1 });
+}
+function askFor(C, cost, what, at) {
+  const short = Object.entries(cost).filter(([r, n]) => C.res[r] < n);
+  const goods = short.filter(([r]) => CARGO_RES.includes(r));
+  if (!goods.length) return toast(`${C.short} doesn't have enough ${short.length ? short[0][0] : 'resources'}`);
+  const lack = goods.map(([r, n]) => `${Math.ceil(n - C.res[r])} ${resWord(r)}`).join(' and ');
+  let soon = Infinity;
+  for (const L of game.links) {
+    if (!L.cargo || liveCountry(L.to) !== C || !goods.some(([r]) => L.cargo[r] >= 1)) continue;
+    const end = L.dir > 0 ? L.path.length - 1 : 0;
+    soon = Math.min(soon, Math.abs(end - L.t) / linkSpeed(L));
+  }
+  const linked = game.links.some(L => countryAt(L.a) === C || countryAt(L.b) === C);
+  const forWhat = what ? ` for ${aAn(what)}` : '';
+  if (!linked) return toast(`${C.short} is short ${lack}${forWhat}, and it has no supply line: build a station or harbor there`);
+  addOrder(C, goods, what ? what[0].toUpperCase() + what.slice(1) : 'Goods');
+  const nth = C.orders.list.find(x => x.what === (what ? what[0].toUpperCase() + what.slice(1) : 'Goods'));
+  // its only line is a shuttle whose home pad isn't sending it (switched to Launch, or paused): say how to start it
+  const grounded = game.links.filter(L => L.kind === 'rocket' && countryAt(L.b) === C).map(L => buildingAt(L.a)).filter(p => p && p.type === 'pad' && (!ferrying(p) || p.paused));
+  const other = game.links.some(L => (countryAt(L.a) === C || countryAt(L.b) === C) && !(L.kind === 'rocket' && countryAt(L.b) === C && grounded.includes(buildingAt(L.a))));
+  if (grounded.length && !other) {
+    const H = countryAt(grounded[0].i);
+    return toast(`${C.short} is short ${lack}${forWhat}, but its supply shuttle is grounded: the launch pad in ${H ? H.short : 'its home country'} is ${grounded[0].paused ? 'paused' : 'set to launch rockets'}. Open that pad and press ${grounded[0].paused ? 'Resume' : 'its Supply button'}`);
+  }
+  if (PID === ME) awaiting.set(C.id, { cost: Object.fromEntries(goods), what, at, t: game.time });
+  toast(`Ordered ${goods.map(([r, n]) => `${Math.ceil(n)} ${resWord(r)}`).join(' and ')}${forWhat} in ${C.short}${nth && nth.n > 1 ? ` (${nth.n} on order)` : ''}. ${soon < Infinity ? `On its way: ${secs(soon)}` : 'Trains and ships will bring it.'}`, { good: true, at });
+}
+// the orders line under People: what this country has on order, what's still to come, and what's carrying it
+// why nothing is coming for an order: walk your linked countries (rail, sea, shuttle) and find who could send each good
+function orderHold(C, O) {
+  const seen = new Set([C]), q = [C];
+  for (let h = 0; h < q.length; h++) for (const L of game.links) {
+    const A = countryAt(L.a), B = countryAt(L.b), n = A === q[h] ? B : B === q[h] ? A : null;
+    if (n && n.player === C.player && !seen.has(n)) { seen.add(n); q.push(n); }
+  }
+  const out = [];
+  for (const r of CARGO_RES.filter(r => O.left[r] > 0)) {
+    let best = null;
+    for (const X of q) if (X !== C && (!best || X.res[r] > best.res[r])) best = X;
+    if (!best) { out.push(`no supply line reaches a country with ${resWord(r)}`); continue; }
+    if (spareOf(best, r, true) >= 1) continue;   // there's some to spare: a ship or train will take it on its next trip
+    const keep = Math.ceil(floorOf(best, r));
+    out.push(best.res[r] < 1 ? `none of your linked countries has ${resWord(r)}` : `no ${resWord(r)} to spare in ${esc(best.short)} (has ${fmtNum(Math.floor(best.res[r]))}, keeps ${fmtNum(keep)})`);
+  }
+  return out.length ? out.join('; ') : '';
+}
+function updateOrders(C) {
+  const el = $('orders'), O = C && C.player === ME && C.orders;
+  if (el.hidden !== !O) el.hidden = !O;
+  if (!O) return;
+  let ships = 0, trains = 0;
+  for (const L of game.links) if (L.cargo && liveCountry(L.to) === C && CARGO_RES.some(r => L.cargo[r] >= 1 && O.left[r] > 0)) { if (L.kind === 'rail') trains++; else ships++; }
+  const way = [ships && `${ships} ship${ships > 1 ? 's' : ''}`, trains && `${trains} train${trains > 1 ? 's' : ''}`].filter(Boolean).join(' and ');
+  const wait = way ? '' : orderHold(C, O);
+  setHudHTML(el, `<span class="o-what"><b>Ordered:</b> ${O.list.map(x => `${x.n > 1 ? x.n + '× ' : ''}${esc(x.what)}`).join(', ')}</span>`
+    + (CARGO_RES.some(r => O.left[r] > 0)
+      ? ` <span class="o-left">(still to come: ${CARGO_RES.filter(r => O.left[r] > 0).map(r => `${fmtNum(Math.ceil(O.left[r]))} ${resWord(r)}`).join(', ')})</span>`
+        + ` <span class="o-way">${way ? `${way} on the way` : wait || 'waiting for a ship or train'}</span>`
+      : ` <span class="o-way">everything has arrived: build it (it's kept for you till then)</span>`)
+    + `<button class="o-x" title="Cancel these orders (goods already on the way still arrive)">×</button>`);
+}
+// a requested build's goods are all in: say so (gives up after 5 minutes, or if the country is lost)
+function checkAwaiting() {
+  for (const [id, w] of awaiting) {
+    const C = liveCountry(id);
+    if (!C || C.player !== ME || game.time - w.t > 300) { awaiting.delete(id); continue; }
+    if (Object.entries(w.cost).some(([r, n]) => (C.res[r] || 0) < n)) continue;
+    awaiting.delete(id);
+    asPlayer(SYS, () => toast(`${C.short} has the goods${w.what ? ` for ${aAn(w.what)}` : ''} now: build it`, { good: true, at: w.at }));
+  }
+}
+
+// which of your countries is closest to a spot (measured to its border)
+// (the frontier holds every player's border; pfront the borders between players. A push starts at your nearest one
+// on the same world as the spot, so a Moon colony never sends troops to Earth or back; none there: no country)
+function nearestCountryTo(tx, ty) {
+  const moon = onMoon(idx(tx, ty));
+  let country = null, tile = -1, bd = Infinity;
+  const look = i => {
+    if (isMine(i) || onMoon(i) !== moon) return;
+    const x = i % W, y = (i / W) | 0, d = (x - tx) ** 2 + (y - ty) ** 2;
+    if (d > bd || (d === bd && i > tile)) return;  // (the nearest; of two as near, the lower tile: whatever order the sets hold)
+    for (const [dx, dy] of DIRS4) {
+      const nx = x + dx, ny = y + dy;
+      if (!inb(nx, ny) || !isMine(idx(nx, ny))) continue;
+      const c = countryAt(idx(nx, ny));
+      if (c) { country = c; tile = i; bd = d; return; }
+    }
+    if (bridgeEnd[i]) for (const n of bridgeEndsOf(i)) {   // across a bridge from your land: a border too
+      const c = isMine(n) && countryAt(n);
+      if (c) { country = c; tile = i; bd = d; return; }
+    }
+  };
+  // block by block outward from the spot (frontier and pfront are TileSets), until a whole ring is further than the best
+  const bx = Math.floor(tx) >> 5, by = Math.floor(ty) >> 5, BH = Math.ceil(H / BLK);
+  const rMax = Math.max(bx, BLK_W - 1 - bx, by, BH - 1 - by);
+  for (let r = 0; r <= rMax; r++) {
+    if (r > 1 && ((r - 1) * BLK) ** 2 > bd) break;
+    for (let cy = by - r; cy <= by + r; cy++) {
+      if (cy < 0 || cy >= BH) continue;
+      const edgeRow = cy === by - r || cy === by + r;
+      for (let cx = bx - r; cx <= bx + r; cx += edgeRow ? 1 : 2 * r || 1) {
+        if (cx < 0 || cx >= BLK_W) continue;
+        const k = cy * BLK_W + cx, f = frontier.blk.get(k), q = pfront.blk.get(k);
+        if (f) for (const i of f) look(i);
+        if (q) for (const i of q) look(i);
+      }
+    }
+  }
+  for (const br of game.bridges) { look(br.s); look(br.b); }   // (the far ends of bridges: in neither set unless they touch land)
+  return { country, tile };
+}
+
+// ---------- unlocks: your empire's peak population opens up new buildings ----------
+// (in a shared world every player's peak is kept in game.peaks; game.peakPop is this screen's player's)
+const peakOf = pid => (game.peaks ? game.peaks[pid] || 0 : game.peakPop);
+// landing: true = unlocked by landing on the Moon (holding land there, once), not by people. game.moonIn[pid] = 1 once a
+// player has had land on the Moon; set in the step from the countries, so every screen agrees (and old saves catch up)
+const landedMoon = pid => !!(game.moonIn && game.moonIn[pid]);
+const isUnlocked = (type, pid = PID) => { const b = CFG.buildings[type]; return isCheater(pid) || (b.landing ? landedMoon(pid) && peakOf(pid) >= (b.peak || 0) : peakOf(pid) >= (b.unlock || 0)); };
+// (the menus and the tech tree ask for this screen's player, ME: they are also redrawn from inside the step, where PID is the world)
+const lockedWhy = b => b.peak ? `${b.name}: land on the Moon and grow your empire to ${fmtNum(b.peak)} people to unlock it` : b.landing ? `${b.name}: land on the Moon to unlock it` : `${b.name} unlocks when your empire reaches ${fmtNum(b.unlock)} people`;
+// No pop-up: what's new shows in the build menu (a NEW tag on the card, a count on its tab and on Build / All)
+function checkUnlocks(quiet = false) {
+  let changed = quiet;                             // quiet = the first check at start: always draw the bar
+  for (const [type, b] of Object.entries(CFG.buildings)) {
+    if (game.unlocked.has(type) || !isUnlocked(type, ME)) continue;
+    game.unlocked.add(type);
+    changed = true;
+  }
+  // this runs every time the population sets a new record (most ticks while it grows), so only
+  // rebuild the bar when something was actually unlocked
+  if (changed) { refreshBuildBar(); renderNewBadges(); if (techOpen) renderTechTree(); }
+  // rebuild the open menu only when something unlocked: rebuilding it every new population record (most ticks)
+  // swapped the cards out from under the pointer, so hover blinked and clicks were lost. The numbers on it
+  // update in place (updateBuildMenu, with the HUD).
+  if (menuOpen && changed) renderBuildMenu();
+}
+
+// ======================================================================
+// buildings
+// ======================================================================
+function isCoastal(i) {
+  const x = i % W, y = (i / W) | 0;
+  for (const [dx, dy] of DIRS4) {
+    const nx = x + dx, ny = y + dy;
+    if (inb(nx, ny) && biome[idx(nx, ny)] === OCEAN) return true;
+  }
+  return false;
+}
+function canBuild(i, type) {
+  if (!isLand(i)) return biome[i] === OCEAN ? "Can't build on water" : biome[i] === WALL ? "Can't build on the ice wall" : "That's outer space";
+  if (!isMine(i)) return 'Must be inside your territory';
+  const want = CFG.buildings[type].vehicle;
+  if (want) return building[i] === BLD_CODE[want] ? null
+    : `Click one of your ${want}s: a ${CFG.buildings[type].name.toLowerCase()} rolls out from there`;
+  if (type === 'drill' && biome[i] !== ICE && !(depositOf[i] >= 0 && deposits[depositOf[i]].type === 'ice')) return 'Ice drills only work on ice: settle a polar ice cap first';
+  if (type === 'settlement') {
+    if (building[i] === BLD_CODE.settlement) return `That's already a city: ${say('click', 'tap')} it to upgrade it`;
+    const near = crowdingCity(i);
+    if (near) return `Too close to ${near.type === 'ruin' ? 'the ruins of a' : aiOf[near.i] ? nationAt(near.i).short + "'s" : 'your'} ${cityName(near).toLowerCase()}: cities need ${CFG.settlement.spacing} tiles between them`;
+  }
+  const def = CFG.buildings[type];
+  const world = worldAt(i), refusal = forWorld(def.refusal, world);
+  if (refusal) return refusal;
+  if (type === 'rig' && !onMoon(i) && building[i]) {   // on a camp: upgrade it
+    const have = buildingAt(i).type;
+    if (have === 'rig') return 'Already a mining rig';
+    if (have === 'cabin') return "Mining rigs mine rock, not trees: a logger's cabin can't become one";
+    if (have !== 'camp') return 'Something is already built here';
+  } else if (def.on) {
+    // collectors go on the deposit itself: a cabin in the forest, a camp (or a Moon rig) on the rock. They still work all within reach.
+    if (building[i]) return 'Something is already built here';
+    if (depositOf[i] < 0 || !def.on.includes(deposits[depositOf[i]].type)) return forWorld(def.wrongSpot, world) || `${def.name}s go on ${def.on.join(' or ')}`;
+    // and not inside the reach of another one of yours (or a rig, which works everything): each works its own patch
+    const R = CFG.collectorReach, x = i % W, y = (i / W) | 0;
+    const near = game.buildings.find(b => owner[b.i] === owner[i] && CFG.buildings[b.type].on?.some(t => def.on.includes(t))
+      && (b.i % W - x) ** 2 + (((b.i / W) | 0) - y) ** 2 <= R * R);
+    if (near) return `Too close to your ${CFG.buildings[near.type].name.toLowerCase()}: it already works the ${def.works} within ${R} tiles of it`;
+  } else if (depositOf[i] >= 0 && !(type === 'drill' && deposits[depositOf[i]].type === 'ice')) return "Can't build on a resource deposit";
+  if (building[i]) {
+    const have = buildingAt(i).type, steps = ladderSteps(type, have);
+    if (!steps) return 'Something is already built here';
+    if (!steps.length) return `This is already a ${CFG.buildings[have].name.toLowerCase()}`;
+  }
+  if (type === 'dock') {                          // the Moon only, on open ground (the warship lies across it), with fusion
+    if (!onMoon(i)) return 'Star docks only go on the Moon';
+    const x = i % W, y = (i / W) | 0, D = DOCK_SPAN;
+    const near = game.buildings.find(b => Math.abs(b.i % W - x) <= D.w && Math.abs(((b.i / W) | 0) - y) <= D.h);
+    if (near) return `Needs open ground: the warship lies across the dock, so nothing else can stand in the ${2 * D.w + 1} x ${2 * D.h + 1} tiles round it`;
+    for (let dy = -D.h; dy <= D.h; dy++) for (let dx = -D.w; dx <= D.w; dx++)
+      if (!inb(x + dx, y + dy) || owner[idx(x + dx, y + dy)] !== owner[i]) return `Needs a clear patch of your own land ${2 * D.w + 1} tiles across and ${2 * D.h + 1} deep: grow your Moon land first`;
+    if (!game.buildings.some(b => b.type === 'fusion' && owner[b.i] === owner[i])) return 'Build a fusion plant first: a star dock runs on fusion';
+  }
+  if (type === 'port' && !isCoastal(i)) return 'Ports must be on the coast';
+  if (def.coast && !isCoastal(i) && !onMoon(i)) return `${def.name}s must be on the coast: sea water cools them`;
+  const cant = forWorld(def.cantBuild, world);      // (most have said so more exactly by now)
+  return cant ? `${def.name}s can't be built here: ${cant}` : null;
+}
+function planFor(i, type) {
+  return (type === 'station' || type === 'port') && !canBuild(i, type) ? linkPlan(i, type) : null;
+}
+// the price of one `type` on tile i: some have their own recipe on the Moon
+const costAt = (type, i) => forWorld(CFG.buildings[type].cost, worldAt(i));
+// the prices the build bar and menu show (looks only, never the sim): the Moon's while you point at the Moon; with no
+// tile under the pointer, the Moon's when the country you're running is up there
+function pricesOnMoon() {
+  const t = mouse.in ? hoverTile() : null;
+  if (t) return onMoon(t.i);
+  if (cam.follow === 'moon') return true;          // locked onto the Moon: its prices (and its build bar)
+  return moonCountry(activeCountry());
+}
+const shownWorld = () => (pricesOnMoon() ? 'moon' : 'base');
+// a weapon's price per shot fired from tile i (the Moon has its own for some: no wood up there)
+const shotCost = (Wp, i) => forWorld(Wp.cost, worldAt(i));
+// is this country on the Moon? (a country is all on one world)
+const moonCountry = C => !!C && C.tiles > 0 && C.box[1] >= MOON_Y0;
+// a building's description as this screen should read it: touch names for the weapon keys, and a weapon's Moon price
+// on the Moon (no wood up there)
+function descOf(type) {
+  const b = CFG.buildings[type];
+  let d = b.desc || '';
+  if (TOUCH) d = d.replace('Press F, then click', 'Tap Fire, then tap').replace('Press K, then click', 'Tap Nuke, then tap');
+  const Wp = b.weapon && CFG.weapons[b.weapon], list = c => Object.entries(c).map(([r, n]) => `${n} ${r}`).join(' and ');
+  const price = Wp && forWorld(Wp.cost, shownWorld());
+  if (price && price !== Wp.cost.base) d = d.replace(list(Wp.cost.base), `${list(price)} (its price on the Moon)`);
+  return d;
+}
+const shownCost = type => forWorld(CFG.buildings[type].cost, shownWorld());
+// cost to put `type` on tile i: the ladder steps from whatever is there now, plus any track
+function totalCost(type, plan, i = -1) {
+  if (CFG.buildings[type].vehicle) return { ...costAt(type, i) };
+  const have = i >= 0 && building[i] ? buildingAt(i).type : null;
+  let cost = {};
+  for (const t of ladderSteps(type, have) || [type]) cost = addCost(cost, costAt(t, i));
+  return addCost(cost, plan && plan.extra);
+}
+function missingFor(cost, C = activeCountry()) {
+  for (const [r, n] of Object.entries(cost)) if (!C || C.res[r] < n) return r;
+  return null;
+}
+const empireCap = () => game.countries.reduce((a, c) => a + (c.alive && c.player === PID ? c.cap : 0), 0);
+function placeBuilding(i, type) {
+  const old = buildingAt(i);
+  if (old) { old.type = type; building[i] = BLD_CODE[type]; return; }   // upgrade in place
+  building[i] = BLD_CODE[type];
+  game.buildings.push({ i, type });
+  if (type === 'station') game.stations.push(i);
+  if (type === 'port') game.ports.push(i);
+}
+// a new station's rail or port's sea route, as planned by linkPlan
+function layLink(i, type, plan) {
+  game.links.push({ kind: type === 'station' ? 'rail' : 'sea', a: i, b: plan.to, path: plan.path, t: 0, dir: 1 });
+  if (plan.route) game.routes.splice(game.routes.indexOf(plan.route), 1);   // the way home is laid now
+  floatText(i % W + 0.5, (i / W) | 0, plan.joined ? `Joined the ${type === 'station' ? 'rail line' : 'shipping lane'} to ${plan.homeName}${plan.spur ? ` (${plan.spur} tile${plan.spur === 1 ? '' : 's'} of ${type === 'station' ? 'new track' : 'water'} to it)` : ''}` : plan.route ? `${type === 'station' ? 'Rail along your truck\'s road' : 'Shipping lane along your boat\'s course'}: ${plan.tiles} tiles to ${plan.homeName}`
+    : type === 'station' ? `Rail link: ${plan.tiles} tiles` : `Sea route: ${plan.tiles} tiles`, '#7bd389');
+}
+function tryBuild(i, type) {
+  if (!isUnlocked(type)) return toast(lockedWhy(CFG.buildings[type]));
+  const why = canBuild(i, type);
+  if (why) return toast(why);
+  const C = countryAt(i);                       // every building is paid for by the country it's built in
+  const plan = planFor(i, type);
+  const cost = totalCost(type, plan, i);
+  if (missingFor(cost, C)) return askFor(C, cost, CFG.buildings[type].name, tileCenter(i));   // the rest of the empire ships it in
+  if (CFG.buildings[type].vehicle) return launchVehicle(i, type, C, cost);
+  const settlers = CFG.buildings[type].people || 0;   // a settlement is founded by people, who move in from your other cities
+  if (freePeople(C) < settlers) return toast(`${C.short} needs ${settlers} free people to found a settlement`);
+  for (const [r, n] of Object.entries(cost)) C.res[r] -= n;
+  noteSpend(C, cost);
+  const before = empireCap();
+  placeBuilding(i, type);
+  if (type === 'dock') { depCache.clear(); depMem = 0; }   // (looks only: the rocks under its deck stop being drawn)
+  if (settlers) {                                  // they leave their old homes and live here now
+    const nb = buildingAt(i), from = allCities().filter(b => b !== nb && countryAt(b.i) === C);
+    const had = from.reduce((a, b) => a + (b.pop || 0), 0);
+    if (had > 0) for (const b of from) b.pop -= (b.pop || 0) * Math.min(1, settlers / had);
+    nb.pop = settlers;
+  }
+  noteBuilt(type, i);
+  popIn(i);
+  if (plan && plan.path) layLink(i, type, plan);
+  recomputeBuildings();
+  const gained = empireCap() - before;
+  if (gained >= 1) floatText(i % W + 0.5, ((i / W) | 0) - 1, `+${Math.round(gained)} capacity in ${C.short}`, '#7bd389');
+}
+
+// ---------- what each collector is doing ----------
+// A cabin, camp or rig's own share of its country's output: the tiles it works times the yield, slowed by too few
+// people (cabins, camps) or too little power (rigs). An AI nation's collectors just work.
+function outputOf(b) {
+  if (!CFG.buildings[b.type].on || !b.work) return null;
+  const c = owner[b.i] ? game.countries[countryOf[b.i]] : null, out = {};
+  const k = !c ? 1 : POWERED(b.type) ? CFG.power.rigMult * satOf(b, c) : (c.staff ?? 1);
+  for (const t of DEP_TYPES) if (b.work[t]) out[DEP_RES[t]] = b.work[t] * CFG.prodPerTile[t] * k;
+  return out;
+}
+const isFull = (c, r) => !!(c && c.store && !(c.res[r] < c.store[r] - 0.01));   // no room left for any more of it
+// how hard its crew is going, 0..1: 0 when there's nobody, no power, nothing to work, or nowhere left to put it
+function effortOf(b) {
+  if (!b.work || !tilesWorked(b.work)) return 0;
+  if (!owner[b.i]) return 1;
+  const c = game.countries[countryOf[b.i]], out = outputOf(b);
+  if (!Object.keys(out).some(r => !isFull(c, r))) return 0;     // storage full: they down tools
+  return POWERED(b.type) ? satOf(b, c) : (c.staff ?? 1);
+}

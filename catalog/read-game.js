@@ -1,7 +1,6 @@
 'use strict';
-// Reads the items, settings and skins by running prototype/items.js and the top of prototype/game.js (everything before
-// its "world state" heading: CFG, the small helpers and the sprites) with the browser parts stubbed out. The values are
-// the game's own, never a copy kept by hand.
+// Reads the items, settings and skins by running the first files of the game (items.js, config.js and pictures.js, which
+// need none of the others) with the browser parts stubbed out. The values are the game's own, never a copy kept by hand.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..'), GAME = path.join(ROOT, 'prototype');
 const read = f => fs.readFileSync(path.join(GAME, f), 'utf8').replace(/\r\n/g, '\n');
@@ -9,9 +8,9 @@ const read = f => fs.readFileSync(path.join(GAME, f), 'utf8').replace(/\r\n/g, '
 const WANTED = ['CFG', 'ITEMS', 'SHAPES', 'SVG', 'STAND_IN'];
 
 function readGame() {
-  const source = read('game.js');
-  const end = source.search(/^\/\/ =+\n\/\/ world state$/m);
-  if (end < 0) throw new Error('game.js has no "world state" heading any more: fix readGame() in catalog/read-game.js');
+  const html = read('index.html');
+  // every script of the game's page: { 'config.js': its text, ... }
+  const sources = Object.fromEntries([...html.matchAll(/<script src="([\w-]+\.js)/g)].map(m => [m[1], read(m[1])]));
   const never = new Promise(() => {});
   const el = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : el(), set: () => true, apply: () => el(), construct: () => ({}) });
   const sandbox = {
@@ -22,9 +21,11 @@ function readGame() {
   };
   sandbox.window = sandbox.self = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(read('items.js'), sandbox, { filename: 'prototype/items.js' });
-  const game = vm.runInContext(source.slice(0, end) + `\n;({ ${WANTED.join(', ')} })`, sandbox, { filename: 'prototype/game.js' });
-  const version = /game\.js\?v=(\d+)/.exec(read('index.html'));
-  return { ...game, source, version: version ? +version[1] : 0 };
+  for (const f of ['items.js', 'config.js', 'pictures.js']) vm.runInContext(sources[f], sandbox, { filename: 'prototype/' + f });
+  const game = vm.runInContext(`({ ${WANTED.join(', ')} })`, sandbox);
+  const version = /game\.js\?v=(\d+)/.exec(html);
+  // the file that declares a function, const or let at its top level, or undefined
+  const fileOf = n => Object.keys(sources).find(f => new RegExp(`^(?:async )?(?:function ${n}\\(|(?:const|let) ${n} = )`, 'm').test(sources[f]));
+  return { ...game, sources, fileOf, version: version ? +version[1] : 0 };
 }
 module.exports = { ROOT, GAME, read, readGame };

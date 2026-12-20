@@ -5,9 +5,11 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const amount = v => v && typeof v === 'object' ? Object.entries(v).map(([k, n]) => `${n} ${k === 'helium' ? 'helium-3' : k}`).join(', ') : String(v);
 const codes = list => list.map(x => `<code>${esc(x)}</code>`).join(', ');
 const onMoon = l => /^moon/i.test(l.name || l[1]) || /^(dock|warship|extractor|helium)/.test(l.name || l[1]);
+// functions, under the file of prototype/ each is in
+const functions = names => [...new Set(names.map(n => C.where[n]))].map(f => `prototype/${f}: ${codes(names.filter(n => C.where[n] === f))}`).join('<br>');
 let group = 'All';
 
-// ---------- landmarks the game paints by code: its own painters, copied from game.js into data.js ----------
+// ---------- landmarks the game paints by code: its own painters, copied from the game into data.js ----------
 const paintLive = (() => {
   const make = new Function('CFG', 'document', C.painting)(C.paintCfg, document);
   return name => {                                  // a copy, because WARSHIP paints into one shared canvas
@@ -66,7 +68,7 @@ function levels(t) {
 function open(e) {
   const scripts = [...new Set([...e.looks, ...e.angles, ...e.fx].map(l => l.madeBy).filter(Boolean))];
   const byHand = e.looks.filter(l => l.file && !l.madeBy).map(l => l.name + '.png');
-  const rows = [['Defined in', e.define && codes([e.define])], ['Drawn by', codes(e.draw)], ['Rules in', codes(e.code)],
+  const rows = [['Defined in', e.define && `prototype/items.js: ${codes([e.define])}`], ['Drawn by', functions(e.draw)], ['Rules in', functions(e.code)],
     ['Pictures made by', codes(scripts)], ['No script makes', codes(byHand)]].filter(r => r[1]);
   $('detail').innerHTML = `<div class="top"><h2 id="dname">${esc(e.name)}</h2><button data-close>Close</button></div><div class="body">
     <p>${esc(e.about)}</p>${e.note ? `<p class="note">${esc(e.note)}</p>` : ''}

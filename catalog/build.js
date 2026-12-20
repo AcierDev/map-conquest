@@ -45,9 +45,10 @@ function strip(who, label, dir, name, script) {
 
 // ---------------------------------------------------------------- landmarks painted by code: the page runs these itself
 function declaration(name) {
-  const m = new RegExp(`^(?:function ${name}\\(|(?:const|let) ${name} = )`, 'm').exec(G.source);
-  if (!m) { problems.push(`game.js no longer has "${name}", a painter the catalog page runs`); return ''; }
-  const rest = G.source.slice(m.index), line = rest.slice(0, rest.indexOf('\n'));
+  const file = G.fileOf(name), source = G.sources[file];
+  if (!file) { problems.push(`the game no longer has "${name}", a painter the catalog page runs`); return ''; }
+  const m = new RegExp(`^(?:function ${name}\\(|(?:const|let) ${name} = )`, 'm').exec(source);
+  const rest = source.slice(m.index), line = rest.slice(0, rest.indexOf('\n'));
   if (/;\s*(\/\/.*)?$/.test(line)) return line;                       // a one-line const
   const end = /^\}(?:\)\(\))?;?$/m.exec(rest);                        // else up to the next closing brace in the first column
   return rest.slice(0, end.index + end[0].length);
@@ -71,11 +72,11 @@ const paintCfg = { warship: CFG.warship }, live = (() => {
 })();
 for (const [n, paint] of Object.entries(live)) try { paint(); } catch (e) { problems.push(`the painter "${n}" fails: ${e.message} (add what it needs to PAINTERS in catalog/build.js)`); }
 
-// ---------------------------------------------------------------- settings, with the comment beside each in game.js
+// ---------------------------------------------------------------- settings, with the comment beside each in config.js
 const show = v => typeof v === 'function' ? String(v) : Array.isArray(v) ? `[${v.map(show).join(', ')}]`
   : v && typeof v === 'object' ? `{ ${Object.entries(v).map(([k, x]) => `${k}: ${show(x)}`).join(', ')} }` : typeof v === 'string' ? `'${v}'` : String(v);
 function readSettings() {
-  const start = G.source.indexOf('\nconst CFG = {'), lines = G.source.slice(start + 1, G.source.indexOf('\n};', start)).split('\n').slice(1);
+  const source = G.sources['config.js'], start = source.indexOf('\nconst CFG = {'), lines = source.slice(start + 1, source.indexOf('\n};', start)).split('\n').slice(1);
   const about = {};
   let above = [];
   for (const line of lines) {
@@ -143,9 +144,9 @@ for (const [id, b] of Object.entries(ITEMS)) {
 }
 
 // ---------------------------------------------------------------- entries
-const declared = n => new RegExp(`^(?:async )?(?:function ${n}\\(|(?:const|let) ${n} = )`, 'm').test(G.source);
+const where = {};                                                   // { drawPort: 'pictures.js', ... }: the file each function named here is in
 function entry(id, n, base) {
-  for (const f of [...(n.draw || []), ...(n.code || [])]) if (!declared(f)) problems.push(`${id}: game.js has no "${f}"`);
+  for (const f of [...(n.draw || []), ...(n.code || [])]) if (!(where[f] = G.fileOf(f))) problems.push(`${id}: the game has no "${f}"`);
   for (const p of [...(n.settings || []), ...(n.table ? [n.table] : [])]) if (at(p) === undefined) problems.push(`${id}: CFG.${p} does not exist`);
   for (const [, p] of n.live || []) if (!live[p]) problems.push(`${id}: there is no painter "${p}" in catalog/build.js`);
   return { id, ...base,
@@ -186,16 +187,17 @@ for (const n of angles) if (!used.angles.has(n)) problems.push(`sprites/angles/$
 // ---------------------------------------------------------------- output
 // (no game version or line numbers in the files: they would put the catalog out of date after every unrelated change)
 const settings = readSettings();
-const data = { groups: GROUPS, entries, settings, painting, paintCfg };
+const data = { groups: GROUPS, entries, where, settings, painting, paintCfg };
 const dataJs = '// Made by catalog/build.js from the game. Don\'t edit it: change the game or catalog/notes.js, then run: node catalog/build.js\n'
   + `window.CATALOG = ${JSON.stringify(data, null, 1)};\n`;
 
 const price = v => typeof v === 'object' ? Object.entries(v).map(([k, n]) => `${n} ${k}`).join(', ') : String(v);
 const code = a => a.map(x => `\`${x}\``).join(', ');
+const byFile = names => [...new Set(names.map(n => where[n]))].map(f => `${f}: ${code(names.filter(n => where[n] === f))}`).join(' · ');
 function markdown() {
   const out = ['# Catalog: what can be edited, and where', '',
     'Made by `node catalog/build.js` from the game. Don\'t edit this file: change the game or `catalog/notes.js`, then run it again.', '',
-    'Buildings, vehicles and weapons are in `prototype/items.js`, one entry each: names, prices, pictures, where they can go. The functions and settings are in `prototype/game.js`: search for the name (`function drawPort`, or `drawPort =`). A picture named `x` is `prototype/sprites/x.png`.',
+    'Buildings, vehicles and weapons are in `prototype/items.js`, one entry each: names, prices, pictures, where they can go. Functions are listed under the file of `prototype/` they are in: search it for the name (`function drawPort`, or `drawPort =`). `CFG` is in `prototype/config.js`. A picture named `x` is `prototype/sprites/x.png`.',
     'A drawn look has no PNG: it is the `SHAPES` entry of that name. Running a sprite script overwrites the PNGs it makes.', '',
     '| Item | Key | Group |', '|---|---|---|', ...entries.map(e => `| [${e.name}](#${e.id}) | \`${e.id}\` | ${e.group} |`), ''];
   for (const e of entries) {
@@ -210,14 +212,14 @@ function markdown() {
     for (const [k, v] of by) out.push(`- **${k}:** ${v.join(' · ')}`);
     if (e.angles.length) out.push(`- **Turning strips (tools/vehicle_angles.py):** ${code(e.angles.map(a => 'angles/' + a.name))}`);
     if (e.live.length) out.push(`- **Painted by code:** ${e.live.map(l => l[0]).join(' · ')}`);
-    if (e.draw.length) out.push(`- **Drawing:** ${code(e.draw)}`);
-    if (e.code.length) out.push(`- **Rules:** ${code(e.code)}`);
+    if (e.draw.length) out.push(`- **Drawing:** ${byFile(e.draw)}`);
+    if (e.code.length) out.push(`- **Rules:** ${byFile(e.code)}`);
     if (e.settings.length) out.push(`- **Settings:** ${code(e.settings.map(s => s.key.startsWith('weapons.') ? s.key.replace('weapons', 'WEAPONS') : 'CFG.' + s.key))}`);
     if (e.table) out.push(`- **Levels (\`CFG.${e.table.key}\`):** ${e.table.rows.map(r => r.name).join(' → ')}`);
     if (e.note) out.push(`- **Note:** ${e.note}`);
     out.push('');
   }
-  out.push('## All settings', '', 'The top-level keys of `CFG`, besides `buildings` (that is `ITEMS`; `weapons` is `WEAPONS`). The comment above each in `game.js` explains it.', '', code(settings.map(s => s.key)), '');
+  out.push('## All settings', '', 'The top-level keys of `CFG`, besides `buildings` (that is `ITEMS`; `weapons` is `WEAPONS`). The comment above each in `config.js` explains it.', '', code(settings.map(s => s.key)), '');
   return out.join('\n');
 }
 
@@ -226,11 +228,11 @@ if (problems.length) { console.error(`The catalog doesn't match the game:\n${pro
 const stale = Object.keys(outputs).filter(f => { const p = path.join(__dirname, f); return !fs.existsSync(p) || readText(p) !== outputs[f]; });
 if (process.argv.includes('--check')) {
   if (stale.length) { console.error(`Out of date: ${stale.join(', ')}. Run: node catalog/build.js`); process.exit(1); }
-  console.log(`The catalog matches game.js v${G.version}.`);
+  console.log(`The catalog matches the game, v${G.version}.`);
 } else {
   for (const f of stale) fs.writeFileSync(path.join(__dirname, f), outputs[f]);
   const looks = entries.flatMap(e => e.looks), orphans = looks.filter(l => l.file && !l.madeBy).map(l => l.name);
-  console.log(`game.js v${G.version}: ${entries.length} entries, ${looks.length} looks (${looks.filter(l => l.svg).length} drawn by code), ${settings.length} settings.`);
+  console.log(`The game, v${G.version}: ${entries.length} entries, ${looks.length} looks (${looks.filter(l => l.svg).length} drawn by code), ${settings.length} settings.`);
   if (orphans.length) console.log(`Pictures no script makes: ${orphans.join(', ')}`);
   console.log(stale.length ? `Wrote ${stale.join(' and ')}.` : 'Nothing changed.');
 }
