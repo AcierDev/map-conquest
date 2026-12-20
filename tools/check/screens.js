@@ -43,4 +43,24 @@ async function screens(w, pass) {
   w.run('viewWorldAt(MOON.gx, MOON.gy)'); await shown('the Moon'); await shown('the Moon again');
   w.run('toggleMapView()'); await shown('the map'); w.run('toggleMapView(); cancelAll(); goHome()'); await shown('home');
 }
-module.exports = { screens };
+// A settled world far off: its ground from near and far, a card of each kind of building there, and the panel of a rocket
+// wherever the ones on this screen are (flying themselves, or waiting in orbit)
+async function farScreens(w, pass, key) {
+  const shown = async what => { w.frame(60); await pass(); if (process.env.CHECK_LOUD) console.log(w.name, key, what); };
+  const [x, y] = w.call(k => { const c = myCountries(ME).find(c => countryWorld(c).key === k); return [c.lx, c.ly]; }, key);
+  w.call((x, y) => viewWorldAt(x, y), x, y);
+  for (const z of [0.2, 1, 2, 4, 8, 16, 30]) { w.run(`cam.zoom = ${z}`); await shown('zoom ' + z); }
+  for (const i of w.call(k => Object.values(Object.fromEntries(game.buildings.filter(b => worldOf(b.i).key === k && owner[b.i] === ME + 1).map(b => [b.type, b.i]))), key)) {
+    w.call(i => inspect(buildingAt(i)), i); await shown('card: ' + i);
+    if (!w.run(`document.getElementById('inspect').textContent.trim().length > 3`)) throw new Error(`${w.name}: the card of a building on ${key} is empty`);
+  }
+  w.run('inspect(null)');
+  for (const n of w.call(() => game.flights.filter(f => !f.done && !f.ship && (f.player ?? 0) === ME).map(f => f.n))) {
+    w.call(n => takeRocket(game.flights.find(f => f.n === n)), n);
+    await shown('flying it'); await shown('its panel');
+    if (!w.run(`document.getElementById('flight-hud').textContent.trim().length > 3`)) throw new Error(`${w.name}: the panel of a rocket is empty`);
+    w.run('cancelAll()');
+  }
+  w.run('goHome()'); await shown('home');
+}
+module.exports = { screens, farScreens };

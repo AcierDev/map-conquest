@@ -11,6 +11,7 @@ Needs only Node (made with version 26); nothing to install. It takes about a min
 | `long`, `longAgain` | 24 AI players for 10 minutes of game time, twice: once drawn on a computer, once in a hidden tab on a phone. No errors, no impossible numbers, and both come out the same |
 | `together`, `again` | The normal new world with 100 AI players. A friend on a phone joins partway from a copy of the world, through the game's own multiplayer code, and stays in step |
 | `tour` | Two players give every order there is: each building, upgrade, demolish, weapon, truck, boat, bridge, rocket, the Moon, the warship, truce and war. Each order is judged by what it did and what it cost. Its world is saved, loaded and played on. Then every card, menu and view is opened |
+| `aries` | Two players cruise to Aries, land, settle, build everything that goes there, grow its city to the top, send shuttles both ways and fly home. Saved and loaded halfway there and at the end |
 | `saves` | The kept saves in `saves/`, made by older versions, still load and play on (the map had fewer rows in `save-v375.json`). Those in `saves/refused/` are too old to open: the game must say so, offer a copy and a new map, and never erase them, and the home page must not offer them |
 | `newWorlds` | The ground of three more new worlds, a bomb's crater on each world and a boiled sea (and that they survive saving), and the planets' surfaces and orbits |
 | `names` | No script uses a name that nothing defines (a rename that missed `mp.js`), and when each building unlocks |
@@ -54,7 +55,7 @@ The check sets its own number of AI players, so changing the game's default does
 - What belongs to one screen alone: the build bar, what is selected, what that player has unlocked, the save's date. Nothing compares these.
 - Settings that no part uses (a number for something that never happens in these runs). The catalog part notices those it lists.
 - Most buttons and gestures. Orders go in where a button's click would send them.
-- A few shortcuts in `tour.js`, done alike on both screens: goods and fuel are filled up, rockets are placed over the Moon rather than flown there, and shots into space are set on course for what they hit.
+- A few shortcuts in `tour.js`, done alike on both screens: goods and fuel are filled up, rockets are placed over the Moon rather than flown there (and out in space for the cruise to Aries, which is then flown for real), and shots into space are set on course for what they hit.
 
 ## The files
 

@@ -453,7 +453,7 @@ async function version() {
   return { points: [], notes };
 }
 // (tour.js needs the things above, so it is loaded only when asked for)
-const tour = () => require('./tour.js').tour();
+const tour = () => require('./tour.js').tour(), aries = () => require('./tour.js').aries();
 
 module.exports = { Room, World, Wire, peek, look, state, whole, fields, sane, checkSane, differences, scriptList, missingNames, PHONE, DRAWN, SAVES, SAVE_KEY, saveAndLoad,
-  parts: { newWorlds, long, longAgain, together, tour, saves, again, names, arena, catalog, version } };
+  parts: { newWorlds, long, longAgain, together, tour, aries, saves, again, names, arena, catalog, version } };
