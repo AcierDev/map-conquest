@@ -40,13 +40,13 @@ const holdWorld = f => f && f.hold ? WORLD_N[f.hold[0]] : null;
 const tripWorld = f => f && f.trip ? WORLD_N[f.trip.to] : null;
 // where rocket f could be sent: every other world once it waits in an orbit, only the far ones before that (the near ones you fly to)
 const destinations = f => f.ship ? [] : Object.values(WORLD).filter(w => holdWorld(f) ? w !== holdWorld(f) : farWorld(w));
-// why it can't be sent to world w now (null: it can)
-function cruiseWhy(f, w) {
+// why it can't be sent to world w now (null: it can). `short`: in a few words, where the world is named beside it
+function cruiseWhy(f, w, short) {
   if (f.ship) return 'Warships can\'t cruise to other planets';
   if (f.trip) return 'It is on its way already';
   if (f.landed || f.over) return 'Fly out to space first';
   if (!destinations(f).includes(w)) return holdWorld(f) === w ? `It is at ${theName(w)} already` : `${Cap(w.the)} is close enough to fly to yourself`;
-  return worldLocked(w, f.player ?? 0);
+  return worldLocked(w, f.player ?? 0, short);
 }
 function cruiseCmd(f, num) {
   const w = WORLD_N[num];
@@ -235,12 +235,15 @@ function tripNote(f, btn) {
   }
   const list = f.over ? [] : destinations(f);
   if (f.over) return f.over === FLY_HOME && !f.left && landedOn('moon', ME) ? '<div style="margin-top:4px;opacity:0.7">Once it is out in space you can send it to another planet</div>' : '';
-  const go = list.map(d => {
-    const why = cruiseWhy(f, d), name = d === HOME ? 'Earth' : d.name, dry = !why && !makesFuel(d);
-    return why ? `<div style="display:flex;gap:6px;flex:1 1 100%;padding:6px 8px;border-radius:7px;border:1px dashed rgba(255,255,255,0.18);opacity:0.65"><span>${d.icon}</span><span><b>${name}</b>: ${why}</span></div>`
-      : `<div style="display:flex;flex:1 1 ${TOUCH ? '40%' : '100%'}">${btn('go:' + d.num, `${d.icon} ${name} <span style="opacity:0.7;font-weight:600">· ${Math.round(cruiseTime(w || HOME, d))} s</span>`)}</div>`
-        + (dry ? `<div style="flex:1 1 100%;font-size:11px;opacity:0.8">No ice on ${d.the}, so no rocket fuel: shuttles fuel at the pad they come from. ${f.fuel < CR().leave ? '<b style="color:#ffb0a0">This rocket has too little fuel left to take off from there again</b>' : 'Keep some to take off again'}</div>` : '');
-  }).join('');
+  // the worlds it can go to, as buttons; the rest on a line for each reason, so seven worlds fit on a phone
+  const open = [], shut = new Map(), plain = d => d === HOME ? 'Earth' : d.name;
+  for (const d of list) { const why = cruiseWhy(f, d, true); if (why) shut.set(why, [...(shut.get(why) || []), d]); else open.push(d); }
+  const names = l => l.map(plain).join(', ').replace(/, ([^,]*)$/, ' and $1'), small = txt => `<div style="flex:1 1 100%;font-size:11px;opacity:0.85">${txt}</div>`;
+  const dry = open.filter(d => !makesFuel(d)), dim = open.filter(d => d !== HOME && d.power.sun < 0.2);
+  const go = open.map(d => `<div style="display:flex;flex:1 1 ${TOUCH ? '40%' : '100%'}">${btn('go:' + d.num, `${d.icon} ${plain(d)} <span style="opacity:0.7;font-weight:600">· ${Math.round(cruiseTime(w || HOME, d))} s</span>`)}</div>`).join('')
+    + (dry.length ? small(`❄️ No ice on ${names(dry)}, so no rocket fuel. ${f.fuel < CR().leave ? '<b style="color:#ffb0a0">This rocket has too little left to take off from there again</b>' : 'Keep some to take off again'}`) : '')
+    + (dim.length ? small(`🌑 Hardly any sun on ${names(dim)}: a colony there needs a nuclear plant, and uranium sent to it`) : '')
+    + [...shut].map(([why, l]) => `<div style="flex:1 1 100%;padding:5px 8px;border-radius:7px;border:1px dashed rgba(255,255,255,0.18);font-size:12px;opacity:0.7">🔒 <b>${names(l)}</b>: ${why}</div>`).join('');
   const goTo = go && `<div style="margin-top:7px;opacity:0.75;font-size:11px;letter-spacing:0.05em">SEND IT TO</div><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${go}</div>`;
   if (!w) return goTo;
   return box(`${say('Click', 'Tap')} the ground to pick where to land${TOUCH ? ', then Go down' : ''}`) + (TOUCH ? '' : `<div style="display:flex;margin-top:5px">${btn('down', 'Go down (Space)', true)}</div>`)

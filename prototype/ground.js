@@ -230,7 +230,7 @@ function generateWorld() {
 // world's square: w.biome (which of the sheet's ground names, or 255: nothing there), w.hgt (its height) and w.rgb (its
 // colour, lit). Ground that shines by itself also gets w.light (red, green, blue and
 // how much), drawn over its night side.
-const GROUND_MAKERS = { moon: makeMoonGround, aries: makeAriesGround, vulcan: makeVulcanGround };
+const GROUND_MAKERS = { moon: makeMoonGround, aries: makeAriesGround, vulcan: makeVulcanGround, athena: makeAthenaGround };
 // All the ground out there plays like mountains (slow to spread over), but for lava, which is no ground at all. Every world draws its own random numbers, so one
 // never changes another.
 function generateAway(w) {
@@ -504,6 +504,33 @@ function makeVulcanGround(w) {
     d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
     if (glow > 0.05) { light[o] = 255; light[o + 1] = 110 + 70 * glow; light[o + 2] = 30; light[o + 3] = glow * 200; }
   }
+}
+// For a small moon: ground(x, y, i) gives each spot its [kind, colour, height]. The heights are lit from the upper left; `relief`: how strongly
+function layMoon(w, ground, relief) {
+  const S = w.size, c0 = S / 2, hgt = w.hgt, kind = w.biome, d = w.rgb;
+  for (let i = 0; i < S * S; i++) {
+    const x = i % S, y = (i / S) | 0;
+    if (Math.hypot(x + 0.5 - c0, y + 0.5 - c0) > w.r) continue;
+    const [k, col, h] = ground(x, y, i);
+    kind[i] = k; hgt[i] = h; d[i * 4] = col[0]; d[i * 4 + 1] = col[1]; d[i * 4 + 2] = col[2]; d[i * 4 + 3] = 255;
+  }
+  for (let i = 0; i < S * S; i++) {
+    if (kind[i] === 255) continue;
+    const a = i - S - 1, b = i + S + 1, slope = (kind[a] === 255 ? hgt[i] : hgt[a]) - (kind[b] === 255 ? hgt[i] : hgt[b]), k = clamp(1 + slope * relief, 0.7, 1.3);
+    for (let c = i * 4; c < i * 4 + 3; c++) d[c] *= k;
+  }
+}
+// Bright ice crossed by brown cracks with raised edges, like Europa: long wide ones, and a net of finer ones
+function makeAthenaGround(w) {
+  const s = SEED + w.sheet.ground.seed;
+  layMoon(w, (x, y) => {
+    const wide = Math.abs(fbm(x / 25, y / 25, s + 2, 3) - 0.5), thin = Math.abs(fbm(x / 12, y / 12, s + 3, 3) - 0.5), rough = fbm(x / 22, y / 22, s + 1, 3);
+    let col = mix([236, 232, 222], [206, 204, 198], fbm(x / 30, y / 30, s, 4)), h = fbm(x / 9, y / 9, s + 4, 3) * 0.3;
+    if (rough > 0.6) { col = mix(col, [184, 160, 136], clamp((rough - 0.6) * 8, 0, 0.5)); h += (hash2(x >> 1, y >> 1, s + 5) - 0.5) * 0.12; }   // jumbled blocks of ice
+    const a = 1 - wide / 0.014, b = 1 - thin / 0.009, deep = Math.max(a, b * 0.7);
+    if (deep > 0) return [1, mix(col, [140, 86, 58], 0.5 + 0.4 * deep), h + 0.16 * (1 - deep)];
+    return [0, col, h + (wide < 0.03 ? 0.1 : 0)];
+  }, 1.6);
 }
 // In a square of S x S, every patch of kind `a` (joined 4 ways) smaller than `least` tiles turns into kind `b`. Returns the size of the biggest patch
 function dropSpecks(kind, S, a, b, least) {

@@ -402,7 +402,7 @@ function upgradeCity(b) {
   const c = countryAt(b.i);
   if (!c || b.type !== 'settlement') return;
   const lvl = cityLevel(b), step = upgradeStep(lvl, b.i), S = CFG.settlement;
-  if (!step) return toast(`A ${levelName(lvl, b.i)} is as big as a city gets`);
+  if (!step) return toast(`${/^[AEIOU]/.test(levelName(lvl, b.i)) ? 'An' : 'A'} ${levelName(lvl, b.i)} is as big as a city gets`);
   if (step.lock) return toast(step.lock);
   // (a price above what the country can store is fine: ordered goods are held for it beyond its storage, see heldOf)
   if (missingFor(step.cost, c)) return askFor(c, step.cost, `${levelName(lvl + 1, b.i)} upgrade`, tileCenter(b.i));   // the rest of the empire ships it in
@@ -936,12 +936,12 @@ const peakOf = pid => (game.peaks ? game.peaks[pid] || 0 : game.peakPop);
 // landing: 'moon' = unlocked by landing on that world (holding land there, once), not by people. game.landed[pid].moon = 1
 // once a player has had land on the Moon; set in the step from the countries, so every screen agrees
 const landedOn = (world, pid) => !!(game.landed[pid] && game.landed[pid][world]);
-// why player pid can't settle world w yet (null: they can): `needs` in its sheet
-function worldLocked(w, pid) {
+// why player pid can't settle world w yet (null: they can): `needs` in its sheet. `short`: in a few words
+function worldLocked(w, pid, short) {
   const N = w.needs;
   if (isCheater(pid)) return null;
-  if (N.landedOn && !landedOn(N.landedOn, pid)) return `Settle ${WORLD[N.landedOn].the} first: then you can settle ${w.the}`;
-  if (N.people && peakOf(pid) < N.people) return `You can settle ${w.the} once your empire has reached ${fmtNum(N.people)} people`;
+  if (N.landedOn && !landedOn(N.landedOn, pid)) return short ? `settle ${WORLD[N.landedOn].the} first` : `Settle ${WORLD[N.landedOn].the} first: then you can settle ${w.the}`;
+  if (N.people && peakOf(pid) < N.people) return short ? `reach ${fmtNum(N.people)} people first` : `You can settle ${w.the} once your empire has reached ${fmtNum(N.people)} people`;
   return null;
 }
 const isUnlocked = (type, pid = PID) => { const b = CFG.buildings[type]; return isCheater(pid) || (b.landing ? landedOn(b.landing, pid) && peakOf(pid) >= (b.peak || 0) : peakOf(pid) >= (b.unlock || 0)); };
@@ -1051,7 +1051,7 @@ function descOf(type) {
   return d;
 }
 // the MW a building of this type makes on world w (a solar panel's: by its sunlight)
-const genOn = (type, w) => +(CFG.buildings[type].gen * (type === 'solar' ? w.power.sun : 1)).toFixed(1);
+const genOn = (type, w) => { const mw = CFG.buildings[type].gen * (type === 'solar' ? w.power.sun : 1); return +mw.toFixed(mw < 0.5 ? 2 : 1); };
 const shownCost = type => forWorld(CFG.buildings[type].cost, shownWorld());
 // cost to put `type` on tile i: the ladder steps from whatever is there now, plus any track
 function totalCost(type, plan, i = -1) {

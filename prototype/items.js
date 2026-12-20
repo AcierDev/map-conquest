@@ -58,12 +58,15 @@ function forWorld(by, world) {
   if (by) for (let w = world; w; w = WORLDS[w].copies) if (w in by) return by[w];
   return undefined;
 }
+// {world: say} for every world beyond home that `is` true of, to write into an item
+const forWorlds = (is, say) => Object.fromEntries(Object.keys(WORLDS).filter(w => w !== 'base' && is(w)).map(w => [w, say]));
+const noIceOn = w => !WORLDS[w].ores.ice;
 
 // The build bar, by world: three slots that never change, and what the two for your latest builds hold at the start.
 const BUILD_BAR = {
   base: { fixed: ['settlement', 'cabin', 'camp'], start: ['station', 'port'] },
   moon: { fixed: ['settlement', 'rig', 'solar'], start: ['drill', 'pad'] },   // (no trees and no camps up there)
-  vulcan: { fixed: ['settlement', 'rig', 'solar'], start: ['station', 'pad'] },   // (and no ice to drill)
+  ...forWorlds(noIceOn, { fixed: ['settlement', 'rig', 'solar'], start: ['station', 'pad'] }),   // (and no ice to drill)
 };
 
 const ITEMS = {
@@ -295,11 +298,11 @@ const ITEMS = {
   // `fuel`: made a second on full power; `reach`: how far its pipe goes to a pad or another pipe.
   drill: {
     name: 'Ice drill', group: 'Resources', code: 15, color: '#7fb8d8',
-    desc: 'Only on polar ice, or the ice of the Moon or Aries (Vulcan has none). Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.',
-    howTo: 'Goes on ice: at the poles, on the Moon or on Aries. Makes rocket fuel for a launch pad.',
+    desc: 'Only on polar ice, or the ice of another world (the Moon, Aries and Athena have it). Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.',
+    howTo: 'Goes on ice: at the poles, or on a world that has some, like the Moon. Makes rocket fuel for a launch pad.',
     unlock: 800, cost: { base: { stone: 20, iron: 25 } }, use: 100, fuel: 0.5, reach: 30,
-    cantBuild: { vulcan: 'No ice' },
-    refusal: { vulcan: 'No ice drills on {world}: it has no ice. Shuttles to it fuel at the pad they come from' },
+    cantBuild: forWorlds(noIceOn, 'No ice'),
+    refusal: forWorlds(noIceOn, 'No ice drills on {world}: it has no ice. Shuttles to it fuel at the pad they come from'),
     pictures: { base: { card: 'drill', map: 'drill' }, moon: { card: 'moonDrill' } },
     find: { draw: ['drawDrill', 'drawPipes'], rules: ['buildPipes', 'drillRate'] },
   },
@@ -315,7 +318,7 @@ const ITEMS = {
     cantBuild: { base: 'Only on other worlds', moon: false },
     store: { base: { helium: 150 } },   // its tanks: room to save up the 100 helium-3 a fusion plant takes (a Moon base stores only ~20)
     pictures: { base: { card: 'extractor', map: 'extractor' } }, size: 2.4,   // a big plant: its picture is 64x64
-    find: { draw: ['drawKiln'], rules: ['recomputeHarvest', 'effortOf'], settings: ['prodPerTile', 'WORLDS.moon.ores.helium', 'WORLDS.aries.ores.helium', 'WORLDS.vulcan.ores.helium'] },
+    find: { draw: ['drawKiln'], rules: ['recomputeHarvest', 'effortOf'], settings: ['prodPerTile', ...Object.keys(WORLDS).filter(w => w !== 'base').map(w => `WORLDS.${w}.ores.helium`)] },
   },
   pad: {
     name: 'Launch pad', group: 'Transport', code: 16, color: '#c9ced3',
@@ -337,7 +340,7 @@ const ITEMS = {
     desc: 'The late-game goal. Only on the Moon, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (short of any of it, it goes on more slowly, using what comes in). As soon as it\'s built the dock fills the warship\'s tank with helium-3: the only place a warship can refuel. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.',
     howTo: () => `The late-game goal: builds fusion warships. Only on the Moon, once you have a fusion plant, on a clear patch of your land ${2 * DOCK_SPAN.w + 1} tiles across and ${2 * DOCK_SPAN.h + 1} deep.`,
     unlock: 5000, landing: 'moon', peak: 5000, cost: { base: { stone: 2500, iron: 2400, uranium: 100, helium: 100 } }, use: 4000,
-    cantBuild: { base: 'Only on the Moon', moon: false, aries: 'Only on the Moon', vulcan: 'Only on the Moon' },
+    cantBuild: { base: 'Only on the Moon', ...forWorlds(w => w !== 'moon', 'Only on the Moon'), moon: false },
     store: { base: { stone: 3000, iron: 6000, uranium: 300, helium: 300 } },
     pictures: { base: { card: 'dock', far: 'dock' } }, size: 4,
     find: {
@@ -347,9 +350,9 @@ const ITEMS = {
   },
 };
 // The worlds that wear the Moon's pictures in their own dust (`dusty` in a world's look): moonRig is ariesRig on Aries. (Made by
-// tools/world_sprites.py. The great glass city before the last is the same everywhere.)
+// tools/world_sprites.py. The glass city before the last is the same everywhere, and a small moon has no great city.)
 for (const w in WORLDS) if (WORLDS[w].look.dusty) for (const item of Object.values(ITEMS)) {
-  const P = item.pictures, own = n => (n === 'moonSettle4' ? n : n.replace(/^moon/, w));
+  const P = item.pictures, own = n => (n === 'moonSettle4' || n.endsWith('5') && !WORLDS[w].topCity ? n : n.replace(/^moon/, w));
   if (!P.moon || item.vehicle || forWorld(item.cantBuild, w)) continue;
   P[w] = Object.fromEntries(Object.entries(P.moon).map(([place, n]) => [place, Array.isArray(n) ? n.map(own) : own(n)]));
 }

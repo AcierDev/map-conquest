@@ -200,6 +200,41 @@ window.CATALOG = {
      "file": "prototype/sprites/vulcanSettle5.png",
      "size": 64,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena: build menu",
+     "name": "athenaSettlement",
+     "file": "prototype/sprites/athenaSettlement.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena Village",
+     "name": "athenaSettle1",
+     "file": "prototype/sprites/athenaSettle1.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena Town",
+     "name": "athenaSettle2",
+     "file": "prototype/sprites/athenaSettle2.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena City",
+     "name": "athenaSettle3",
+     "file": "prototype/sprites/athenaSettle3.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena Metropolis and up",
+     "name": "moonSettle4",
+     "file": "prototype/sprites/moonSettle4.png",
+     "size": 32,
+     "madeBy": "tools/moon_town_sprites.py"
     }
    ],
    "angles": [],
@@ -478,6 +513,34 @@ window.CATALOG = {
      "file": "prototype/sprites/vulcanRuin5.png",
      "size": 64,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena Village",
+     "name": "athenaRuin1",
+     "file": "prototype/sprites/athenaRuin1.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena Town",
+     "name": "athenaRuin2",
+     "file": "prototype/sprites/athenaRuin2.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena City",
+     "name": "athenaRuin3",
+     "file": "prototype/sprites/athenaRuin3.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena Metropolis and up",
+     "name": "athenaRuin4",
+     "file": "prototype/sprites/athenaRuin4.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -553,6 +616,13 @@ window.CATALOG = {
      "label": "Vulcan: everywhere",
      "name": "vulcanRig",
      "file": "prototype/sprites/vulcanRig.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena: everywhere",
+     "name": "athenaRig",
+     "file": "prototype/sprites/athenaRig.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -717,7 +787,7 @@ window.CATALOG = {
    "id": "drill",
    "name": "Ice drill",
    "group": "Mining",
-   "about": "Only on polar ice, or the ice of the Moon or Aries (Vulcan has none). Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.",
+   "about": "Only on polar ice, or the ice of another world (the Moon, Aries and Athena have it). Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.",
    "facts": [
     [
      "Unlocks at",
@@ -763,6 +833,13 @@ window.CATALOG = {
      "label": "Aries: build menu",
      "name": "ariesDrill",
      "file": "prototype/sprites/ariesDrill.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena: build menu",
+     "name": "athenaDrill",
+     "file": "prototype/sprites/athenaDrill.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -854,6 +931,10 @@ window.CATALOG = {
     {
      "key": "WORLDS.vulcan.ores.helium",
      "value": "{ count: 39, size: [5, 9], apart: 39, on: { Obsidian plains: 1, Ash wastes: 1, Sulfur flats: 1, Metal ridges: 1, Volcano: 1 } }"
+    },
+    {
+     "key": "WORLDS.athena.ores.helium",
+     "value": "{ count: 12, size: [5, 9], apart: 39, on: { Ice sheet: 1, Cracked ridges: 1 } }"
     }
    ],
    "table": null,
@@ -968,6 +1049,13 @@ window.CATALOG = {
      "file": "prototype/sprites/vulcanSolar.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena: build menu",
+     "name": "athenaSolar",
+     "file": "prototype/sprites/athenaSolar.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1030,6 +1118,13 @@ window.CATALOG = {
      "label": "Vulcan: build menu",
      "name": "vulcanNuclear",
      "file": "prototype/sprites/vulcanNuclear.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena: build menu",
+     "name": "athenaNuclear",
+     "file": "prototype/sprites/athenaNuclear.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -1120,6 +1215,13 @@ window.CATALOG = {
      "label": "Vulcan: build menu",
      "name": "vulcanFusion",
      "file": "prototype/sprites/vulcanFusion.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena: build menu",
+     "name": "athenaFusion",
+     "file": "prototype/sprites/athenaFusion.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -1237,6 +1339,20 @@ window.CATALOG = {
      "label": "Vulcan: on the map",
      "name": "vulcanStationHouse",
      "file": "prototype/sprites/vulcanStationHouse.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena: build menu",
+     "name": "athenaStation",
+     "file": "prototype/sprites/athenaStation.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena: on the map",
+     "name": "athenaStationHouse",
+     "file": "prototype/sprites/athenaStationHouse.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -1539,6 +1655,13 @@ window.CATALOG = {
      "file": "prototype/sprites/vulcanMortar.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena: build menu",
+     "name": "athenaMortar",
+     "file": "prototype/sprites/athenaMortar.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1623,6 +1746,13 @@ window.CATALOG = {
      "label": "Vulcan: build menu",
      "name": "vulcanTurret",
      "file": "prototype/sprites/vulcanTurret.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena: build menu",
+     "name": "athenaTurret",
+     "file": "prototype/sprites/athenaTurret.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -1740,6 +1870,13 @@ window.CATALOG = {
      "file": "prototype/sprites/vulcanAirdef.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena: build menu",
+     "name": "athenaAirdef",
+     "file": "prototype/sprites/athenaAirdef.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1836,6 +1973,13 @@ window.CATALOG = {
      "file": "prototype/sprites/vulcanSilo.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena: build menu",
+     "name": "athenaSilo",
+     "file": "prototype/sprites/athenaSilo.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1925,6 +2069,11 @@ window.CATALOG = {
      "label": "Vulcan: build menu",
      "name": "vulcanNuke",
      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-15 -15 30 30\" width=\"64\" height=\"64\"><rect x=\"-11\" y=\"-10\" width=\"26\" height=\"25\" fill=\"#000\" opacity=\"0.25\"/>\n    <rect x=\"-13\" y=\"-13\" width=\"26\" height=\"26\" rx=\"2\" fill=\"#72627f\" stroke=\"#2e2636\" stroke-width=\"1\"/>\n    <rect x=\"-11.5\" y=\"-11.5\" width=\"23\" height=\"23\" rx=\"1.5\" fill=\"none\" stroke=\"#f2c14e\" stroke-width=\"2\" stroke-dasharray=\"3 2.5\"/>\n    <circle r=\"8.6\" fill=\"#1d2126\" stroke=\"#0e1013\" stroke-width=\"1.2\"/>\n    <circle r=\"6.6\" fill=\"#f2c14e\"/><circle r=\"1.4\" fill=\"#1d2126\"/>\n    <path d=\"M0 -1.8 L-2.9 -6.2 A6.6 6.6 0 0 1 2.9 -6.2 Z M1.6 0.9 L6.6 0.6 A6.6 6.6 0 0 1 3.7 5.6 Z M-1.6 0.9 L-3.7 5.6 A6.6 6.6 0 0 1 -6.6 0.6 Z\" fill=\"#1d2126\"/></svg>"
+    },
+    {
+     "label": "Athena: build menu",
+     "name": "athenaNuke",
+     "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-15 -15 30 30\" width=\"64\" height=\"64\"><rect x=\"-11\" y=\"-10\" width=\"26\" height=\"25\" fill=\"#000\" opacity=\"0.25\"/>\n    <rect x=\"-13\" y=\"-13\" width=\"26\" height=\"26\" rx=\"2\" fill=\"#5f9aa6\" stroke=\"#274a54\" stroke-width=\"1\"/>\n    <rect x=\"-11.5\" y=\"-11.5\" width=\"23\" height=\"23\" rx=\"1.5\" fill=\"none\" stroke=\"#f2c14e\" stroke-width=\"2\" stroke-dasharray=\"3 2.5\"/>\n    <circle r=\"8.6\" fill=\"#1d2126\" stroke=\"#0e1013\" stroke-width=\"1.2\"/>\n    <circle r=\"6.6\" fill=\"#f2c14e\"/><circle r=\"1.4\" fill=\"#1d2126\"/>\n    <path d=\"M0 -1.8 L-2.9 -6.2 A6.6 6.6 0 0 1 2.9 -6.2 Z M1.6 0.9 L6.6 0.6 A6.6 6.6 0 0 1 3.7 5.6 Z M-1.6 0.9 L-3.7 5.6 A6.6 6.6 0 0 1 -6.6 0.6 Z\" fill=\"#1d2126\"/></svg>"
     }
    ],
    "angles": [],
@@ -1981,6 +2130,10 @@ window.CATALOG = {
     ],
     [
      "On Vulcan",
+     "can't be built: only on the Moon"
+    ],
+    [
+     "On Athena",
      "can't be built: only on the Moon"
     ],
     [
@@ -2632,6 +2785,48 @@ window.CATALOG = {
      "label": "Ruined Vulcan home",
      "name": "vulcanRuinHouse",
      "file": "prototype/sprites/vulcanRuinHouse.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena home 1",
+     "name": "athenaHouse",
+     "file": "prototype/sprites/athenaHouse.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena home 2",
+     "name": "athenaHouseB",
+     "file": "prototype/sprites/athenaHouseB.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena home 3",
+     "name": "athenaHouseC",
+     "file": "prototype/sprites/athenaHouseC.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena townhouse 1",
+     "name": "athenaHouse2",
+     "file": "prototype/sprites/athenaHouse2.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Athena townhouse 2",
+     "name": "athenaHouse2B",
+     "file": "prototype/sprites/athenaHouse2B.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Ruined Athena home",
+     "name": "athenaRuinHouse",
+     "file": "prototype/sprites/athenaRuinHouse.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }

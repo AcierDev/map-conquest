@@ -218,4 +218,41 @@ const WORLDS = {
       ore: { iron: [[176, 92, 62], [140, 66, 46]] },     // rusty, to show up on black glass
     },
   },
+
+  // ---------- Athena, the ice moon of Zeus ----------
+  // The filling station among Zeus's moons: ice in wide patches, so rocket fuel for all three. Iron and stone lie only along the
+  // brown cracks in the ice, there is no uranium, and the sun is faint: it starts on uranium brought from elsewhere.
+  athena: {
+    num: 6, name: 'Athena', icon: '🦉',
+    copies: 'moon',
+    grid: { x: 117, y: 1004, size: 246 },
+    sky: { radius: 120, around: 'zeus', orbit: 3.4, period: 120, spin: 'locked', start: [42, 7] },
+    needs: { landedOn: 'vulcan', people: 10000 },
+    ground: {
+      make: 'athena', seed: 1810, sea: false,
+      names: ['Ice sheet', 'Cracked ridges'],
+    },
+    ores: {
+      helium: { count: 12, size: [5, 9], apart: 39, on: { 'Ice sheet': 1, 'Cracked ridges': 1 } },   // (first, or the ice leaves it no room)
+      iron: { per: 1550, size: [8, 16], on: { 'Cracked ridges': 1 } },
+      stone: { per: 1450, size: [8, 16], on: { 'Cracked ridges': 1 } },
+      ice: { per: 610, size: [40, 160], on: { 'Ice sheet': 1 } },
+    },
+    power: { sun: 0.1 },
+    supplies: { trip: 300 },
+    cities: {
+      levels: ['Landing', 'Outpost', 'Base', 'Dome City', 'Arcology', 'Athena Metropolis'],
+      names: ['Pallas', 'Aegis', 'Parthenon', 'Acropolis', 'Nike', 'Attica', 'Metis', 'Promachos', 'Agora', 'Arachne', 'Ilion',
+        'Minerva', 'Polias', 'Olive', 'Owl', 'Erechtheus', 'Cecrops', 'Triton Spring', 'Areopagus', 'Hymettus', 'Sounion'],
+      titles: [['Camp {}'], ['{} Base'], ['{} Station', '{} Outpost'], ['{} City', 'the {} Domes'], ['the {} Ice Authority', 'Greater {}']],
+    },
+    flight: { cruise: 150 },                             // it pulls like the Moon
+    look: {
+      card: '#b9a98f',                                   // brown-stained ice
+      text: '#efe8dc', dot: '#e4dccd', glow: [230, 225, 215], orbit: [230, 225, 215],
+      sleepers: '#8fa3ad', dust: [200, 230], dustTint: [0.96, 1, 1.04],
+      dusty: { house: ['#a9dce0', '#5c98a4', '#6fadb8'], plate: ['#5f9aa6', '#274a54'] },   // (blue ice, to show up on the white)
+      houses: 'athena',
+    },
+  },
 };

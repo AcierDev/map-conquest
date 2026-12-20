@@ -1,6 +1,6 @@
-"""The pictures of Aries and Vulcan: the Moon's own, with the grey Moon dust turned to rust or to purple basalt. Nothing is drawn
-here, so run it again after changing a Moon picture. Which ones the game uses there: the `aries` and `vulcan` pictures in
-prototype/items.js.
+"""The pictures of the worlds beyond the Moon: the Moon's own, with the grey Moon dust turned to each world's colour (rust, purple
+basalt, blue ice). Nothing is drawn here, so run it again after changing a Moon picture. The game uses them on worlds whose sheet
+has `dusty` in its look (prototype/world-sheets.js).
 
     python tools/world_sprites.py                # every one: moonRig.png -> ariesRig.png, vulcanRig.png ...
     python tools/world_sprites.py vulcan         # one world's
@@ -28,6 +28,10 @@ def basalt(light):
     return round(light * 0.70 + 22), round(light * 0.60 + 10), round(light * 0.78 + 24)
 
 
+def ice(light):
+    return round(light * 0.62 + 10), min(255, round(light * 0.84 + 34)), min(255, round(light * 0.84 + 46))
+
+
 def amber(r, g, b):
     return b, round(g * 0.9), r
 
@@ -39,6 +43,7 @@ def crimson(r, g, b):
 WORLDS = {  # its dust, the glass of its great city, and the Moon pictures it has no use for
     'aries': (rust, amber, []),
     'vulcan': (basalt, crimson, ['Drill']),
+    'athena': (ice, None, ['Settle5', 'Ruin5']),   # (a small moon has no great city)
 }
 
 

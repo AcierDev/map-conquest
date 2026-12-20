@@ -12,4 +12,8 @@
  "vulcanAirdef", "vulcanFusion", "vulcanHouse", "vulcanHouse2", "vulcanHouse2B", "vulcanHouseB", "vulcanHouseC", "vulcanMortar",
  "vulcanNuclear", "vulcanRig", "vulcanRuin1", "vulcanRuin2", "vulcanRuin3", "vulcanRuin4", "vulcanRuin5", "vulcanRuinHouse", "vulcanSettle1",
  "vulcanSettle2", "vulcanSettle3", "vulcanSettle5", "vulcanSettlement", "vulcanSilo", "vulcanSolar", "vulcanStation", "vulcanStationHouse",
- "vulcanTurret"]
+ "vulcanTurret",
+ "athenaAirdef", "athenaDrill", "athenaFusion", "athenaHouse", "athenaHouse2", "athenaHouse2B", "athenaHouseB",
+ "athenaHouseC", "athenaMortar", "athenaNuclear", "athenaRig", "athenaRuin1", "athenaRuin2", "athenaRuin3", "athenaRuin4",
+ "athenaRuinHouse", "athenaSettle1", "athenaSettle2", "athenaSettle3", "athenaSettlement", "athenaSilo", "athenaSolar",
+ "athenaStation", "athenaStationHouse", "athenaTurret"]

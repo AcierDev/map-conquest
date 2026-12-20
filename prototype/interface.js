@@ -1039,11 +1039,12 @@ const MSG_CATS = {
 };
 const MUTE_KEY = 'mc-msg-mute';
 const msgMute = (() => { try { return new Set(JSON.parse(localStorage.getItem(MUTE_KEY)) || []); } catch (e) { return new Set(); } })();
+const SPACE_WORDS = new RegExp(`rocket|station|warship|orbit|expedition|shuttle|space|${AWAY.map(w => w.name.toLowerCase()).join('|')}`);
 function msgCat(msg) {
   const m = msg.toLowerCase();
   if (/truce|at war|declared war|massing troops/.test(m)) return 'war';
   if (/nuclear|fusion|nuke|bomb|missile|laser|meltdown|blast/.test(m)) return 'weapons';
-  if (/rocket|station|warship|moon|aries|vulcan|orbit|expedition|shuttle|space/.test(m)) return 'space';
+  if (SPACE_WORDS.test(m)) return 'space';
   if (/attack|raid|pushing into|fallen|destroyed|ruins|wiped out|eliminated|defenders|took a |lost its|gone/.test(m)) return 'attack';
   if (/joined the world|left the world|welcome|is back/.test(m)) return 'players';
   if (/order|goods|supply|shipping|shipped|rail|on its way|lane/.test(m)) return 'trade';

@@ -317,6 +317,7 @@ async function tour() {
 // there. Each such world is a part of its own, beside the tour, so that the check takes no longer. `landed`: where they must have
 // landed on first; `not`: what can't be built there; `city`: what its city becomes in the end.
 const aries = () => farTrip('aries', { landed: ['moon'], not: ['dock', 'burner', 'cabin', 'camp', 'port'], city: 'Ariopolis' });
+const athena = () => farTrip('athena', { landed: ['moon', 'aries', 'vulcan'], not: ['dock', 'burner', 'cabin', 'camp', 'port'], city: 'Athena Metropolis' });
 const vulcan = () => farTrip('vulcan', { landed: ['moon', 'aries'], not: ['dock', 'burner', 'cabin', 'camp', 'port', 'drill'], city: 'Vulcanopolis' });
 async function farTrip(key, { landed, not, city }) {
   const { R, H, G, order, put, until, same, stock, each, fly } = await begin();
@@ -334,6 +335,7 @@ async function farTrip(key, { landed, not, city }) {
   same('halfway to ' + there);
   const { points: midway } = await saveAndLoad(H);                // (saved and loaded out there, and the rest of the way flown)
   R.points.push(...midway);
+  each(() => { for (const f of game.flights) if (f.trip && f.trip.dur > 100) f.trip.t0 = game.time + 45 - f.trip.dur; });   // (a long way: skip most of what is left)
   await until('in orbit round ' + there, (a, b) => [a, b].every(n => game.flights.find(f => f.n === n).hold), [out.host, out.guest], 60);
   // the host goes where the game suggests; the guest to the helium-3 farthest from there
   const first = H.call(n => { const f = game.flights.find(f => f.n === n); return firstSpot(f, holdWorld(f)); }, out.host);
@@ -385,7 +387,7 @@ async function farTrip(key, { landed, not, city }) {
     up = H.call(k => game.flights.find(f => f.player === 0 && f.over === k && !f.done).n, far.num);
   } else {                                         // (no rocket is built there: one that came from home, with the fuel it has left)
     if (H.call(i => !!buildingAt(i).rocket, farPad)) throw new Error(`A pad on ${there} builds a rocket, though no fuel can be made there`);
-    await onLava();
+    if (H.call(k => !!WORLD[k].sheet.ground.lava, key)) await onLava();
     up = await arriveIn(H, H.run('CR().leave') + 10);
     const [x, y] = H.call(k => { const c = myCountries(ME).find(c => countryWorld(c).key === k); return [c.lx + 2, c.ly + 2]; }, key);
     await order(H, 'go down to your own colony', { t: 'descend', id: up, x, y }, n => !!game.flights.find(f => f.n === n).trip, [up]);
@@ -423,4 +425,4 @@ async function farTrip(key, { landed, not, city }) {
     await until('a rocket lost in the lava', n => !game.flights.some(f => f.n === n && !f.done), [n], 20);
   }
 }
-module.exports = { tour, aries, vulcan };
+module.exports = { tour, aries, vulcan, athena };
