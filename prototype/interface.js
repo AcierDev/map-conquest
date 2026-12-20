@@ -457,7 +457,7 @@ function cardBuilding(b, ui) {
       if (isMine(b.i)) shuttleButtons(b, button);
       for (const L of game.links.filter(L => L.kind === 'rocket' && (L.a === b.i || L.b === b.i))) {   // its shuttle to a colony
         const other = countryAt(L.a === b.i ? L.b : L.a), here = L.a === b.i ? 0 : 1, toHere = (L.dir > 0 ? 1 : 0) === here;
-        row(`Shuttle to ${other ? other.short : '?'}`, L.wait && L.t <= 0 ? (here === 0 ? (b.paused ? 'waiting here: this pad is paused' : !ferrying(b) ? 'waiting here: this pad launches rockets' : 'waiting here for fuel') : 'waiting for fuel at home') : `${toHere ? 'here in' : 'there in'} ${secs(Math.abs((toHere ? here : 1 - here) - L.t) / linkSpeed(L))}`);
+        row(`Shuttle to ${other ? other.short : '?'}`, L.wait && L.t <= 0 ? (here === 0 ? (b.paused ? 'waiting here: this pad is paused' : !ferrying(b) ? 'waiting here: this pad launches rockets' : 'waiting here for fuel') : 'waiting for fuel there') : `${toHere ? 'here in' : 'there in'} ${secs(Math.abs((toHere ? here : 1 - here) - L.t) / linkSpeed(L))}`);
       }
       break;
     }
