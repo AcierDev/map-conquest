@@ -193,11 +193,6 @@ const CFG = {
   // `ironReserve` (kept back so your mortars keep firing). Then the ice drills on the pad's pipe network pump fuel into its
   // `tank`: drill.fuel a second each on full power, shared by the network's pads filling at once. Fuel is never a country
   // stock: it's only ever in a rocket. With no rocket to fill on its network, a drill waits.
-  // Space stations: a rocket in orbit can become one (Enter). It houses `cap` people per level and stores goods.
-  // The pad that launched it then keeps it supplied: each rocket it builds and fuels flies up by itself (a `trip`
-  // of so many seconds) with up to `people` settlers and `each` of wood, stone and iron, from what home can spare.
-  // Expanding a station costs `expand` from its own stock and adds `cap` more room.
-  station: { cap: 20, people: 10, each: 25, keep: 50, trip: 15, expand: { stone: 60, iron: 60 } },
   rocket: { iron: 100, ironReserve: 20, tank: 400,
     shuttleTrip: 75,   // seconds a supply shuttle takes between two linked pads (it flies itself, there and back)
     // Flight, in tiles and seconds. Gravity pulls toward the middle of the disk: mu / r^2 beyond the rim, and weaker
@@ -260,9 +255,9 @@ const CFG = {
       // live, troops in it lose that share of their people, the land keeps its owner and only browns for a while;
       // under `min`, nothing (a faint red wash where the beam lands).
       // It aims anywhere: aimed out into space it runs on up to `max` tiles. On its way it hits the first craft that
-      // isn't yours or a truce partner's: a rocket loses `rocket` of itself a second (x strength), a space station
-      // `station`; or the first world it meets (the Moon's ground burns like Earth's; other worlds just glow).
-      beam: { focus: 300, R: 4, spread: 0.012, ground: 2000, ship: 0.25, rocket: 1, station: 0.1, min: 0.12, strong: 0.6, max: 6000 } },
+      // isn't yours or a truce partner's: a rocket loses `rocket` of itself a second (x strength);
+      // or the first world it meets (the Moon's ground burns like Earth's; other worlds just glow).
+      beam: { focus: 300, R: 4, spread: 0.012, ground: 2000, ship: 0.25, rocket: 1, min: 0.12, strong: 0.6, max: 6000 } },
     blastR: 90 },   // a fusion blast: a warship's reactor (or a fusion plant hit by a missile or a nuke) going off. A nuke's is 16.
   power: { burnerWood: 0.25, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 },   // uranium a nuclear plant burns a second at full output
   // AI nations. Their land costs the same to claim as anyone's; their cities defend the land in their zones (CFG.settlement).
@@ -314,7 +309,7 @@ const CFG = {
   // rim (its launch window) out into space. Over the map it climbs at `climb` tiles a second; past the rim its engine
   // burns at `accel` until it's going `cruise`, then it coasts in a straight line, forever (gone after `life` seconds).
   // `burnForever`: the engine never stops; it keeps speeding up, to `maxSpeed`. It hits what it meets: the Moon
-  // (a Moon tile you aim at, it flies to where that spot will be), stations, rockets, warships, other worlds.
+  // (a Moon tile you aim at, it flies to where that spot will be), rockets, warships, other worlds.
   // `reach`: how close it has to pass to something flying to hit it.
   spaceShot: { climb: 30, accel: 30, cruise: 90, burnForever: false, maxSpeed: 300, life: 1200, reach: { missile: 4, nuke: 9 } },
   weapons: {
@@ -1029,8 +1024,6 @@ const game = {
   driving: null,                   // the expedition you're steering right now
   selection: [],   // tiles of selected buildings (box-select with left-drag)
   flights: [],     // rockets in the air or in orbit
-  orbitals: [],    // space stations: { orbital, n, x, y, vx, vy, home, pad, people, level, res, runs, a }
-  supplyRuns: [],  // supply rockets on their way up: { st, t, T, fx, fy, cargo }
   flying: null,    // the rocket you're flying right now
 };
 // A set of tiles that also files each one under its 32x32 block, so a push finds the border tiles near its target
@@ -1897,7 +1890,7 @@ const nationAt = i => (aiOf[i] ? game.nations[aiOf[i] - 1] : null);
 // ---------- elimination: an empire with no settlement left anywhere is out of the game ----------
 // Checked every step, inside the shared sim, so every screen drops the same empire at the same moment (and a world
 // saved with a dead empire's land still lying about cleans itself up on its first step). Settlements of every size
-// count, on the disk, on other worlds and on the Moon; space stations, vehicles and rockets don't keep an empire alive.
+// count, on the disk, on other worlds and on the Moon; vehicles and rockets don't keep an empire alive.
 // People live in settlements, so:
 // - an AI nation with no city, or no people left (and no soldiers out to come home), is wiped out: land, buildings,
 //   raids, name and all;
@@ -2038,8 +2031,8 @@ function releaseCutLand(dt) {
   return freed.length;
 }
 // An eliminated empire's land goes back to being free land, and everything on it is gone: its buildings, its
-// rail lines and sea lanes, its vehicles on the road and at sea, its soldiers on the march, its rockets and its
-// space stations. (Shots already in the air still land.) Its truces end by themselves (see stepTruces).
+// rail lines and sea lanes, its vehicles on the road and at sea, its soldiers on the march and its rockets.
+// (Shots already in the air still land.) Its truces end by themselves (see stepTruces).
 function eliminate(n, p, quiet = false) {
   const mine = n ? i => aiOf[i] === n.id + 1 : i => owner[i] === p + 1;
   const tiles = [];
@@ -2060,8 +2053,6 @@ function eliminate(n, p, quiet = false) {
     for (const e of game.expeditions) if ((e.player ?? 0) === p) { e.done = true; if (game.driving === e) game.driving = null; }
     for (const w of game.pushes) if (theirs(w.country)) { w.budget = 0; w.done = true; }
     for (const f of game.flights) if ((f.player ?? 0) === p) { f.done = true; if (game.flying === f) game.flying = null; }
-    game.orbitals = game.orbitals.filter(st => stationPlayer(st) !== p);
-    game.supplyRuns = game.supplyRuns.filter(r => stationByN(r.st));
     game.routes = game.routes.filter(r => !theirs(r.colony));
     game.selection = p === ME ? [] : game.selection;
   }
@@ -2146,7 +2137,6 @@ function playerLose(i, toNation = false) {
 function cutLines(i) {
   game.links = game.links.filter(L => L.a !== i && L.b !== i);
   game.routes = game.routes.filter(r => r.home !== i);
-  if (building[i] === BLD_CODE.pad) buildingAt(i).supply = null;
 }
 // a nation takes one of your tiles: the land, and anything built on it, is now theirs
 function aiTake(n, i) {
@@ -2936,10 +2926,9 @@ const rocketState = b => !b.rocket ? 'none' : b.rocket.iron < CFG.rocket.iron ? 
 function stepRockets(c, dt) {
   const R = CFG.rocket;
   let ironUse = 0;
-  const ready = b => floatText(b.i % W + 0.5, ((b.i / W) | 0) - 1.5, b.supply || ferrying(b) ? 'Supply rocket ready' : 'Rocket ready', '#f2c14e', false, c.player);
+  const ready = b => floatText(b.i % W + 0.5, ((b.i / W) | 0) - 1.5, ferrying(b) ? 'Supply rocket ready' : 'Rocket ready', '#f2c14e', false, c.player);
   for (const b of c.pw.padList) {
     b.useIron = 0; b.useFuel = 0;                  // what it's taking right now, for its card
-    if (b.supply && !canSupplyStation(stationByN(b.supply), c)) b.supply = null;   // a captured pad, or a station that's gone
     if (b.paused) continue;
     if (!b.rocket) {                               // no rocket: build one at once, as soon as the country can pay for it
       if (c.res.iron - R.iron < R.ironReserve) continue;
@@ -2967,11 +2956,6 @@ function stepRockets(c, dt) {
       want = still;
     }
     net.flow = dt > 0 ? (pump - left) / dt : 0;     // fuel moving in this network's pipes right now (its drills pound)
-  }
-  for (const b of c.pw.padList) {
-    if (!b.paused && b.supply && b.rocket && b.rocket.fuel >= R.tank - 1e-6) {   // supplying a station: up it goes, by itself
-      launchSupply(b, c, stationByN(b.supply));
-    }
   }
   c.rocketIron = ironUse;                         // (paid in one go, so it isn't a rate for the top bar)
 }
@@ -3327,8 +3311,8 @@ const lasFrame = (x, y, m) => m ? 'm' : onEarthDisk(x, y) ? 'e' : 's';
 const onMoonTile = (x, y) => inb(Math.floor(x), Math.floor(y)) && onMoon(idx(Math.floor(x), Math.floor(y)));
 // Where warship f's beam, aimed at (x, y) (the Moon's grid if m), ends: the first craft in its way that isn't yours or a
 // truce partner's; else the ground it's aimed at (your world's or the Moon's, hit from above); else the first world it
-// runs into; else nothing, `max` tiles out. { kind: 'craft' | 'station' | 'earth' | 'moon' | 'body' | 'space', x, y (where,
-// in space), gx, gy (the tile, for ground), d (how far the beam went), g / st / name }. Sim: the same on every screen.
+// runs into; else nothing, `max` tiles out. { kind: 'craft' | 'earth' | 'moon' | 'body' | 'space', x, y (where,
+// in space), gx, gy (the tile, for ground), d (how far the beam went), g / name }. Sim: the same on every screen.
 function laserTrace(f, x, y, m) {
   const B = LZ().beam, sx = f.x, sy = f.y;
   let px = x, py = y, ground = m ? 'moon' : onEarthDisk(x, y) ? 'earth' : null;
@@ -3338,7 +3322,6 @@ function laserTrace(f, x, y, m) {
   const near = (cx, cy, r, hit) => { const u = segEnter(sx, sy, dx, dy, len, cx, cy, r); if (u != null && (!best || u < best.u)) best = { u, ...hit }; };
   const a = f.player ?? 0, spare = q => q === a || inTruce('p' + a, 'p' + q);
   for (const g of game.flights) if (g !== f && !g.done && !g.landed && !spare(g.player ?? 0)) near(g.x, g.y, g.ship ? 4 : 2, { kind: 'craft', g });
-  for (const st of game.orbitals) if (!spare(stationPlayer(st))) near(st.x, st.y, 4, { kind: 'station', st });
   // the worlds in the way (not the one it's aimed down at, nor the one it's flying over)
   if (ground !== 'earth' && f.over !== FLY_HOME) near(DISK.cx, DISK.cy, DISK.R - 1, { kind: 'earth' });
   const M = moonFrame();
@@ -3452,8 +3435,8 @@ function stepLasers(dt) {
       }
       const T = laserTrace(f, B.x, B.y, B.m), I = beamI(T.d);
       if (T.kind !== B.hk) B.lb = null;
-      B.hk = T.kind; B.hx = T.x; B.hy = T.y; B.hd = T.d; B.hgx = T.gx; B.hgy = T.gy; B.hn = T.g ? T.g.n : T.st ? T.st.n : null;
-      if (T.kind === 'craft' || T.kind === 'station') laserHurt(f, T.g || T.st, T.d, dt, fn => (dead || (dead = [])).push(fn));
+      B.hk = T.kind; B.hx = T.x; B.hy = T.y; B.hd = T.d; B.hgx = T.gx; B.hgy = T.gy; B.hn = T.g ? T.g.n : null;
+      if (T.kind === 'craft') laserHurt(f, T.g, T.d, dt, fn => (dead || (dead = [])).push(fn));
       else if ((T.kind === 'earth' || T.kind === 'moon') && (!B.lb || Math.hypot(T.gx - B.lb[0], T.gy - B.lb[1]) >= L.step || game.time - B.lt >= L.every)) {
         // what this burn does: the beam's strength where it lands, over the time since the last one (half a second at most)
         if (I >= L.beam.min) laserBurn(f, T.gx, T.gy, Math.round(beamR(T.d) * 10) / 10, I >= L.beam.strong ? Infinity : L.beam.ground * I * Math.min(L.every, game.time - B.lt), I);
@@ -3472,31 +3455,11 @@ function stepLasers(dt) {
   const Z = game.lz;
   if (Z && (game.time - Z.at >= L.flush || !game.flights.some(f => f.ship && f.las && f.las.on))) flushLaser();
 }
-// Warship f's beam on a craft d tiles off, for dt seconds: another warship's hull, a rocket, a space station (g.orbital).
+// Warship f's beam on a craft d tiles off, for dt seconds: another warship's hull or a rocket.
 // Each burns down by its share a second (CFG.warship.laser.beam) times the beam's strength there; at nothing left it's
 // gone (queued with `after`, past the loop over the flights). Returns true once it's done for.
 function laserHurt(f, g, d, dt, after) {
   const B = LZ().beam, I = beamI(d), by = `${playerName(f.player ?? 0)}'s Warship ${f.sn}`;
-  if (g.orbital) {
-    if (!game.orbitals.includes(g)) return true;
-    g.lzHp = Math.max(0, (g.lzHp ?? 1) - B.station * I * dt);
-    const who = stationPlayer(g);
-    if (g.lzHp > 0) {
-      if (game.time - (g.burnMsg ?? -9) > 4) { g.burnMsg = game.time; tell(who, `Space Station ${g.n} is under laser fire from ${by}: ${Math.round(g.lzHp * 100)}% left.`, { alert: true }); }
-      return false;
-    }
-    after(() => {
-      if (!game.orbitals.includes(g)) return;
-      game.orbitals = game.orbitals.filter(o => o !== g);
-      for (const b of game.buildings) if (b.type === 'pad' && b.supply === g.n) delete b.supply;
-      if (inspected === g) inspect(null);
-      game.blasts.push({ x: g.x, y: g.y, t: 0, R: 7, life: 1.4, big: true, air: true, seed: (g.x * 31 + g.y * 17) | 0 });
-      floatSpace(g.x, g.y - 6, `STATION ${g.n} DESTROYED`, '#ff7a6b');
-      tell(f.player ?? 0, `Your laser destroyed Space Station ${g.n}.`);
-      if (who !== (f.player ?? 0)) tell(who, `Space Station ${g.n} was destroyed by ${by}'s laser${g.people ? `, with ${fmtNum(g.people)} people on board` : ''}.`, { alert: true });
-    });
-    return true;
-  }
   if (g.done) return true;
   if (g.ship) {
     g.hp = Math.max(0, (g.hp ?? 1) - B.ship * I * dt);
@@ -3828,7 +3791,7 @@ function shotInSpace(m) {
 // ---------- shots out of the world, into space ----------
 // A silo whose range ring crosses the rim of your world can fire out of it, but only through its launch window: the
 // stretch of rim inside that ring. The shot climbs over the map in a straight line to the rim, burns out there, then
-// coasts on along that same line forever (CFG.spaceShot), hitting whatever it meets: the Moon, a station, a rocket,
+// coasts on along that same line forever (CFG.spaceShot), hitting whatever it meets: the Moon, a rocket,
 // a warship, another world. Aimed at a spot on the Moon, it flies to where that spot will be when it gets there.
 // All of this is the sim (every screen steps the same shots the same way); the drawing is drawSpaceShots.
 const SSC = () => CFG.spaceShot;
@@ -3968,7 +3931,6 @@ function spaceHit(m, ax, ay, len, dt = 0) {
       if (k != null && (!best || k * len < best.u)) best = { u: k * len, fn: (x, y) => shotHitsFlight(m, f, x, y) };
     } else near(f.x, f.y, reach + 1, (x, y) => shotHitsFlight(m, f, x, y));
   }
-  for (const st of game.orbitals) if (!spare(stationPlayer(st))) near(st.x, st.y, reach + 2, (x, y) => shotHitsStation(m, st, x, y));
   if (!m.goal) { const M = moonAt(game.time); near(M.x, M.y, MOON.r, (x, y) => shotHitsMoon(m, x, y, M)); }
   for (const b of Object.values(BODY)) { const [bx, by] = genericPos(b); near(bx, by, b.r, (x, y) => shotHitsBody(m, x, y, b.name)); }
   { const [vx, vy] = vulcanPos(); near(vx, vy, VULCAN.r, (x, y) => shotHitsBody(m, x, y, 'Vulcan')); }
@@ -3995,18 +3957,6 @@ function shotHitsFlight(m, f, x, y) {
   floatSpace(x, y - 5, 'ROCKET DESTROYED', '#ff7a6b');
   tell(m.player, `Your ${ssWord(m)} hit ${vName(f).toLowerCase()} out in space: it's destroyed.`);
   if (who !== m.player) tell(who, `${vName(f)} was destroyed by ${playerName(m.player)}'s ${ssWord(m)} out in space.`, { alert: true });
-}
-function shotHitsStation(m, st, x, y) {
-  m.done = true;
-  spaceBurst(m, x, y, m.w === 'nuke' ? 12 : 6);
-  if (m.w === 'nuke') nukeShips(m, x, y);
-  game.orbitals = game.orbitals.filter(o => o !== st);
-  for (const b of game.buildings) if (b.type === 'pad' && b.supply === st.n) delete b.supply;
-  if (inspected === st) inspect(null);
-  floatSpace(x, y - 6, `STATION ${st.n} DESTROYED`, '#ff7a6b');
-  const who = stationPlayer(st);
-  tell(m.player, `Your ${ssWord(m)} destroyed Space Station ${st.n}.`);
-  if (who !== m.player) tell(who, `Space Station ${st.n} was destroyed by ${playerName(m.player)}'s ${ssWord(m)}${st.people ? `, with ${fmtNum(st.people)} people on board` : ''}.`, { alert: true });
 }
 // it flew into the Moon (not aimed at it): it comes down on the tile where it went in, a little inside the edge
 function shotHitsMoon(m, x, y, M) {
@@ -4038,7 +3988,7 @@ function toggleLaser() {
   laserView = 'earth';
   frameLaser(f);
   if (TOUCH) laserAt = laserHome(f);                // touch: a target to drag, starting on the ground under the ship
-  toast(say('Laser: point anywhere and hold the left mouse button to fire (the ground, the Moon, rockets, stations, out into space) · sweep to cut a trench · point at another warship to lock on and burn its hull · it\'s strongest 300 tiles off · the view holds on Earth (V: ride with the ship) · L to stop',
+  toast(say('Laser: point anywhere and hold the left mouse button to fire (the ground, the Moon, rockets, out into space) · sweep to cut a trench · point at another warship to lock on and burn its hull · it\'s strongest 300 tiles off · the view holds on Earth (V: ride with the ship) · L to stop',
     'Laser: drag the map to move the target · Fire starts the beam, Stop ends it · put the target on another warship to lock on · Done to stop'));
 }
 // Touch aims like a silo: a target that sits on the screen. Dragging a finger anywhere on the map moves it by as
@@ -4170,7 +4120,6 @@ function lasEnd(f) {
   if (tg) return toScreen(...shownFlight(tg));
   if (B.hk === 'earth' || B.hk === 'moon') return toScreen(B.hgx, B.hgy);
   if (B.hk === 'craft') { const g = game.flights.find(q => q.n === B.hn && !q.done); if (g) return toScreenRaw(...shownFlight(g)); }
-  if (B.hk === 'station') { const st = stationByN(B.hn); if (st) return toScreenRaw(...shownOrbit(st)); }
   if (B.hk) return toScreenRaw(B.hx, B.hy);
   return B.m ? toScreen(B.x, B.y) : toScreenRaw(B.x, B.y);
 }
@@ -4215,7 +4164,7 @@ function drawLasers(z) {
     } else if (f === game.flying && laserMode && (!TOUCH || laserAt)) {   // aiming: a thin line and a target, red if it can fire there
       const [ax, ay, am] = laserAim(), T = laserTrace(f, ax, ay, am), dA = T.d, pct = Math.round(beamI(dA) * 100), gr = T.kind === 'earth' || T.kind === 'moon';
       const burns = gr ? beamBurns(dA) : T.kind !== 'space' && T.kind !== 'body';
-      const what = T.kind === 'craft' ? `${lasCraftName(T.g)} · ${pct}% strength` : T.kind === 'station' ? `Space Station ${T.st.n} · ${pct}% strength`
+      const what = T.kind === 'craft' ? `${lasCraftName(T.g)} · ${pct}% strength`
         : T.kind === 'body' ? `${T.name[0].toUpperCase() + T.name.slice(1)}: out of reach (${pct}%)` : T.kind === 'space' ? 'Open space: nothing to hit'
         : burns ? '' : `${pct}% strength: too spread out to burn the ground`;
       const blocked = laserBlock(f), why = blocked || what;
@@ -5023,207 +4972,6 @@ function drawShipDamage(f, sx, sy, len) {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
   }
 }
-// ---------- space stations ----------
-// A rocket in orbit becomes a station: it keeps that orbit, houses people and stores goods, and the pad that
-// launched it keeps it supplied (see launchSupply).
-let stationCount = 0;
-const stationCap = st => CFG.station.cap * st.level;
-const shownOrbit = st => [st.x + st.vx * lead, st.y + st.vy * lead];
-// whose a space station is: the player who made it (stations from before that was kept go by their home country)
-const stationPlayer = st => st.player ?? game.countries[st.home ?? -1]?.player ?? 0;
-// whether country c may supply a station: its owner's, from its home country (following merges); if that fell, any of theirs
-function canSupplyStation(st, c) {
-  if (!st || !c || stationPlayer(st) !== c.player) return false;
-  const home = liveCountry(st.home ?? -1);
-  return !home || home === c;
-}
-function makeStation(f) {
-  if (!f || !f.orbit) return toast('Get the rocket into a stable orbit first (periapsis above the air)');
-  let home = liveCountry(f.home ?? -1), pad = f.pad != null ? buildingAt(f.pad) : null;
-  if (!home) home = PID === ME && !NET.on ? activeCountry() : myCountries(PID)[0] || null;
-  if (!pad || pad.type !== 'pad' || countryAt(pad.i) !== home) pad = game.buildings.find(b => b.type === 'pad' && countryAt(b.i) === home) || null;
-  const st = { orbital: true, n: ++stationCount, player: f.player ?? 0, x: f.x, y: f.y, vx: f.vx, vy: f.vy, home: home ? home.id : null, pad: pad ? pad.i : null,
-    people: f.crew || 0, level: 1, res: { wood: f.kit?.wood || 0, stone: f.kit?.stone || 0, iron: f.kit?.iron || 0 }, runs: 0, a: 0 };
-  game.orbitals.push(st);
-  endFlight(f);
-  if (pad) pad.supply = st.n;
-  floatSpace(st.x, st.y - 6, `Station ${st.n}!`, '#f2c14e');
-  toast(`Rocket ${f.n} is now Space Station ${st.n}.${pad ? ` ${home.short}'s launch pad will keep it supplied: every rocket it fuels flies up with people and goods.` : ' Build a launch pad to supply it.'}`);
-  if (PID !== ME) return;
-  rideWith(st);
-  inspect(st);
-}
-// a station just orbits: gravity only (it is above the air)
-function stepOrbit(st, dt) {
-  const n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n;
-  for (let k = 0; k < n; k++) {
-    const [gx, gy] = gravityAt(st.x, st.y);
-    st.vx += gx * h; st.vy += gy * h; st.x += st.vx * h; st.y += st.vy * h;
-  }
-  st.a += dt * 0.25;
-}
-const stationByN = n => game.orbitals.find(st => st.n === n);
-// people and goods on their way up to a station
-function incomingStation(st) {
-  const inc = { people: 0, wood: 0, stone: 0, iron: 0 };
-  for (const r of game.supplyRuns) if (r.st === st.n) for (const k in inc) inc[k] += r.cargo[k] || 0;
-  return inc;
-}
-// a pad supplying a station sends its fuelled rocket up by itself, loaded with what home can spare
-function launchSupply(b, c, st) {
-  const S = CFG.station, inc = incomingStation(st), cargo = { people: 0, wood: 0, stone: 0, iron: 0 };
-  cargo.people = Math.floor(Math.max(0, Math.min(S.people, c.people - crewOf(c), stationCap(st) - st.people - inc.people)));
-  for (const r of ['wood', 'stone', 'iron']) cargo[r] = Math.floor(Math.max(0, Math.min(S.each, c.res[r] - S.keep)));
-  if (!(cargo.people + cargo.wood + cargo.stone + cargo.iron)) return false;   // nothing to send yet: the rocket waits
-  c.people -= cargo.people;
-  for (const r of ['wood', 'stone', 'iron']) c.res[r] -= cargo[r];
-  const [fx, fy] = tileCenter(b.i);
-  game.supplyRuns.push({ st: st.n, t: 0, T: S.trip, fx, fy, cargo });
-  b.rocket = null;                                 // the next one is built (and fuelled) for the next run
-  floatText(fx, fy - 1.5, `Supply rocket to Station ${st.n}`, '#f2c14e', false, c.player);
-  return true;
-}
-function stepSupplyRuns(dt) {
-  for (const r of game.supplyRuns) {
-    r.t += dt;
-    if (r.t < r.T) continue;
-    r.done = true;
-    const st = stationByN(r.st);
-    if (!st) continue;                             // its station is gone: lost
-    st.people += r.cargo.people;
-    for (const k of ['wood', 'stone', 'iron']) st.res[k] += r.cargo[k];
-    st.runs++;
-    floatSpace(st.x, st.y - 4, `+${listRes(r.cargo) || 'supplies'}`, '#7bd389');
-  }
-  if (game.supplyRuns.some(r => r.done)) game.supplyRuns = game.supplyRuns.filter(r => !r.done);
-}
-function expandStation(st) {
-  const E = CFG.station.expand, miss = Object.keys(E).find(r => st.res[r] < E[r]);
-  if (miss) return toast(`Station ${st.n} needs ${E[miss]} ${miss} in its stock to expand: supply rockets bring it`);
-  for (const r in E) st.res[r] -= E[r];
-  st.level++;
-  floatSpace(st.x, st.y - 5, `Station ${st.n}: room for ${stationCap(st)}`, '#f2c14e');
-}
-// where a supply rocket is: from its pad up to the station, bowing out from the world on the way
-function supplyPos(r) {
-  const st = stationByN(r.st), u = clamp((r.t + lead) / r.T, 0, 1), e = u * u * (3 - 2 * u);
-  const [tx, ty] = st ? shownOrbit(st) : [r.fx, r.fy];
-  let x = lerp(r.fx, tx, e), y = lerp(r.fy, ty, e);
-  const dx = x - DISK.cx, dy = y - DISK.cy, d = Math.hypot(dx, dy) || 1, bow = Math.sin(Math.PI * u) * 60;
-  x += dx / d * bow; y += dy / d * bow;
-  return [x, y];
-}
-function drawStations(z) {
-  const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
-  for (const r of game.supplyRuns) {               // supply rockets climbing to their station
-    const [x, y] = supplyPos(r), r2 = { ...r, t: r.t + 0.05 }, [x2, y2] = supplyPos(r2);
-    const [sx, sy] = toScreen(x, y), size = clamp(z * 1.8, 12, 40), rot = Math.atan2(y2 - y, x2 - x) + Math.PI / 2 + (cam.rot || 0);
-    ctx.save(); ctx.translate(sx, sy); ctx.rotate(rot);
-    const L = size * (0.6 + 0.2 * Math.random());
-    const g = ctx.createLinearGradient(0, size * 0.4, 0, size * 0.4 + L);
-    g.addColorStop(0, 'rgba(255,240,180,0.95)'); g.addColorStop(0.5, 'rgba(255,150,50,0.7)'); g.addColorStop(1, 'rgba(255,90,30,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-size * 0.1, size * 0.4); ctx.lineTo(size * 0.1, size * 0.4); ctx.lineTo(0, size * 0.4 + L); ctx.closePath(); ctx.fill();
-    if (RAS.rocket) ctx.drawImage(RAS.rocket[size * dpr > 44 ? 0 : 1], -size / 2, -size / 2, size, size);
-    ctx.restore();
-  }
-  for (const st of game.orbitals) drawStation(st, z);
-}
-// how big a station is drawn (pixels across its ring): bigger as it grows
-const stationSize = (st, z) => Math.max(z * 6, 16) * (1 + 0.1 * (st.level - 1));   // ~6 tiles across: zooms with the map
-// A space station: solar wings on a long truss, and a spinning habitat ring of lit windows round a central hub.
-// Its windows light up as people move in (one in so many per person), so a full station glows.
-function drawStation(st, z) {
-  const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
-  const [sx, sy] = toScreen(...shownOrbit(st)), s = stationSize(st, z) / 2;   // s: the ring's radius
-  if (sx < -s * 3 || sy < -s * 3 || sx > cw + s * 3 || sy > ch + s * 3) return;
-  const fill = clamp(st.people / stationCap(st), 0, 1), lw = Math.max(1, s * 0.03);
-  ctx.save(); ctx.translate(sx, sy); ctx.rotate(-0.35 + (cam.rot || 0));
-  // the truss and its solar wings (they don't spin); each level adds a module on each side, pushing the wings out
-  const out = s * 1.25 + (st.level - 1) * s * 0.34;  // where the wings start
-  ctx.fillStyle = '#7d8896'; ctx.fillRect(-out - s * 1.0, -s * 0.05, (out + s * 1.0) * 2, s * 0.1);
-  for (const side of [-1, 1]) for (const k of [0, 1]) {
-    const x0 = side * (out + k * s * 0.5) - (side < 0 ? s * 0.46 : 0), w = s * 0.46, h = s * 0.62;
-    ctx.fillStyle = '#1f4f8c'; ctx.fillRect(x0, -h, w, h * 2);
-    ctx.strokeStyle = 'rgba(150,195,255,0.6)'; ctx.lineWidth = Math.max(0.6, lw * 0.5);
-    ctx.beginPath();
-    for (let q = 1; q < 3; q++) { ctx.moveTo(x0 + q * w / 3, -h); ctx.lineTo(x0 + q * w / 3, h); }
-    for (let q = -2; q <= 2; q++) { ctx.moveTo(x0, q * h / 3); ctx.lineTo(x0 + w, q * h / 3); }
-    ctx.stroke();
-    ctx.strokeStyle = '#0e2442'; ctx.lineWidth = lw; ctx.strokeRect(x0, -h, w, h * 2);
-  }
-  // extra modules on the truss between the ring and the wings, one pair per level after the first, with windows
-  for (let q = 1; q < st.level; q++) for (const side of [-1, 1]) {
-    const cx = side * (s * 1.08 + q * s * 0.34), cy = 0;
-    ctx.fillStyle = '#d5dbe3'; ctx.strokeStyle = '#4a5562'; ctx.lineWidth = lw;
-    ctx.beginPath(); ctx.roundRect(cx - s * 0.14, cy - s * 0.12, s * 0.28, s * 0.24, s * 0.07); ctx.fill(); ctx.stroke();
-    for (const wx of [-0.07, 0, 0.07]) {
-      ctx.fillStyle = fill > (q - 1) / st.level ? '#ffd27a' : '#2a3442';
-      ctx.fillRect(cx + wx * s - s * 0.02, cy - s * 0.03, s * 0.04, s * 0.06);
-    }
-  }
-  // the habitat ring, spinning
-  ctx.save(); ctx.rotate(st.a);
-  for (let q = 0; q < 4; q++) {                    // spokes
-    const a = q * Math.PI / 2;
-    ctx.strokeStyle = '#8e99a6'; ctx.lineWidth = s * 0.07;
-    ctx.beginPath(); ctx.moveTo(Math.cos(a) * s * 0.22, Math.sin(a) * s * 0.22); ctx.lineTo(Math.cos(a) * s * 0.86, Math.sin(a) * s * 0.86); ctx.stroke();
-  }
-  ctx.lineWidth = s * 0.3; ctx.strokeStyle = '#3d4753';                 // the ring: a dark rim, then its hull
-  ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.stroke();
-  ctx.lineWidth = s * 0.24; ctx.strokeStyle = '#dfe4ea';
-  ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.stroke();
-  ctx.lineWidth = s * 0.05; ctx.strokeStyle = '#b9c2cc';                // a seam down the middle
-  ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.stroke();
-  const N = 24;                                    // windows all the way round: lit ones glow warm
-  for (let k = 0; k < N; k++) {
-    const a = k / N * Math.PI * 2, lit = ((k * 0.618034) % 1) < fill;
-    ctx.save(); ctx.rotate(a); ctx.translate(s, 0);
-    if (lit) { ctx.shadowColor = 'rgba(255,200,90,0.9)'; ctx.shadowBlur = s * 0.12; }
-    ctx.fillStyle = lit ? '#ffd27a' : '#253041';
-    ctx.fillRect(-s * 0.05, -s * 0.045, s * 0.1, s * 0.09);
-    ctx.restore();
-  }
-  ctx.restore();
-  // the hub: a pressurised core with a ring of portholes and a docking port
-  ctx.fillStyle = '#eef1f5'; ctx.strokeStyle = '#4a5562'; ctx.lineWidth = lw * 1.2;
-  ctx.beginPath(); ctx.arc(0, 0, s * 0.26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  for (let k = 0; k < 6; k++) {
-    const a = k / 6 * Math.PI * 2, lit = fill > 0 && k < Math.ceil(fill * 6);
-    ctx.fillStyle = lit ? '#ffd27a' : '#2a3442';
-    ctx.beginPath(); ctx.arc(Math.cos(a) * s * 0.16, Math.sin(a) * s * 0.16, s * 0.04, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.fillStyle = '#9aa6b4'; ctx.fillRect(-s * 0.06, -s * 0.06, s * 0.12, s * 0.12);
-  ctx.restore();
-  if (s > 18) pill(sx, sy + s * 1.35 + 10, `Space Station ${st.n} · ${Math.floor(st.people)} / ${stationCap(st)} people`, { size: 11, dot: '#f2c14e' });
-}
-function cardStation(st, { row, bar, note, sep, button }) {
-  const S = CFG.station, home = liveCountry(st.home ?? -1), pad = st.pad != null ? buildingAt(st.pad) : null, cap = stationCap(st);
-  const o = orbitOf(st.x, st.y, st.vx, st.vy), inc = incomingStation(st);
-  row('People', `${Math.floor(st.people)} / ${cap}`); bar(st.people / cap);
-  if (inc.people) note(`+${inc.people} on the way up`, 'g');
-  row('Stock', listRes(st.res, ['wood', 'stone', 'iron']) || 'empty');
-  row('Level', `${st.level} · room for ${cap}`);
-  const E = S.expand, can = Object.keys(E).every(r => st.res[r] >= E[r]);
-  const mine = stationPlayer(st) === ME;            // (another player's station: its numbers, but no buttons)
-  if (mine) {
-    button(`Expand: +${S.cap} room for ${listRes(E, ['stone', 'iron'])}`, 'expand', can);
-    if (!can) note('Paid from the station\'s own stock: supply rockets bring it up', 'd');
-  }
-  sep();
-  const supplier = pad && pad.type === 'pad' && pad.supply === st.n ? pad : game.buildings.find(b => b.type === 'pad' && b.supply === st.n && owner[b.i]);
-  if (supplier) {
-    const k = supplier.rocket, stt = rocketState(supplier);
-    row('Supplied by', `${countryAt(supplier.i)?.short || '?'}'s launch pad`);
-    row('Next supply rocket', supplier.paused ? 'Pad paused' : stt === 'none' ? 'Pad needs iron' : stt === 'ready' ? 'Loading' : `fuelling ${Math.floor((k ? k.fuel : 0) / CFG.rocket.tank * 100)}%`, supplier.paused || stt === 'none' ? 'r' : '');
-    note(`Each brings up to ${S.people} people and ${S.each} wood, stone and iron`);
-  } else if (mine) note('No launch pad is supplying it: click a pad and pick "Supply" on its card', 'r');
-  row('Supply runs', `${st.runs}`);
-  sep();
-  row('Orbit', o.escape ? 'escaping' : `${Math.round(o.pe - DISK.R)} to ${Math.round(o.ap - DISK.R)} above the rim`);
-  if (!o.escape) row('Once round', secs(o.period));
-  return [`Space Station ${st.n}`, 'rocket', home ? `Above ${home.full}` : 'In orbit'];
-}
-
 // near the Moon (out in space): how far off it is and how fast you're closing on it
 function moonNote(f) {
   if (f.over) return '';
@@ -5328,7 +5076,6 @@ function flightHud() {
       if (b.dataset.act === 'fold') { hudFold = !hudFold; try { localStorage.setItem('mc.flightFold', hudFold ? '1' : '0'); } catch (err) { /* private mode */ } el.dataset.html = ''; }
       if (b.dataset.act === 'laser') toggleLaser();
       if (b.dataset.act === 'lview') toggleLaserView();
-      if (b.dataset.act === 'station') act({ t: 'station', id: game.flying.n });
       if (b.dataset.act === 'more') { hudMore = !hudMore; try { localStorage.setItem('mc.flightMore', hudMore ? '1' : '0'); } catch (err) { /* private mode */ } el.dataset.html = ''; }
     });
   }
@@ -5360,11 +5107,10 @@ function flightHud() {
   const html = TOUCH ? (hudFold ? `<div style="display:flex;align-items:center;gap:8px">${fold}${f.ship ? hullChip(f) : ''}</div>`
     : `<div style="display:flex;align-items:center;gap:6px">${fold}${f.ship ? hullChip(f) : ''}<div style="display:flex;gap:6px;flex:none">${btn('more', hudMore ? 'Less ▴' : 'More ▾')}${btn('park', 'Stop flying', true)}</div></div>${landMeters(f)}
 ${f.ship ? laserTip(f) : ''}${settleNote(f)}
-    ${f.orbit && !f.ship ? `<div style="display:flex;margin-top:6px">${btn('station', 'Make space station', true)}</div>` : ''}${more ? more.replace('<div style="border-top', shipMore + '<div style="border-top') : ''}`) : `${head}
+    ${more ? more.replace('<div style="border-top', shipMore + '<div style="border-top') : ''}`) : `${head}
     <div style="margin-top:3px;display:flex;justify-content:space-between"><span>ENGINE <b style="color:${f.engine ? (f.fuel > 0 ? '#ff9a3c' : '#ff7a6b') : '#97a3b6'}">${f.engine ? (f.fuel > 0 ? 'ON' : 'NO FUEL') : 'OFF'}</b></span><span style="opacity:0.75">${Math.round(f.throttle * 100)}%</span></div>${bar(f.throttle, f.engine ? '#ff9a3c' : 'rgba(255,154,60,0.35)')}
     <div style="display:flex;justify-content:space-between;opacity:0.75"><span>${f.ship ? 'HELIUM-3' : 'FUEL'}</span><span>${Math.round(f.fuel / tankOf(f) * 100)}%</span></div>${f.ship ? fuelBarShip(f) : bar(f.fuel / tankOf(f), '#5fc4f0')}${landMeters(f)}
 ${f.ship ? laserHud(f, bar, btn) : ''}${settleNote(f)}
-    ${f.orbit && !f.ship ? (TOUCH ? `<div style="display:flex;margin-top:6px">${btn('station', 'Make space station', true)}</div>` : '<div style="margin-top:4px;color:#7be08a">In orbit: <b>Enter</b> makes it a space station</div>') : ''}
     <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Stop flying (Esc)', 'Stop flying'), true)}${btn('more', hudMore ? 'Less ▴' : 'More ▾')}</div>${more}`;
   setHudHTML(el, html);                            // (unchanged: leave the buttons alone, so a press lands)
 }
@@ -5405,14 +5151,14 @@ function dockNote(f) {
 // a supply shuttle sitting on its home pad, waiting for a full tank (or for the pad to be switched back to Supply)
 const shuttleGrounded = L => L.kind === 'rocket' && L.t <= 0 && L.dir > 0;
 const shuttleOf = b => game.links.find(L => L.kind === 'rocket' && L.a === b.i) || null;
-const ferrying = b => !b.launch && !b.supply && !!shuttleOf(b);
+const ferrying = b => !b.launch && !!shuttleOf(b);
 // the colonies a pad's shuttles fly to, by name ("Plato and Tycho"), or `none` if it has none left
 function shuttleNames(b, none = 'its colony') {
   const n = [...new Set(game.links.filter(L => L.kind === 'rocket' && L.a === b.i).map(L => countryAt(L.b)).filter(Boolean).map(C => C.short))];
   return !n.length ? none : n.length === 1 ? n[0] : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
 }
-// can this pad's rocket be flown now (ready, and not kept for a station's or a colony's supply runs)?
-const canFly = b => !b.paused && rocketState(b) === 'ready' && !b.supply && !ferrying(b);
+// can this pad's rocket be flown now (ready, and not kept for a colony's supply runs)?
+const canFly = b => !b.paused && rocketState(b) === 'ready' && !ferrying(b);
 function padClick(b) {                             // the card's "Fly the rocket" (or Space with the card open)
   if (canFly(b)) launchRocket(b);
 }
@@ -7532,7 +7278,6 @@ function tick(dt) {
     } else c.growth = 0;
     pop += c.people;
   }
-  for (const st of game.orbitals) pop += st.people;   // people living in space count too
   for (const c of game.countries) if (c.alive && c.box[1] >= MOON_Y0 && !landedMoon(c.player)) {   // first land on the Moon
     (game.moonIn || (game.moonIn = []))[c.player] = 1;
     if (c.player === ME) checkUnlocks();
@@ -7543,7 +7288,6 @@ function tick(dt) {
   {
     const pp = [];
     for (const c of game.countries) if (c.alive) pp[c.player] = (pp[c.player] || 0) + c.people;
-    for (const st of game.orbitals) { const p = stationPlayer(st); pp[p] = (pp[p] || 0) + st.people; }
     for (let p = 0; p < pp.length; p++) if ((pp[p] || 0) > (game.peaks[p] || 0) + 0.5) game.peaks[p] = pp[p];
     game.population = pp[ME] || 0;
     if ((game.peaks[ME] || 0) > game.peakPop) { game.peakPop = game.peaks[ME]; checkUnlocks(); }
@@ -7636,8 +7380,6 @@ function tick(dt) {
   stepDemand(dt);
   for (const f of game.flights) stepFlight(f, dt);
   stepLasers(dt);                                  // warships' lasers: the Shock Furrow
-  for (const st of game.orbitals) stepOrbit(st, dt);
-  stepSupplyRuns(dt);
   if (game.flights.some(f => f.done)) game.flights = game.flights.filter(f => !f.done);
   for (const f of game.floats) f.t += dt;
   game.floats = game.floats.filter(f => f.t < 2.4);
@@ -7746,7 +7488,7 @@ function sendLinkCheat() {
 }
 // what a building remembers across a reload besides where it is: its tallies, and a launch pad's rocket and pause
 // (rd: a weapon's reload length, for its reload bar; dmg: damage still mending; lvl: a turret's upgrades; hitAt: when a city was last hit)
-const KEPT = ['shots', 'stops', 'killed', 'rd', 'dmg', 'lvl', 'hitAt', 'rocket', 'paused', 'supply', 'launch', 'up', 'pop', 'garrison', 'harm', 'ship', 'lord', 'loot', 'lootFrom'];
+const KEPT = ['shots', 'stops', 'killed', 'rd', 'dmg', 'lvl', 'hitAt', 'rocket', 'paused', 'launch', 'up', 'pop', 'garrison', 'harm', 'ship', 'lord', 'loot', 'lootFrom'];
 function keptState(b) {
   let out = null;
   for (const k of KEPT) if (b[k]) (out || (out = {}))[k] = k === 'rocket' ? { iron: b.rocket.iron, fuel: b.rocket.fuel } : k === 'ship' ? { ...b.ship } : b[k];
@@ -7804,8 +7546,6 @@ function saveGame() {
       flights: game.flights.filter(f => !f.done).map(f => [f.x, f.y, f.vx, f.vy, f.a, f.fuel, f.landed ? 1 : 0, f.everOrbit ? 1 : 0, f.n, f.throttle, f.pad ?? null, f.home ?? null,
         f.over || 0, f.h || 0, f.vh || 0, f.gx ?? null, f.gy ?? null, f.gvx || 0, f.gvy || 0, f.left ? 1 : 0, f.crew || 0, f.kit || null,
         f.ship ? [f.sn, f.hp ?? 1, f.dock ?? null, f.heat || 0, f.hot ? 1 : 0] : null, f.player ?? 0]),
-      orbitals: game.orbitals.map(st => [st.n, st.x, st.y, st.vx, st.vy, st.home, st.pad, st.people, st.level, st.res.wood, st.res.stone, st.res.iron, st.runs, stationPlayer(st)]),
-      supplyRuns: game.supplyRuns.map(r => [r.st, r.t, r.T, r.fx, r.fy, r.cargo.people, r.cargo.wood, r.cargo.stone, r.cargo.iron]),
       runs, cam: { x: cam.x, y: cam.y, zoom: cam.zoom, follow: cam.follow, offX: cam.offX, offY: cam.offY, a0: cam.a0 },
       players: game.players || null, bots: game.bots || null, botMood: game.botMood || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null, boiled: game.boiled || null, moonIn: game.moonIn || null, shipN: game.shipN || 0,   // a shared world's players
     };
@@ -7870,10 +7610,8 @@ function loadGame(sv) {
     for (const b of game.buildings) if ((b.type === 'burner' || b.type === 'solar') && owner[b.i]) powered.add(countryOf[b.i]);
     for (const b of game.buildings) if (b.type === 'settlement' && owner[b.i] && powered.has(countryOf[b.i])) b.up = 2;
   }
-  game.orbitals = (sv.orbitals || []).map(([n, x, y, vx, vy, home, pad, people, level, wood, stone, iron, runs, player]) =>   // (player: saves from before it go by home)
-    ({ orbital: true, player: player ?? game.countries[home ?? -1]?.player ?? 0, n, x, y, vx, vy, home, pad, people, level, res: { wood, stone, iron }, runs, a: 0 }));
-  stationCount = Math.max(0, ...game.orbitals.map(st => st.n));
-  game.supplyRuns = (sv.supplyRuns || []).map(([st, t, T, fx, fy, people, wood, stone, iron]) => ({ st, t, T, fx, fy, cargo: { people, wood, stone, iron } }));
+  // (space stations are gone from the game: a save from before them drops its sv.orbitals and sv.supplyRuns, people
+  // and goods aboard with them, and its pads' `supply` isn't kept, so they fly rockets again)
   game.flights = (sv.flights || []).map(([x, y, vx, vy, a, fuel, landed, everOrbit, n, throttle, pad, home, over, h, vh, gx, gy, gvx, gvy, left, crew, kit, sh, player]) => {
     const inside = Math.hypot(x - DISK.cx, y - DISK.cy) < DISK.R;
     if (over == null) { over = inside ? FLY_HOME : 0; h = landed ? 0 : inside ? 30 : 0; vh = 0; }   // (saved before rockets flew over the ground)
@@ -7943,7 +7681,6 @@ function loadGame(sv) {
   if (game.bots.length && !sv.peaks) {
     let mine = 0;
     for (const c of game.countries) if (c.alive && c.player === ME) mine += c.people || 0;
-    for (const st of game.orbitals || []) if (stationPlayer(st) === ME) mine += st.people || 0;
     game.peakPop = Math.round(mine); game.peaks = []; game.peaks[ME] = game.peakPop;
     game.unlocked = new Set([...game.unlocked].filter(t => CFG.buildings[t] && isUnlocked(t, ME)));
   }
@@ -11038,7 +10775,6 @@ function render() {
   drawVehicles(z);
   drawFlights(z);
   drawLasers(z);
-  drawStations(z);
   if (z < CFG.cityZoom) drawSiloIcons(z);   // over the towns: an AI's silo stands right by its city
   drawLowPower(z);                                 // your buildings and cities short of power
   drawBuildPreview(z);
@@ -12627,14 +12363,13 @@ function drawSettlementHover(z) {
 }
 // ---------- pointing and picking: a ring glides to whatever you point at; clicking one of yours opens its card ----------
 // Anything can be picked: a building, a truck or boat you drove out, a train or cargo ship on its route, a bridge.
-const kindOf = o => !o ? null : o.rival ? 'rival' : o.orbital ? 'orbital' : o.type ? 'building' : o.throttle !== undefined ? 'flight' : o.trail && o.kit ? 'exp' : o.path && o.dir !== undefined ? 'link' : o.tiles && o.s !== undefined ? 'bridge' : null;
+const kindOf = o => !o ? null : o.rival ? 'rival' : o.type ? 'building' : o.throttle !== undefined ? 'flight' : o.trail && o.kit ? 'exp' : o.path && o.dir !== undefined ? 'link' : o.tiles && o.s !== undefined ? 'bridge' : null;
 const expSize = () => clamp(cam.zoom * 2.6, 26, 60);
 // what's at a screen point: a vehicle first (they move over everything), then the building on the tile (zoomed in,
 // or a station/port/pad icon from far out), then a bridge under the pointer, else the nearest settlement within reach
 function pickAt(x, y) {
   const z = cam.zoom, [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy);
   const near = (p, r, f = toScreen) => { const [sx, sy] = f(p[0], p[1]); return Math.hypot(sx - x, sy - y) < r; };
-  for (const st of game.orbitals) if (near(shownOrbit(st), stationSize(st, z) * 0.6, toScreenRaw)) return st;
   for (const f of game.flights) if (!f.done && near(shownFlight(f), Math.max(rocketSize(z) * 0.6, (f.player ?? 0) === ME ? 24 : 0), toScreenRaw)) return f;
   for (const e of game.expeditions) if (!e.auto && !e.done && near(shownPos(e), expSize() * 0.55)) return e;
   // (a supply shuttle waiting on its home pad isn't picked: the pad under it is, whose card has the shuttle's controls)
@@ -12710,7 +12445,6 @@ function stillThere(o) {
     case 'building': return building[o.i] && buildingAt(o.i) === o && owner[o.i];
     case 'exp': return game.expeditions.includes(o) && !o.done;
     case 'flight': return game.flights.includes(o) && !o.done;
-    case 'orbital': return game.orbitals.includes(o);
     case 'link': return game.links.includes(o);
     case 'bridge': return game.bridges.includes(o);
     case 'rival': return sideAlive(o.rival);
@@ -12719,7 +12453,6 @@ function stillThere(o) {
 }
 const mineOf = o => {                              // routes and bridges are anyone's to look at; buildings and vehicles only yours
   const k = kindOf(o);
-  if (k === 'orbital') return stationPlayer(o) === ME;
   return k === 'building' ? asPlayer(ME, () => isMine(o.i)) : k === 'exp' || k === 'flight' ? (o.player ?? 0) === ME : true;
 };
 let inspected = null;                              // whatever's card is open
@@ -12733,7 +12466,6 @@ function ringGeom(o, z) {
     }
     case 'exp': { const [x, y] = shownPos(o); return [x, y, expSize() * 0.68]; }
     case 'flight': { const [x, y] = shownFlight(o); return [x, y, clamp(z * 2.4, 18, 64) * 0.8]; }
-    case 'orbital': { const [x, y] = shownOrbit(o); return [x, y, stationSize(o, z) * 0.72]; }
     case 'link': { const [x, y] = vehiclePos(o); return [x, y, o.kind === 'sea' ? Math.max(14, z * 1.1) : Math.max(12, z * 1.3)]; }
     case 'bridge': {
       const [ax, ay] = tileCenter(o.s), [bx, by] = tileCenter(o.b);
@@ -12800,7 +12532,7 @@ function stepRing(R, o, dt, z) {
   const k = 1 - Math.exp(-dt * 18);
   if (o) {
     const [x, y, w, h] = boxGeom(o, z), [ax, ay] = toScreen(R.x, R.y), [bx, by] = toScreen(x, y);
-    const fresh = !R.b || R.a < 0.05, moving = ['exp', 'link', 'flight', 'orbital'].includes(kindOf(o));
+    const fresh = !R.b || R.a < 0.05, moving = ['exp', 'link', 'flight'].includes(kindOf(o));
     if (R.b !== o) R.t0 = performance.now();
     if (fresh || Math.hypot(ax - bx, ay - by) > 260) { R.x = x; R.y = y; if (fresh) { R.w = w + 14; R.h = h + 14; } }   // far away: just appear there (a little loose, then close in)
     else if (moving && R.b === o) { R.x = x; R.y = y; }   // stay on a moving vehicle
@@ -12880,7 +12612,7 @@ function updateInspect() {
   const ui = { row, bar, note, sep, button, hero, warn, raw };
   const kind = kindOf(o);
   if (el.classList.contains('rival') !== (kind === 'rival')) el.classList.toggle('rival', kind === 'rival');
-  const [title, icon, sub] = kind === 'rival' ? cardRival(o, ui) : kind === 'orbital' ? cardStation(o, ui) : kind === 'exp' ? cardExpedition(o, ui) : kind === 'link' ? cardLink(o, ui) : kind === 'bridge' ? cardBridge(o, ui) : cardBuilding(o, ui);
+  const [title, icon, sub] = kind === 'rival' ? cardRival(o, ui) : kind === 'exp' ? cardExpedition(o, ui) : kind === 'link' ? cardLink(o, ui) : kind === 'bridge' ? cardBridge(o, ui) : cardBuilding(o, ui);
   const key = `${kind}:${o.i ?? ''}:${icon}`;
   if (el.dataset.key !== key) {                    // something new (or a settlement that levelled up): redo the icon
     el.dataset.key = key;
@@ -13245,16 +12977,14 @@ function cardBuilding(b, ui) {
       row('Pipe network', `${drills} ice drill${drills === 1 ? '' : 's'}${net && net.pads.length > 1 ? ` · shared by ${net.pads.length} pads` : ''}`);
       if (on && st === 'fuelling' && !(b.useFuel > 0)) warn(drills ? 'Its ice drills have no power' : `No ice drills on its pipes: build some on polar ice within ${CFG.buildings.drill.reach} tiles`);
       else if (on && st === 'none') warn(`Needs ${R.iron + R.ironReserve} iron to build a rocket: ${c.short} has ${fmtNum(c.res.iron)}`);
-      else if (st === 'ready') note(b.supply || ferrying(b) ? 'Loading the supply rocket' : say('Ready: press Fly the rocket (or Space)', 'Ready: press Fly the rocket'));
+      else if (st === 'ready') note(ferrying(b) ? 'Loading the supply rocket' : say('Ready: press Fly the rocket (or Space)', 'Ready: press Fly the rocket'));
       if (canFly(b)) button('Fly the rocket', 'pad');
       button(on ? 'Pause the pad' : 'Resume the pad', 'padpause');
       const sh = shuttleOf(b);
-      if (sh && !b.supply) {                       // the colony this pad founded: supply it, or launch rockets instead
+      if (sh) {                                    // the colony this pad founded: supply it, or launch rockets instead
         if (ferrying(b)) { row('Supplying', shuttleNames(b), 'g'); note('Each full tank of fuel sends a shuttle up with goods and people'); button('Launch rockets instead', 'ferryoff'); }
         else { warn(`Not supplying ${shuttleNames(b)}: the shuttle waits here while this pad launches rockets`); button(`Supply ${shuttleNames(b)} instead`, 'ferryon', true); }
       }
-      if (b.supply && stationByN(b.supply)) { row('Supplying', `Space Station ${b.supply}`, 'g'); button('Stop supplying: fly the rockets myself', 'unsupply'); }
-      else for (const q of game.orbitals.filter(q => canSupplyStation(q, c))) button(`Supply Space Station ${q.n} with it`, 'supply', true, q.n);
       for (const L of game.links.filter(L => L.kind === 'rocket' && (L.a === b.i || L.b === b.i))) {   // its shuttle to a colony
         const other = countryAt(L.a === b.i ? L.b : L.a), here = L.a === b.i ? 0 : 1, toHere = (L.dir > 0 ? 1 : 0) === here;
         row(`Shuttle to ${other ? other.short : '?'}`, L.wait && L.t <= 0 ? (here === 0 ? (b.paused ? 'waiting here: this pad is paused' : !ferrying(b) ? 'waiting here: this pad launches rockets' : 'waiting here for fuel') : 'waiting for fuel at home') : `${toHere ? 'here in' : 'there in'} ${secs(Math.abs((toHere ? here : 1 - here) - L.t) / linkSpeed(L))}`);
@@ -13496,14 +13226,14 @@ function compactCard(o) {
         const R = CFG.rocket, st = rocketState(b), k = b.rocket, fuel = k ? k.fuel : 0, on = !b.paused;
         if (!on) stat('warn', 'Paused', 'r');
         else if (st === 'none') { stat('rocket', 'Needs iron', 'r'); stat('iron', `${fmtNum(c.res.iron || 0)} / ${R.iron + R.ironReserve}`, 'r'); }
-        else if (st === 'ready') stat('rocket', b.supply ? `Supplying Station ${b.supply}` : ferrying(b) ? 'Loading the shuttle' : 'Rocket ready', 'g');
+        else if (st === 'ready') stat('rocket', ferrying(b) ? 'Loading the shuttle' : 'Rocket ready', 'g');
         else stat('rocket', st === 'fuelling' ? `Fuelling ${Math.floor(fuel / R.tank * 100)}%` : 'Fuelling', 'p');
         if (k) stat('fuel', `${fmtNum(Math.floor(fuel))} / ${R.tank}`, st === 'ready' ? 'g' : 'p');
         if (on && st === 'fuelling' && !(b.useFuel > 0)) stat('warn', pipeNetOf(b.i) && pipeNetOf(b.i).drills.length ? 'Drills unpowered' : 'No ice drills', 'r');
         const sh = shuttleOf(b);
-        if (sh && !b.supply) stat('rocket', ferrying(b) ? `Supplying ${shuttleNames(b, 'colony')}` : `Not supplying ${shuttleNames(b, 'colony')}`, ferrying(b) ? 'g' : 'r');
+        if (sh) stat('rocket', ferrying(b) ? `Supplying ${shuttleNames(b, 'colony')}` : `Not supplying ${shuttleNames(b, 'colony')}`, ferrying(b) ? 'g' : 'r');
         if (mine && canFly(b)) button('Fly the rocket', 'pad', 'gold');
-        if (mine && sh && !b.supply) button(ferrying(b) ? 'Launch rockets instead' : `Supply ${shuttleNames(b, 'colony')}`, ferrying(b) ? 'ferryoff' : 'ferryon');
+        if (mine && sh) button(ferrying(b) ? 'Launch rockets instead' : `Supply ${shuttleNames(b, 'colony')}`, ferrying(b) ? 'ferryoff' : 'ferryon');
         break;
       }
       default: break;
@@ -13975,15 +13705,6 @@ function applyAs(pid, cmd) {
         b.launch = !cmd.on;
         return toast(cmd.on ? `This pad now supplies ${shuttleNames(b)}: each full tank sends a shuttle up` : `This pad builds rockets for you to fly again; ${shuttleNames(b)} get${/ and /.test(shuttleNames(b)) ? '' : 's'} no supplies until you switch it back`);
       }
-      case 'supply':
-        if (!own || b.type !== 'pad') return;
-        if (cmd.n != null && !canSupplyStation(game.orbitals.find(o => o.n === cmd.n), countryAt(b.i))) return;
-        b.supply = cmd.n ?? null;
-        return toast(b.supply != null ? `This pad now keeps Space Station ${b.supply} supplied` : 'This pad builds rockets for you to fly again');
-      case 'expand': {
-        const st = game.orbitals.find(o => o.n === cmd.n);
-        return st && stationPlayer(st) === PID ? expandStation(st) : undefined;
-      }
       case 'settle': {
         const e = game.expeditions.find(x => x.id === cmd.id && !x.done && (x.player ?? 0) === PID);
         return e ? settleExpedition(e) : undefined;
@@ -14016,10 +13737,6 @@ function applyAs(pid, cmd) {
       case 'throttle': {                           // the touch throttle lever: a throttle setting, 0..1
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
         return f && (f.player ?? 0) === PID ? setThrottle(f, cmd.v) : undefined;
-      }
-      case 'station': {
-        const f = game.flights.find(q => q.n === cmd.id && !q.done);
-        return f && !f.ship && (f.player ?? 0) === PID ? makeStation(f) : undefined;
       }
       case 'war': return declareWar(cmd.to);        // declare war on a player ('p1'): mortars open fire
       case 'truce': return offerTruce(cmd.to);   // offer a truce to a nation ('n3') or a player ('p1')
@@ -14057,12 +13774,6 @@ function clickAt(btn, x, y) {
   if (camRide && !game.flying && pickAt(x, y) !== camRide.o) camRide = null;   // a click anywhere else lets go of a station
   if (btn === 0 && !game.tool) {
     const fl = pickAt(x, y);
-    if (kindOf(fl) === 'orbital') {
-      if (camRide && camRide.o === fl) return;
-      inspect(fl); rideWith(fl);
-      toast(say(`Following Space Station ${fl.n}: click anywhere else, pan, or press Esc to let go`, `Following Space Station ${fl.n}: tap anywhere else or pan to let go`));
-      return;
-    }
     if (kindOf(fl) === 'flight') { if (!canPilot(fl)) return toast('That rocket belongs to another player'); if (game.flying !== fl) { takeRocket(fl); toast(`Flying ${vName(fl).toLowerCase()}. Space: engine on / off · E / Q: throttle · A / D: turn`); } return; }
     const [wx, wy] = toWorld(x, y);
     const body = bodyUnder(wx, wy);
@@ -14179,7 +13890,6 @@ window.addEventListener('keydown', e => {
   if (k === 'v' && !e.repeat && game.flying && game.flying.ship && laserMode) toggleLaserView();
   if (k.startsWith('arrow') && (game.driving || game.flying)) e.preventDefault();
   if (k === ' ' && game.flying) { e.preventDefault(); if (!e.repeat) act(landCmd(game.flying) || { t: 'engine', id: game.flying.n }); }
-  if (k === 'enter' && game.flying && !game.flying.ship) { e.preventDefault(); if (!e.repeat) act({ t: 'station', id: game.flying.n }); }   // in orbit: make it a space station
   if (k === 'f' && !e.repeat) toggleAim('missile');
   if (k === 'k' && !e.repeat) toggleAim('nuke');
   if (k === 'e' && !e.repeat && !game.flying) toggleBuildMenu();   // flying, E is throttle up
@@ -14770,16 +14480,16 @@ function toggleMapView() {
     savedView = null; mapStage = 0;
   }
 }
-// The camera can ride along with something moving (the rocket you fly, a space station you clicked): locked onto
+// The camera can ride along with something moving (the rocket you fly, a shot you follow): locked onto
 // where it's drawn, so it holds still in the middle of the view the way a planet does when you lock onto it.
 // `ox, oy` is the gap when the ride starts; it closes smoothly instead of jumping.
 let camRide = null;
-const rideOn = o => o === game.flying || (kindOf(o) === 'orbital' && game.orbitals.includes(o)) || (o.d1 != null && !o.done && (game.spaceShots || []).includes(o));
+const rideOn = o => o === game.flying || (o.d1 != null && !o.done && (game.spaceShots || []).includes(o));
 function rideWith(o) {
   const [x, y] = ridePos(o);
   camRide = { o, ox: cam.x - x, oy: cam.y - y };
 }
-const ridePos = o => o.d1 != null ? shotXY(o, o.age + lead) : kindOf(o) === 'orbital' ? shownOrbit(o) : shownFlight(o);
+const ridePos = o => o.d1 != null ? shotXY(o, o.age + lead) : shownFlight(o);
 // Coming down over the ground, the camera backs out (never in) until the touchdown X is on screen with the rocket.
 function fitLanding(dt) {
   const fp = flyPred, f = game.flying;
@@ -15039,13 +14749,10 @@ function buildMenu() {
     const btn = e.target.closest && e.target.closest('[data-act]'), what = btn && btn.dataset.act, o = inspected;
     if (!what || btn.disabled || !o) return;
     e.preventDefault();
-    if (what === 'expand') act({ t: 'expand', n: o.n });
-    else if (what === 'truce' && o.rival) { o.sentAt = performance.now(); act({ t: 'truce', to: o.rival }); updateInspect(); }
+    if (what === 'truce' && o.rival) { o.sentAt = performance.now(); act({ t: 'truce', to: o.rival }); updateInspect(); }
     else if (what === 'untruce' && o.rival) act({ t: 'untruce', to: o.rival });
     else if (what === 'war' && o.rival) act({ t: 'war', to: o.rival });
     else if (what === 'upgrade' && (o.type === 'settlement' || o.type === 'turret')) act({ t: 'upgrade', i: o.i });
-    else if (what === 'supply') act({ t: 'supply', i: o.i, n: Number(btn.dataset.n) });
-    else if (what === 'unsupply') act({ t: 'supply', i: o.i, n: null });
     else if ((what === 'ferryon' || what === 'ferryoff') && o.type === 'pad') act({ t: 'ferry', i: o.i, on: what === 'ferryon' });
     else if (what === 'launch' && (o.type === 'station' || o.type === 'port')) act({ t: 'build', i: o.i, type: o.type === 'port' ? 'boat' : 'truck' });
     else if (what === 'pad' && o.type === 'pad') act({ t: 'pad', i: o.i });
@@ -16031,7 +15738,7 @@ function updateHoverTip() {
       const st = spaceState(T, kind), o = st.o, cost = o ? Object.entries(shotCost(o.Wp, o.b.i)).map(([r, n]) => `${n} ${r}`).join(' · ') : '';
       setTooltip(tip, `<div class="t">${kind === 'nuke' ? 'Nuclear bomb' : 'Missile'} into space${st.ok ? ': click' : ''}</div>
         <div class="${st.ok ? 'g' : 'r'}">${st.msg}</div>
-        ${T.goal ? '<div class="d">It flies to where that spot of the Moon will be when it gets there</div>' : '<div class="d">It burns out past the rim, then coasts on in a straight line, hitting whatever it meets: the Moon, stations, rockets, warships</div>'}
+        ${T.goal ? '<div class="d">It flies to where that spot of the Moon will be when it gets there</div>' : '<div class="d">It burns out past the rim, then coasts on in a straight line, hitting whatever it meets: the Moon, rockets, warships</div>'}
         ${o ? `<div class="d">Cost: ${cost}</div>` : ''}
         <div class="d">You can only fire through a launch window: the stretch of rim inside a silo's range</div>`);
       tip.classList.toggle('bad', !st.ok);
@@ -17032,7 +16739,7 @@ function start() {
 }
 
 // handy for debugging/testing in the browser console
-window.__game = { RFX, shuttleAt, padWorld, launchRocket, predictPath, moonAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, FLY_MOON, moonColony: (x = moonGridX, y = moonGridY, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), moonGridX, moonGridY, MOON_X0, MOON_Y0, MOON_S, onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, makeStation, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, moonBiomeAt, moonBiome, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing, feedLaser, toggleLaser, fusionBlast, laserState: () => ({ laserMode, laserHeld }) };
+window.__game = { RFX, shuttleAt, padWorld, launchRocket, predictPath, moonAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, FLY_MOON, moonColony: (x = moonGridX, y = moonGridY, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), moonGridX, moonGridY, MOON_X0, MOON_Y0, MOON_S, onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, moonBiomeAt, moonBiome, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing, feedLaser, toggleLaser, fusionBlast, laserState: () => ({ laserMode, laserHeld }) };
 init();
 
 // ?perf (remembered on this device until ?perf=0): a speed meter in the corner, to find out what makes a phone lag.
@@ -17045,7 +16752,7 @@ function perfOn() {                               // (a function, not a const: t
 function startPerfMeter() {
   const parts = ['simTick', 'render', 'updateHud', 'updateInspect', 'updateTouchButtons', 'drawSpace', 'drawAtmosphere', 'drawWorldImage',
     'flushLayer', 'drawFar', 'paintFar', 'drawTownCentres', 'drawRoads', 'drawPipes', 'drawBridges', 'drawUraniumGlow', 'strokeRoute',
-    'drawDepositsDetail', 'drawVehicles', 'drawFlights', 'drawStations', 'drawPops', 'drawCityLevels', 'drawRingFx', 'drawRings',
+    'drawDepositsDetail', 'drawVehicles', 'drawFlights', 'drawPops', 'drawCityLevels', 'drawRingFx', 'drawRings',
     'drawCountryLabels', 'drawMissiles', 'drawClaimFlash', 'drawSun', 'drawMoon', 'drawOuterBodies', 'drawVulcan'];
   const T = {};
   const wrap = (obj, k, label) => {
