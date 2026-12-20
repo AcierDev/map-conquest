@@ -476,7 +476,7 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
 #topbar .val { white-space: nowrap; }
 
 /* ---------- touch screens: buttons for the keys, and a steering pad ---------- */
-#tbar, #dpad, #bm-new, .bm-pin, #mt-all, .mt-pane, #mtabs, #mt-topbtns, #mt-morepanel, #inspect .imore, #inspect .istats, #inspect .iinfo, #inspect .iact { display: none; }
+.pw-ring, .pw-pct, #tbar, #dpad, #bm-new, .bm-pin, #mt-all, .mt-pane, #mtabs, #mt-topbtns, #mt-morepanel, #inspect .imore, #inspect .istats, #inspect .iinfo, #inspect .iact { display: none; }
 #tbar button, #dpad button, #bm-new, .bm-pin {
   background: rgba(20, 26, 37, 0.94); border: 1px solid #3a4560; border-radius: 9px; color: var(--text);
   font-size: 13px; font-weight: 700; padding: 8px 12px; cursor: pointer;
@@ -533,17 +533,23 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
   #topbar:not(.open) .res.main .val > span[style]:not(.incoming) { font-size: 11px !important; opacity: 0.6 !important; }
   #topbar:not(.open) .val .incoming { display: inline; font-size: 10px; margin-left: 2px; }
   #topbar:not(.open) .ic { width: 18px; height: 18px; }
-  /* folded: power is just a bolt in a chip, coloured like the power bar: green all powered, orange over half, red under half
-     (tap the bar to open the numbers). No power buildings and no need yet: no chip. */
+  /* folded: power is a bolt in a ring, filled by made ÷ needed and coloured like the power bar: green all powered,
+     orange over half, red under half, with the % beside it while short (tap the bar to open the numbers).
+     No power buildings and no need yet: no ring. */
   #topbar:not(.open) #res-power[data-pw="ok"], #topbar:not(.open) #res-power[data-pw="warn"], #topbar:not(.open) #res-power[data-pw="bad"] {
-    display: flex !important; flex: none; align-self: center; width: 28px; height: 22px; padding: 0; justify-content: center;
-    border-radius: 11px; border: 1.5px solid var(--pw); background: color-mix(in srgb, var(--pw) 22%, transparent); margin-right: 2px; }
+    display: flex !important; flex: none; align-self: center; position: relative; height: 28px; min-width: 28px; padding: 0; gap: 0; margin-right: 3px; }
   #topbar:not(.open) #res-power > div { display: none; }
-  #topbar:not(.open) #res-power .ic { width: 15px; height: 15px; }
+  #topbar:not(.open) #res-power .ic { width: 14px; height: 14px; margin: 0 7px; flex: none; }
+  #topbar:not(.open) #res-power .pw-ring { display: block; position: absolute; left: 0; top: 0; width: 28px; height: 28px; overflow: visible; pointer-events: none; }
+  .pw-ring .bg { fill: color-mix(in srgb, var(--pw) 16%, transparent); transition: fill .4s; }
+  .pw-ring .trk { fill: none; stroke: rgba(255,255,255,0.16); stroke-width: 2.6; }
+  .pw-ring .arc { fill: none; stroke: var(--pw); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100;
+    transition: stroke-dashoffset .6s ease-out, stroke .4s; }
+  #topbar:not(.open) #res-power .pw-pct:not(:empty) { display: block; font-size: 11px; font-weight: 800; color: var(--pw); margin: 0 1px 0 3px; letter-spacing: -0.2px; }
   #res-power[data-pw="ok"] { --pw: #9dff7a; } #res-power[data-pw="warn"] { --pw: #ffa94d; } #res-power[data-pw="bad"] { --pw: #ff6b6b; }
-  #topbar:not(.open) #res-power[data-pw="bad"] { animation: pwblink 1.2s ease-in-out infinite; }
-  @keyframes pwblink { 50% { background: color-mix(in srgb, var(--pw) 55%, transparent); } }
-  @media (prefers-reduced-motion: reduce) { #topbar:not(.open) #res-power[data-pw="bad"] { animation: none; } }
+  #topbar:not(.open) #res-power[data-pw="bad"] .pw-ring .bg { animation: pwblink 1.2s ease-in-out infinite; }
+  @keyframes pwblink { 50% { fill: color-mix(in srgb, var(--pw) 50%, transparent); } }
+  @media (prefers-reduced-motion: reduce) { #topbar:not(.open) #res-power[data-pw="bad"] .pw-ring .bg { animation: none; } .pw-ring .arc { transition: none; } }
   #topbar.open { gap: 3px; padding-right: 6px; }
   #topbar.open .res { flex: 1 1 30%; min-width: 0; padding: 2px 4px; gap: 5px; border-right: none; overflow: hidden; }
   #topbar .spacer, #topbar .res:nth-last-child(2) { display: none; }   /* the view name */

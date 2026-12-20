@@ -15691,6 +15691,11 @@ function updateHud() {
       <div class="pw-key" style="font-size:9px;font-weight:600;opacity:0.55;letter-spacing:0.04em;margin-top:1px">MADE / NEEDED</div>`);
   } else setHudHTML($('val-power'), '-');
   if ($('res-power').dataset.pw !== pwState) $('res-power').dataset.pw = pwState;
+  {                                                 // phones: the ring round the folded bolt, filled like the bar, with the % while short
+    const fill = !pwState || ok ? 100 : Math.min(99, f * 100), off = (100 - fill).toFixed(1), arc = $('pw-arc');
+    if (arc.dataset.off !== off) { arc.dataset.off = off; arc.style.strokeDashoffset = off; }
+    setHudText($('pw-pct'), !pwState || ok ? '' : `${pctShort(f)}%`);
+  }
   setHudTitle($('val-power'), `${C.short} makes ${fmtNum(made)} MW and needs ${fmtNum(want)} MW (machines ${fmtNum(M.machines || 0)}, cities' powered housing ${fmtNum(Math.max(0, want - (M.machines || 0)))})`);
   $('val-power').classList.toggle('short', pwState === 'bad');
   setHudText($('rate-power'), !pwState || ok ? '' : `${pctShort(f)}%`);
