@@ -1002,7 +1002,7 @@ function bindFlightPad() {
 const flightPadShown = {};
 function showFlightPad(f) {
   const set = (k, v, fn) => { if (flightPadShown[k] !== v) { flightPadShown[k] = v; fn(v); } };
-  const tank = tankOf(f), fuel = clamp(f.fuel / tank, 0, 1), empty = f.fuel <= 0, dock = canShipDock(f), land = dock || canMoonSettle(f);
+  const tank = tankOf(f), fuel = clamp(f.fuel / tank, 0, 1), empty = f.fuel <= 0, dock = canShipDock(f), land = dock || canSettleHere(f);
   const thr = leverV ?? f.throttle, eng = $('dp-engine');
   set('eng', dock ? 'Dock here' : land ? (f.crew >= 2 ? 'Settle here' : 'Land here') : empty ? 'NO FUEL' : f.engine ? 'ON' : 'OFF', v => { eng.lastElementChild.textContent = v; });
   set('engc', land ? 'land' : empty ? 'empty' : f.engine ? 'on' : '', v => { eng.className = v; });
@@ -1073,7 +1073,7 @@ function updateTouchButtons() {
     const padB = Math.round(innerHeight - $('inspect').getBoundingClientRect().top + 10);
     if (padB !== barH.pad) { barH.pad = padB; document.body.style.setProperty('--pad-b', padB + 'px'); }
   }
-  const fly = !!game.flying, mid = fly ? [canShipDock(game.flying) ? 'Dock here' : canMoonSettle(game.flying) ? (game.flying.crew >= 2 ? 'Settle here' : 'Land here') : game.flying.engine ? 'Engine off' : 'Engine on', 'Stop flying'] : ['Settle', 'Park'];   // same pad, rocket words
+  const fly = !!game.flying, mid = fly ? [canShipDock(game.flying) ? 'Dock here' : canSettleHere(game.flying) ? (game.flying.crew >= 2 ? 'Settle here' : 'Land here') : game.flying.engine ? 'Engine off' : 'Engine on', 'Stop flying'] : ['Settle', 'Park'];   // same pad, rocket words
   if ($('dp-settle').textContent !== mid[0]) { $('dp-settle').textContent = mid[0]; $('dp-park').textContent = mid[1]; }
   if (!game.driving && !game.flying) for (const k of ['arrowup', 'arrowdown', 'arrowleft', 'arrowright']) keys.delete(k);
 }
@@ -1127,7 +1127,7 @@ function fitLanding(dt) {
   const fp = flyPred, f = game.flying;
   if (!fp || fp.f !== f || !f.over || f.landed || fp.P.end !== 'land' || !fp.P.pts.length || zoomGoal) return;
   if (f.vh > 0) return;                            // (still climbing: the X runs off ahead of a rocket going up, so leave the view be)
-  const [px, py] = fp.P.pts[fp.P.pts.length - 1], [wx, wy] = fp.P.grid ? moonToWorld(px, py) : [px, py];
+  const [px, py] = fp.P.pts[fp.P.pts.length - 1], [wx, wy] = fp.P.grid ? worldToSpace(fp.P.grid, px, py) : [px, py];
   const [sx, sy] = toScreenRaw(wx, wy), m = Math.min(80, cw * 0.12), hud = document.getElementById('flight-hud');
   const c = hud && hud.style.display !== 'none' ? hud.getBoundingClientRect() : null;   // (and not under the rocket card)
   // (the card's own width plus a margin for the X's label: on a phone the card fills most of the screen's width, so a
@@ -1214,7 +1214,7 @@ function flyToCountry(c) {
   game.driving = null;
   const [x0, y0, x1, y1] = c.box;
   if (y0 >= MOON_Y0) {                             // a Moon colony: lock the view onto the Moon, over the colony
-    viewMoonAt((x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5);
+    viewWorldAt((x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5);
     return toast(`${c.full} · ${fmtNum(c.people)} people · ${c.tiles} tiles`);
   }
   stopFollow(); camRide = null;                   // (and let go of a station or the map view, so the camera stays on the land)

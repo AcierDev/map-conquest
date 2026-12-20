@@ -628,7 +628,7 @@ function takeWheel(e) {
   const moon = e && e.y >= MOON_Y0;
   if (!moon || cam.follow !== 'moon') stopFollow();
   cam.anim = null;
-  if (moon && cam.follow !== 'moon') viewMoonAt(e.x, e.y);   // (this lets go of game.driving, so it's set again below)
+  if (moon && cam.follow !== 'moon') viewWorldAt(e.x, e.y);   // (this lets go of game.driving, so it's set again below)
   if (e) game.flying = null;
   game.driving = e;
   // phones: the card closes so the steering buttons (with their own Settle and Park) show at once; computers open its card

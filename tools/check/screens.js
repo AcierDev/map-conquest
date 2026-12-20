@@ -40,7 +40,7 @@ async function screens(w, pass) {
   w.run('inspect(null); nextCountry(1)'); await shown('next country'); w.run('toggleCountryList()'); await shown('country list'); w.run('toggleCountryList()'); w.run('cancelAll()');
   // ---- near and far, round the planet and over the Moon
   for (const z of [0.15, 0.5, 1, 3, 8, 24]) { w.run(`cam.zoom = ${z}`); await shown('zoom ' + z); }
-  w.run('viewMoonAt(moonGridX, moonGridY)'); await shown('the Moon'); await shown('the Moon again');
+  w.run('viewWorldAt(moonGridX, moonGridY)'); await shown('the Moon'); await shown('the Moon again');
   w.run('toggleMapView()'); await shown('the map'); w.run('toggleMapView(); cancelAll(); goHome()'); await shown('home');
 }
 module.exports = { screens };

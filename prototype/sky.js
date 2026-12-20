@@ -309,10 +309,10 @@ function drawVulcan(z) {
 // the moon or the sun (up close, clicks on your land still push your border)
 const WORLD_LOCK_ZOOM = 0.15;
 function worldLockable() { return !!cam.follow || cam.zoom < WORLD_LOCK_ZOOM; }
-// a point (from toWorld) on the body the camera is locked onto: locked on the Moon, toWorld gives its tiles
+// a point (from toWorld) on the body the camera is locked onto: locked on another world, toWorld gives its tiles
 function onLockedBody(wx, wy) {
   if (!cam.follow) return false;
-  if (cam.follow === 'moon') return inMoonGrid(wx, wy);
+  if (WORLD[cam.follow]) return inGrid(WORLD[cam.follow], wx, wy);
   const b = bodyUnder(wx, wy);
   return !!b && b.id === cam.follow;
 }

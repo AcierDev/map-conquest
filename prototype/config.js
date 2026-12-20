@@ -129,12 +129,12 @@ const CFG = {
     // throttle and is worth ve x ln(4) = 415 tiles/s of speed: reaching orbit takes about a third of it, so a Moon trip is tight.
     // Space turns the engine on and off; E/Q (or W/S) set the throttle at `throttleRate` per second; A/D turn at `turn` radians a second.
     flight: { mu: 1.08e6, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40,
-      // Over a world's map a rocket has a height: it crosses the rim `entryH` up and comes down at `homeG` over your
-      // world, `moonG` over the Moon (also the Moon's pull at its surface). `lift`: the share of the engine's push that holds it up.
+      // Over a world's map a rocket has a height: it crosses the rim `entryH` up and comes down at that world's `g`
+      // (`flight` in world-sheets.js, with the rest of how another world is to fly over). `lift`: the share of the engine's push that holds it up.
       // `sink`, `airBrake`: how hard the air slows a fall, and a glide across the ground, at home (strong: re-entry is hot, and the
       // air takes most of the speed off a rocket coming in from space). Touching down faster than `land` is a crash: you have to
       // all but stop. Up to `close` times that shows gold (still a crash, but nearly there), beyond it red.
-      homeG: 1.5, moonSettleV: 4, moonG: 0.5, moonHold: 0.9, holdH: 20, moonLift: 4, moonPush: 0.15, moonTop: 150, moonBurn: 0.35, moonDrag: 0.15, moonSink: 0.2, moonLand: 1.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } },
+      entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } },
   // The fusion warship, built at a star dock (see stepDocks). `build`: seconds it takes on full power; `cost`: what it
   // takes in all, paid a slice at a time as it goes up (it waits while the dock's country is short of any of it).
   // `tank`: helium-3 it holds, filled from the country's stock at `refuel` a second, only while it sits on its dock

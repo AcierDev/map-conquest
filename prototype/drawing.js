@@ -185,8 +185,8 @@ function drawWorkers(b, z) {
 const canvas = $('game');
 const ctx = canvas.getContext('2d');
 let cw = 0, ch = 0, dpr = 1;
-// follow: null, or 'moon' to lock the camera onto the moon (its reference frame);
-// offX/offY = where you're looking, in the moon's own coordinates; rot = camera rotation (radians)
+// follow: null, or a world's key ('moon') to lock the camera onto that world (its reference frame);
+// offX/offY = where you're looking, in that world's own coordinates; rot = camera rotation (radians)
 const cam = { x: 0, y: 0, zoom: CFG.startZoom, follow: null, offX: 0, offY: 0, rot: 0, cos: 1, sin: 0, a0: 0 };
 function setCamRot(r) { cam.rot = r; cam.cos = Math.cos(r); cam.sin = Math.sin(r); }
 // Phones draw 30 frames a second, except while the screen is being touched (see frame()): fingers down right now,
@@ -206,7 +206,7 @@ function resize() {
   cw = window.innerWidth; ch = window.innerHeight;
   canvas.width = cw * dpr; canvas.height = ch * dpr;
 }
-// world <-> screen, including camera rotation (only non-zero while locked onto the moon). The Raw ones are for
+// world <-> screen, including camera rotation (only non-zero while locked onto another world). The Raw ones are for
 // things out in space (rockets, stations, the planets): plain world coordinates.
 const toScreenRaw = (wx, wy) => {
   const dx = (wx - cam.x) * cam.zoom, dy = (wy - cam.y) * cam.zoom;
@@ -221,28 +221,38 @@ const toWorldRaw = (sx, sy) => {
 // How far (seconds) the picture runs ahead of the last sim step; 0 except while a frame is drawn (see frame()).
 let lead = 0;
 let drawnTime = null, drawing = false;            // the game time the last frame was drawn at; a frame being drawn now
-function viewMoonFrame() {
-  if (drawing || drawnTime == null || Math.abs(drawnTime - game.time) > 0.5) return moonFrame();   // (drawing now: game.time carries the lead already; or a world just loaded)
+function viewFrame(w) {
+  if (drawing || drawnTime == null || Math.abs(drawnTime - game.time) > 0.5) return frameOf(w);   // (drawing now: game.time carries the lead already; or a world just loaded)
   const t = game.time;
   game.time = drawnTime;
-  try { const F = moonFrame(); return { x: F.x, y: F.y, c: F.c, s: F.s }; } finally { game.time = t; }
+  try { const F = frameOf(w); return { x: F.x, y: F.y, c: F.c, s: F.s }; } finally { game.time = t; }
 }
 const toScreen = (wx, wy) => {
-  if (!(wy >= MOON_Y0 - 1 && inMoonGrid(wx, wy))) return toScreenRaw(wx, wy);
-  const F = viewMoonFrame(), lx = wx - moonGridX, ly = wy - moonGridY;
+  const w = gridWorld(wx, wy);
+  if (!w) return toScreenRaw(wx, wy);
+  const F = viewFrame(w), lx = wx - w.gx, ly = wy - w.gy;
   return toScreenRaw(F.x + lx * F.c - ly * F.s, F.y + lx * F.s + ly * F.c);
 };
-// Locked onto the Moon, a point on it is its tile. Anywhere else, a point that happens to fall where the Moon's
-// tiles sit in the grid is just space: pushed off the map, so no tile answers it.
+// Locked onto another world, a point on it is its tile. Anywhere else, a point that happens to fall where another
+// world's tiles sit in the grid is just space: pushed off the map, so no tile answers it.
 const toWorld = (sx, sy) => {
   const p = toWorldRaw(sx, sy);
-  if (cam.follow === 'moon') {
-    const F = viewMoonFrame(), dx = p[0] - F.x, dy = p[1] - F.y;
-    if (Math.hypot(dx, dy) <= MOON.r + 1) return [moonGridX + dx * F.c + dy * F.s, moonGridY - dx * F.s + dy * F.c];
+  const w = WORLD[cam.follow];
+  if (w) {
+    const F = viewFrame(w), dx = p[0] - F.x, dy = p[1] - F.y;
+    if (Math.hypot(dx, dy) <= w.r + 1) return [w.gx + dx * F.c + dy * F.s, w.gy - dx * F.s + dy * F.c];
   }
-  if (inMoonGrid(p[0], p[1])) p[1] += 1e6;
+  if (gridWorld(p[0], p[1])) p[1] += 1e6;
   return p;
 };
+// the spot of another world at a point in space, as it is drawn now: [x, y (in the grid), the world], or null
+function awaySpot(wx, wy) {
+  for (const w of AWAY) {
+    const F = viewFrame(w), dx = wx - F.x, dy = wy - F.y;
+    if (Math.hypot(dx, dy) <= w.r) return [w.gx + dx * F.c + dy * F.s, w.gy - dx * F.s + dy * F.c, w];
+  }
+  return null;
+}
 // draw a 1-px-per-tile world image (terrain, territory) with the camera's pan, zoom and rotation: your world's rows
 // here, the Moon's on the Moon (drawMoonImage)
 function drawWorldImage(img) {

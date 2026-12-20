@@ -94,6 +94,8 @@ const worldXY = (x, y) => worldOf(Math.floor(y) * W + clamp(Math.floor(x), 0, W 
 // on that spot's own.
 const sameWorld = (i, j) => worldOf(i) === worldOf(j);
 const onMoon = i => worldOf(i) === MOON;
+// the world other than yours that spot (x, y) of the grid is on, or null
+const awayAt = (x, y) => { const w = inb(Math.floor(x), Math.floor(y)) ? worldXY(x, y) : HOME; return w === HOME || w === GAP ? null : w; };
 // tile i's world as items.js names them. What an item has there: forWorld(item.cost, worldAt(i))
 const worldAt = i => worldOf(i).key;
 // the world a country is on (all its land is on one)
@@ -223,7 +225,7 @@ function frameOf(w) {
 const moonFrame = () => frameOf(MOON);
 // is grid point (x, y) in world w's square (or just outside it)?
 const inGrid = (w, x, y) => y >= w.y0 - 1 && y <= w.y0 + w.size + 1 && x >= w.x0 - 1 && x <= w.x0 + w.size + 1;
-const inMoonGrid = (x, y) => inGrid(MOON, x, y);
+const gridWorld = (x, y) => { if (y >= HOME_END / W - 1) for (const w of AWAY) if (inGrid(w, x, y)) return w; return null; };   // whose square (or null)
 function worldToSpace(w, gx, gy) {
   if (w === HOME) return [gx, gy];
   const F = frameOf(w), lx = gx - w.gx, ly = gy - w.gy;

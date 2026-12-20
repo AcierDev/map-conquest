@@ -198,12 +198,12 @@ async function tour() {
     w.act({ t: 'steer', v: 'f', id: n, k: IN.left }); await R.on(1); w.act({ t: 'steer', v: 'f', id: n, k: 0 }); await R.on(0.5);
     return n;
   };
-  const overMoon = (n, dx, dy) => { for (const s of R.all) s.call((n, dx, dy) => { const f = game.flights.find(f => f.n === n); Object.assign(f, { over: FLY_MOON, h: 8, vh: 0, gx: moonGridX + dx, gy: moonGridY + dy, gvx: 0.2, gvy: 0, engine: false, left: true }); }, n, dx, dy); };
+  const overMoon = (n, dx, dy) => { for (const s of R.all) s.call((n, dx, dy) => { const f = game.flights.find(f => f.n === n); Object.assign(f, { over: MOON.num, h: 8, vh: 0, gx: moonGridX + dx, gy: moonGridY + dy, gvx: 0.2, gvy: 0, engine: false, left: true }); }, n, dx, dy); };
   const helium = H.call(() => { const d = deposits.filter(d => d.type === 'helium' && d.tiles.length).map(d => [Math.round(d.cx - moonGridX), Math.round(d.cy - moonGridY)]); return d.sort((a, b) => Math.hypot(...a) - Math.hypot(...b)); });
   for (const [w, pad, [dx, dy]] of [[H, H1.pad, helium[0]], [G, G1.pad, helium[helium.length - 1]]]) {
     const n = await fly(w, pad);
     overMoon(n, dx + 3, dy); await R.on(0.5);
-    await order(w, 'settle the Moon', { t: 'moonsettle', id: n }, pid => landedOn('moon', pid) && myCountries(pid).some(c => onMoon(idx(Math.floor(c.lx), Math.floor(c.ly)))), [w.run('ME')], 1);
+    await order(w, 'settle the Moon', { t: 'settlehere', id: n }, pid => landedOn('moon', pid) && myCountries(pid).some(c => onMoon(idx(Math.floor(c.lx), Math.floor(c.ly)))), [w.run('ME')], 1);
   }
   // people for the colony, then land on the Moon for the star dock's big clear patch
   for (const s of R.all) s.call(() => { for (const pid of [0, 1]) for (const c of myCountries(pid)) if (onMoon(idx(Math.floor(c.lx), Math.floor(c.ly)))) c.people += 3000; });

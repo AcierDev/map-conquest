@@ -1324,11 +1324,11 @@ function tipMark(tip) {
   flyCam(x, y - ((band[0] + band[1]) / 2 - ch / 2) / z, z, 0.6);   // (the spot lands in the middle of the clear part)
 }
 // the ring itself: pulsing, with a word above it
-// flying a warship over the Moon: its nearest empty star dock, ringed where it can dock (green once slow enough),
+// flying a warship over another world: its nearest empty star dock, ringed where it can dock (green once slow enough),
 // or an arrow at the screen's edge pointing to it when it's off the screen
 function drawDockGuide() {
   const f = game.flying;
-  if (!f || !f.ship || f.done || f.landed || f.over !== FLY_MOON) return;
+  if (!f || !f.ship || f.done || f.landed || !awayOver(f)) return;
   const k = shipDockAt(f);
   if (!k) return;
   const [x, y] = toScreen(k.b.i % W + 0.5, ((k.b.i / W) | 0) + 0.5), ok = canShipDock(f), col = ok ? '#7be08a' : '#f2c14e';

@@ -278,13 +278,13 @@ function startShip(b) {
   b.paused = false;
   tell(PID, `Warship ${b.ship.n} is going up at the star dock: about ${secs(CFG.warship.build)} on full power, paid as it's built`);
 }
-// Launch: the warship lifts off its dock with what's in its tank (Moon ground, so it starts in the Moon's frame)
+// Launch: the warship lifts off its dock with what's in its tank (on another world's ground, so it starts in that world's frame)
 function launchShip(b) {
   const k = b.ship;
   if (!k || k.built < 1 || k.fuel < 1) return;
-  const gx = b.i % W + 0.5, gy = ((b.i / W) | 0) + 0.5, M = moonAt(game.time), [x, y] = gridToWorldAt(MOON, gx, gy, M), C = countryAt(b.i);
+  const gx = b.i % W + 0.5, gy = ((b.i / W) | 0) + 0.5, w = worldOf(b.i), M = placeAt(w, game.time), [x, y] = gridToWorldAt(w, gx, gy, M), C = countryAt(b.i);
   const f = { x, y, vx: M.vx, vy: M.vy, a: Math.atan2(y - M.y, x - M.x), fuel: k.fuel, throttle: 1, engine: false, landed: true, left: false, orbit: false, t: 0, trail: [[x, y]],
-    n: ++rocketCount, over: FLY_MOON, h: 0, vh: 0, gx, gy, gvx: 0, gvy: 0, pad: null, home: C ? C.id : null, player: PID,
+    n: ++rocketCount, over: w.num, h: 0, vh: 0, gx, gy, gvx: 0, gvy: 0, pad: null, home: C ? C.id : null, player: PID,
     crew: 0, kit: { wood: 0, stone: 0, iron: 0 }, ship: true, sn: k.n, hp: k.hp ?? 1, dock: b.i };
   b.ship = null;
   game.flights.push(f);
@@ -295,17 +295,18 @@ function launchShip(b) {
 }
 // A warship touching down: too fast and it's wrecked; gently on your own empty star dock, it docks (and refuels
 // there); anywhere else, on land or water, it just sits down, ready to lift off again.
-function shipTouch(f, moon, kind, at) {
+// (w: the world it's on, if that isn't yours)
+function shipTouch(f, w, kind, at) {
   if (kind === 'fast') {                           // wrecked: its reactor goes (a fusion blast over the world)
     floatSpace(f.x, f.y, 'Warship lost', '#ff7a6b');
-    return later(() => shipDies(f, `hit the ground too fast${moon ? ' on the Moon' : ''}`));
+    return later(() => shipDies(f, `hit the ground too fast${w ? ` on ${w.the}` : ''}`));
   }
   f.landed = true; f.h = 0; f.vh = 0; f.orbit = false;
-  if (moon) { f.gvx = f.gvy = 0; } else { f.vx = f.vy = 0; }
+  if (w) { f.gvx = f.gvy = 0; } else { f.vx = f.vy = 0; }
   f.trail = [[f.x, f.y]];
-  if (moon) {                                      // on an empty star dock of its player's: in it goes
+  if (w) {                                         // on an empty star dock of its player's: in it goes
     const p1 = (f.player ?? 0) + 1;
-    const d = game.buildings.find(b => b.type === 'dock' && owner[b.i] === p1 && !b.ship && Math.hypot(b.i % W + 0.5 - f.gx, ((b.i / W) | 0) + 0.5 - f.gy) <= CFG.warship.dockR);
+    const d = game.buildings.find(b => b.type === 'dock' && owner[b.i] === p1 && !b.ship && worldOf(b.i) === w && Math.hypot(b.i % W + 0.5 - f.gx, ((b.i / W) | 0) + 0.5 - f.gy) <= CFG.warship.dockR);
     if (d) {
       d.ship = { n: f.sn, built: 1, fuel: f.fuel, hp: f.hp ?? 1 };
       floatSpace(f.x, f.y - 6, 'DOCKED', '#ffb347');
@@ -313,8 +314,8 @@ function shipTouch(f, moon, kind, at) {
       return endFlight(f);
     }
   }
-  floatSpace(f.x, f.y - 6, moon ? 'ON THE MOON' : 'LANDED', '#ffb347');
-  tell(f.player ?? 0, `Warship ${f.sn} has landed${moon ? ' on the Moon' : ''}.${moon ? ' Set it down on your empty star dock to refuel.' : ''} Light the engine to lift off again.`);
+  floatSpace(f.x, f.y - 6, w ? `ON ${w.the.toUpperCase()}` : 'LANDED', '#ffb347');
+  tell(f.player ?? 0, `Warship ${f.sn} has landed${w ? ` on ${w.the}` : ''}.${w && !offHere('dock', w) ? ' Set it down on your empty star dock to refuel.' : ''} Light the engine to lift off again.`);
 }
 function toggleDock(b) {
   b.paused = !b.paused;
@@ -350,18 +351,19 @@ function laserBlock(f) {
   if (f.fuel <= lasKeep(f)) return LAS_RESERVE;
   return '';
 }
-// what an aim point is: 'm' a Moon tile (x, y in the Moon's grid), 'e' ground of your world, 's' space
+// what an aim point is: another world's key ('moon') for a tile of its (m: x, y in the grid), 'e' ground of your world, 's' space
 const onEarthDisk = (x, y) => Math.hypot(x - DISK.cx, y - DISK.cy) <= DISK.R - 1 && inb(Math.floor(x), Math.floor(y)) && biome[idx(Math.floor(x), Math.floor(y))] < WALL;
-const lasFrame = (x, y, m) => m ? 'm' : onEarthDisk(x, y) ? 'e' : 's';
-const onMoonTile = (x, y) => inb(Math.floor(x), Math.floor(y)) && onMoon(idx(Math.floor(x), Math.floor(y)));
-// Where warship f's beam, aimed at (x, y) (the Moon's grid if m), ends: the first craft in its way that isn't yours or a
-// truce partner's; else the ground it's aimed at (your world's or the Moon's, hit from above); else the first world it
-// runs into; else nothing, `max` tiles out. { kind: 'craft' | 'earth' | 'moon' | 'body' | 'space', x, y (where,
+const lasFrame = (x, y, m) => m ? worldXY(x, y).key : onEarthDisk(x, y) ? 'e' : 's';
+// Where warship f's beam, aimed at (x, y) (a tile of another world if m), ends: the first craft in its way that isn't yours or a
+// truce partner's; else the ground it's aimed at (hit from above); else the first world it
+// runs into; else nothing, `max` tiles out. { kind: 'craft' | 'earth' | another world's key | 'body' | 'space', x, y (where,
 // in space), gx, gy (the tile, for ground), d (how far the beam went), g / name }. Sim: the same on every screen.
+const lasGround = kind => kind === 'earth' || kind in WORLD;   // it ends on ground, which it can burn
 function laserTrace(f, x, y, m) {
   const B = LZ().beam, sx = f.x, sy = f.y;
-  let px = x, py = y, ground = m ? 'moon' : onEarthDisk(x, y) ? 'earth' : null;
-  if (m) [px, py] = moonToWorld(x, y);
+  const on = m ? worldXY(x, y) : null;             // the world it's aimed down at, if that isn't yours
+  let px = x, py = y, ground = on ? on.key : onEarthDisk(x, y) ? 'earth' : null;
+  if (on) [px, py] = worldToSpace(on, x, y);
   const dist = Math.hypot(px - sx, py - sy) || 1e-6, dx = (px - sx) / dist, dy = (py - sy) / dist, len = ground ? dist : B.max;
   let best = null;
   const near = (cx, cy, r, hit) => { const u = segEnter(sx, sy, dx, dy, len, cx, cy, r); if (u != null && (!best || u < best.u)) best = { u, ...hit }; };
@@ -369,8 +371,7 @@ function laserTrace(f, x, y, m) {
   for (const g of game.flights) if (g !== f && !g.done && !g.landed && !spare(g.player ?? 0)) near(g.x, g.y, g.ship ? 4 : 2, { kind: 'craft', g });
   // the worlds in the way (not the one it's aimed down at, nor the one it's flying over)
   if (ground !== 'earth' && f.over !== FLY_HOME) near(DISK.cx, DISK.cy, DISK.R - 1, { kind: 'earth' });
-  const M = moonFrame();
-  if (ground !== 'moon' && f.over !== FLY_MOON) near(M.x, M.y, MOON.r - 1, { kind: 'moon' });
+  for (const w of AWAY) if (w !== on && f.over !== w.num) { const M = frameOf(w); near(M.x, M.y, w.r - 1, { kind: w.key }); }
   for (const b of Object.values(BODY)) { const [bx, by] = genericPos(b); near(bx, by, b.r, { kind: 'body', name: b.name }); }
   { const [vx, vy] = vulcanPos(); near(vx, vy, VULCAN.r, { kind: 'body', name: 'Vulcan' }); }
   { const [ux, uy] = sunPos(); near(ux, uy, SUN.r, { kind: 'body', name: 'the Sun' }); }
@@ -380,15 +381,15 @@ function laserTrace(f, x, y, m) {
       const k = (DISK.R - 6) / (Math.hypot(T.x - DISK.cx, T.y - DISK.cy) || 1);   // (past the rim's wall)
       T.gx = DISK.cx + (T.x - DISK.cx) * k; T.gy = DISK.cy + (T.y - DISK.cy) * k;
       if (!onEarthDisk(T.gx, T.gy)) T.kind = 'body', T.name = 'your world';
-    } else if (T.kind === 'moon') {
-      const M = moonFrame(), k = Math.max(0, MOON.r - 3) / (Math.hypot(T.x - M.x, T.y - M.y) || 1);
-      [T.gx, T.gy] = worldToMoon(M.x + (T.x - M.x) * k, M.y + (T.y - M.y) * k);
-      if (!onMoonTile(T.gx, T.gy)) T.kind = 'body', T.name = 'the Moon';
+    } else if (WORLD[T.kind]) {
+      const w = WORLD[T.kind], M = frameOf(w), k = Math.max(0, w.r - 3) / (Math.hypot(T.x - M.x, T.y - M.y) || 1);
+      [T.gx, T.gy] = spaceToWorld(w, M.x + (T.x - M.x) * k, M.y + (T.y - M.y) * k);
+      if (awayAt(T.gx, T.gy) !== w) T.kind = 'body', T.name = w.the;
     }
     return T;
   }
   if (ground) {
-    const h = (ground === 'earth' && f.over === FLY_HOME) || (ground === 'moon' && f.over === FLY_MOON) ? Math.max(0, f.h || 0) : 0;
+    const h = f.over === (on || HOME).num ? Math.max(0, f.h || 0) : 0;
     return { kind: ground, x: px, y: py, gx: x, gy: y, d: Math.hypot(dist, h) };
   }
   return { kind: 'space', x: sx + dx * len, y: sy + dy * len, d: len };
@@ -422,7 +423,7 @@ function laserCmd(cmd) {
     return;
   }
   const x = +cmd.x, y = +cmd.y, m = cmd.m ? 1 : 0;
-  if (!isFinite(x) || !isFinite(y) || (m && !onMoonTile(x, y))) return;
+  if (!isFinite(x) || !isFinite(y) || (m && !awayAt(x, y))) return;
   const why = laserBlock(f);
   if (why) {
     if (f.las) f.las.on = false;
@@ -472,7 +473,7 @@ function stepLasers(dt) {
         const n = Math.min(L.sweepBurns, Math.ceil(sw / L.step));
         for (let k = 1; k < n; k++) {
           const P = laserTrace(f, px + (B.x - px) * k / n, py + (B.y - py) * k / n, B.m);
-          if (P.kind !== 'earth' && P.kind !== 'moon') continue;
+          if (!lasGround(P.kind)) continue;
           const Ik = beamI(P.d);
           if (Ik >= L.beam.min) laserBurn(f, P.gx, P.gy, Math.round(beamR(P.d) * 10) / 10, Ik >= L.beam.strong ? Infinity : L.beam.ground * Ik * L.step / L.sweep, Ik);
           B.lb = [P.gx, P.gy];
@@ -482,7 +483,7 @@ function stepLasers(dt) {
       if (T.kind !== B.hk) B.lb = null;
       B.hk = T.kind; B.hx = T.x; B.hy = T.y; B.hd = T.d; B.hgx = T.gx; B.hgy = T.gy; B.hn = T.g ? T.g.n : null;
       if (T.kind === 'craft') laserHurt(f, T.g, T.d, dt, fn => (dead || (dead = [])).push(fn));
-      else if ((T.kind === 'earth' || T.kind === 'moon') && (!B.lb || Math.hypot(T.gx - B.lb[0], T.gy - B.lb[1]) >= L.step || game.time - B.lt >= L.every)) {
+      else if (lasGround(T.kind) && (!B.lb || Math.hypot(T.gx - B.lb[0], T.gy - B.lb[1]) >= L.step || game.time - B.lt >= L.every)) {
         // what this burn does: the beam's strength where it lands, over the time since the last one (half a second at most)
         if (I >= L.beam.min) laserBurn(f, T.gx, T.gy, Math.round(beamR(T.d) * 10) / 10, I >= L.beam.strong ? Infinity : L.beam.ground * I * Math.min(L.every, game.time - B.lt), I);
         B.lb = [T.gx, T.gy]; B.lt = game.time;
@@ -691,7 +692,7 @@ function shotBurstsOnShip(m, f, x, y) {
   try { shipHit(f, m.w); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
   if (shooter >= 0) tell(shooter, f.hp > 0 ? `Hit! Your ${wn} struck Warship ${f.sn}: hull at ${Math.round(f.hp * 100)}%.` : `Direct hit! Your ${wn} destroyed Warship ${f.sn}.`);
 }
-// Its reactor goes: over the world (landed or flying low) that's a fusion blast; out in space, or over the Moon, a flash.
+// Its reactor goes: over the world (landed or flying low) that's a fusion blast; out in space, or over another world, a flash.
 function shipDies(f, why) {
   if (f.done) return;
   endFlight(f);
@@ -701,7 +702,7 @@ function shipDies(f, why) {
   game.blasts.push({ x, y, t: 0, R: 7, life: 1.2, big: true, air: true, seed: (x * 13 + y * 7) | 0 });
   game.flash = Math.max(game.flash || 0, 0.55);
   floatSpace(x, y - 8, 'WARSHIP DESTROYED', '#ffd36b', f.player ?? 0);
-  if ((f.player ?? 0) === ME) asPlayer(SYS, () => toast(`Warship ${f.sn} ${why}: its reactor flashed out ${f.over === FLY_MOON ? 'over the Moon' : 'in space'}.`, { alert: true }));
+  if ((f.player ?? 0) === ME) asPlayer(SYS, () => toast(`Warship ${f.sn} ${why}: its reactor flashed out ${awayOver(f) ? `over ${awayOver(f).the}` : 'in space'}.`, { alert: true }));
 }
 // ---------- missiles and nukes at a warship ----------
 // Aimed by clicking (tapping) the ship while aiming a silo. The shot leads it: it flies to where the ship will be when
@@ -714,7 +715,7 @@ function shipAhead(f, dur) {
     const h = Math.min(0.1, dur - t);
     if (flyStep(s, h, game.time + t, 0, 0, 0) === 'touch') break;
     t += h;
-    if (s.over === FLY_MOON) break;
+    if (awayOver(s)) break;
   }
   return { x: s.x, y: s.y };
 }
@@ -724,9 +725,9 @@ function fireAtShip(n, kind) {
   if ((f.player ?? 0) === PID) return toast('That is your own warship');
   const side = 'p' + PID, target = 'p' + (f.player ?? 0);
   if (inTruce(side, target)) return toast(`Break your truce with ${sideName(target)} before attacking their warship`);
-  if (f.over === FLY_MOON) return toast('It is over the Moon: no silo of yours can reach it there');
-  // only silos on Earth: the Moon's grid sits below the disk, so its tile spots aren't where it really is
-  const silos = silosOf(kind).filter(b => !onMoon(b.i)), name = CFG.buildings[AIMED[kind]].name.toLowerCase();
+  if (awayOver(f)) return toast(`It is over ${awayOver(f).the}: no silo of yours can reach it there`);
+  // only silos on Earth: another world's grid sits below the disk, so its tile spots aren't where it really is
+  const silos = silosOf(kind).filter(b => worldOf(b.i) === HOME), name = CFG.buildings[AIMED[kind]].name.toLowerCase();
   if (!silos.length) return toast(`Build a ${name} on Earth first`);
   // Landed, it's an ordinary shot at a spot. Flying, the silo fires an interceptor if the ship is in its reach right now:
   // a fast one (`intercept`) at where the ship will be when it gets there, a few seconds on. Burn hard off that course and it misses.
@@ -761,7 +762,7 @@ function fireAtShip(n, kind) {
 function shotInSpace(m) {
   if (Math.hypot(m.x1 - DISK.cx, m.y1 - DISK.cy) < DISK.R - 1) return false;
   const f = game.flights.find(q => q.n === m.ship && !q.done), reach = shipHitR(m.w);
-  const hit = f && f.over !== FLY_MOON && Math.hypot(f.x - m.x1, f.y - m.y1) <= reach;
+  const hit = f && !awayOver(f) && Math.hypot(f.x - m.x1, f.y - m.y1) <= reach;
   if (m.w === 'nuke') {                          // a nuke: its blast takes every warship near enough (or it misses)
     const caught = nukeShips(m, m.x1, m.y1), shooter = shotPlayer(m);
     game.blasts.push({ x: m.x1, y: m.y1, t: 0, R: 16, life: 2, big: true, air: true, seed: (m.x1 * 31 + m.y1 * 17) | 0 });
@@ -851,14 +852,10 @@ function laserTarget() {
   const [x, y] = laserScreen(), g = shipAt(x, y, 1.3);
   return g && g !== f ? g : null;
 }
-// [x, y, m]: a Moon tile in the Moon's grid (m 1, as it's drawn now), or else the point in space or on your world
+// [x, y, m]: a tile of another world (m 1, as it's drawn now), or else the point in space or on your world
 function laserAim() {
-  const [sx, sy] = laserScreen(), p = toWorldRaw(sx, sy), F = viewMoonFrame(), dx = p[0] - F.x, dy = p[1] - F.y;
-  if (Math.hypot(dx, dy) <= MOON.r) {
-    const gx = moonGridX + dx * F.c + dy * F.s, gy = moonGridY - dx * F.s + dy * F.c;
-    if (onMoonTile(gx, gy)) return [gx, gy, 1];
-  }
-  return [p[0], p[1], 0];
+  const [sx, sy] = laserScreen(), p = toWorldRaw(sx, sy), A = awaySpot(p[0], p[1]);
+  return A && awayAt(A[0], A[1]) ? [A[0], A[1], 1] : [p[0], p[1], 0];
 }
 // before each sim step: send the laser's aim while it's held (each time it moves), and let go when it isn't
 function feedLaser() {
@@ -895,7 +892,7 @@ function shipAim(f, sx, sy) {
 function shipAt(x, y, grow = 1) {
   const z = cam.zoom;
   for (const f of game.flights) {
-    if (!f.ship || f.done || (f.player ?? 0) === ME || f.over === FLY_MOON) continue;
+    if (!f.ship || f.done || (f.player ?? 0) === ME || awayOver(f)) continue;
     const [sx, sy] = toScreen(...shownFlight(f));
     if (Math.hypot(sx - x, sy - y) < Math.max(shipUnit(z, f) * 50, 26) * grow) return f;
   }
@@ -919,7 +916,7 @@ function drawBeam(hx, hy, ex, ey, dT, z, fl) {
 function lasEnd(f) {
   const B = f.las, tg = B.ship != null ? shipByN(B.ship) : null;
   if (tg) return toScreen(...shownFlight(tg));
-  if (B.hk === 'earth' || B.hk === 'moon') return toScreen(B.hgx, B.hgy);
+  if (lasGround(B.hk)) return toScreen(B.hgx, B.hgy);
   if (B.hk === 'craft') { const g = game.flights.find(q => q.n === B.hn && !q.done); if (g) return toScreenRaw(...shownFlight(g)); }
   if (B.hk) return toScreenRaw(B.hx, B.hy);
   return B.m ? toScreen(B.x, B.y) : toScreenRaw(B.x, B.y);
@@ -942,7 +939,7 @@ function drawLasers(z) {
       const Ie = beamI(dT), gr = Math.max(14 + 12 * Math.sqrt(Ie), z * beamR(dT) * 2.2) * fl, gl = ctx.createRadialGradient(ex, ey, 0, ex, ey, gr);
       const ga = 0.3 + 0.7 * Math.sqrt(Ie);         // the spot: blinding at the focus, a dim red wash far off
       if (kind === 'space') {}                     // out into empty space: it just fades away
-      else if (kind !== 'earth' && kind !== 'moon') {   // on a craft or another world: a hot spark where it hits
+      else if (!lasGround(kind)) {   // on a craft or another world: a hot spark where it hits
         const sr = Math.max(8, 10 * Math.sqrt(Ie) + z * 2) * fl, sg = ctx.createRadialGradient(ex, ey, 0, ex, ey, sr);
         sg.addColorStop(0, `rgba(255,250,235,${0.4 + 0.55 * Math.sqrt(Ie)})`); sg.addColorStop(0.4, `rgba(255,120,60,${0.25 + 0.5 * Math.sqrt(Ie)})`); sg.addColorStop(1, 'rgba(255,30,10,0)');
         ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(ex, ey, sr, 0, Math.PI * 2); ctx.fill();
@@ -963,7 +960,7 @@ function drawLasers(z) {
       const g = laserTarget();
       drawShipLock(g, shipLaserBlock(f, g).replace(/^The laser is overheated.*/, 'Laser overheated'), false, z);
     } else if (f === game.flying && laserMode && (!TOUCH || laserAt)) {   // aiming: a thin line and a target, red if it can fire there
-      const [ax, ay, am] = laserAim(), T = laserTrace(f, ax, ay, am), dA = T.d, pct = Math.round(beamI(dA) * 100), gr = T.kind === 'earth' || T.kind === 'moon';
+      const [ax, ay, am] = laserAim(), T = laserTrace(f, ax, ay, am), dA = T.d, pct = Math.round(beamI(dA) * 100), gr = lasGround(T.kind);
       const burns = gr ? beamBurns(dA) : T.kind !== 'space' && T.kind !== 'body';
       const what = T.kind === 'craft' ? `${lasCraftName(T.g)} · ${pct}% strength`
         : T.kind === 'body' ? `${T.name[0].toUpperCase() + T.name.slice(1)}: out of reach (${pct}%)` : T.kind === 'space' ? 'Open space: nothing to hit'
