@@ -215,7 +215,7 @@ function tick(dt) {
 }
 
 // one sim step as nobody in particular (commands are applied as their player, before a step)
-const simTick = dt => asPlayer(SYS, () => tick(dt));
+const simTick = dt => guarded(() => asPlayer(SYS, () => tick(dt)));
 // Caches that some sim steps read (which tiles are served, harvested, planned): in a shared world every screen drops
 // and rebuilds them at the same moment (whenever someone joins), so a fresh copy of the world steps like the old one.
 function resetSimCaches() {
@@ -525,17 +525,22 @@ function newGame() {
 //   pad {i} · supply {i, n} (n = null: stop) · expand {n} (station number) · settle {id} (expedition) · demolish {i}
 //   truce {to} · truceAns {from, yes} · untruce {to} (to: 'n' + nation index or 'p' + player id) · addbot {skill} (host)
 // ======================================================================
+// Nothing that goes wrong in one command, or in one step, may stop the world: it is reported and the world goes on. In a
+// shared world every screen runs the same command on the same world, so it goes wrong at the same point on all of them.
+function guarded(fn) { try { return fn(); } catch (err) { reportError(err); } }
+const aTile = v => v == null || (Number.isInteger(v) && v >= 0 && v < N);
 function applyCommand(pid, cmd) {
+  if (!cmd || typeof cmd !== 'object' || !aTile(cmd.i) || !aTile(cmd.s)) return;   // (from another screen it can be anything)
   if (NET.on) planCache = { key: null, val: null };   // (a hover cache: every screen plans from scratch)
   const pct0 = cmdPct;
   cmdPct = clamp(+cmd.pct || 25, 1, 100);
-  try { return applyAs(pid, cmd); } finally { cmdPct = pct0; }
+  try { return guarded(() => applyAs(pid, cmd)); } finally { cmdPct = pct0; }
 }
 function applyAs(pid, cmd) {
   return asPlayer(pid, () => {
     const b = Number.isInteger(cmd.i) ? buildingAt(cmd.i) : null, own = !!b && isMine(b.i);
     switch (cmd.t) {
-      case 'build': return CFG.buildings[cmd.type] ? tryBuild(cmd.i, cmd.type) : undefined;
+      case 'build': return Object.hasOwn(CFG.buildings, cmd.type) ? tryBuild(cmd.i, cmd.type) : undefined;
       case 'clearOrders': { const C = liveCountry(cmd.c); if (C && C.player === PID) C.orders = null; return; }
       case 'bridge': return buildBridge(cmd.s, cmd.i);
       case 'push': return startPush(cmd.x, cmd.y, clamp(+cmd.pct || 25, 1, 100));
@@ -583,7 +588,7 @@ function applyAs(pid, cmd) {
       case 'cruise': case 'descend': {             // send a rocket out in space to another planet, or down from its orbit (cruise.js)
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
         if (!f || (f.player ?? 0) !== PID) return;
-        return cmd.t === 'cruise' ? cruiseCmd(f, cmd.to) : descendCmd(f, cmd.x, cmd.y);
+        return cmd.t === 'cruise' ? (Number.isInteger(cmd.to) ? cruiseCmd(f, cmd.to) : undefined) : descendCmd(f, cmd.x, cmd.y);
       }
       case 'engine': {
         const f = game.flights.find(q => q.n === cmd.id && !q.done);

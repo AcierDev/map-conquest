@@ -118,8 +118,10 @@ const NET = (() => {
   }
   function hostStep(step) {
     feedSteer(); feedLaser();
-    for (const [pid, cmd] of inbox) { applyCommand(pid, cmd); queued.push([pid, cmd]); }
+    const came = inbox;
     inbox = [];
+    // each goes out to the guests whatever it did here, even if it went wrong partway: there it goes wrong at the same point
+    for (const [pid, cmd] of came) { queued.push([pid, cmd]); applyCommand(pid, cmd); }
     const sync = joins.length || resyncs.length;
     for (const j of joins) if (j.isNew) { const c = { t: 'join', name: j.name, col: j.col, pick: 1 }; applyCommand(j.pid, c); queued.push([j.pid, c]); }
     const pkt = { T: ++S.T, c: queued };
@@ -427,7 +429,7 @@ const NET = (() => {
     } else if (!myCountries(pid).length) isNew = true;   // came back with nothing left: a fresh start
     members.set(peer, pid);
     const col = okCol(msg.col) && !game.players.some((p, k) => p && k !== pid && String(p.col) === String(msg.col)) ? msg.col : null;
-    joins.push({ peer, pid, isNew, name: String(msg.name || '').slice(0, 24) || `Player ${pid + 1}`, col });
+    joins.push({ peer, pid, isNew, name: (typeof msg.name === 'string' && msg.name.slice(0, 24)) || `Player ${pid + 1}`, col });
     if (!isNew) asPlayer(SYS, () => toast(`${playerName(pid)} is back`, { good: true }));
     renderPlayers();
   }
@@ -469,7 +471,7 @@ const NET = (() => {
     for (const a of ['hello', 'nope', 'ticks', 'cmd', 'snap', 'resync', 'who', 'chat']) tx[a] = room.makeAction(a);
     if (S.role === 'host') {
       tx.hello.onMessage = (m, { peerId }) => onHello(m, peerId);
-      tx.chat.onMessage = (text, { peerId }) => { const pid = members.get(peerId); if (pid != null) postChat(pid, text); };
+      tx.chat.onMessage = (text, { peerId }) => { const pid = members.get(peerId); if (pid != null && typeof text === 'string') postChat(pid, text); };
       tx.cmd.onMessage = (cmd, { peerId }) => {
         const pid = members.get(peerId);
         if (pid == null || !cmd || typeof cmd !== 'object' || typeof cmd.t !== 'string' || cmd.t === 'join' || cmd.t === 'addbot') return;
