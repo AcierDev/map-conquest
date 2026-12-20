@@ -63,7 +63,7 @@ function addBot(skill = 3, at, quiet) {
 // (CROWD is the number the spacing and the thinking pace are tuned for: with more AI players than that, they start
 // closer together and each thinks less often. It stays 20 whatever the default is: every screen must use the same one)
 const WORLD_BOTS = 50, CROWD = 20;
-const WORLD_MIX = [1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5];
+const WORLD_MIX = [1];                            // every AI player a Novice for now (the owner found them too strong; was 1,1,2x5,3x6,4x5,5,5)
 // how many a new world gets: WORLD_BOTS, or the link's &ai=N (0 to BOT_MAX)
 function worldBotCount() {
   const q = typeof params !== 'undefined' && params.get('ai');
