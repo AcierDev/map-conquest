@@ -166,6 +166,7 @@ const WORLDS = {
       card: '#96604a',                                   // rust
       text: '#ffb595', dot: '#d0704a', glow: [232, 120, 80], orbit: [230, 130, 90],
       sleepers: '#8a6a58', dust: [170, 205], dustTint: [1, 0.66, 0.5],
+      houses: 'aries', topCity: { tiles: 8.5, lift: 2.4, lights: 'ariesSettle5' },
       ore: { iron: [[92, 34, 38], [70, 26, 34]] },       // dark red, to show up on rust
     },
   },

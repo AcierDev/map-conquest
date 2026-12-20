@@ -314,7 +314,7 @@ function cardBuilding(b, ui) {
       const need = maxPow / levelPerMW(lvl), have = powered / levelPerMW(lvl);
       row('Power', `${fmtNum(have)} / ${fmtNum(need)} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');
       bar(powered / maxPow, 'power');
-      if (maxPow - powered > 0.5) warn(`Low power: ${fmtMW(have)} of ${fmtMW(need)} MW, so ${fmtNum(Math.round(maxPow - powered))} homes stay empty. Build burners or solar in ${c.short}.`);
+      if (maxPow - powered > 0.5) warn(`Low power: ${fmtMW(have)} of ${fmtMW(need)} MW, so ${fmtNum(Math.round(maxPow - powered))} homes stay empty. Build ${powerIdea(c)} in ${c.short}.`);
     }
     raw(`<div class="ichips"><span>Protects ${D.zone} tiles</span><span>Stores ${fmtNum(ST.wood.city * D.store * hpShare(b))} wood and stone</span></div>`);
     raw(upgradePanel(b, c));
@@ -704,8 +704,7 @@ function compactCard(o) {
         if (sh) stat('rocket', ferrying(b) ? `Supplying ${shuttleNames(b, 'colony')}` : `Not supplying ${shuttleNames(b, 'colony')}`, ferrying(b) ? 'g' : 'r');
         if (mine && canFly(b)) button('Fly the rocket', 'pad', 'gold');
         if (mine && sh) button(ferrying(b) ? 'Launch rockets instead' : `Supply ${shuttleNames(b, 'colony')}`, ferrying(b) ? 'ferryoff' : 'ferryon');
-        if (mine) shuttleButtons(b, button);
-        break;
+        break;                                     // (this card has room for one button: where its shuttle goes is on the full one)
       }
       default: break;
     }

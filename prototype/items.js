@@ -78,6 +78,8 @@ const ITEMS = {
               ruin: ['ruin1', 'ruin2', 'ruin3', 'ruin4'] },
       moon: { card: 'moonSettlement', map: ['moonSettle1', 'moonSettle2', 'moonSettle3', 'moonSettle4', 'moonSettle4', 'moonSettle4', 'moonSettle5'],
               ruin: ['moonRuin1', 'moonRuin2', 'moonRuin3', 'moonRuin4', 'moonRuin4', 'moonRuin4', 'moonRuin5'] },   // (the last is the Moonopolis, 64x64)
+      aries: { card: 'ariesSettlement', map: ['ariesSettle1', 'ariesSettle2', 'ariesSettle3', 'moonSettle4', 'moonSettle4', 'moonSettle4', 'ariesSettle5'],
+               ruin: ['ariesRuin1', 'ariesRuin2', 'ariesRuin3', 'ariesRuin4', 'ariesRuin4', 'ariesRuin4', 'ariesRuin5'] },
     },
     find: {
       draw: ['settleSprite', 'drawSettlementDetail', 'drawMoonopolisLights'], rules: ['upgradeCity', 'upgradeStep', 'settlementCap'],
@@ -104,7 +106,7 @@ const ITEMS = {
     desc: 'Launch trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.',
     howTo: 'Launch a truck from it. Where the truck settles, rail runs back here.',
     unlock: 0, cost: { base: { wood: 50, stone: 50 }, moon: { stone: 50, iron: 50 } },
-    pictures: { base: { card: 'station', map: 'stationHouse', far: 'station' }, moon: { card: 'moonStation', map: 'moonStationHouse' } },
+    pictures: { base: { card: 'station', map: 'stationHouse', far: 'station' }, moon: { card: 'moonStation', map: 'moonStationHouse' }, aries: { card: 'ariesStation', map: 'ariesStationHouse' } },
     find: { draw: ['drawRailStation'], rules: ['launchVehicle', 'railHome'], settings: ['joinReach', 'routeReach', 'railReach', 'railPerTile'] },
   },
   port: {
@@ -171,7 +173,7 @@ const ITEMS = {
     unlock: 500, cost: { base: { stone: 50, iron: 50 } }, use: 4, from: ['camp'],
     on: ['stone', 'iron', 'uranium'], works: 'rock', doing: 'Drilling',
     wrongSpot: { base: 'Mining rigs go on stone, iron or uranium, or on a miner\'s camp to upgrade it', moon: 'Mining rigs go on stone, iron or uranium: put it on the rock' },
-    pictures: { base: { card: 'rig', map: 'rig' }, moon: { card: 'moonRig', map: 'moonRig' } },
+    pictures: { base: { card: 'rig', map: 'rig' }, moon: { card: 'moonRig', map: 'moonRig' }, aries: { card: 'ariesRig', map: 'ariesRig' } },
     find: { draw: ['skinOf', 'drawDrill'], rules: ['recomputeHarvest', 'effortOf'], settings: ['power.rigMult', 'prodPerTile', 'collectorReach'] },
   },
   solar: {
@@ -179,7 +181,7 @@ const ITEMS = {
     desc: '1.5 MW, free, forever. Each panel takes a tile you can\'t use for anything else. Cover land with them.',
     howTo: 'Free power, forever.',
     unlock: 700, cost: { base: { stone: 10, iron: 5 } }, gen: 1.5, copyable: true,
-    pictures: { base: { card: 'solar', map: 'solar' }, moon: { card: 'moonSolar' } }, size: 1.15,
+    pictures: { base: { card: 'solar', map: 'solar' }, moon: { card: 'moonSolar' }, aries: { card: 'ariesSolar' } }, size: 1.15,
     find: { draw: ['drawDetail'], rules: ['newPower'] },
   },
   // Huge power from a little uranium, but it needs the sea to cool it. 2,400 MW: a Megalopolis needs (10,000 - 300) / 12.5
@@ -189,7 +191,7 @@ const ITEMS = {
     desc: 'Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on the Moon and Aries it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship\'s laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.',
     howTo: 'Huge power from uranium. Goes on the coast, or anywhere on the Moon or Aries.',
     unlock: 1500, cost: { base: { iron: 2000, uranium: 100 } }, gen: 2400, coast: true,
-    pictures: { base: { card: 'nuclear', far: 'nuclear' }, moon: { card: 'moonNuclear' } },
+    pictures: { base: { card: 'nuclear', far: 'nuclear' }, moon: { card: 'moonNuclear' }, aries: { card: 'ariesNuclear' } },
     find: {
       painted: { base: 'nuclear', moon: 'moonNuclear' }, draw: ['drawNuclear', 'paintNukeBody', 'drawMoonNuclear', 'paintMoonNukeBody'],
       rules: ['nukeLoad', 'meltdown'], settings: ['power.nukeUranium', 'weapons.meltdown', 'supply.nuke'],
@@ -205,7 +207,7 @@ const ITEMS = {
     desc: 'Makes 24,000 MW from helium-3, ten nuclear plants\' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Takes 100 helium-3 to light it: mine it first with a helium-3 extractor on a nuclear plant\'s power. Helium-3 comes from the Moon and Aries: shuttles bring it home.',
     howTo: 'Vast power from helium-3, mined on the Moon and Aries. Goes anywhere.',
     unlock: 2000, landing: 'moon', cost: { base: { iron: 2000, helium: 100 } }, gen: 24000,
-    pictures: { base: { card: 'fusion', far: 'fusion' }, moon: { card: 'moonFusion' } },
+    pictures: { base: { card: 'fusion', far: 'fusion' }, moon: { card: 'moonFusion' }, aries: { card: 'ariesFusion' } },
     find: {
       painted: { base: 'fusion' }, draw: ['drawFusion', 'paintFusionBody'], rules: ['fusionLoad', 'fusionBlast'],
       settings: ['power.fusionHelium', 'weapons.fusion', 'supply.fusion'],
@@ -243,7 +245,7 @@ const ITEMS = {
     desc: 'Fires by itself at the weapons and defenses of any nation you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell knocks 5 hit points off a city (a Village has 60, a Metropolis 240) and kills a few of its people. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.',
     howTo: 'Shells enemies at war with you, by itself.',
     unlock: 300, cost: { base: { stone: 40, iron: 100 } }, weapon: 'shell',
-    pictures: { base: { card: 'mortar', map: 'mortarBase', top: 'mortarTube', far: 'mortar' }, moon: { card: 'moonMortar' } },
+    pictures: { base: { card: 'mortar', map: 'mortarBase', top: 'mortarTube', far: 'mortar' }, moon: { card: 'moonMortar' }, aries: { card: 'ariesMortar' } },
     top: { rest: -0.91, turn: 9, kick: 0.12 },
     find: { draw: ['drawDefence'], rules: ['yourMortars', 'launchShot'], settings: ['weapons.shell', 'mortarReserve'] },
   },
@@ -252,7 +254,7 @@ const ITEMS = {
     desc: 'Guns down enemy soldiers pushing into your land within 10 tiles of it, by itself: 50 a second, for a little iron. Enough of them stop a wave dead.',
     howTo: () => `Guns down enemy soldiers pushing into your land, ${CFG.turret.levels[0].kills} a second. Upgrade it on its card.`,
     unlock: 400, cost: { base: { stone: 20, iron: 50 } }, gun: true,
-    pictures: { base: { card: 'turret', map: 'turretBase', top: 'turretGun', far: 'turret' }, moon: { card: 'moonTurret' } },
+    pictures: { base: { card: 'turret', map: 'turretBase', top: 'turretGun', far: 'turret' }, moon: { card: 'moonTurret' }, aries: { card: 'ariesTurret' } },
     top: { rest: -Math.PI / 6, turn: 6, kick: 0.05, burst: true },
     find: {
       draw: ['drawDefence'], rules: ['upgradeTurret', 'turretsNow', 'turretRange'], settings: ['turret'], levels: 'turret.levels',
@@ -264,7 +266,7 @@ const ITEMS = {
     desc: 'Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 8 iron, then it reloads for 3 seconds. Uses 2 MW; short on power, it reloads slower.',
     howTo: 'Shoots down shells and missiles near it.',
     unlock: 500, cost: { base: { stone: 100, iron: 400 } }, use: 2, defense: true,
-    pictures: { base: { card: 'airdef', map: 'airdefBase', top: 'airdefTop', far: 'airdef' }, moon: { card: 'moonAirdef' } },
+    pictures: { base: { card: 'airdef', map: 'airdefBase', top: 'airdefTop', far: 'airdef' }, moon: { card: 'moonAirdef' }, aries: { card: 'ariesAirdef' } },
     top: { rest: -0.61, turn: 12, kick: 0.08 },
     find: { draw: ['drawDefence'], rules: ['tryIntercept'], settings: ['airDefense'] },
   },
@@ -273,7 +275,7 @@ const ITEMS = {
     desc: 'Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: a city it hits loses 20 hit points (a Village falls to 3, a City to 8, a Metropolis to 12) and stops growing for a while. Uses 3 MW; short on power, it reloads slower.',
     howTo: () => `${say('Press F, then click', 'Tap Fire, then tap')} a target to fire a missile.`,
     unlock: 600, cost: { base: { stone: 100, iron: 400 } }, use: 3, weapon: 'missile', aimed: true,
-    pictures: { base: { card: 'silo', map: 'silo' }, moon: { card: 'moonSilo' } },
+    pictures: { base: { card: 'silo', map: 'silo' }, moon: { card: 'moonSilo' }, aries: { card: 'ariesSilo' } },
     find: { draw: ['drawDetail', 'drawSiloIcons'], rules: ['fireCmd', 'fireMissile', 'fireIntoSpace'], settings: ['weapons.missile', 'spaceShot'] },
   },
   nuke: {
@@ -281,7 +283,7 @@ const ITEMS = {
     desc: 'Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 50 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too. Air defense can\'t stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.',
     howTo: () => `${say('Press K, then click', 'Tap Nuke, then tap')} a target. Wipes out everything nearby, yours too.`,
     unlock: 2500, cost: { base: { iron: 500, uranium: 100 } }, use: 15, weapon: 'nuke', aimed: true,
-    pictures: { base: { card: 'nuke', map: 'nuke' }, moon: { card: 'moonNuke' } },
+    pictures: { base: { card: 'nuke', map: 'nuke' }, moon: { card: 'moonNuke' }, aries: { card: 'ariesNuke' } },
     find: {
       draw: ['drawDetail', 'drawSiloIcons'], rules: ['fireCmd', 'fireMissile', 'nukeBlast'], settings: ['weapons.nuke', 'spaceShot'],
       note: 'The code uses "nuke" for both the building and its bomb: the building is ITEMS.nuke, the bomb is WEAPONS.nuke. Its Moon card is this picture recoloured in pictures.js (SVG.moonNuke).',
@@ -296,7 +298,7 @@ const ITEMS = {
     desc: 'Only on polar ice, or the ice of the Moon or Aries. Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.',
     howTo: 'Goes on ice: at the poles, on the Moon or on Aries. Makes rocket fuel for a launch pad.',
     unlock: 800, cost: { base: { stone: 20, iron: 25 } }, use: 100, fuel: 0.5, reach: 30,
-    pictures: { base: { card: 'drill', map: 'drill' }, moon: { card: 'moonDrill' } },
+    pictures: { base: { card: 'drill', map: 'drill' }, moon: { card: 'moonDrill' }, aries: { card: 'ariesDrill' } },
     find: { draw: ['drawDrill', 'drawPipes'], rules: ['buildPipes', 'drillRate'] },
   },
   // Helium-3: a few glittering deposits on the Moon and on Aries, worked only by this, and only with a lot of power: the dust is

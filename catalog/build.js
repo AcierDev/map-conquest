@@ -24,7 +24,9 @@ for (const n of listed) if (!pngs.includes(n)) problems.push(`sprites.json lists
 
 // the script that draws a PNG (running it again overwrites a hand-painted one), or null
 const SCRIPTS = ['rocket_sprites', 'moon_town_sprites', 'pixel_sprites'].map(n => [`tools/${n}.py`, readText(path.join(ROOT, 'tools', n + '.py'))]);
-const madeBy = n => (SCRIPTS.find(([, t]) => t.includes(`'${n}':`) || t.includes(`SPRITES['${n}']`)) || [null])[0];
+// (aries_sprites.py recolours the Moon's: its names are the Moon's without `moon`)
+const RECOLOURED = readText(path.join(ROOT, 'tools', 'aries_sprites.py'));
+const madeBy = n => /^aries/.test(n) && RECOLOURED.includes(`'${n.slice(5)}'`) ? 'tools/aries_sprites.py' : (SCRIPTS.find(([, t]) => t.includes(`'${n}':`) || t.includes(`SPRITES['${n}']`)) || [null])[0];
 const pngSize = file => { const b = fs.readFileSync(file); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
 
 const used = { sprites: new Set(), fx: new Set(), angles: new Set() };

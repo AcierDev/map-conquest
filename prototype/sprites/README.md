@@ -15,6 +15,9 @@ Every PNG here except `boat.png` is drawn by `tools/pixel_sprites.py`, one short
 Run `python tools/pixel_sprites.py --preview` to redraw them all, or name some (`... rig silo`) to redraw only those.
 Running it overwrites those PNGs, so if you hand-paint one, take its name out of the script's `SPRITES` list first.
 
+The `moon...` pictures come from `tools/moon_town_sprites.py` and `tools/pixel_sprites.py`. The `aries...` ones are those with rust for dust: after changing one,
+run `python tools/aries_sprites.py`.
+
 ## Tips
 
 - Leave a margin of about 3 pixels on each side of a 32×32 image (10%). The drawn shapes leave the same gap, so your art comes out the same size.

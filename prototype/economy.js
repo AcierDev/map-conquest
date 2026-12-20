@@ -191,6 +191,8 @@ function upgradeStep(lvl, i = -1) {
   return { add: b.housing - a.housing, pow: poweredHousing(lvl + 1) - poweredHousing(lvl), mw: levelMW(lvl + 1) - levelMW(lvl),
            cost: forWorld(b.cost, worldAt(i)), lock: levelLock(lvl + 1, i) };
 }
+// what to build for more power in country C (no burner works where there is no air for a fire)
+const powerIdea = C => forWorld(CFG.buildings.burner.cantBuild, countryWorld(C).key) ? 'solar panels or a nuclear plant' : 'burners or solar';
 // why tile i's city can't go up to level `lvl` yet (null: it can): a level with a `peak` (the Moonopolis) waits for the
 // empire to reach that many people and to own a fusion plant
 function levelLock(lvl, i) {
@@ -419,7 +421,7 @@ function upgradeCity(b) {
   floatText(x, y - 2, `Now a ${cityName(b)}: +${fmtNum(step.add)} homes${mw > 0 ? `, ${fmtNum(step.pow)} of them on ${fmtNum(mw)} MW` : ''}`, '#f2c14e');
   if (mw > 0) {
     const spare = c.mw ? Math.max(0, c.mw.max - c.mw.need) : 0;
-    if (spare < mw * 0.99) toast(`${c.short}'s cities need ${fmtNum(Math.ceil((c.pw.capPow - (c.powCap || 0)) / S.perMW))} MW more power to fill their new housing: build burners or solar there`);
+    if (spare < mw * 0.99) toast(`${c.short}'s cities need ${fmtNum(Math.ceil((c.pw.capPow - (c.powCap || 0)) / S.perMW))} MW more power to fill their new housing: build ${powerIdea(c)} there`);
   }
 }
 // ---------- people live in cities ----------

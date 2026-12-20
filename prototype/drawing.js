@@ -634,7 +634,7 @@ function paintFar(g, z, m, tier, on = HOME) {
       let sx, sy;
       if (on !== HOME) { [sx, sy] = toScreen(h.x + 0.5, h.y + 0.5); sx -= px / 2; sy -= px / 2; }
       else { const ex = h.x - ox, ey = h.y - oy; sx = ex * zc - ey * zs + hw - px / 2; sy = ex * zs + ey * zc + hh - px / 2; }
-      const c = ruin ? RUIN_PX : h.c || (h.c = PIXEL[lookOf(h)]), r = Math.round(px * 0.45);
+      const c = ruin ? RUIN_PX : h.c || (h.c = PIXEL[lookOf(h)] || PIXEL.house), r = Math.round(px * 0.45);
       edges.rect(sx - edge, sy - edge, px + edge * 2, px + edge * 2);
       fill(c[0]).rect(sx, sy, px, r); fill(c[1]).rect(sx, sy + r, px, px - r);
     }

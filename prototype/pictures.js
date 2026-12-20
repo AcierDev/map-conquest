@@ -286,10 +286,12 @@ for (const { pictures: P } of Object.values(ITEMS)) for (const w in P) for (cons
 }
 // The houses round a city are skins of their own: the Moon's are habitats under heaps of moon dust (tools/moon_town_sprites.py)
 Object.assign(SHAPES, { moonHouse: SHAPES.house, moonHouseB: SHAPES.house, moonHouseC: SHAPES.house, moonHouse2: SHAPES.house2,
-  moonHouse2B: SHAPES.house2, moonHouse3: SHAPES.house3, moonHouse3B: SHAPES.house3 });
-for (const n of ['ruinHouse', 'ruinHouse2', 'ruinHouse3', 'moonRuinHouse']) SHAPES[n] = SHAPES.ruin;
+  moonHouse2B: SHAPES.house2, moonHouse3: SHAPES.house3, moonHouse3B: SHAPES.house3,
+  ariesHouse: SHAPES.house, ariesHouseB: SHAPES.house, ariesHouseC: SHAPES.house, ariesHouse2: SHAPES.house2, ariesHouse2B: SHAPES.house2 });   // (tools/aries_sprites.py)
+for (const n of ['ruinHouse', 'ruinHouse2', 'ruinHouse3', 'moonRuinHouse', 'ariesRuinHouse']) SHAPES[n] = SHAPES.ruin;
 // the nuclear silo's Moon card: its plate in grey regolith instead of olive (drawn, no PNG)
 SVG.moonNuke = SVG.nuke.replace('#4f5a44', '#8a857c').replace('#1d2318', '#3f3c38');
+SVG.ariesNuke = SVG.nuke.replace('#4f5a44', '#a5684a').replace('#1d2318', '#4a2a1e');   // (and in rust)
 // Which picture an item has in a place ('card', 'map' ...) on a world: the world's own, else that of the world it copies,
 // and so on down to home. One that hasn't loaded is passed over (`loaded`: where to look, RAS for the map and SVG for cards).
 // `l`: which one, where there's a picture for each city level (0 = Village); the last one goes for every level above it.
@@ -321,7 +323,8 @@ const citySpriteLift = (b, lvl) => bigCity(b, lvl)?.lift || 0;
 // heap of rubble round its feet (sprites ruin1-4 and moonRuin1-4, made from the city sprites by tools/pixel_sprites.py).
 // (Until they load the old drawn ruins stand in.) Its houses lie in ruins round it too (ruinHouse*).
 const ruinSprite = (b, l = settlementLevel(b)) => { const n = pictureFor('settlement', worldAt(b.i), 'ruin', RAS, l); return RAS[n] ? n : 'ruin'; };
-const RUIN_HOUSES = { home: { house: 'ruinHouse', house2: 'ruinHouse2', house3: 'ruinHouse3' }, moon: { house: 'moonRuinHouse', house2: 'moonRuinHouse', house3: 'moonRuinHouse' } };
+const RUIN_HOUSES = { home: { house: 'ruinHouse', house2: 'ruinHouse2', house3: 'ruinHouse3' }, moon: { house: 'moonRuinHouse', house2: 'moonRuinHouse', house3: 'moonRuinHouse' },
+  aries: { house: 'ariesRuinHouse', house2: 'ariesRuinHouse', house3: 'ariesRuinHouse' } };
 const housesAt = h => worldOf(idx(h.x, h.y)).look.houses;   // which set of houses its world has
 const ruinHouseLook = h => { const n = RUIN_HOUSES[housesAt(h)][h.type]; return RAS[n] ? n : null; };
 // Pixel-art skins. Put a PNG named after any SHAPES key in prototype/sprites/ (sprites/boat.png,
@@ -655,6 +658,7 @@ const OWN_HEX = '#2f7de1';
 const HOUSE_SETS = {
   home: { house: ['house', 'houseB', 'houseC', 'houseD'], house2: ['house2', 'house2B', 'house2C'], house3: ['house3', 'house3B', 'house3C'] },
   moon: { house: ['moonHouse', 'moonHouseB', 'moonHouseC'], house2: ['moonHouse2', 'moonHouse2B'], house3: ['moonHouse3', 'moonHouse3B'] },
+  aries: { house: ['ariesHouse', 'ariesHouseB', 'ariesHouseC'], house2: ['ariesHouse2', 'ariesHouse2B'], house3: ['moonHouse3', 'moonHouse3B'] },
 };
 const CHIMNEY = { house: [20, 10], houseC: [11, 11], house2: [20, 7] };
 const lookOf = h => { const L = HOUSE_SETS[housesAt(h)][h.type]; return L[Math.min(L.length - 1, Math.floor((h.v || 0) * L.length))]; };
@@ -851,12 +855,16 @@ function paintNukeBody() {
 // homes), a low turbine hall in front, and two wings of tall white radiator panels that shed the heat into space.
 // At work the panels glow, dull red at a trickle up to hot orange at full load, with heat rippling up them; the
 // reactor's band glows teal and the mast lamp blinks. Same body canvas and pixel size as the home plant.
-let moonNukeBody = null;
+const moonNukeBody = {};                           // by world: its dust has that world's tint (`look.dustTint`)
 const MOON_FINS = [-48, -41, -34, -27, 21, 28, 35, 42];        // each radiator panel's left edge, 5 pixels wide
-function paintMoonNukeBody() {
+function paintMoonNukeBody(tint = [1, 1, 1]) {
   const c = document.createElement('canvas'); c.width = NUKE.W; c.height = NUKE.H;
   const g = c.getContext('2d');
-  const R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x) + NUKE.ox, Math.round(y) + NUKE.oy, Math.round(w), Math.round(h)); };
+  const dust = col => {                            // the warm greys are dust (as in tools/aries_sprites.py)
+    const q = col[0] === '#' && [1, 3, 5].map(k => parseInt(col.slice(k, k + 2), 16));
+    return q && q[0] >= q[1] && q[1] >= q[2] && q[0] - q[2] >= 4 && q[0] - q[2] <= 30 ? `rgb(${q.map((v, k) => v * tint[k])})` : col;
+  };
+  const R = (x, y, w, h, col) => { g.fillStyle = dust(col); g.fillRect(Math.round(x) + NUKE.ox, Math.round(y) + NUKE.oy, Math.round(w), Math.round(h)); };
   const span = (l, r, y, col) => { l = Math.round(l); r = Math.round(r); if (r > l) R(l, y, r - l, 1, col); };
   const row = (cx, y, hw, cols) => {
     const l = Math.round(cx - hw), r = Math.round(cx + hw), w = r - l;
@@ -904,14 +912,14 @@ function paintMoonNukeBody() {
   return c;
 }
 function drawMoonNuclear(b, z, k) {
-  if (!moonNukeBody) moonNukeBody = paintMoonNukeBody();
+  const w = worldOf(b.i), body = moonNukeBody[w.key] = moonNukeBody[w.key] || paintMoonNukeBody(w.look.dustTint);
   const G = nukeGeom(b, z), p = G.p * k, { bx, by } = G;
   const load = nukeLoad(b), t = game.time, v = hash2(b.i % 9973, 3, 91), on = load > 0.01;
   const R = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
   const smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = p < 1;
   ctx.save(); ctx.translate(bx, by); ctx.scale(p, p);
-  ctx.drawImage(moonNukeBody, -NUKE.ox, -NUKE.oy);
+  ctx.drawImage(body, -NUKE.ox, -NUKE.oy);
   ctx.imageSmoothingEnabled = smooth;
   if (on) {
     // the radiators: hot from the foot up, more of each panel and brighter the harder it works, heat rippling up
@@ -1420,5 +1428,6 @@ const PIXEL = {
   house3: ['#a3b4c6', '#5f6b7d'], house3B: ['#c2d0de', '#3f4857'], house3C: ['#679a5e', '#a0543c'],
   moonHouse: ['#d8d4cb', '#86817a'], moonHouseB: ['#d8d4cb', '#86817a'], moonHouseC: ['#d8d4cb', '#86817a'],
   moonHouse2: ['#d8d4cb', '#9a958b'], moonHouse2B: ['#d8d4cb', '#86817a'], moonHouse3: ['#7fb0cb', '#44708c'], moonHouse3B: ['#7fb0cb', '#44708c'],
+  ariesHouse: ['#e0a088', '#a86850'], ariesHouseB: ['#e0a088', '#a86850'], ariesHouseC: ['#e0a088', '#a86850'], ariesHouse2: ['#e0a088', '#b0705a'], ariesHouse2B: ['#e0a088', '#a86850'],
 };
 const RUIN_PX = ['#4a433d', '#7a7068'];            // a wrecked house far out: dark rubble over a grey wall stub
