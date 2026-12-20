@@ -134,7 +134,7 @@ function botCrowded(i) {
   const x = i % W, y = (i / W) | 0, R = CFG.settlement.spacing, R2 = R * R;
   for (let by = (y - R) >> 5; by <= (y + R) >> 5; by++) for (let bx = (x - R) >> 5; bx <= (x + R) >> 5; bx++) {
     const L = botCities.get(by * 4096 + bx);
-    if (L) for (const j of L) if (j !== i && sameWorld(j, i) && (j % W - x) ** 2 + (((j / W) | 0) - y) ** 2 < R2) return true;
+    if (L) for (const j of L) if (j !== i && onOneWorld(j, i) && (j % W - x) ** 2 + (((j / W) | 0) - y) ** 2 < R2) return true;
   }
   return false;
 }
@@ -387,8 +387,8 @@ function botEdgeSpot(C, pid, type, look, face) {
   let fx = 0, fy = 0, fd = Infinity;
   if (face) { fx = face[0]; fy = face[1]; fd = Math.max(1, Math.hypot(fx - C.lx, fy - C.ly)); }
   else {
-    for (const n of game.nations) if (n.alive && n.tiles) { const d = Math.hypot(n.lx - C.lx, n.ly - C.ly); if (d < fd) { fd = d; fx = n.lx; fy = n.ly; } }
-    for (const o of game.countries) if (o.alive && o.tiles && o.player !== pid) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < fd) { fd = d; fx = o.lx; fy = o.ly; } }
+    if (countryWorld(C) === HOME) for (const n of game.nations) if (n.alive && n.tiles) { const d = Math.hypot(n.lx - C.lx, n.ly - C.ly); if (d < fd) { fd = d; fx = n.lx; fy = n.ly; } }
+    for (const o of game.countries) if (o.alive && o.tiles && o.player !== pid && onOneWorld(o, C)) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < fd) { fd = d; fx = o.lx; fy = o.ly; } }
   }
   if (fd === Infinity) return botSpot(C, pid, type, look);
   const r = Math.sqrt(C.tiles / Math.PI), ux = (fx - C.lx) / fd, uy = (fy - C.ly) / fd;
@@ -506,10 +506,10 @@ function botWar(B, mine) {
   // 5) push at a foe: the one it attacks, else the nearest; at its nearest city (a Learner and up, not when peaceful)
   if (foes.size && mood !== 'peaceful' && S >= 1 && !game.pushes.some(p => !p.done && liveCountry(p.country)?.player === pid)) {
     let k = B.fight != null && foes.has(B.fight) ? B.fight : null;
-    if (k == null) { let bd = Infinity; for (const f of foes) for (const C of mine) for (const o of myCountries(f)) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < bd) { bd = d; k = f; } } }
+    if (k == null) { let bd = Infinity; for (const f of foes) for (const C of mine) for (const o of myCountries(f)) if (onOneWorld(o, C)) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < bd) { bd = d; k = f; } } }
     const t = k != null && botWarTarget(mine, pid, k);
     if (t) {
-      const src = mine.reduce((a, C) => (!a || Math.hypot(C.lx - t.x, C.ly - t.y) < Math.hypot(a.lx - t.x, a.ly - t.y) ? C : a), null);
+      const src = mine.filter(C => countryWorld(C) === worldOf(idx(t.x, t.y))).reduce((a, C) => (!a || Math.hypot(C.lx - t.x, C.ly - t.y) < Math.hypot(a.lx - t.x, a.ly - t.y) ? C : a), null);
       const pct = Math.min(85, WAR.send[S] + (mood === 'hard' ? 10 : 0));
       // (not where its front would touch a third player's or a nation's land: the halt rule in botThink would call it
       // straight back, a push and a halt every think)
@@ -519,12 +519,16 @@ function botWar(B, mine) {
   }
   return foes;
 }
+// (the worlds lie side by side in one grid, so spots on two of them can be a few tiles apart there: only countries on the
+// same world are near each other at all)
+const onOneWorld = (a, b) => countryWorld(a) === countryWorld(b);
 // the players whose land is next to its own: Map of player -> their nearest country
 function botNeighbours(mine, pid) {
   const out = new Map();
   for (const o of game.countries) {
     if (!o.alive || !o.tiles || o.player === pid || o.player >= SYS) continue;
     for (const C of mine) {
+      if (!onOneWorld(o, C)) continue;
       const gap = Math.hypot(o.lx - C.lx, o.ly - C.ly) - Math.sqrt(C.tiles / Math.PI) - Math.sqrt(o.tiles / Math.PI);
       if (gap <= WAR.near) { out.set(o.player, o); break; }
     }
@@ -534,7 +538,7 @@ function botNeighbours(mine, pid) {
 // where a foe is, for the weapons it builds: the centre of the foe's country nearest to C
 function botFoeAt(C, foes) {
   let best = null, bd = Infinity;
-  for (const k of foes) for (const o of myCountries(k)) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < bd) { bd = d; best = [o.lx, o.ly]; } }
+  for (const k of foes) for (const o of myCountries(k)) if (onOneWorld(o, C)) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < bd) { bd = d; best = [o.lx, o.ly]; } }
   return best;
 }
 // where to push at foe k: its city nearest to one of its own countries (in reach, over land that is its own, the
@@ -545,12 +549,14 @@ function botWarTarget(mine, pid, k) {
     if (b.type !== 'settlement' || owner[b.i] !== k + 1) continue;
     const x = b.i % W, y = (b.i / W) | 0;
     for (const C of mine) {
+      if (countryWorld(C) !== worldOf(b.i)) continue;
       const d = Math.hypot(x - C.lx, y - C.ly);
       if (d < bd && d < Math.sqrt(C.tiles / Math.PI) + WAR.reach && warPath(C, x, y, k)) { bd = d; best = { x, y }; }
     }
   }
   if (best) return best;
   for (const C of mine) for (const o of myCountries(k)) {    // no city in reach: the near edge of its land
+    if (!onOneWorld(o, C)) continue;
     const n = Math.ceil(Math.hypot(o.lx - C.lx, o.ly - C.ly));
     for (let s = 1; s <= n; s++) {
       const x = Math.round(C.lx + (o.lx - C.lx) * s / n), y = Math.round(C.ly + (o.ly - C.ly) * s / n);
@@ -565,12 +571,12 @@ function botWarTarget(mine, pid, k) {
   return best;
 }
 function warPath(C, x, y, k) {
-  const n = Math.ceil(Math.hypot(x - C.lx, y - C.ly) / 2);
+  const on = countryWorld(C), n = Math.ceil(Math.hypot(x - C.lx, y - C.ly) / 2);
   for (let s = 1; s <= n; s++) {
     const px = Math.floor(C.lx + (x - C.lx) * s / n), py = Math.floor(C.ly + (y - C.ly) * s / n);
     if (!inb(px, py)) return false;
     const i = idx(px, py);
-    if (biome[i] === OCEAN || aiOf[i] || (owner[i] && owner[i] !== C.player + 1 && owner[i] !== k + 1)) return false;
+    if (worldOf(i) !== on || biome[i] === OCEAN || aiOf[i] || (owner[i] && owner[i] !== C.player + 1 && owner[i] !== k + 1)) return false;
   }
   return true;
 }
