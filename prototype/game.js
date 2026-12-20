@@ -6916,7 +6916,12 @@ function launchExpedition(tx, ty) {
   game.expeditions.push({ id: ++expeditionId, player: src.player, x: tile % W + 0.5, y: ((tile / W) | 0) + 0.5, tx: tx + 0.5, ty: ty + 0.5, n, kit: packKit(src), from: src.id, auto: true });
 }
 function takeWheel(e) {
-  stopFollow(); cam.anim = null;
+  // (a truck on the Moon: the view locks onto the Moon, over the truck, so it rides along as the Moon orbits; an Earth
+  // vehicle lets go of any lock as before)
+  const moon = e && e.y >= MOON_Y0;
+  if (!moon || cam.follow !== 'moon') stopFollow();
+  cam.anim = null;
+  if (moon && cam.follow !== 'moon') viewMoonAt(e.x, e.y);   // (this lets go of game.driving, so it's set again below)
   if (e) game.flying = null;
   game.driving = e;
   // phones: the card closes so the steering buttons (with their own Settle and Park) show at once; computers open its card
@@ -13937,6 +13942,7 @@ document.addEventListener('focusin', e => { if (e.target.matches('input, textare
 // Esc: let go of whatever you're doing. keepLock (Esc on a computer): stay locked onto the Moon or planet you follow,
 // so a stray Esc never throws you off it (L, or a double-click on empty space, lets go). The phone's Cancel still lets go
 function cancelAll(keepLock) {
+  if (game.driving && game.driving.y >= MOON_Y0 && !game.tool && !menuOpen && !game.aiming) keepLock = true;   // (parking on the Moon: the view stays on it)
   if ((game.tool || game.aiming) && !menuOpen) { setTool(null); setAiming(false); return; }
   if (game.flying && !game.tool && !menuOpen && !game.aiming) {
     parkRocket();
@@ -14484,6 +14490,7 @@ function toggleMapView() {
 // where it's drawn, so it holds still in the middle of the view the way a planet does when you lock onto it.
 // `ox, oy` is the gap when the ride starts; it closes smoothly instead of jumping.
 let camRide = null;
+let driveCam = null;                               // (a Moon truck driven with the view not locked on: where the camera is, in Moon grid)
 const rideOn = o => o === game.flying || (o.d1 != null && !o.done && (game.spaceShots || []).includes(o));
 function rideWith(o) {
   const [x, y] = ridePos(o);
@@ -14522,7 +14529,18 @@ function panKeys(dt) {
     }
   }
   if (game.driving) {                              // at the wheel: the keys drive, and the camera rides along
-    const e = game.driving, k = Math.min(1, dt * 7), [ex, ey] = shownPos(e);
+    const e = game.driving, k = Math.min(1, dt * 7);
+    let [ex, ey] = shownPos(e);
+    if (ey >= MOON_Y0) {                           // on the Moon: its tiles move and turn with it, so follow in its frame
+      if (cam.follow === 'moon') { cam.offX += (ex - moonGridX - cam.offX) * k; cam.offY += (ey - moonGridY - cam.offY) * k; driveCam = null; return; }
+      // (let go of the lock with L: still ride along, just without turning; the glide is kept in the Moon's grid, else
+      // the camera trailed far behind a Moon that moves faster than the truck)
+      if (!driveCam || driveCam.e !== e) { const [gx, gy] = worldToMoon(cam.x, cam.y); driveCam = { e, gx, gy }; }
+      driveCam.gx += (ex - driveCam.gx) * k; driveCam.gy += (ey - driveCam.gy) * k;
+      [cam.x, cam.y] = moonToWorld(driveCam.gx, driveCam.gy);
+      return;
+    }
+    driveCam = null;
     cam.x += (ex - cam.x) * k; cam.y += (ey - cam.y) * k;
     return;
   }
