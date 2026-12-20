@@ -121,7 +121,55 @@ function state(DRAWN) {
   for (const k in R.vars) out[k] = text(R.vars[k]);
   return out;
 }
-const peek = w => w.call(look), cut = s => (s === undefined ? 'nothing' : s.length > 70 ? s.slice(0, 70) + '…' : s);
+// What lies in the ground, your world's and the Moon's apart: what generation laid down, less what blasts have burned since.
+// Counts a person can read, and fingerprints (by place within that world, so moving a world about the grid changes nothing).
+function ground() {
+  const f32 = new Float32Array(1), bits = new Int32Array(f32.buffer), KINDS = ['ocean', 'grass', 'desert', 'mountain', 'ice', 'wall', 'void'];
+  const print = fn => { let h = 2166136261; fn(v => { f32[0] = v; h = Math.imul(h ^ bits[0], 16777619); }); return h >>> 0; };
+  const world = (x0, y0, w, rows, dep0, dep1, own) => {
+    const out = {}, part = {}, at = [];
+    for (let y = y0; y < y0 + rows; y++) for (let x = x0; x < x0 + w; x++) at.push(y * W + x);
+    const all = (...arrays) => print(put => { for (const A of arrays) for (const i of at) put(A[i]); });
+    for (const i of at) { const k = `tiles of ${KINDS[biome[i]] || 'kind ' + biome[i]}`; if (biome[i] !== 6) out[k] = (out[k] || 0) + 1; }
+    const left = new Set(), burnt = [0, 0];
+    for (const i of at) { if (depositOf[i] >= 0) left.add(depositOf[i]); if (nuked[i]) burnt[0]++; if (boiled[i]) burnt[1]++; }
+    for (let k = dep0; k < dep1; k++) if (left.has(k)) { const n = `${deposits[k].type === 'helium' ? 'helium-3' : deposits[k].type} deposits`; out[n] = (out[n] || 0) + 1; }
+    out['burned tiles'] = burnt[0]; out['boiled sea tiles'] = burnt[1];
+    part.terrain = all(biome);
+    part['heights and climate'] = all(elev, moist, detail, iceT);
+    part['coasts and landmasses'] = all(oceanDist, landmass);
+    part['deposits (kind, place, order)'] = print(put => {
+      for (let k = dep0; k < dep1; k++) { const d = deposits[k]; for (const c of d.type) put(c.charCodeAt(0)); put(d.cx - x0); put(d.cy - y0); for (const t of d.tiles) { put(t % W - x0); put(((t / W) | 0) - y0); } put(-1); }
+    });
+    part['ore in the tiles'] = print(put => { for (const i of at) put(depositOf[i] < 0 ? -1 : depositOf[i] - dep0); });
+    part['burned and boiled'] = all(nuked, boiled);
+    for (const [k, A] of own) part[k] = print(put => { for (const v of A) put(v); });
+    for (const k in part) out['part: ' + k] = part[k];
+    return out;
+  };
+  return { home: world(0, 0, W, MOON_Y0, 0, moonDep0, [['sea and mountain levels', [seaLevel, mtnLevel, maxElev]], ['starting place', [spawn.x, spawn.y]]]),
+    Moon: world(MOON_X0, MOON_Y0, MOON_S, MOON_S, moonDep0, deposits.length, [['plains and highlands', moonBiome], ['craters', moonHgt], ['ore version', [game.moonV]]]) };
+}
+const PLACE = { home: 'home', Moon: 'Moon' };
+const groundOf = w => {                                  // {'Moon helium-3 deposits': 7, 'part: Moon terrain': 123...}
+  const out = {}, g = w.call(ground);
+  for (const p in PLACE) for (const k in g[p]) out[k.startsWith('part: ') ? `part: ${PLACE[p]} ${k.slice(6)}` : `${PLACE[p]} ${k}`] = g[p][k];
+  return out;
+};
+// everything two screens must agree on
+const whole = w => ({ ...w.call(state, DRAWN), ...Object.fromEntries(Object.entries(groundOf(w)).map(([k, v]) => ['ground: ' + k.replace('part: ', ''), String(v)])) });
+// A fingerprint of every field of the world by name (game.buildings[].acc), so the baseline covers those `look` leaves out
+function fields(w) {
+  const h = {}, s = w.call(state, DRAWN);
+  for (const k of Object.keys(s).sort()) {
+    const f = k.replace(/\[\d+\]/g, '[]'), t = k + '=' + s[k];
+    let x = h[f] ?? 2166136261;
+    for (let i = 0; i < t.length; i++) x = Math.imul(x ^ t.charCodeAt(i), 16777619);
+    h[f] = x >>> 0;
+  }
+  return h;
+}
+const peek = w => ({ ...w.call(look), ground: groundOf(w) }), cut = s => (s === undefined ? 'nothing' : String(s).length > 70 ? s.slice(0, 70) + '…' : s);
 function differences(a, b) {
   const out = [];
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (a[k] !== b[k]) out.push(`${k}: ${cut(a[k])} / ${cut(b[k])}`);
@@ -185,16 +233,18 @@ class Room {
   }
   // every screen must hold the very same world
   compare(when = `at step ${this.host.step}`) {
-    const h = this.host.hash(), a = this.host.call(state, DRAWN);
+    const h = this.host.hash(), a = whole(this.host);
     for (const g of this.guests) {
-      const d = differences(a, g.call(state, DRAWN));
+      const d = differences(a, whole(g));
       if (g.hash() === h && !d.length) continue;
       throw new Error(`OUT OF STEP ${when}: ${g.name}'s world is not the host's (fingerprints ${g.hash() === h ? 'match, but something they leave out differs' : 'differ'}).\n` +
         `Something in the rules depends on the screen it runs on: Math.random, the clock, the order of a loop, or drawing code changing the world. Differences (${d.length}), host / guest:\n  ` + d.slice(0, 6).join('\n  '));
     }
     return true;
   }
-  mark() { for (const w of this.all) checkSane(w); this.compare(); this.points.push(peek(this.host)); }
+  mark(last) { for (const w of this.all) checkSane(w); this.compare(); this.points.push({ ...peek(this.host), ...(last && { 'every field': fields(this.host) }) }); }
+  // the ground of a world just made
+  made() { this.points.push({ after: `making world ${this.seed}`, ground: groundOf(this.host) }); return this; }
 }
 
 // ---------------------------------------------------------------- the parts
@@ -202,7 +252,7 @@ const PHONE = { touch: true, clock: 987654, epoch: 1.65e12, dice: 99 };
 
 // a new world with its 100 AI players; a friend on a phone joins partway, picks a spot and plays along
 async function together() {
-  const R = await new Room(7, '&ai=100').open();
+  const R = (await new Room(7, '&ai=100').open()).made();
   for (const s of [20, 600, 1200]) { await R.to(s); R.mark(); }
   const g = await R.join('guest', PHONE);
   await R.to(1300); g.act({ t: 'spawn' });
@@ -210,24 +260,64 @@ async function together() {
   if (!g.call('() => myCountries(ME).length')) throw new Error('A guest chose where to start, but got no country');
   const [x, y] = g.call('() => { const c = myCountries(ME)[0]; return [Math.round(c.lx) + 12, Math.round(c.ly)]; }');
   g.act({ t: 'push', x, y, pct: 50 });
-  for (const s of [1800, 2400, 3000, 3600]) { await R.to(s); R.mark(); }
+  for (const s of [1800, 2400, 3000, 3600]) { await R.to(s); R.mark(s === 3600); }
   return { points: R.points };
 }
 // the same world again from nothing, with nobody joining, on a phone with another clock and other drawing dice
 async function again() {
-  const R = await new Room(7, '&ai=100').open(PHONE);
+  const R = (await new Room(7, '&ai=100').open(PHONE)).made();
   for (const s of [20, 600, 1200]) { await R.to(s); R.mark(); }
   return { points: R.points, same: 'together' };
 }
 // a smaller world for much longer: cities, power, weapons and wars between AI players
 async function long(screen = {}, hidden = false) {
-  const R = await new Room(3, '&ai=24').open(screen);
+  const R = (await new Room(3, '&ai=24').open(screen)).made();
   if (hidden) R.hide();
-  for (let s = 2500; s <= 12500; s += 2500) { await R.to(s); R.mark(); }
+  for (let s = 2500; s <= 12500; s += 2500) { await R.to(s); R.mark(s === 12500); }
   return { points: R.points };
 }
 // and once more on a phone, with the tab hidden: drawing (or not) must make no difference to the world
 const longAgain = async () => ({ ...await long(PHONE, true), same: 'long' });
+
+// the other planets and moons: their surface, and where they are at two moments
+function planets() {
+  const out = {}, was = game.time, print = A => { let h = 2166136261; for (const v of A) h = Math.imul(h ^ v, 16777619); return h >>> 0; };
+  for (const id in BODY) if (BODY[id].biome) out[`part: ${id} surface`] = print(BODY[id].biome);
+  out['part: vulcan surface'] = print(vulcanBiome);
+  for (const t of [0, 1000]) {
+    game.time = t;
+    for (const id in BODY) if (BODY[id].parent && BODY[id].orbit) out[`${id} at ${t} s`] = genericPos(BODY[id]).map(v => v.toFixed(3)).join(' ');
+    const m = moonAt(t); out[`the Moon at ${t} s`] = [m.x, m.y].map(v => v.toFixed(3)).join(' ');
+  }
+  game.time = was;
+  return out;
+}
+// the ground of a few more worlds, and the older layouts of the Moon's ores, which worlds made back then keep
+async function newWorlds() {
+  const points = [];
+  for (const seed of [1, 42, 2026]) {
+    const R = (await new Room(seed, '&ai=0').open()).made(), w = R.host;
+    points.push(...R.points);
+    if (seed === 42) {                                  // a bomb's crater in the middle of each world: what it burns, and that the other stays whole
+      points.push({ after: 'finding the planets', ground: w.call(planets) });
+      w.run('falloutLand(Math.floor(moonGridX), Math.floor(moonGridY), 12)'); points.push({ after: 'a bomb on the Moon', ground: groundOf(w) });
+      w.run('falloutLand(spawn.x, spawn.y, 12)'); points.push({ after: 'a bomb at home', ground: groundOf(w) });
+      const sea = w.call(() => { for (let k = 0; k < ND; k++) { const i = (k * 7919) % ND; if (biome[i] === OCEAN && oceanDist[i] > 12) return i; } });   // (open sea)
+      w.run(`fusionBlast(${sea} % W, Math.floor(${sea} / W), 'The check set off a')`);
+      const after = groundOf(w);
+      if (!after['home boiled sea tiles']) throw new Error('A fusion blast at sea boiled no sea');
+      points.push({ after: 'a fusion blast at sea', ground: after });
+      points.push(...(await saveAndLoad(w)).points);      // (all of it is still there after saving and loading)
+    }
+    if (seed !== 1) continue;
+    const now = w.run('MOON_ORES');
+    for (let v = now - 1; v >= 1; v--) { w.run(`matchMoon(${v})`); points.push({ after: `laying the Moon's ores as in version ${v}`, ground: groundOf(w) }); }
+    w.run(`matchMoon(${now})`);
+    const d = differences(R.points[0].ground, groundOf(w));
+    if (d.length) throw new Error(`Laying the Moon's older ores and then today's again does not give the same Moon. Before / after:\n  ` + d.slice(0, 8).join('\n  '));
+  }
+  return { points };
+}
 
 // Load a save on two screens (a computer and a phone) and play on to each of these steps: they must stay the same world.
 // What saving it again straight after loading loses goes into the points, so the baseline says what was already so.
@@ -236,21 +326,24 @@ const kept = w => w.page.store.get(SAVE_KEY);
 async function loadAndPlay(text, name, steps) {
   const load = async o => (await new Room(JSON.parse(text).seed).open({ storage: { [SAVE_KEY]: text }, seed: 99, ...o }));
   const A = await load().catch(e => { e.wontLoad = true; throw e; }), B = await load(PHONE), points = [];
-  points.push({ save: name, [LOST]: lost(text, kept(A.host)) });       // (the game saves by itself as soon as a loaded world opens)
+  const start = groundOf(A.host);
+  points.push({ save: name, [LOST]: lost(text, kept(A.host)), ground: start });       // (the game saves by itself as soon as a loaded world opens)
   for (const s of steps) {
     await A.to(s); await B.to(s); checkSane(A.host);
-    const d = differences(A.host.call(state, DRAWN), B.host.call(state, DRAWN));
+    const d = differences(whole(A.host), whole(B.host));
     if (d.length) throw new Error(`${name}, loaded on two screens, is not the same world at step ${s}. Differences (${d.length}), computer / phone:\n  ` + d.slice(0, 6).join('\n  '));
     points.push({ save: name, ...peek(A.host) });
   }
-  return { points, world: A.host };
+  return { points, world: A.host, start };
 }
 // Save a running world, load it and carry on. This must always work, whatever happens to old saves.
 async function saveAndLoad(w) {
   w.run('saveGame()');
   const text = kept(w), name = 'a world saved and loaded by this version';
   if (!text) throw new Error('The game did not save');
-  const live = w.call(state, DRAWN), R = await loadAndPlay(text, name, [20]), after = R.world.call(state, DRAWN);
+  const live = w.call(state, DRAWN), land = groundOf(w), R = await loadAndPlay(text, name, [20]), after = R.world.call(state, DRAWN);
+  const moved = differences(land, R.start);
+  if (moved.length) throw new Error(`The ground is not the same after saving and loading. Differences, before / after:\n  ` + moved.slice(0, 8).join('\n  '));
   const gone = [...new Set(Object.keys(live).filter(k => !(k in after)).map(k => k.replace(/\[\d+\]/g, '[]')))].sort();
   return { text, points: [...R.points, { save: name, 'in the world, but not after loading': gone }] };
 }
@@ -327,5 +420,5 @@ async function catalog() {
 // (tour.js needs the things above, so it is loaded only when asked for)
 const tour = () => require('./tour.js').tour();
 
-module.exports = { Room, World, Wire, peek, look, state, sane, checkSane, differences, scriptList, missingNames, PHONE, DRAWN, SAVES, SAVE_KEY, saveAndLoad,
-  parts: { long, longAgain, together, tour, saves, again, names, arena, catalog } };
+module.exports = { Room, World, Wire, peek, look, state, whole, fields, sane, checkSane, differences, scriptList, missingNames, PHONE, DRAWN, SAVES, SAVE_KEY, saveAndLoad,
+  parts: { newWorlds, long, longAgain, together, tour, saves, again, names, arena, catalog } };

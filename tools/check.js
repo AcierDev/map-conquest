@@ -16,7 +16,7 @@ const FLAGS = ['--experimental-vm-modules', '--no-warnings'];
 
 const ABOUT = {
   long: 'a world of AI players for 10 minutes', longAgain: 'the same world on a phone, not drawn', together: 'a friend joins a shared world', tour: 'every order, weapon and vehicle, the Moon, save and load',
-  saves: 'saves from older versions load', again: 'the first world once more, on a phone', names: 'nothing missing, and what unlocks when', arena: 'the AI test world runs', catalog: 'the catalog matches',
+  saves: 'saves from older versions load', again: 'the first world once more, on a phone', newWorlds: 'the ground and ores of new worlds', names: 'nothing missing, and what unlocks when', arena: 'the AI test world runs', catalog: 'the catalog matches',
 };
 
 // ---------------------------------------------------------------- one part, in a process of its own
@@ -51,15 +51,23 @@ function flat(v, at = '', out = {}) {
 function firstDifference(was, now) {
   for (let i = 0; i < Math.max(was.length, now.length); i++) {
     if (!was[i] || !now[i]) return { i, where: label(was[i] || now[i]), what: [was[i] ? 'it is no longer reached' : 'it was not there before'] };
-    const a = flat(was[i]), b = flat(now[i]), what = [], parts = [];
+    const a = flat(was[i]), b = flat(now[i]), what = [], parts = [], inner = [];
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (a[k] !== b[k]) {
+      if (k.startsWith('every field: ')) { if (k in a) inner.push(k.slice(13)); continue; }   // (a field that is new is only noted: see newFields)
+      const place = k.startsWith('ground: ') ? k.slice(8) : '';
+      if (place.startsWith('part: ')) { parts.push(place.slice(6)); continue; }
+      if (place) { what.push(`${place}: was ${a[k] ?? 0}, now ${b[k] ?? 0}`); continue; }
       if (k === 'hash' || k.startsWith('part: ')) parts.push(k === 'hash' ? 'the multiplayer fingerprint' : k.slice(6)); else what.push(`${k}: was ${a[k] ?? 'nothing'}, now ${b[k] ?? 'nothing'}`);
     }
     if (parts.length) what.push(`fingerprints that differ: ${parts.join(', ')}`);
+    if (inner.length) what.push(`fields that differ or are gone: ${inner.slice(0, 8).join(', ')}${inner.length > 8 ? ` and ${inner.length - 8} more` : ''}`);
     if (what.length) return { i, where: label(now[i]), what: what.slice(0, 10) };
   }
   return null;
 }
+
+// fields the world has now and had not in the baseline: no change for players by itself, so only mentioned
+const newFields = (was, now) => now.flatMap((p, i) => Object.keys(p['every field'] || {}).filter(k => was[i] && was[i]['every field'] && !(k in was[i]['every field'])));
 
 async function main() {
   const args = process.argv.slice(2), all = Object.keys(ABOUT), replace = args.includes('--replace-saves');
@@ -90,6 +98,8 @@ async function main() {
     }
     if (record) continue;
     if (!base.parts[p]) { if (r.points.length) broken.push(`${p}: there's nothing in tools/check/baseline.json to compare it with. Record it on a version known to be good: node tools/check.js --record`); continue; }
+    const added = [...new Set(newFields(base.parts[p], r.points))];
+    if (added.length) notes.push(`${p}: the world has fields it did not have in the baseline (fine if you added them): ${added.slice(0, 8).join(', ')}${added.length > 8 ? ` and ${added.length - 8} more` : ''}`);
     const d = firstDifference(base.parts[p], r.points);
     if (d) changed.push(`${p}: ${ABOUT[p]}\nFirst at ${d.where}:\n  ${d.what.join('\n  ')}`);
   }

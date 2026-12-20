@@ -3,7 +3,7 @@
 // build every building, upgrade, demolish, fire every weapon, drive, sail, fly, settle the Moon, build a warship, trade
 // truces and wars. Most refusals in the game are only a message on the screen, so each order is judged by what it did.
 // After every chapter both screens must hold the same world.
-const { Room, peek, checkSane, PHONE, saveAndLoad } = require('./parts.js');
+const { Room, peek, fields, checkSane, PHONE, saveAndLoad } = require('./parts.js');
 const { screens } = require('./screens.js');
 
 // ---- run inside the game: finding somewhere to put things (canBuild is the game's own answer)
@@ -23,7 +23,7 @@ const spotFor = (type, moon) => {
 const at = i => { const b = buildingAt(i); return b ? { type: b.type, up: b.up || 0, lvl: b.lvl || 0, paused: !!b.paused, shots: b.shots || 0, rocket: b.rocket ? b.rocket.fuel : -1, ship: b.ship ? [b.ship.built, b.ship.fuel] : null, owner: owner[i] - 1 } : null; };
 
 async function tour() {
-  const R = await new Room(5, '&ai=6').open();
+  const R = (await new Room(5, '&ai=6').open()).made();
   const said = [];
   const why = w => w.run(`(() => { const t = document.getElementById('toast'); return t ? t.textContent.trim().slice(0, 160) : ''; })()`);
   // give an order as player w, let a moment pass on every screen, and see (on the host's) that it happened
@@ -48,7 +48,7 @@ async function tour() {
     for (let s = 0; s < seconds; s += 2) { if (R.host.call(f, ...args)) return; await R.on(2); }
     throw new Error(`${what}: still not so after ${seconds} seconds of game time`);
   };
-  const same = chapter => { for (const w of R.all) checkSane(w); R.compare(`after ${chapter}`); R.points.push({ after: chapter, ...peek(R.host) }); };
+  const same = (chapter, last) => { for (const w of R.all) checkSane(w); R.compare(`after ${chapter}`); R.points.push({ after: chapter, ...peek(R.host), ...(last && { 'every field': fields(R.host) }) }); };
   const H = R.host;
 
   // ------------------------------------------------ the two players, with people and goods enough for anything
@@ -181,7 +181,7 @@ async function tour() {
     await until(`${w.name}'s ${kind} landing`, () => !game.missiles.length, [], 60);
   }
   if (!H.run('(game.nuked || []).length')) throw new Error('A nuclear bomb landed and left no wasteland');
-  same('war');
+  same('war', true);
 
   // ------------------------------------------------ the Moon. Flying there by hand takes a pilot, so once a rocket is off its
   // pad both screens lift it over the Moon at the same step; everything else is the real thing
@@ -256,7 +256,7 @@ async function tour() {
   const { text: save, points: loaded } = await saveAndLoad(H);
   R.points.push(...loaded);
   await R.on(25);
-  same('the warship');
+  same('the warship', true);
   // ------------------------------------------------ every card, menu and view, on the computer and on the phone: looking must not touch the world
   for (const w of R.all) await screens(w, () => R.pass());
   await R.on(1);
@@ -302,7 +302,7 @@ async function tour() {
   if (H.call(() => myCountries(1).length)) throw new Error('A player without a single city is still in the game');
   await order(G, 'start again', { t: 'rejoin' }, () => myCountries(1).length === 1);
   await R.on(5);
-  same('the end of a player');
+  same('the end of a player', true);
   // anything the game has that this tour never made: said, not failed, so that adding an item to the game doesn't stop anyone
   const made = new Set(said.map(t => t.split(' ')).filter(t => ['build', 'launch', 'rig', 'bridge', 'paste'].includes(t[0])).map(t => ['rig', 'bridge'].includes(t[0]) ? t[0] : t[1]));
   const never = H.run('Object.keys(CFG.buildings).join()').split(',').filter(t => !made.has(t) && t !== 'ruin');
