@@ -161,7 +161,7 @@ function generateWorld() {
   // scattered deposits; iron only in mountains/desert and never near the start
   const specs = [
     { type: 'forest', ok: b => b === GRASS, count: HOME.land / 650, min: 14, max: 34, minDist: R + 4 },
-    { type: 'stone', ok: b => b === GRASS || b === MOUNTAIN, count: HOME.land / 1700, min: 8, max: 16, minDist: R + 4 },
+    { type: 'stone', ok: b => b === GRASS || b === MOUNTAIN, count: HOME.land / 1700 * 1.2, min: 8, max: 16, minDist: R + 4 },
     { type: 'iron', ok: b => b === MOUNTAIN || b === DESERT, count: HOME.land / 1400, min: 8, max: 16, minDist: 40 },
   ];
   for (const sp of specs) {
