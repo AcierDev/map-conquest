@@ -665,8 +665,8 @@ window.CATALOG = {
      "value": "{ forest: 0.1, stone: 0.12, iron: 0.1, uranium: 0.02, helium: 0.005 }"
     },
     {
-     "key": "moon.helium",
-     "value": "{ count: 4, size: [5, 9], apart: 0.7, apart2: 0.4, total: 14, apart3: 0.28 }"
+     "key": "WORLDS.moon.ores.helium",
+     "value": "{ count: 4, size: [5, 9], on: { Basalt plains: 1, Highlands: 1 }, apart: 91, then: [{ upTo: 7, apart: 52 }, { upTo: 14, apart: 36.4 }] }"
     }
    ],
    "table": null,
@@ -2340,8 +2340,8 @@ window.CATALOG = {
      "value": "{ forest: 0.1, stone: 0.12, iron: 0.1, uranium: 0.02, helium: 0.005 }"
     },
     {
-     "key": "moon.stonePer",
-     "value": "1500"
+     "key": "WORLDS.moon.ores.stone",
+     "value": "{ per: 1500, size: [8, 16], on: { Highlands: 1, Basalt plains: 0.25 } }"
     }
    ],
    "table": null,
@@ -2397,8 +2397,8 @@ window.CATALOG = {
      "value": "{ forest: 0.1, stone: 0.12, iron: 0.1, uranium: 0.02, helium: 0.005 }"
     },
     {
-     "key": "moon.ironPer",
-     "value": "1200"
+     "key": "WORLDS.moon.ores.iron",
+     "value": "{ per: 1200, size: [8, 16], on: { Highlands: 1 } }"
     }
    ],
    "table": null,
@@ -2432,12 +2432,8 @@ window.CATALOG = {
      "value": "{ forest: 0.1, stone: 0.12, iron: 0.1, uranium: 0.02, helium: 0.005 }"
     },
     {
-     "key": "moon.uraniumPer",
-     "value": "1000"
-    },
-    {
-     "key": "moon.uraniumSize",
-     "value": "[7, 14]"
+     "key": "WORLDS.moon.ores.uranium",
+     "value": "{ per: 1000, size: [7, 14], on: { Basalt plains: 1 } }"
     }
    ],
    "table": null,
@@ -2471,8 +2467,8 @@ window.CATALOG = {
      "value": "{ forest: 0.1, stone: 0.12, iron: 0.1, uranium: 0.02, helium: 0.005 }"
     },
     {
-     "key": "moon.helium",
-     "value": "{ count: 4, size: [5, 9], apart: 0.7, apart2: 0.4, total: 14, apart3: 0.28 }"
+     "key": "WORLDS.moon.ores.helium",
+     "value": "{ count: 4, size: [5, 9], on: { Basalt plains: 1, Highlands: 1 }, apart: 91, then: [{ upTo: 7, apart: 52 }, { upTo: 14, apart: 36.4 }] }"
     }
    ],
    "table": null,
@@ -2931,14 +2927,9 @@ window.CATALOG = {
    "about": "what that new track costs, per tile"
   },
   {
-   "key": "moon",
-   "value": "{ radius: 130, orbit: 6, period: 0, plainsShare: 0.42, craters: 340, ironPer: 1200, stonePer: 1500, uraniumPer: 1000, uraniumSize: [7, 14], helium: { count: 4, size: [5, 9], apart: 0.7, apart2: 0.4, total: 14, apart3: 0.28 }, ice: { from: 0.55, power: 3, count: 100, size: [6, 70] } }",
-   "about": "the moon: a smaller world orbiting the disk, with tiles of its own (see generateMoon) orbit 6: a tenth of the real Earth–Moon distance (the real Moon is ~60 Earth radii away), so the pair fit one view"
-  },
-  {
    "key": "sun",
    "value": "{ radius: 12, distance: 18, year: 720 }",
-   "about": "the sun: the disk circles it once a \"year\". The game stays centred on the disk, so normally the sun appears to circle you; lock onto the sun to see your world going around it instead."
+   "about": "(the Moon's settings are its sheet, in world-sheets.js) the sun: the disk circles it once a \"year\". The game stays centred on the disk, so normally the sun appears to circle you; lock onto the sun to see your world going around it instead."
   },
   {
    "key": "vulcan",

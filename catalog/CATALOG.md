@@ -153,7 +153,7 @@ Build it on a helium-3 deposit (only on the Moon): it bakes the helium-3 out of 
 - **Pictures (tools/moon_town_sprites.py):** Everywhere `extractor`
 - **Drawing:** pictures.js: `drawKiln`
 - **Rules:** economy.js: `recomputeHarvest`, `effortOf`
-- **Settings:** `CFG.prodPerTile`, `CFG.moon.helium`
+- **Settings:** `CFG.prodPerTile`, `WORLDS.moon.ores.helium`
 
 <a id="burner"></a>
 ## Wood burner
@@ -487,7 +487,7 @@ Worked by miner's camps and mining rigs.
 
 - **Pictures (tools/pixel_sprites.py):** Icon `rock` · Rock 1 `rockA` · Rock 2 `rockB` · Rock 3 `rockC`
 - **Drawing:** ground.js: `drawDepositsDetail`
-- **Settings:** `CFG.prodPerTile`, `CFG.moon.stonePer`
+- **Settings:** `CFG.prodPerTile`, `WORLDS.moon.ores.stone`
 
 <a id="iron"></a>
 ## Iron ore
@@ -496,7 +496,7 @@ Worked by miner's camps and mining rigs.
 
 - **Pictures (tools/pixel_sprites.py):** Icon `ore` · Ore 1 `oreA` · Ore 2 `oreB` · Ore 3 `oreC`
 - **Drawing:** ground.js: `drawDepositsDetail`
-- **Settings:** `CFG.prodPerTile`, `CFG.moon.ironPer`
+- **Settings:** `CFG.prodPerTile`, `WORLDS.moon.ores.iron`
 
 <a id="uranium"></a>
 ## Uranium
@@ -505,7 +505,7 @@ Green crystals in dark rock. Fuel for nuclear plants and bombs.
 
 - **Drawn looks:** Icon `uranium`
 - **Drawing:** ground.js: `drawDepositsDetail`, `drawUraniumGlow`
-- **Settings:** `CFG.prodPerTile`, `CFG.moon.uraniumPer`, `CFG.moon.uraniumSize`
+- **Settings:** `CFG.prodPerTile`, `WORLDS.moon.ores.uranium`
 - **Note:** The green glow on the map is drawn by code.
 
 <a id="helium"></a>
@@ -515,7 +515,7 @@ Glittering dust on the Moon. Fuel for fusion plants and the warship.
 
 - **Drawn looks:** Icon `helium`
 - **Drawing:** ground.js: `drawDepositsDetail`, `heliumGlitter`
-- **Settings:** `CFG.prodPerTile`, `CFG.moon.helium`
+- **Settings:** `CFG.prodPerTile`, `WORLDS.moon.ores.helium`
 - **Note:** The glitter on the map is drawn by code.
 
 <a id="blasts"></a>
@@ -541,4 +541,4 @@ Small pictures in the top bar, on cards and in prices.
 
 The top-level keys of `CFG`, besides `buildings` (that is `ITEMS`; `weapons` is `WEAPONS`). The comment above each in `config.js` explains it.
 
-`continentScale`, `climateScale`, `iceWall`, `poles`, `waterFraction`, `mountainShare`, `desertShare`, `startPeople`, `startRadius`, `landCap`, `settlement`, `startResources`, `expeditionKit`, `vehicles`, `supply`, `growthRate`, `growthBase`, `tileCost`, `pushWorkPerSec`, `collectorReach`, `roadMax`, `roadLinks`, `truckSpeed`, `storage`, `iron`, `prodPerTile`, `weapons`, `rocket`, `warship`, `power`, `ai`, `hp`, `underFire`, `cityHp`, `airDefense`, `turret`, `mortarReserve`, `spaceShot`, `bridge`, `trainSpeed`, `shipSpeed`, `expeditionSpeed`, `drive`, `outpostRadius`, `settleGap`, `joinReach`, `orderMax`, `routeReach`, `railReach`, `railPerTile`, `moon`, `sun`, `vulcan`, `planets`, `tickHz`, `zoomMin`, `zoomMax`, `startZoom`, `detailZoom`, `cityZoom`
+`continentScale`, `climateScale`, `iceWall`, `poles`, `waterFraction`, `mountainShare`, `desertShare`, `startPeople`, `startRadius`, `landCap`, `settlement`, `startResources`, `expeditionKit`, `vehicles`, `supply`, `growthRate`, `growthBase`, `tileCost`, `pushWorkPerSec`, `collectorReach`, `roadMax`, `roadLinks`, `truckSpeed`, `storage`, `iron`, `prodPerTile`, `weapons`, `rocket`, `warship`, `power`, `ai`, `hp`, `underFire`, `cityHp`, `airDefense`, `turret`, `mortarReserve`, `spaceShot`, `bridge`, `trainSpeed`, `shipSpeed`, `expeditionSpeed`, `drive`, `outpostRadius`, `settleGap`, `joinReach`, `orderMax`, `routeReach`, `railReach`, `railPerTile`, `sun`, `vulcan`, `planets`, `tickHz`, `zoomMin`, `zoomMax`, `startZoom`, `detailZoom`, `cityZoom`

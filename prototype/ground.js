@@ -1,7 +1,7 @@
 'use strict';
 /*
  * The ground: making it, what lies in it, and what is done to it.
- * The map of a new world (generateWorld), the deposits and the Moon's ores, painting the ground (paintTerrain,
+ * The map of a new world (generateWorld), the ground and ores of the other worlds (generateAway), painting the ground (paintTerrain,
  * paintDeposits), and what bombs leave: craters, fallout, boiled sea.
  */
 
@@ -13,14 +13,16 @@ const DEP_COLOR = { forest: '#3f7a35', stone: '#a7adb3', iron: '#a8654a', uraniu
 // ======================================================================
 // map generation
 // ======================================================================
+const grainAt = (x, y) => Math.fround(fbm(x / 5, y / 5, SEED + 33, 3));   // the fine grain of the ground (`detail`)
 function generateTerrain() {
   const s = SEED, { cx, cy, R } = DISK;
-  const inside = new Uint8Array(N);   // 1 = inside the ice wall (land or ocean)
-  const polar = new Uint8Array(N);    // 1 = inside a polar ice cap
+  const inside = new Uint8Array(ND);  // 1 = inside the ice wall (land or ocean)
+  const polar = new Uint8Array(ND);   // 1 = inside a polar ice cap
   const P = CFG.poles, strait = R * P.strait;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  biome.fill(VOID);                   // (the worlds after it, and the gaps between them)
+  for (let y = 0; y < DISK_H; y++) for (let x = 0; x < W; x++) {
     const i = idx(x, y);
-    detail[i] = fbm(x / 5, y / 5, s + 33, 3);
+    detail[i] = grainAt(x, y);
     const dx = x + 0.5 - cx, dy = y + 0.5 - cy, r = Math.hypot(dx, dy);
     if (r > R) { biome[i] = VOID; continue; }
     // ice wall thickness wobbles around the rim (noise sampled on a circle, so it wraps seamlessly)
@@ -53,13 +55,13 @@ function generateTerrain() {
   seaLevel = sample[Math.floor(sample.length * CFG.waterFraction)];
 
   const landE = [], landM = [];
-  for (let i = 0; i < N; i++) if (inside[i] && !polar[i] && elev[i] > seaLevel) { landE.push(elev[i]); landM.push(moist[i]); }
+  for (let i = 0; i < ND; i++) if (inside[i] && !polar[i] && elev[i] > seaLevel) { landE.push(elev[i]); landM.push(moist[i]); }
   landE.sort((a, b) => a - b); landM.sort((a, b) => a - b);
   mtnLevel = landE[Math.floor(landE.length * (1 - CFG.mountainShare))];
   maxElev = landE[landE.length - 1];
   const dryLevel = landM[Math.floor(landM.length * CFG.desertShare)];
 
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < ND; i++) {
     if (!inside[i]) continue;
     if (polar[i]) biome[i] = ICE;
     else if (elev[i] <= seaLevel) biome[i] = OCEAN;
@@ -68,11 +70,12 @@ function generateTerrain() {
     else biome[i] = GRASS;
     if (isLand(i)) game.landTiles++;
   }
+  HOME.land = game.landTiles;
 
   // distance from land (or the ice wall), for ocean shading
   oceanDist.fill(255);
   const q = [];
-  for (let i = 0; i < N; i++) if (biome[i] !== OCEAN && biome[i] !== VOID) { oceanDist[i] = 0; q.push(i); }
+  for (let i = 0; i < ND; i++) if (biome[i] !== OCEAN && biome[i] !== VOID) { oceanDist[i] = 0; q.push(i); }
   for (let h = 0; h < q.length; h++) {
     const i = q[h], x = i % W, y = (i / W) | 0, d = oceanDist[i];
     if (d >= 20) continue;
@@ -86,7 +89,7 @@ function generateTerrain() {
 
   // landmass ids (rail can only link stations on the same landmass)
   let lm = 0;
-  for (let s0 = 0; s0 < N; s0++) {
+  for (let s0 = 0; s0 < ND; s0++) {
     if (!isLand(s0) || landmass[s0] >= 0) continue;
     const stack = [s0]; landmass[s0] = lm;
     while (stack.length) {
@@ -157,9 +160,9 @@ function generateWorld() {
 
   // scattered deposits; iron only in mountains/desert and never near the start
   const specs = [
-    { type: 'forest', ok: b => b === GRASS, count: game.landTiles / 650, min: 14, max: 34, minDist: R + 4 },
-    { type: 'stone', ok: b => b === GRASS || b === MOUNTAIN, count: game.landTiles / 1700, min: 8, max: 16, minDist: R + 4 },
-    { type: 'iron', ok: b => b === MOUNTAIN || b === DESERT, count: game.landTiles / 1400, min: 8, max: 16, minDist: 40 },
+    { type: 'forest', ok: b => b === GRASS, count: HOME.land / 650, min: 14, max: 34, minDist: R + 4 },
+    { type: 'stone', ok: b => b === GRASS || b === MOUNTAIN, count: HOME.land / 1700, min: 8, max: 16, minDist: R + 4 },
+    { type: 'iron', ok: b => b === MOUNTAIN || b === DESERT, count: HOME.land / 1400, min: 8, max: 16, minDist: 40 },
   ];
   for (const sp of specs) {
     let made = 0, tries = 0;
@@ -193,7 +196,7 @@ function generateWorld() {
   // Uranium: a few small, dark deposits in mountains and desert, far from the start. Placed after everything else,
   // so adding it changed nothing else about a map (saves from before still fit).
   {
-    const ok = b => b === MOUNTAIN || b === DESERT, count = Math.max(4, Math.round(game.landTiles / 60000));
+    const ok = b => b === MOUNTAIN || b === DESERT, count = Math.max(4, Math.round(HOME.land / 60000));
     let made = 0, tries = 0;
     while (made < count && tries++ < count * 60) {
       const i = (rng() * ND) | 0;
@@ -214,65 +217,156 @@ function generateWorld() {
       if (deposits.length > before) made++;
     }
   }
-  generateMoon();
+  // Then the other worlds. The share of the land you hold (game.landTiles) is of the worlds open to everyone from the start:
+  // one that has to be unlocked counts once someone has land there (see landShare).
+  for (const w of AWAY) { generateAway(w); if (!Object.keys(w.needs).length) game.landTiles += w.land; }
   recomputeNetwork();
   home.people = Math.min(CFG.startPeople, home.cap);
   game.started = true;
   game.population = game.peakPop = home.people;
 }
-function generateMoon() {
-  computeMoon();
-  const S = MOON_S;
-  const moonTiles = [];
+// ---------- the other worlds ----------
+// Each maker lays one kind of ground, for any world whose sheet names it (`make`). It fills in, for every spot of the
+// world's square: w.biome (which of the sheet's ground names, or 255: nothing there), w.hgt (its height) and w.rgb (its
+// colour, lit).
+const GROUND_MAKERS = { moon: makeMoonGround };
+// All the ground out there plays like mountains (slow to spread over). Every world draws its own random numbers, so one
+// never changes another.
+function generateAway(w) {
+  const S = w.size;
+  w.biome = new Uint8Array(S * S).fill(255); w.hgt = new Float32Array(S * S); w.rgb = new Uint8ClampedArray(S * S * 4);
+  GROUND_MAKERS[w.sheet.ground.make](w);
+  w.tiles = [];
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    if (moonBiome[y * S + x] === 255) continue;
-    const i = idx(MOON_X0 + x, MOON_Y0 + y);
-    biome[i] = MOUNTAIN; landmass[i] = MOON_LM; moonTiles.push(i);
+    if (w.biome[y * S + x] === 255) continue;
+    const i = idx(w.x0 + x, w.y0 + y);
+    biome[i] = MOUNTAIN; landmass[i] = (w.num - 1) << 20; w.tiles.push(i);   // (a landmass of its own: rail never links to it)
   }
-  moonTileList = moonTiles;
-  moonOres();
-  game.landTiles += moonTiles.length;
+  w.land = w.tiles.length;
+  layOres(w);
 }
-// What lies in the Moon's ground: where you land decides what you mine.
-let moonTileList = [], moonDep0 = 0;
-function moonOres() {
-  const S = MOON_S, R = MOON.r, r = mulberry32(SEED + 6161), M = CFG.moon, moonTiles = moonTileList;
-  moonDep0 = deposits.length;
-  const local = i => [i % W - MOON_X0, ((i / W) | 0) - MOON_Y0];
-  const plains = i => { const [x, y] = local(i); return moonBiome[y * S + x] === 0; };
-  const lat = i => Math.abs(((i / W) | 0) + 0.5 - moonGridY) / R;   // 0 at the equator, 1 at a pole
-  const IC = M.ice, polar = i => lat(i) > IC.from, iceT = i => (lat(i) - IC.from) / (1 - IC.from);
-  const free = i => onMoon(i) && biome[i] === MOUNTAIN && depositOf[i] < 0;
-  const scatter = (type, count, size, start, grow) => {   // start: where a deposit may begin; grow: where it may spread
-    let made = 0, tries = 0;
-    while (made < count && tries++ < count * 400) {
-      const i = moonTiles[(r() * moonTiles.length) | 0];
-      if (!free(i) || !start(i)) continue;
-      const before = deposits.length;
-      const n = typeof size === 'function' ? size(i) : size[0] + ((r() * (size[1] - size[0])) | 0);
-      addDeposit(type, growBlob(i % W, (i / W) | 0, n, j => free(j) && grow(j), r));
-      if (deposits.length > before) made++;
+// What lies in its ground, as its sheet says: where you land decides what you mine.
+function layOres(w) {
+  const S = w.size, G = w.sheet.ground, r = mulberry32(SEED + 6161 + (G.seed || 0)), tiles = w.tiles;
+  const lat = i => Math.abs(((i / W) | 0) + 0.5 - w.gy) / w.r;     // 0 at the equator, 1 at a pole
+  const iceT = i => (lat(i) - G.poles) / (1 - G.poles);            // 0 where the poles begin, 1 at the very pole
+  const groundAt = i => (lat(i) > G.poles ? 'Poles' : G.names[w.biome[(((i / W) | 0) - w.y0) * S + i % W - w.x0]]);
+  const free = i => biome[i] === MOUNTAIN && depositOf[i] < 0 && worldOf(i) === w;
+  w.dep0 = deposits.length;
+  for (const type in w.sheet.ores) {
+    const O = w.sheet.ores[type], size = O.size, from = deposits.length;
+    if (!DEP_TYPES.includes(type) && type !== 'ice') throw new Error(`world-sheets.js: ${w.name} has no such ore as "${type}"`);
+    for (const g in O.on) if (g !== 'Poles' && !G.names.includes(g)) throw new Error(`world-sheets.js: ${w.name} has no ground called "${g}" for its ${type}`);
+    let apart = O.apart || 0;
+    const farOff = i => { for (let k = from; k < deposits.length; k++) { const d = deposits[k]; if ((i % W - d.cx) ** 2 + (((i / W) | 0) - d.cy) ** 2 < apart ** 2) return false; } return true; };
+    // ok: where it may lie. A chance under 1 (how readily one starts there) only counts for the first tile
+    const lay = (count, ok, starts, tilesOf) => {
+      let made = 0, tries = 0;
+      while (made < count && tries++ < count * 400) {
+        const i = tiles[(r() * tiles.length) | 0], chance = free(i) && ok(i) ? O.on[groundAt(i)] : 0;
+        if (!chance || chance < 1 && r() >= chance || !starts(i)) continue;
+        const before = deposits.length;
+        addDeposit(type, growBlob(i % W, (i / W) | 0, tilesOf(i), j => free(j) && ok(j), r));
+        if (deposits.length > before) made++;
+      }
+    };
+    const here = i => O.on[groundAt(i)] > 0, some = () => size[0] + ((r() * (size[1] - size[0])) | 0), count = O.count || Math.round(tiles.length / O.per);
+    if (O.poles) {                                 // half near each pole, thicker the nearer the pole
+      const north = i => ((i / W) | 0) < w.gy;
+      for (const pole of [north, i => !north(i)]) lay(Math.round(count / 2), i => here(i) && pole(i), i => r() < iceT(i) ** O.thick,
+        i => Math.round(size[0] + (size[1] - size[0]) * iceT(i) * (0.6 + r() * 0.4)));
+    } else lay(count, here, farOff, some);
+    for (const more of O.then || []) { apart = more.apart; lay(Math.max(0, more.upTo - (deposits.length - from)), here, farOff, some); }
+  }
+  w.dep1 = deposits.length;
+}
+// The ground of a world with no air, like the Moon: plains, highlands and craters. It comes from the map's number, so a
+// map always has the same one. It's built as a height map (biomes + mountains + crater bowls and rims) and then lit from
+// the upper left, so ridges, crater walls and rims get real light and shadow.
+function makeMoonGround(w) {
+  const G = w.sheet.ground, S = w.size, c0 = S / 2, R = w.r, N2 = S * S;
+  const rnd = mulberry32(SEED + 4242 + G.seed), s = SEED + 300 + G.seed;
+  const kind = w.biome, hgt = w.hgt, d = w.rgb, high = new Float32Array(N2), bio = new Float32Array(N2);
+  const inside = i => kind[i] !== 255;
+  const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+  // 1) biome field. Real maria are lava that filled giant round impact basins, so the plains
+  //    collect in a few big basins with ragged edges, plus some looser patches.
+  const basins = [];
+  for (let k = 0; k < 6; k++) {
+    const a = rnd() * Math.PI * 2, dist = Math.sqrt(rnd()) * R * 0.75;
+    basins.push({ x: c0 + Math.cos(a) * dist, y: c0 + Math.sin(a) * dist, r: R * (0.18 + rnd() * 0.28) });
+  }
+  const vals = [];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const i = y * S + x;
+    if (Math.hypot(x + 0.5 - c0, y + 0.5 - c0) > R) { kind[i] = 255; continue; }
+    kind[i] = 0;
+    const wx = x + (fbm(x / 40, y / 40, s + 7, 3) - 0.5) * 34;
+    const wy = y + (fbm(x / 40, y / 40, s + 8, 3) - 0.5) * 34;
+    let basin = 0;
+    for (const bs of basins) basin = Math.max(basin, 1 - Math.hypot(wx - bs.x, wy - bs.y) / bs.r);
+    bio[i] = fbm(wx / 62, wy / 62, s + 2, 4) * 0.55 - clamp(basin, 0, 1) * 0.45;
+    vals.push(bio[i]);
+  }
+  vals.sort((a, b) => a - b);
+  const level = vals[Math.floor(vals.length * G.plains)];
+
+  // 2) height: rugged ridges + hills on the highlands, nearly flat plains with faint wrinkles
+  for (let i = 0; i < N2; i++) {
+    if (!inside(i)) continue;
+    const x = i % S, y = (i / S) | 0;
+    const h = smooth(level - 0.025, level + 0.035, bio[i]);       // crisp: for colour and biome
+    const hh = smooth(level - 0.08, level + 0.16, bio[i]);        // gentle: for height, so basin edges are soft slopes
+    high[i] = h;
+    kind[i] = h > 0.5 ? 1 : 0;
+    const ridge = 1 - Math.abs(2 * fbm(x / 15, y / 15, s + 5, 4) - 1);
+    const hills = fbm(x / 7, y / 7, s + 6, 3);
+    const wrinkles = 1 - Math.abs(2 * fbm(x / 22, y / 22, s + 9, 3) - 1);
+    hgt[i] = hh * (0.05 + 0.1 * ridge * ridge + 0.08 * hills) + (1 - hh) * (0.035 * wrinkles * wrinkles + 0.01 * hills);
+  }
+
+  // 3) craters: dense on the old highlands, sparse on the younger plains
+  const craters = [];
+  for (let tries = 0; craters.length < G.craters && tries < G.craters * 20; tries++) {
+    const a = rnd() * Math.PI * 2, dist = Math.sqrt(rnd()) * R * 0.97;
+    const cx = c0 + Math.cos(a) * dist, cy = c0 + Math.sin(a) * dist;
+    let cr = 1.2 + Math.pow(rnd(), 5) * 28;
+    if (kind[(cy | 0) * S + (cx | 0)] === 0) {          // plains are young: few craters, all small
+      if (rnd() > 0.18) continue;
+      cr = Math.min(cr, 5);
     }
-  };
-  const n = moonTiles.length;
-  const north = i => ((i / W) | 0) < moonGridY;
-  for (const pole of [north, i => !north(i)])     // half near each pole, thicker the nearer the pole
-    scatter('ice', Math.round(IC.count / 2), i => Math.round(IC.size[0] + (IC.size[1] - IC.size[0]) * iceT(i) * (0.6 + r() * 0.4)), i => polar(i) && pole(i) && r() < iceT(i) ** IC.power, i => polar(i) && pole(i));
-  scatter('iron', Math.round(n / M.ironPer), [8, 16], i => !polar(i) && !plains(i), i => !polar(i) && !plains(i));   // highlands only
-  scatter('stone', Math.round(n / M.stonePer), [8, 16], i => !polar(i) && (!plains(i) || r() < 0.25), i => !polar(i));
-  scatter('uranium', Math.round(n / M.uraniumPer), M.uraniumSize, i => !polar(i) && plains(i), i => !polar(i) && plains(i));   // basalt plains only (it doesn't glow here)
-  // helium-3: only a handful, small and far apart (made last, so every map keeps its older deposits)
-  const apart = (M.helium.apart * R) ** 2;
-  const farOff = i => deposits.every(d => d.type !== 'helium' || (i % W - d.cx) ** 2 + (((i / W) | 0) - d.cy) ** 2 >= apart);
-  scatter('helium', M.helium.count, M.helium.size, i => !polar(i) && farOff(i), i => !polar(i));
-  // then more of them (7 in all, then 14): each laid after the ones above so those stay where they were; a little closer together
-  const topUp = (total, gap) => {
-    const gap2 = (gap * R) ** 2, has = deposits.filter(d => d.type === 'helium').length;
-    const far = i => deposits.every(d => d.type !== 'helium' || (i % W - d.cx) ** 2 + (((i / W) | 0) - d.cy) ** 2 >= gap2);
-    scatter('helium', Math.max(0, total - has), M.helium.size, i => !polar(i) && far(i), i => !polar(i));
-  };
-  topUp(7, M.helium.apart2);
-  topUp(M.helium.total, M.helium.apart3);
+    craters.push({ x: cx, y: cy, r: cr });
+  }
+  for (const c of craters) {
+    const depth = 0.035 + 0.009 * c.r, ext = Math.ceil(c.r * 1.4);
+    for (let y = Math.max(0, (c.y | 0) - ext); y <= Math.min(S - 1, (c.y | 0) + ext); y++)
+      for (let x = Math.max(0, (c.x | 0) - ext); x <= Math.min(S - 1, (c.x | 0) + ext); x++) {
+        const i = y * S + x;
+        if (!inside(i)) continue;
+        const dd = Math.hypot(x - c.x, y - c.y) / c.r;
+        if (dd < 1) {
+          hgt[i] = hgt[i] * dd - depth * (1 - dd * dd);                                     // bowl (flattens terrain inside)
+          if (c.r > 11 && dd < 0.22) hgt[i] += depth * 0.55 * (1 - dd / 0.22);            // central peak in big craters
+        } else if (dd < 1.38) hgt[i] += depth * 0.4 * Math.max(0, 1 - Math.abs(dd - 1.1) / 0.28); // raised rim
+      }
+  }
+  // 4) colour it: flat tones like your world's, dark and dramatic. Crater
+  //    floors a step darker, walls facing the light (upper left) a step lighter, the far walls a step darker.
+  const [PLAINS, HIGH] = G.colours;
+  const hAt = (x, y) => { const k = clamp(y, 0, S - 1) * S + clamp(x, 0, S - 1); return inside(k) ? hgt[k] : null; };
+  for (let i = 0; i < N2; i++) {
+    const o = i * 4;
+    if (!inside(i)) { d[o + 3] = 0; continue; }
+    const x = i % S, y = (i / S) | 0, h = hgt[i];
+    let k = 1;
+    if (h < -0.004) k *= 0.8;                                    // crater floor
+    const a = hAt(x - 1, y - 1) ?? h, b = hAt(x + 1, y + 1) ?? h, slope = a - b;
+    if (slope > 0.012) k *= 1.22; else if (slope < -0.012) k *= 0.78;
+    k *= clamp(1 + slope * 8, 0.85, 1.15);                       // and a little soft relief
+    const col = high[i] > 0.5 ? HIGH : PLAINS, j = (hash2(x, y, s + 3) - 0.5) * 6;
+    d[o] = clamp(col[0] * k + j, 0, 255); d[o + 1] = clamp(col[1] * k + j, 0, 255); d[o + 2] = clamp(col[2] * k + j, 0, 255); d[o + 3] = 255;
+  }
 }
 const seabedCol = (x, y) => (hash2(x, y, SEED + 31) < 0.08 ? [196, 200, 188]       // salt
   : mix([92, 70, 52], [128, 104, 78], hash2(x, y, SEED + 32)));
@@ -281,7 +375,7 @@ function boilSea(cx, cy, R, quiet, k) {
   let n = 0;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = idx(x, y);
-    if (biome[i] !== OCEAN || onMoon(i) || !inBlast(cx, cy, R, x - cx, y - cy, k)) continue;
+    if (biome[i] !== OCEAN || !inBlast(cx, cy, R, x - cx, y - cy, k)) continue;
     boiled[i] = 1; n++;
   }
   if (!n || !terrainCanvas.width || x1 < x0 || y1 < y0) return n;
@@ -462,7 +556,7 @@ function paintTerrain() {
   const MT_LO = [150, 146, 136], MT_HI = [240, 240, 236];
   const FOREST_A = [78, 126, 60], FOREST_B = [98, 146, 72], STONE = [168, 172, 176], IRON = [156, 98, 74];
   for (let i = 0; i < N; i++) {
-    const x = i % W, y = (i / W) | 0;
+    const x = i % W, y = (i / W) | 0, away = i >= ND && biome[i] !== VOID ? worldOf(i) : null;
     let c;
     const b = biome[i];
     if (b === VOID) { d[i * 4 + 3] = 0; continue; }   // transparent: space shows through
@@ -478,9 +572,9 @@ function paintTerrain() {
       // polar ice sheet: pale blue, a little brighter on higher ground, with darker crevasses
       c = mix([188, 212, 232], [234, 243, 250], clamp((elev[i] - seaLevel) * 2.2 + (detail[i] - 0.5) * 0.6, 0, 1));
       if (detail[i] > 0.6 && detail[i] < 0.63) c = mix(c, [140, 172, 204], 0.6);
-    } else if (onMoon(i)) {
-      const o = ((y - MOON_Y0) * MOON_S + x - MOON_X0) * 4;
-      c = [moonRGB[o], moonRGB[o + 1], moonRGB[o + 2]];
+    } else if (away) {
+      const o = ((y - away.y0) * away.size + x - away.x0) * 4;
+      c = [away.rgb[o], away.rgb[o + 1], away.rgb[o + 2]];
     } else if (b === WALL) {
       // bright cliff top on the inside, colder blue toward the drop into space, with cracks
       c = mix([248, 251, 253], [150, 178, 206], clamp(iceT[i] * 0.9 + (detail[i] - 0.5) * 0.4, 0, 1));
@@ -495,18 +589,19 @@ function paintTerrain() {
       if (t === 'forest') c = hash2(x, y, SEED + 1) > 0.5 ? FOREST_A : FOREST_B;
       else if (t === 'stone') c = mix(STONE, [120, 124, 128], hash2(x, y, SEED + 2) * 0.5);
       else if (t === 'ice') {                     // polar ice, like your world's caps: drifts of white and pale blue, with crevasses
-        c = mix([196, 216, 234], [242, 247, 251], clamp((detail[i] - 0.5) * 2.2 + 0.55 + (hash2(x, y, SEED + 6) - 0.5) * 0.15, 0, 1));
-        if (detail[i] > 0.6 && detail[i] < 0.625) c = mix(c, [140, 172, 204], 0.65);
+        const dt = grainAt(x, y);
+        c = mix([196, 216, 234], [242, 247, 251], clamp((dt - 0.5) * 2.2 + 0.55 + (hash2(x, y, SEED + 6) - 0.5) * 0.15, 0, 1));
+        if (dt > 0.6 && dt < 0.625) c = mix(c, [140, 172, 204], 0.65);
       }
       else if (t === 'helium') c = mix([150, 156, 172], [182, 188, 206], hash2(x, y, SEED + 7));   // pale silver dust
-      else if (t === 'uranium' && onMoon(i)) c = mix([58, 74, 56], [88, 106, 72], hash2(x, y, SEED + 5));   // dull green-black ore: no glow on the Moon
+      else if (t === 'uranium' && away && !away.look.uraniumGlows) c = mix([58, 74, 56], [88, 106, 72], hash2(x, y, SEED + 5));   // dull green-black ore: no glow there
       else if (t === 'uranium') c = hash2(x, y, SEED + 4) < 0.45 ? mix([150, 255, 90], [200, 255, 120], hash2(x, y, SEED + 5))   // glowing green ore
         : mix([46, 52, 50], [64, 70, 66], hash2(x, y, SEED + 5));   // in near-black rock: nothing else on the map looks like it
       else c = mix(IRON, [110, 66, 50], hash2(x, y, SEED + 3) * 0.5);
     }
     if (nuked[i]) c = wasteCol(x, y, nuked[i]);              // nuked wasteland (see scarLand)
     if (boiled[i]) c = seabedCol(x, y);            // a sea a fusion blast boiled dry (see boilSea)
-    const j = onMoon(i) && dep < 0 ? 0 : (hash2(x, y, SEED + 9) - 0.5) * (b === OCEAN ? 4 : 10);
+    const j = away && dep < 0 ? 0 : (hash2(x, y, SEED + 9) - 0.5) * (b === OCEAN ? 4 : 10);
     const o = i * 4;
     d[o] = c[0] + j; d[o + 1] = c[1] + j; d[o + 2] = c[2] + j; d[o + 3] = 255;
   }
@@ -568,12 +663,12 @@ function paintDeposits(g, x0, y0, x1, y1, s, devK, map) {
         sprite(name, wx, wy, s * (big ? 2.1 + h1 * 0.6 : 1.35 + h1 * 0.7));
         if (t === 'uranium') {                     // bright green crystals glinting in the rock
           const [fx, fy] = map(wx + (h2 - 0.5) * 0.4, wy - 0.1), r = Math.max(1.2, s * 0.11);
-          const moon = onMoon(idx(x, y));              // the Moon's uranium doesn't glow: dull green crystals, no halo
-          if (!moon) { g.fillStyle = 'rgba(157,255,122,0.35)'; g.beginPath(); g.arc(fx, fy, r * 2.6, 0, Math.PI * 2); g.fill(); }
-          g.fillStyle = moon ? '#7f9e62' : '#b8ff8a'; g.fillRect(fx - r, fy - r, r * 2, r * 2);
-          g.fillStyle = moon ? '#b4c49c' : '#f2ffe8'; g.fillRect(fx - r * 0.4, fy - r * 0.4, r * 0.8, r * 0.8);
+          const glows = worldOf(idx(x, y)).look.uraniumGlows;   // (where it doesn't: dull green crystals, no halo)
+          if (glows) { g.fillStyle = 'rgba(157,255,122,0.35)'; g.beginPath(); g.arc(fx, fy, r * 2.6, 0, Math.PI * 2); g.fill(); }
+          g.fillStyle = glows ? '#b8ff8a' : '#7f9e62'; g.fillRect(fx - r, fy - r, r * 2, r * 2);
+          g.fillStyle = glows ? '#f2ffe8' : '#b4c49c'; g.fillRect(fx - r * 0.4, fy - r * 0.4, r * 0.8, r * 0.8);
           const [ax, ay] = map(wx - 0.25, wy + 0.12);
-          g.fillStyle = moon ? '#6e8c56' : '#9dff7a'; g.fillRect(ax - r * 0.75, ay - r * 0.75, r * 1.5, r * 1.5);
+          g.fillStyle = glows ? '#9dff7a' : '#6e8c56'; g.fillRect(ax - r * 0.75, ay - r * 0.75, r * 1.5, r * 1.5);
         }
       }
     }
@@ -648,7 +743,7 @@ function drawUraniumGlow(z) {
   ctx.globalCompositeOperation = 'lighter';
   for (const d of deposits) {
     if (d.type === 'helium' && d.tiles.length) { heliumGlitter(d, z); continue; }
-    if (d.type !== 'uranium' || !d.tiles.length || onMoon(d.tiles[0])) continue;   // (a nuked deposit has no tiles left; the Moon's doesn't glow)
+    if (d.type !== 'uranium' || !d.tiles.length || !worldOf(d.tiles[0]).look.uraniumGlows) continue;   // (a nuked deposit has no tiles left)
     const [sx, sy] = toScreen(d.cx + 0.5, d.cy + 0.5), close = z >= CFG.detailZoom, r = Math.max(2, Math.sqrt(d.tiles.length) * (close ? 1.2 : 2.4) * z);   // (no bigger minimum: zooming out, it shrinks with the map)
     if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
     const pulse = (0.5 + 0.5 * Math.sin(game.time * 2.4 + d.cx * 0.37)) * (close ? 0.6 : 1);

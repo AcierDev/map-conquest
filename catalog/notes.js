@@ -45,19 +45,19 @@ module.exports = {
     },
     stone: {
       name: 'Stone', group: 'Deposits', about: 'Worked by miner\'s camps and mining rigs.', looks: [['Icon', 'rock'], ...numbered(['rockA', 'rockB', 'rockC'], 'Rock')],
-      draw: ['drawDepositsDetail'], settings: ['prodPerTile', 'moon.stonePer'],
+      draw: ['drawDepositsDetail'], settings: ['prodPerTile', 'WORLDS.moon.ores.stone'],
     },
     iron: {
       name: 'Iron ore', group: 'Deposits', about: 'Worked by miner\'s camps and mining rigs.', looks: [['Icon', 'ore'], ...numbered(['oreA', 'oreB', 'oreC'], 'Ore')],
-      draw: ['drawDepositsDetail'], settings: ['prodPerTile', 'moon.ironPer'],
+      draw: ['drawDepositsDetail'], settings: ['prodPerTile', 'WORLDS.moon.ores.iron'],
     },
     uranium: {
       name: 'Uranium', group: 'Deposits', about: 'Green crystals in dark rock. Fuel for nuclear plants and bombs.', looks: [['Icon', 'uranium']],
-      draw: ['drawDepositsDetail', 'drawUraniumGlow'], settings: ['prodPerTile', 'moon.uraniumPer', 'moon.uraniumSize'], note: 'The green glow on the map is drawn by code.',
+      draw: ['drawDepositsDetail', 'drawUraniumGlow'], settings: ['prodPerTile', 'WORLDS.moon.ores.uranium'], note: 'The green glow on the map is drawn by code.',
     },
     helium: {
       name: 'Helium-3', group: 'Deposits', about: 'Glittering dust on the Moon. Fuel for fusion plants and the warship.', looks: [['Icon', 'helium']],
-      draw: ['drawDepositsDetail', 'heliumGlitter'], settings: ['prodPerTile', 'moon.helium'], note: 'The glitter on the map is drawn by code.',
+      draw: ['drawDepositsDetail', 'heliumGlitter'], settings: ['prodPerTile', 'WORLDS.moon.ores.helium'], note: 'The glitter on the map is drawn by code.',
     },
     icons: {
       name: 'Icons', group: 'Icons', about: 'Small pictures in the top bar, on cards and in prices.', looks: [['People', 'person'], ['Power', 'bolt'], ['Wood', 'log'], ['Rocket fuel', 'fuel']],

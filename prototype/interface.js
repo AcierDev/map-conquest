@@ -1716,7 +1716,7 @@ function updateHud() {
   $('rate-power').classList.toggle('neg', pwState === 'bad');
   const warnCol = pwState === 'warn' ? '#ffa94d' : '';   // (orange: over half powered)
   if ($('val-power').dataset.col !== warnCol) { $('val-power').dataset.col = warnCol; $('val-power').style.color = warnCol; $('rate-power').style.color = warnCol; }
-  setHudText($('val-terr'), (game.ownedCount / game.landTiles * 100).toFixed(1) + '%');
+  setHudText($('val-terr'), (game.ownedCount / landShare() * 100).toFixed(1) + '%');
   setHudText($('val-time'), fmtTime(game.time));
   setHudText($('save-note'), saveFailed ? 'FAILED' : game.savedAt != null && game.time - game.savedAt < 2.5 ? 'SAVED' : '');
   $('save-note').classList.toggle('failed', saveFailed);
@@ -1807,7 +1807,7 @@ function updateHoverTip() {
   const t = mouse.in ? hoverTile() : null;
   if (!t) { setHudText($('hover-info'), '\u00a0'); tip.style.display = 'none'; return; }
   const b = biome[t.i];
-  let info = nuked[t.i] === 2 ? 'Scorched ground' : nuked[t.i] ? 'Nuked wasteland' : onMoon(t.i) ? `Moon · ${MOON_BIOME_NAME[moonBiome[(((t.i / W) | 0) - MOON_Y0) * MOON_S + t.i % W - MOON_X0]] || 'Highlands'}` : BIOME_NAME[b];
+  let info = nuked[t.i] === 2 ? 'Scorched ground' : nuked[t.i] ? 'Nuked wasteland' : t.i >= ND ? `${worldOf(t.i).name} · ${groundName(t.i)}` : BIOME_NAME[b];
   if (b === WALL) info += ' · the edge of the world';
   if (onBridge(t.i)) info += ' · bridge';
   if (isLand(t.i)) {

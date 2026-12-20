@@ -136,7 +136,11 @@ function ground() {
     for (let k = dep0; k < dep1; k++) if (left.has(k)) { const n = `${deposits[k].type === 'helium' ? 'helium-3' : deposits[k].type} deposits`; out[n] = (out[n] || 0) + 1; }
     out['burned tiles'] = burnt[0]; out['boiled sea tiles'] = burnt[1];
     part.terrain = all(biome);
-    part['heights and climate'] = all(elev, moist, detail, iceT);
+    part['heights and climate'] = print(put => {       // (these lists are home's only; every world has the fine grain)
+      for (const A of [elev, moist]) for (const i of at) put(A[i] ?? 0);
+      for (const i of at) put(detail[i] ?? grainAt(i % W, (i / W) | 0));
+      for (const i of at) put(iceT[i] ?? 0);
+    });
     part['coasts and landmasses'] = all(oceanDist, landmass);
     part['deposits (kind, place, order)'] = print(put => {
       for (let k = dep0; k < dep1; k++) { const d = deposits[k]; for (const c of d.type) put(c.charCodeAt(0)); put(d.cx - x0); put(d.cy - y0); for (const t of d.tiles) { put(t % W - x0); put(((t / W) | 0) - y0); } put(-1); }
@@ -147,8 +151,9 @@ function ground() {
     for (const k in part) out['part: ' + k] = part[k];
     return out;
   };
-  return { home: world(0, 0, W, MOON_Y0, 0, moonDep0, [['sea and mountain levels', [seaLevel, mtnLevel, maxElev]], ['starting place', [spawn.x, spawn.y]]]),
-    Moon: world(MOON_X0, MOON_Y0, MOON_S, MOON_S, moonDep0, deposits.length, [['plains and highlands', moonBiome], ['craters', moonHgt]]) };
+  const M = WORLD.moon;
+  return { home: world(0, 0, W, M.y0, 0, M.dep0, [['sea and mountain levels', [seaLevel, mtnLevel, maxElev]], ['starting place', [spawn.x, spawn.y]]]),
+    Moon: world(M.x0, M.y0, M.size, M.size, M.dep0, M.dep1, [['plains and highlands', M.biome], ['craters', M.hgt]]) };
 }
 const PLACE = { home: 'home', Moon: 'Moon' };
 const groundOf = w => {                                  // {'Moon helium-3 deposits': 7, 'part: Moon terrain': 123...}

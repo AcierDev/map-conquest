@@ -13,7 +13,7 @@ const CATS = { Housing: 'Cities', Ruin: 'Cities', Energy: 'Power', Resources: 'M
 const GROUPS = ['Cities', 'Mining', 'Power', 'Transport', 'Weapons', 'Vehicles', 'Scenery', 'Deposits', 'Effects', 'Icons'];
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const readText = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
-const at = p => p.split('.').reduce((o, k) => (o && has(o, k) ? o[k] : undefined), CFG);
+const at = p => p.split('.').reduce((o, k) => (o && has(o, k) ? o[k] : undefined), p.startsWith('WORLDS.') ? { WORLDS } : CFG);   // 'prodPerTile', or 'WORLDS.moon.ores.iron'
 
 // ---------------------------------------------------------------- pictures
 const spriteDir = path.join(GAME, 'sprites');
@@ -147,7 +147,7 @@ for (const [id, b] of Object.entries(ITEMS)) {
 const where = {};                                                   // { drawPort: 'pictures.js', ... }: the file each function named here is in
 function entry(id, n, base) {
   for (const f of [...(n.draw || []), ...(n.code || [])]) if (!(where[f] = G.fileOf(f))) problems.push(`${id}: the game has no "${f}"`);
-  for (const p of [...(n.settings || []), ...(n.table ? [n.table] : [])]) if (at(p) === undefined) problems.push(`${id}: CFG.${p} does not exist`);
+  for (const p of [...(n.settings || []), ...(n.table ? [n.table] : [])]) if (at(p) === undefined) problems.push(`${id}: ${p.startsWith('WORLDS.') ? '' : 'CFG.'}${p} does not exist`);
   for (const [, p] of n.live || []) if (!live[p]) problems.push(`${id}: there is no painter "${p}" in catalog/build.js`);
   return { id, ...base,
     looks: (n.looks || []).map(l => look(id, l)).filter(Boolean),
@@ -214,7 +214,7 @@ function markdown() {
     if (e.live.length) out.push(`- **Painted by code:** ${e.live.map(l => l[0]).join(' · ')}`);
     if (e.draw.length) out.push(`- **Drawing:** ${byFile(e.draw)}`);
     if (e.code.length) out.push(`- **Rules:** ${byFile(e.code)}`);
-    if (e.settings.length) out.push(`- **Settings:** ${code(e.settings.map(s => s.key.startsWith('weapons.') ? s.key.replace('weapons', 'WEAPONS') : 'CFG.' + s.key))}`);
+    if (e.settings.length) out.push(`- **Settings:** ${code(e.settings.map(s => s.key.startsWith('weapons.') ? s.key.replace('weapons', 'WEAPONS') : s.key.startsWith('WORLDS.') ? s.key : 'CFG.' + s.key))}`);
     if (e.table) out.push(`- **Levels (\`CFG.${e.table.key}\`):** ${e.table.rows.map(r => r.name).join(' → ')}`);
     if (e.note) out.push(`- **Note:** ${e.note}`);
     out.push('');

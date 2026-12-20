@@ -261,23 +261,7 @@ const CFG = {
   railReach: 150,              // a colony with no line home and no truck road left: its new station lays track to your nearest station this close
   railPerTile: { stone: 1 },   // what that new track costs, per tile
 
-  // the moon: a smaller world orbiting the disk, with tiles of its own (see generateMoon)
-  // orbit 6: a tenth of the real Earth–Moon distance (the real Moon is ~60 Earth radii away), so the pair fit one view
-  moon: {
-    radius: 130, orbit: 6, period: 0,     // radius in tiles; orbit = x disk radius; period in seconds (0: what gravity sets, ~16 min)
-    plainsShare: 0.42,                     // share of the moon covered by dark basalt plains (the rest is highlands)
-    craters: 340,                          // how many craters to scatter (most land on the highlands)
-    ironPer: 1200, stonePer: 1500,         // one iron deposit per so many Moon tiles, one stone deposit per so many
-    uraniumPer: 1000, uraniumSize: [7, 14], // uranium: far richer than on your world (about 50 deposits, bigger ones)
-    // helium-3: a few small deposits, at least `apart` Moon radii from each other (room for only about 3 that far apart).
-    // Moon ores v3 tops them up to 7, the new ones at least `apart2` from every other helium-3 deposit; v4 tops them up
-    // to `total`, at least `apart3` apart.
-    helium: { count: 4, size: [5, 9], apart: 0.7, apart2: 0.4, total: 14, apart3: 0.28 },
-    // Ice near the poles: none nearer the equator than `from` (share of the radius); from there to the pole, the
-    // chance a patch starts rises as (how far along)^`power`, and patches grow from `size[0]` tiles out there to
-    // `size[1]` at the pole, so the ice thickens into a nearly solid cap. `count` patches in all, half at each pole.
-    ice: { from: 0.55, power: 3, count: 100, size: [6, 70] },
-  },
+  // (the Moon's settings are its sheet, in world-sheets.js)
   // the sun: the disk circles it once a "year". The game stays centred on the disk, so normally
   // the sun appears to circle you; lock onto the sun to see your world going around it instead.
   sun: {

@@ -310,7 +310,7 @@ const ITEMS = {
     cantBuild: { base: 'Only on the Moon', moon: false },
     store: { base: { helium: 150 } },   // its tanks: room to save up the 100 helium-3 a fusion plant takes (a Moon base stores only ~20)
     pictures: { base: { card: 'extractor', map: 'extractor' } }, size: 2.4,   // a big plant: its picture is 64x64
-    find: { draw: ['drawKiln'], rules: ['recomputeHarvest', 'effortOf'], settings: ['prodPerTile', 'moon.helium'] },
+    find: { draw: ['drawKiln'], rules: ['recomputeHarvest', 'effortOf'], settings: ['prodPerTile', 'WORLDS.moon.ores.helium'] },
   },
   pad: {
     name: 'Launch pad', group: 'Transport', code: 16, color: '#c9ced3',

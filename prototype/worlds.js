@@ -104,9 +104,9 @@ const DIRS8 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [1, 1, 1], [1, -1, 
 const idx = (x, y) => y * W + x;
 const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
 
-const elev = new Float32Array(N), moist = new Float32Array(N), detail = new Float32Array(N);
+const elev = new Float32Array(ND), moist = new Float32Array(ND), detail = new Float32Array(ND);   // (your world's only)
 const oceanDist = new Uint8Array(N);
-const iceT = new Float32Array(N);          // 0 = inner face of the ice wall, 1 = outer edge
+const iceT = new Float32Array(ND);         // 0 = inner face of the ice wall, 1 = outer edge
 const biome = new Uint8Array(N);
 const isLand = i => biome[i] >= GRASS && biome[i] <= ICE;
 const landmass = new Int32Array(N).fill(-1);
@@ -209,10 +209,6 @@ const myCountries = (pid = ME) => game.countries.filter(c => c.alive && c.player
 // numbers, so mp.js swaps both for one seeded generator whose state is kept in the shared state (game.rs).
 let simRand = Math.random, pushRand = rng;
 
-// The Moon's tiles: all the ground there plays like mountains (slow to spread over). Its own random numbers, so
-// your world comes out the same as before. Ores are scattered over it (see moonOres: uranium on the dark basalt
-// plains, iron and most stone on the highlands); ice lies near its poles, in the floors of craters the sun never reaches.
-const MOON_LM = 1 << 20;                                           // the Moon's landmass id (rail never links to it)
 const moonGridX = MOON.gx, moonGridY = MOON.gy;   // its middle, in grid coordinates
 // A world's tiles sit in the grid below your world's, but are drawn on that world: grid point -> where that spot of it is
 // right now (the Moon turns as it goes round, so the same face always points at your world), and back.
@@ -252,111 +248,14 @@ function drawMoonImage(img) {
   ctx.restore();
 }
 
-// ---------- the moon ----------
-// per-pixel moon biome (0 = basalt plains, 1 = highlands, 255 = off the moon), for hover info
-const moonBiome = new Uint8Array(MOON.size * MOON.size);
-const moonHgt = new Float32Array(MOON.size * MOON.size);          // height (crater floors are below 0)
-const moonRGB = new Uint8ClampedArray(MOON.size * MOON.size * 4); // its colour, lit, for the terrain image
-const MOON_BIOME_NAME = ['Basalt plains', 'Highlands'];
-
-// The moon is generated from the same seed as the disk, so a seed always gives the same pair.
-// It's built as a height map (biomes + mountains + crater bowls and rims) and then lit from
-// the upper left, so ridges, crater walls and rims get real light and shadow.
-function computeMoon() {
-  const S = MOON.size, c0 = S / 2, R = MOON.r, d = moonRGB;
-  const rnd = mulberry32(SEED + 4242), s = SEED + 300;
-  const N2 = S * S;
-  const hgt = moonHgt, high = new Float32Array(N2), bio = new Float32Array(N2);
-  const inside = i => moonBiome[i] !== 255;
-  const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-
-  // 1) biome field. Real maria are lava that filled giant round impact basins, so the plains
-  //    collect in a few big basins with ragged edges, plus some looser patches.
-  const basins = [];
-  for (let k = 0; k < 6; k++) {
-    const a = rnd() * Math.PI * 2, dist = Math.sqrt(rnd()) * R * 0.75;
-    basins.push({ x: c0 + Math.cos(a) * dist, y: c0 + Math.sin(a) * dist, r: R * (0.18 + rnd() * 0.28) });
-  }
-  const vals = [];
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const i = y * S + x;
-    if (Math.hypot(x + 0.5 - c0, y + 0.5 - c0) > R) { moonBiome[i] = 255; continue; }
-    moonBiome[i] = 0;
-    const wx = x + (fbm(x / 40, y / 40, s + 7, 3) - 0.5) * 34;
-    const wy = y + (fbm(x / 40, y / 40, s + 8, 3) - 0.5) * 34;
-    let basin = 0;
-    for (const bs of basins) basin = Math.max(basin, 1 - Math.hypot(wx - bs.x, wy - bs.y) / bs.r);
-    bio[i] = fbm(wx / 62, wy / 62, s + 2, 4) * 0.55 - clamp(basin, 0, 1) * 0.45;
-    vals.push(bio[i]);
-  }
-  vals.sort((a, b) => a - b);
-  const level = vals[Math.floor(vals.length * CFG.moon.plainsShare)];
-
-  // 2) height: rugged ridges + hills on the highlands, nearly flat plains with faint wrinkles
-  for (let i = 0; i < N2; i++) {
-    if (!inside(i)) continue;
-    const x = i % S, y = (i / S) | 0;
-    const h = smooth(level - 0.025, level + 0.035, bio[i]);       // crisp: for colour and biome
-    const hh = smooth(level - 0.08, level + 0.16, bio[i]);        // gentle: for height, so basin edges are soft slopes
-    high[i] = h;
-    moonBiome[i] = h > 0.5 ? 1 : 0;
-    const ridge = 1 - Math.abs(2 * fbm(x / 15, y / 15, s + 5, 4) - 1);
-    const hills = fbm(x / 7, y / 7, s + 6, 3);
-    const wrinkles = 1 - Math.abs(2 * fbm(x / 22, y / 22, s + 9, 3) - 1);
-    hgt[i] = hh * (0.05 + 0.1 * ridge * ridge + 0.08 * hills) + (1 - hh) * (0.035 * wrinkles * wrinkles + 0.01 * hills);
-  }
-
-  // 3) craters: dense on the old highlands, sparse on the younger plains
-  const craters = [];
-  for (let tries = 0; craters.length < CFG.moon.craters && tries < CFG.moon.craters * 20; tries++) {
-    const a = rnd() * Math.PI * 2, dist = Math.sqrt(rnd()) * R * 0.97;
-    const cx = c0 + Math.cos(a) * dist, cy = c0 + Math.sin(a) * dist;
-    let cr = 1.2 + Math.pow(rnd(), 5) * 28;
-    if (moonBiome[(cy | 0) * S + (cx | 0)] === 0) {          // plains are young: few craters, all small
-      if (rnd() > 0.18) continue;
-      cr = Math.min(cr, 5);
-    }
-    craters.push({ x: cx, y: cy, r: cr });
-  }
-  for (const c of craters) {
-    const depth = 0.035 + 0.009 * c.r, ext = Math.ceil(c.r * 1.4);
-    for (let y = Math.max(0, (c.y | 0) - ext); y <= Math.min(S - 1, (c.y | 0) + ext); y++)
-      for (let x = Math.max(0, (c.x | 0) - ext); x <= Math.min(S - 1, (c.x | 0) + ext); x++) {
-        const i = y * S + x;
-        if (!inside(i)) continue;
-        const dd = Math.hypot(x - c.x, y - c.y) / c.r;
-        if (dd < 1) {
-          hgt[i] = hgt[i] * dd - depth * (1 - dd * dd);                                     // bowl (flattens terrain inside)
-          if (c.r > 11 && dd < 0.22) hgt[i] += depth * 0.55 * (1 - dd / 0.22);            // central peak in big craters
-        } else if (dd < 1.38) hgt[i] += depth * 0.4 * Math.max(0, 1 - Math.abs(dd - 1.1) / 0.28); // raised rim
-      }
-  }
-  // 4) colour it: flat tones like your world's, dark and dramatic. Dark slate plains, grey-brown highlands; crater
-  //    floors a step darker, walls facing the light (upper left) a step lighter, the far walls a step darker.
-  const PLAINS = [78, 82, 96], HIGH = [128, 124, 122];
-  const hAt = (x, y) => { const k = clamp(y, 0, S - 1) * S + clamp(x, 0, S - 1); return inside(k) ? hgt[k] : null; };
-  for (let i = 0; i < N2; i++) {
-    const o = i * 4;
-    if (!inside(i)) { d[o + 3] = 0; continue; }
-    const x = i % S, y = (i / S) | 0, h = hgt[i];
-    let k = 1;
-    if (h < -0.004) k *= 0.8;                                    // crater floor
-    const a = hAt(x - 1, y - 1) ?? h, b = hAt(x + 1, y + 1) ?? h, slope = a - b;
-    if (slope > 0.012) k *= 1.22; else if (slope < -0.012) k *= 0.78;
-    k *= clamp(1 + slope * 8, 0.85, 1.15);                       // and a little soft relief
-    const col = high[i] > 0.5 ? HIGH : PLAINS, j = (hash2(x, y, s + 3) - 0.5) * 6;
-    d[o] = clamp(col[0] * k + j, 0, 255); d[o + 1] = clamp(col[1] * k + j, 0, 255); d[o + 2] = clamp(col[2] * k + j, 0, 255); d[o + 3] = 255;
-  }
-}
-
-// which moon biome is under a world point (null if none)
-function moonBiomeAt(wx, wy) {
-  const [mx, my, a] = moonPos();
-  const dx = wx - mx, dy = wy - my, c = Math.cos(-a), sn = Math.sin(-a);
-  const lx = Math.floor(dx * c - dy * sn + MOON.size / 2), ly = Math.floor(dx * sn + dy * c + MOON.size / 2);
-  if (lx < 0 || ly < 0 || lx >= MOON.size || ly >= MOON.size) return null;
-  const b = moonBiome[ly * MOON.size + lx];
-  return b === 255 ? null : MOON_BIOME_NAME[b];
+// the land there is to hold: your world's, the Moon's, and that of any other world someone has landed on
+const landShare = () => AWAY.reduce((n, w) => n + (Object.keys(w.needs).length && game.landed.some(l => l && l[w.key]) ? w.land : 0), game.landTiles);
+// what tile i of another world is called: 'Highlands'
+function groundName(i) { const w = worldOf(i); return w.sheet.ground.names[w.biome[(((i / W) | 0) - w.y0) * w.size + i % W - w.x0]]; }
+// the ground of world w under a spot in space: 'Highlands' (null: none of it is there)
+function groundUnder(w, wx, wy) {
+  const [gx, gy] = spaceToWorld(w, wx, wy), x = Math.floor(gx), y = Math.floor(gy);
+  return x < w.x0 || y < w.y0 || x >= w.x0 + w.size || y >= w.y0 + w.size ? null : w.sheet.ground.names[w.biome[(y - w.y0) * w.size + x - w.x0]] || null;
 }
 
 const moonPos = () => { const M = moonAt(game.time); return [M.x, M.y, M.a]; };
