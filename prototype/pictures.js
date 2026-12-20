@@ -423,6 +423,7 @@ function drawWake(sx, sy, dx, dy, len, k, seed = 0) {
   ctx.globalAlpha = 1; ctx.lineCap = 'butt';
 }
 const DUST = { grass: '#b8a27a', desert: '#e3cf9a', mountain: '#a49a8c', ice: '#eef3f6' };
+const worldDust = w => `rgb(${rgbStr(w.look.dustTint.map(c => Math.min(255, c * (w.look.dust[0] + w.look.dust[1]) / 2)))})`;   // (another world's, as light and tinted as what its rockets throw up)
 // dust kicked up behind a truck going screen-direction (dx, dy) from its rear (sx, sy), in the ground's colour
 function drawDust(sx, sy, dx, dy, size, k, col) {
   if (k < 0.1) return;

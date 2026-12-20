@@ -86,4 +86,22 @@ function missingNames(code, known) {
   });
   return out;
 }
-module.exports = { missingNames };
+
+// Names given to two things at the top level of the game's scripts ([{ name, code }]), which all share one scope: the later
+// one silently wins, and whoever calls the earlier one gets the wrong thing. Returns 'name: file:line, file:line'.
+function namedTwice(scripts) {
+  const seen = new Map();
+  for (const s of scripts) {
+    const T = tokens(s.code);
+    let deep = 0;
+    T.forEach(([kind, t, line], k) => {
+      if (kind === 'p' && '([{'.includes(t)) deep++;
+      else if (kind === 'p' && ')]}'.includes(t)) deep--;
+      if (deep || kind !== 'n' || !/^(function|var|let|const|class)$/.test(t)) return;
+      const n = T[k + 1] && T[k + 1][1] === '*' ? T[k + 2] : T[k + 1], named = k && T[k - 1][0] === 'p' && !/^[;})]$/.test(T[k - 1][1]);   // (after = or ( it is a value)
+      if (n && n[0] === 'n' && !named) seen.set(n[1], [...(seen.get(n[1]) || []), `prototype/${s.name}:${line}`]);
+    });
+  }
+  return [...seen].filter(([, at]) => at.length > 1).map(([n, at]) => `${n}: ${at.join(', ')}`);
+}
+module.exports = { missingNames, namedTwice };

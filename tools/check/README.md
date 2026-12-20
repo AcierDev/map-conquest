@@ -17,7 +17,7 @@ Needs only Node (made with version 26); nothing to install. It takes about a min
 | `poseidon` | The same journey to Triton, the longest there is, then a hop to Amphitrite, with shuttles both ways between the two |
 | `saves` | The kept saves in `saves/`, made by older versions, still load and play on (the map had fewer rows in `save-v375.json`; `save-v380.json` has colonies on the Moon, Aries and Vulcan, `save-v381.json` on the three moons of Zeus as well). Those in `saves/refused/` are too old to open: the game must say so, offer a copy and a new map, and never erase them, and the home page must not offer them |
 | `newWorlds` | The ground of three more new worlds, a bomb's crater on each world and a boiled sea (and that they survive saving), and the planets' surfaces and orbits |
-| `names` | No script uses a name that nothing defines (a rename that missed `mp.js`), and when each building unlocks |
+| `names` | No script uses a name that nothing defines (a rename that missed `mp.js`), none is given to two things, and when each building unlocks |
 | `arena` | The AI test world (`?arena`) runs |
 | `catalog` | `node catalog/build.js --check` |
 | `version` | Every file of the game has the same version number. Says when it is due to be raised (`node tools/bump.js`) |

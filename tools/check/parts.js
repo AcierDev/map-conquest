@@ -4,7 +4,7 @@
 // Anything wrong is thrown as a sentence someone can act on.
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { World, Wire, scriptList, REPO, GAME } = require('./world.js');
-const { missingNames } = require('./names.js');
+const { missingNames, namedTwice } = require('./names.js');
 const SAVES = path.join(__dirname, 'saves'), SAVE_KEY = 'map-factory-save-v1';
 
 // ---------------------------------------------------------------- looking at a world
@@ -396,6 +396,8 @@ function lost(before, after) {
 // Every name the scripts use exists somewhere: a function renamed in one file and still called in another is found here, even
 // in code no other part reaches. Also when each building unlocks, which the tour skips past.
 async function names() {
+  const twice = namedTwice(fs.readdirSync(GAME).filter(f => f.endsWith('.js')).map(name => ({ name, code: fs.readFileSync(path.join(GAME, name), 'utf8') })));
+  if (twice.length) throw new Error(`These names are given twice, and the later one silently takes the place of the earlier (rename one):\n  ` + twice.slice(0, 12).join('\n  '));
   const w = new World({ name: 'host', url: '?seed=1', seed: 1 });
   await w.start();
   const bad = [];

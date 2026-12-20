@@ -77,7 +77,7 @@ function drawRoads(z, ranges = viewRanges()) {
   if (z < 1.8) return;
   const dt = clamp(game.time - TRUCK_DUST.t, 0, 0.1); TRUCK_DUST.t = game.time;
   const dusty = z >= 5;
-  drawDust(z, dt, dusty);
+  drawGrains(z, dt, dusty);
   for (const r of visible) {                        // trucks shuttling back and forth, turning at the corners
     if (r.len < 1) continue;
     const n = r.len > 22 ? 2 : 1;
@@ -147,7 +147,7 @@ function kickDust(on, x, y, a, dt) {
       vx: Math.cos(back) * sp, vy: Math.sin(back) * sp, h: 0.05, vh: 0.9 + Math.random() * 1.3, down: -1, s: Math.random() });
   }
 }
-function drawDust(z, dt, show) {
+function drawGrains(z, dt, show) {
   const L = TRUCK_DUST.list;
   if (!L.length) return;
   let keep = 0;
@@ -1078,8 +1078,8 @@ function drawVehicle(e, z) {
     ctx.restore();
     if (e.kind === 'boat') drawWake(sx - hdx * size * 0.25, sy - hdy * size * 0.15 + size * 0.15, hdx, hdy, size * 0.9, clamp(sp / top, 0, 1), e.id);
     else {
-      const t = idx(Math.floor(ex), Math.floor(ey)), land = biome[t] === OCEAN ? 'grass' : landKey(t);
-      drawDust(sx - hdx * size * 0.3, sy - hdy * size * 0.2 + size * 0.15, hdx, hdy, size, clamp(sp / top, 0, 1), TRUCK_DUST[land] || TRUCK_DUST.grass);
+      const t = idx(Math.floor(ex), Math.floor(ey)), land = biome[t] === OCEAN ? 'grass' : landKey(t), on = worldOf(t);
+      drawDust(sx - hdx * size * 0.3, sy - hdy * size * 0.2 + size * 0.15, hdx, hdy, size, clamp(sp / top, 0, 1), on.look.dust ? worldDust(on) : DUST[land] || DUST.grass);
     }
     drawAngled(turningSkin(e.kind, worldAt(idx(Math.floor(ex), Math.floor(ey)))), sx, sy, size, sa);   // (on the Moon a crawler)
   } else {
