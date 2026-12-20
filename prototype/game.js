@@ -14377,7 +14377,7 @@ function bindTouchButtons() {
   });
   $('tip').addEventListener('click', e => {
     if (e.target.closest('.tip-next')) closeTip(false);
-    else if (e.target.closest('.tip-x')) closeTip(true);
+    else if (e.target.closest('.tip-x')) closeTip(!tipXSkips());   // (on the first opening tips × only skips that tip: people close the first ones by reflex)
   });
   $('bm-tips').addEventListener('click', () => toggleTipBook(true));
   $('tb-onoff').addEventListener('click', () => toggleTips());
@@ -15267,8 +15267,8 @@ function updateTips() {
         <div class="tip-d">${tip.text}</div>
         <div class="tip-btns">${tipButton(tip)}</div>
       </div>
-      <button class="tip-x" title="Hide tips for this game (bring them back under ${say('Build menu', 'Menu')} → Tips)">×</button>`;
-  box.dataset.key = tip.key;
+      <button class="tip-x" title="${tip.start && tip.n <= TIP_X_SKIPS ? 'Skip this tip' : `Hide tips for this game (bring them back under ${say('Build menu', 'Menu')} → Tips)`}">×</button>`;
+  box.dataset.key = tip.key; box.dataset.n = tip.start ? tip.n : '';
 }
 // ---------- phones: the opening's "tap here" ring on the map (screen only: it never touches the game) ----------
 const tipTabs = () => innerWidth <= 760;           // phones held upright: the bottom sheet has the Build / Players / Menu tabs
@@ -15418,6 +15418,9 @@ function tipButton(tip) {
   return tip.start && !tip.info ? `<button class="tip-next quiet">Skip</button>`
     : `<button class="tip-next">${tip.start && !last ? 'Next tip' : 'Got it'}</button>`;
 }
+// × on the first few tips of the opening (by place, whatever they are) skips just that tip, as Skip does; later, × hides the tips for this game
+const TIP_X_SKIPS = 2;
+const tipXSkips = () => { const box = $('tip'), n = +box.dataset.n; return (box.dataset.key || '')[0] === 'e' && n >= 1 && n <= TIP_X_SKIPS; };
 function closeTip(all) {
   const key = $('tip').dataset.key || '';
   if (all) {
