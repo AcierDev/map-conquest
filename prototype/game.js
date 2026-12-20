@@ -6507,7 +6507,11 @@ function nearestCountryTo(tx, ty) {
       const nx = x + dx, ny = y + dy;
       if (!inb(nx, ny) || !isMine(idx(nx, ny))) continue;
       const c = countryAt(idx(nx, ny));
-      if (c) { country = c; tile = i; bd = d; break; }
+      if (c) { country = c; tile = i; bd = d; return; }
+    }
+    if (bridgeEnd[i]) for (const n of bridgeEndsOf(i)) {   // across a bridge from your land: a border too
+      const c = isMine(n) && countryAt(n);
+      if (c) { country = c; tile = i; bd = d; return; }
     }
   };
   // block by block outward from the spot (frontier and pfront are TileSets), until a whole ring is further than the best
@@ -6526,6 +6530,7 @@ function nearestCountryTo(tx, ty) {
       }
     }
   }
+  for (const br of game.bridges) { look(br.s); look(br.b); }   // (the far ends of bridges: in neither set unless they touch land)
   return { country, tile };
 }
 
@@ -7000,6 +7005,8 @@ function stepPush(p, dt) {
       const n = idx(nx, ny);
       if (owner[n]) { on++; const c = liveCountry(countryOf[n]); if (c && c.id === cid) ours = true; }
     }
+    // a bridge from our land lands here: the troops cross it, onto free land or into another player's
+    if (bridgeEnd[i]) for (const n of bridgeEndsOf(i)) if (owner[n]) { const c = liveCountry(countryOf[n]); if (c && c.id === cid) { ours = true; on++; } }
     if (!ours) return;
     const d = Math.hypot(x - p.tx, y - p.ty);
     mine.push({ i, d, on });
@@ -7020,6 +7027,8 @@ function stepPush(p, dt) {
       }
     }
   }
+  // the far end of a bridge from our land is on the front too: it's in neither set unless it touches land of someone's
+  for (const br of game.bridges) for (const t of [br.s, br.b]) if (isLand(t) && !frontier.has(t) && !pfront.has(t)) look(t);
   mine.sort((a, b) => a.i - b.i);                  // (a fixed order for the dice below, whatever order the sets hold them in)
   const cands = [], cities = allCities();
   for (const m of mine) {
