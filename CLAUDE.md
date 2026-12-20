@@ -24,6 +24,7 @@ Plain HTML, CSS and JavaScript, no build step and no dependencies to install. Gi
 | `prototype/transport.js` | Roads, rail, sea lines, pipes, bridges, supply shuttles, trucks and boats you drive |
 | `prototype/weapons.js` | Mortars, missiles, nuclear bombs, air defense, turrets, and how their shots and blasts look |
 | `prototype/flight.js` | Rockets: building, flying, gravity, landing, flames, the flight panel |
+| `prototype/cruise.js` | Trips to other worlds: choosing one, the cruise, waiting in orbit, choosing a spot and coming down |
 | `prototype/warship.js` | Star docks, the fusion warship and its laser |
 | `prototype/drawing.js` | The camera, and drawing a frame: `render()`, borders, the far view, names on the map |
 | `prototype/interface.js` | Cards, the build bar and menu, the tech tree, messages, tips, the top bar |
@@ -55,11 +56,12 @@ The computer players don't build a new item until `aiplayer.js` is told when to.
 
 ## Add a world
 
-1. In `prototype/world-sheets.js`, write a sheet: `copies: 'moon'`, the next number, and only what is different. Its square must lie on free rows of the map (the table in [docs/worlds-plan.md](docs/worlds-plan.md), part 5). Never move a world that has gone live or reuse its number: saves use both.
+1. In `prototype/world-sheets.js`, write a sheet: `copies: 'moon'` (or `'aries'`), the next number, and only what is different. Its square must lie on free rows of the map (the table in [docs/worlds-plan.md](docs/worlds-plan.md), part 5). Never move a world that has gone live or reuse its number: saves use both.
 2. For ground of a new kind, write a maker in `ground.js` and add it to `GROUND_MAKERS`. Without one, `make: 'moon'` lays plains and craters in the sheet's colours.
-3. In `prototype/items.js`, an item costs, looks and works on the new world as on the one it copies. Write only differences, under the world's name.
-4. If it is a planet in `sky.js` today, take its old picture, `BODY` entry and lock key out there.
-5. Run the check. A new world draws its own random numbers, so your world and the Moon must come out unchanged. Then teach `ground()` in `tools/check/parts.js` about it, and record.
+3. A world that isn't near home needs `flight.cruise`, the seconds a rocket takes to get there, and `supplies.trip`, its shuttles'. The list of destinations, the trip, the orbit and the landing need nothing more.
+4. In `prototype/items.js`, an item costs, looks and works on the new world as on the one it copies. Write only differences, under the world's name. For pictures, recolour the Moon's with a script like `tools/aries_sprites.py`; its houses also need a `HOUSE_SETS` and a `RUIN_HOUSES` entry and their far-away colours in `PIXEL`, in `pictures.js`.
+5. If it is a planet in `sky.js` today, take its old picture, `BODY` entry and lock key out there.
+6. Run the check. A new world draws its own random numbers, so your world and the Moon must come out unchanged. Then teach `ground()` in `tools/check/parts.js` about it, give it a flight like `aries()` in `tools/check/tour.js`, and record.
 
 In code, ask the world, not "is it the Moon?": `worldOf(tile).power.sun`, never `onMoon`. A loop that looks for owned land goes over `LIVED`, which leaves out worlds nobody has reached.
 

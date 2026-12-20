@@ -293,6 +293,14 @@ The scratch lists are now shared or shorter, and lists that only home needs are 
 
 **What exists:** the red planet in the sky, with its painter (`paintAries`). At radius 249 it gave a good map of 194,824 tiles in all four maps I tried. It will look 6% smaller than today.
 
+### The journey, as built
+
+- **Choose.** Once a rocket is off its world, its panel lists the worlds it can go to. Aries stays locked until you have landed on the Moon.
+- **Cruise.** 90 seconds, by itself, with no fuel used. It runs on game time, so it goes on while you do something else.
+- **Orbit.** The rocket waits there for as long as you like. Click or tap the ground to choose where to land, or go on to another world, home included.
+- **Landing.** It glides down to just above that spot, and the last stretch is flown by hand. An empty tank can't strand it: it glides in and lands.
+- **Shuttles.** 3 minutes each way. A pad's card lets you choose which of your pads it supplies.
+
 ### The sheet
 
 *The layout that was built is in `prototype/world-sheets.js`, and differs a little: `names` for `biomeNames`, `seed` for `seedAdd`, `around` for `parent`, `copies: 'moon'` once for every `like`, `on` lists how readily an ore starts on each ground, and prices and what can't be built are in `items.js`. Use this for the values.*
@@ -408,12 +416,12 @@ Each can ship alone. Until step 8, players should notice only two things: the bl
 | 5 ✓ | **Flight from the sheet** | A recorded Moon flight lands on the same tile |
 | 6 ✓ | **Drawing, pictures, bars and text for any world** | The Moon looks the same at every distance |
 | 7 ✓ | **Longer lists,** with strip A empty and skipped when nobody lives there. Raise `SAVE_V`, drop the old Moon layouts | Same world in a new game; save, reload and joining work; old saves refused |
-| 8 | **Rough Aries, hidden:** real ground and ores, Moon pictures, a button to found a colony | Two screens match for 30 minutes, then **phone test 1** |
-| 9 | **The journey:** trip, landing, shuttles, unlock | Works by touch and keyboard |
-| 10 | **Aries pictures, and Ariopolis,** then open to everyone | **Phone test 2**, then open |
+| 8 ✓ | **Rough Aries, hidden:** real ground and ores, Moon pictures, a button to found a colony | Two screens match for 30 minutes, then **phone test 1** |
+| 9 ✓ | **The journey:** trip, landing, shuttles, unlock | Works by touch and keyboard |
+| 10 ✓ | **Aries pictures, and Ariopolis,** then open to everyone. *Built, with step 9's shuttle choice; the owner's phone tests are still to do* | **Phone test 2**, then open |
 | 11 | **Vulcan:** lava, strong sun | Phone test, then open |
 | 12 | **One moon of Zeus,** with strip B. I suggest Athena: it has ice, iron and stone | Phone test, then open |
-| 13 | **Hephaestus and Hermes,** and choosing a shuttle's other end | Phone test, then open |
+| 13 | **Hephaestus and Hermes** (choosing a shuttle's other end came with step 9) | Phone test, then open |
 | – | **Stop and look.** Poseidon's moons only if people use Zeus | |
 
 Steps 3 to 6 can swap. The old-save steps and the two resource steps are gone from the earlier version.
