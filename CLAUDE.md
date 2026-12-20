@@ -38,6 +38,8 @@ In `game.js`, numbers are in the `CFG` block at the top and the drawn shapes are
 
 ## Check your work
 
+Run `node tools/check.js` first (about a minute, offline). It plays the real game and says whether a change broke it, put screens out of step, lost something from saves or changed how the game plays. After an intended rules change, run it with `--record` and commit the new baseline. It can't see how things look: [tools/check/README.md](tools/check/README.md).
+
 Serve the repo root with `python -m http.server 8000` and open `http://localhost:8000/prototype/`. Opened as a plain file, the pictures don't load.
 
 - `?seed=7` picks the map, `?cheat` gives unlimited goods and unlocks every building, `?arena` runs AI players only.
