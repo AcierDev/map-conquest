@@ -639,6 +639,7 @@ function boilSea(cx, cy, R, quiet, k) {
     d[o] = c[0] + j; d[o + 1] = c[1] + j; d[o + 2] = c[2] + j; d[o + 3] = 255;
   }
   g.putImageData(img, x0, y0);
+  HOME.heldAs = null;                              // (from far out your world is drawn from a copy: heldPic)
   if (!quiet) for (let j = 0; j < 30 && game.smoke.length < 800; j++) {     // a wall of steam over it
     const a = hash2(cx, cy, j) * 6.283, d2 = (0.3 + hash2(cy, cx, j) * 0.8) * R;
     addSmoke(cx + Math.cos(a) * d2, cy + Math.sin(a) * d2, 0, 0, true, { life: 6, size: 3.5, rise: 10, vx: Math.cos(a) * 0.6, vy: Math.sin(a) * 0.4 });
@@ -786,7 +787,7 @@ function paintCrater(cx, cy, R, k) {
     d[o] = c[0] + j; d[o + 1] = c[1] + j; d[o + 2] = c[2] + j; d[o + 3] = 255;
   }
   g.putImageData(img, x0 - on.x0, y0 - on.y0);
-  on.heldAs = null;                                // (what is drawn of another world is a copy: heldPic)
+  on.heldAs = null;                                // (what is drawn of another world, or of yours from far out, is a copy: heldPic)
 }
 // put back every crater in game.nuked: after loading a save, or joining a shared world (whose snapshot carries
 // game.nuked and the tile owners, but not this screen's own terrain and deposit list)

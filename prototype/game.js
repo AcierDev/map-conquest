@@ -679,12 +679,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=386';
+    sc.src = 'arena.js?v=387';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=386';
+    sc.src = 'bot.js?v=387';
     document.body.appendChild(sc);
   }
   window.addEventListener('beforeunload', saveGame);
@@ -752,6 +752,51 @@ function start() {
 window.__game = { RFX, shuttleAt, padWorld, launchRocket, predictPath, placeAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, moonColony: (x = MOON.gx, y = MOON.gy, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, sunPos, followSun, lockWorld, groundUnder, WORLD, HOME, AWAY, worldOf, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing, feedLaser, toggleLaser, fusionBlast, laserState: () => ({ laserMode, laserHeld }) };
 init();
 
+// ?perf=test: the meter below only sees the game's own code. What a phone's graphics need comes later, out of its sight. So
+// this draws your world from far out again and again, waits each time until the picture is really finished, and leaves out
+// one part at a time: what gets faster without a part is what that part costs. Takes about 20 seconds. Only the drawing is
+// changed, and the world goes on meanwhile.
+async function perfTest() {
+  const rest = ms => new Promise(r => setTimeout(r, ms));
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:6px;top:80px;z-index:99;pointer-events:none;background:rgba(0,0,0,0.85);color:#9dff7a;font:12px/1.4 monospace;padding:8px 10px;border-radius:6px;white-space:pre';
+  box.textContent = 'Speed test: don\'t touch the screen…';
+  document.body.appendChild(box);
+  await rest(1500);
+  const home = fitZoom();
+  flyCam(DISK.cx, DISK.cy + 36 / home, home);
+  await rest(2500);
+  const off = { everything: [], 'stars, rim glow': ['drawSpace', 'drawAtmosphere'], 'orbit rings': ['orbitRing'], 'ground and land': ['drawWorldImage'], 'land changes': ['heldPic'],
+    'icons and towns': ['drawFar', 'drawTownCentres'], glows: ['drawUraniumGlow'], 'ships and boats': ['drawVehicles', 'drawVehicle'], 'shots and blasts': ['drawMissiles'],
+    'fights, new land': ['drawFronts', 'drawClaimFlash'], names: ['drawCountryLabels'] };
+  const dot = document.createElement('canvas');
+  dot.width = dot.height = 1;
+  const g = dot.getContext('2d'), done = () => { g.drawImage(canvas, 0, 0, 1, 1, 0, 0, 1, 1); g.getImageData(0, 0, 1, 1); };   // (reading a pixel back waits for all the drawing before it)
+  const code = [], all = {}, held = () => HOME.held;
+  for (const k in off) all[k] = [];
+  for (let n = 0; n < 40; n++) {
+    for (const k in off) {
+      await new Promise(requestAnimationFrame);    // (the game's own frames go on in between, so land changes and boats move as ever)
+      const keep = off[k].map(f => [f, window[f]]);
+      try {
+        for (const [f] of keep) window[f] = f === 'heldPic' ? held : () => {};
+        done();
+        const t0 = performance.now();
+        render();
+        const t1 = performance.now();
+        done();
+        all[k].push(performance.now() - t0);
+        if (!off[k].length) code.push(t1 - t0);
+      } finally { for (const [f, was] of keep) window[f] = was; }
+    }
+    box.textContent = `Speed test: don't touch the screen… ${Math.round((n + 1) / 0.4)}%`;
+  }
+  const mid = a => a.sort((x, y) => x - y)[a.length >> 1], whole = mid(all.everything);
+  box.textContent = `Drawing the planet view, ms a frame\n${canvas.width}x${canvas.height} · zoom ${cam.zoom.toFixed(2)}\n`
+    + `whole frame ${whole.toFixed(1)} (game's code ${mid(code).toFixed(1)})\nslowest ${all.everything[all.everything.length - 1].toFixed(1)}\n\nsaved without…\n`
+    + Object.keys(off).slice(1).map(k => [k, whole - mid(all[k])]).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k.padEnd(18)}${v.toFixed(1)}`).join('\n');
+}
+
 // ?perf (remembered on this device until ?perf=0): a speed meter in the corner, to find out what makes a phone lag.
 // Frames a second, the slowest frame, and how many ms of each frame go to each part of the game's own work. If the
 // frames are slow but the parts add up to little, the time is going to the phone's graphics, not the game's code.
@@ -760,7 +805,7 @@ function perfOn() {                               // (a function, not a const: t
   catch (e) { return params.has('perf') && params.get('perf') !== '0'; }
 }
 function startPerfMeter() {
-  const parts = ['simTick', 'render', 'updateHud', 'updateInspect', 'updateTouchButtons', 'drawSpace', 'drawAtmosphere', 'drawWorldImage',
+  const parts = ['tick', 'render', 'updateHud', 'updateInspect', 'updateTouchButtons', 'drawSpace', 'drawAtmosphere', 'drawWorldImage',
     'flushLayer', 'drawFar', 'paintFar', 'drawTownCentres', 'drawRoads', 'drawPipes', 'drawBridges', 'drawUraniumGlow', 'strokeRoute',
     'drawDepositsDetail', 'drawVehicles', 'drawFlights', 'drawPops', 'drawCityLevels', 'drawRingFx', 'drawRings',
     'drawCountryLabels', 'drawMissiles', 'drawClaimFlash', 'drawSun', 'drawAway', 'drawOuterBodies'];
@@ -771,6 +816,7 @@ function startPerfMeter() {
     T[label] = 0;
     obj[k] = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { T[label] += performance.now() - t; } };
   };
+  if (params.get('perf') === 'test') { perfTest(); return; }
   for (const k of parts) wrap(window, k, k);
   wrap(NET, 'frame', 'net+sim');
   const box = document.createElement('div');

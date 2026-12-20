@@ -313,8 +313,7 @@ function drawAway(w, z) {
   // faint orbit line when zoomed out
   if (z < 1.6 && w.orbitR * z < 60000) {   // (closer in than that, a far world's circle is a straight line)
     const P = w.round && w.round !== HOME ? frameOf(w.round) : null, [cx, cy] = toScreen(...(P ? [P.x, P.y] : w.round ? [DISK.cx, DISK.cy] : sunPos()));
-    ctx.setLineDash([3, 10]); ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(${w.look.orbit.join(',')},0.2)`;
-    ctx.beginPath(); ctx.arc(cx, cy, w.orbitR * z, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    orbitRing(cx, cy, w.orbitR * z, `rgba(${w.look.orbit.join(',')},0.2)`);
   }
   if (sx + rr * 1.2 < 0 || sy + rr * 1.2 < 0 || sx - rr * 1.2 > cw || sy - rr * 1.2 > ch) return;
   if (rr < 5) {
@@ -362,12 +361,17 @@ function drawAway(w, z) {
 }
 // Another world's ground with who holds it already on it: one picture to scale and turn each frame instead of three, which is
 // most of what a big world costs to draw. Only what changed is painted again. `borders`: with their pixels (not up close).
-function heldPic(w, borders) {
+// `every`: land that changes hands shows at most this often (ms). With a hundred players some does on every step, and each
+// change makes the phone send pictures of a whole world to its graphics chip again.
+function heldPic(w, borders, every = 0) {
   const { fill, border } = w.layers, ground = groundPic(w), P = w.held || (w.held = Object.assign(document.createElement('canvas'), { width: w.size, height: w.size })), g = P.getContext('2d');
   let a = w.size, b = a, c = -1, d = -1;
-  if (w.heldAs !== borders || w.heldOn !== ground) { a = b = 0; c = d = w.size - 1; w.heldAs = borders; w.heldOn = ground; }
+  const now = performance.now(), same = w.heldAs === borders && w.heldOn === ground;
+  if (same && now - w.heldAt < every) return P;
+  if (!same) { a = b = 0; c = d = w.size - 1; w.heldAs = borders; w.heldOn = ground; }
   for (const L of [fill, border]) if (L.dirty) { a = Math.min(a, L.x0); b = Math.min(b, L.y0); c = Math.max(c, L.x1); d = Math.max(d, L.y1); flushLayer(L); }
   if (c < a) return P;
+  w.heldAt = now;
   g.clearRect(a, b, c - a + 1, d - b + 1);
   for (const q of borders ? [ground, fill.c, border.c] : [ground, fill.c]) g.drawImage(q, a, b, c - a + 1, d - b + 1, a, b, c - a + 1, d - b + 1);
   return P;

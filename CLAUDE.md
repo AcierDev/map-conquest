@@ -85,6 +85,7 @@ Serve the repo root with `python -m http.server 8000` and open `http://localhost
 
 - `?seed=7` picks the map, `?cheat` gives unlimited goods and unlocks every building, `?arena` runs AI players only.
 - In the console, `__game.tick(dt)` steps the world and `__game.stopSaving()` protects the save.
+- `?perf` shows a speed meter (`?perf=0` turns it off). `?perf=test` times the view of the whole planet, the phone's graphics included, and says what each part costs.
 - **Always check a phone-sized screen too.** Many games are played on phones.
 - For anything that touches the world, join one room from two tabs and see that they stay in step.
 - Game rooms are public, even from localhost. Use a lowercase test name, close the tabs when done, and never join someone's world without asking.
