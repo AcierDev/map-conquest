@@ -228,7 +228,7 @@ const CFG = {
   // intercept: a silo's shot at a warship in flight. It reaches a ship up to `reach` tiles from the silo (by weapon: far enough
   // for low orbit over a silo near the rim, which is past 120 up), flies `speed` tiles a second and takes `min` to `max` seconds:
   // time enough for its pilot, warned, to burn off course.
-  warship: { dockR: 3, heReserve: 0.5, intercept: { reach: { missile: 200, nuke: 300 }, speed: 40, min: { missile: 5, nuke: 7 }, max: 9 }, build: 60, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 2.5, size: 8.5,
+  warship: { dockR: 3, dockSnap: 12, heReserve: 0.5, intercept: { reach: { missile: 200, nuke: 300 }, speed: 40, min: { missile: 5, nuke: 7 }, max: 9 }, build: 60, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 2.5, size: 8.5,
     // what a missile or a nuke does to it, sized to how it looks zoomed out to the orbit view (Earth filling about
     // half the screen, zoom 0.4: the ship is drawn at its 60px floor there, about 1.5 tiles a sprite unit). Fixed
     // world sizes, the same on every screen. `r`: how close the shot must come to the ship's middle to go off,
@@ -4478,6 +4478,26 @@ function touchKind(s) {
 function canMoonSettle(f) {
   return !!f && !f.ship && !f.done && !f.landed && f.over === FLY_MOON && Math.hypot(f.gvx, f.gvy) <= CFG.rocket.flight.moonSettleV;
 }
+// A warship over the Moon: the nearest empty star dock of its player's ({ b, d: tiles away }), or null
+function shipDockAt(f) {
+  const p1 = (f.player ?? 0) + 1;
+  let best = null, bd = Infinity;
+  for (const b of game.buildings) {
+    if (b.type !== 'dock' || owner[b.i] !== p1 || b.ship) continue;
+    const d = Math.hypot(b.i % W + 0.5 - f.gx, ((b.i / W) | 0) + 0.5 - f.gy);
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best ? { b: best, d: bd } : null;
+}
+// ...and close enough to it (CFG.warship.dockSnap tiles) and slow enough across (as slow as a rocket settling): one
+// press (Space / Dock here) sets it down in that dock, the way a rocket settles
+function canShipDock(f) {
+  if (!f || !f.ship || f.done || f.landed || f.over !== FLY_MOON || Math.hypot(f.gvx, f.gvy) > CFG.rocket.flight.moonSettleV) return false;
+  const k = shipDockAt(f);
+  return !!k && k.d <= CFG.warship.dockSnap;
+}
+// what Space / the round button does over the Moon instead of the engine: settle a rocket, dock a warship (or null)
+const landCmd = f => canMoonSettle(f) ? { t: 'moonsettle', id: f.n } : canShipDock(f) ? { t: 'shipdock', id: f.n } : null;
 function touchDown(f) {
   const moon = f.over === FLY_MOON, kind = touchKind(f);
   const at = moon ? [f.gx, f.gy] : [f.x, f.y];                         // (a spot on the Moon is one of its tiles)
@@ -5357,11 +5377,21 @@ function laserTip(f) {
 }
 // over the Moon: whether it's slow enough to settle right here (Space / the Settle here button), or how much slower
 function settleNote(f) {
-  if (f.ship || f.landed || f.over !== FLY_MOON) return '';
+  if (f.ship) return dockNote(f);
+  if (f.landed || f.over !== FLY_MOON) return '';
   const v = Math.hypot(f.gvx, f.gvy), V = CFG.rocket.flight.moonSettleV;
   return v <= V
     ? `<div style="margin-top:4px;padding:4px 6px;border-radius:6px;background:rgba(123,224,138,0.14);color:#7be08a">Slow enough! ${say('Press <b>Space</b>', `Tap <b>${f.crew >= 2 ? 'Settle here' : 'Land here'}</b>`)} to ${f.crew >= 2 ? 'start a colony' : 'set down'} right here</div>`
     : `<div style="margin-top:4px;opacity:0.75">To settle here: slow to under <b>${V}</b> across (now <b style="color:#ff9a8a">${v.toFixed(1)}</b>)</div>`;
+}
+// a warship over the Moon: how to get back into its star dock (the arrow on the screen points the way, drawDockGuide)
+function dockNote(f) {
+  if (f.landed || f.done || f.over !== FLY_MOON) return '';
+  const k = shipDockAt(f);
+  if (!k) return `<div style="margin-top:4px;opacity:0.75">No empty star dock of yours on the Moon</div>`;
+  const v = Math.hypot(f.gvx, f.gvy), V = CFG.rocket.flight.moonSettleV, R = CFG.warship.dockSnap;
+  if (canShipDock(f)) return `<div style="margin-top:4px;padding:4px 6px;border-radius:6px;background:rgba(123,224,138,0.14);color:#7be08a">Over your star dock! ${say('Press <b>Space</b>', 'Tap <b>Dock here</b>')} to dock and refuel</div>`;
+  return `<div style="margin-top:4px;opacity:0.85">Star dock <b>${Math.round(k.d)}</b> tiles away (follow the gold arrow)${k.d <= R ? '' : ` · get within <b>${R}</b>`}${v > V ? ` · slow to under <b>${V}</b> across (now <b style="color:#ff9a8a">${v.toFixed(1)}</b>)` : ''}</div>`;
 }
 // A pad that founded a colony by rocket (the home end of a shuttle link) supplies it: each time its rocket is fuelled,
 // the shuttle takes that fuel and flies up with goods and people. Switched to Launch (`b.launch`), it builds rockets
@@ -13933,6 +13963,14 @@ function applyAs(pid, cmd) {
         f.engine = false; f.h = 0; f.vh = 0; f.gvx = 0; f.gvy = 0;
         return touchDown(f);
       }
+      case 'shipdock': {                           // a warship near its empty star dock, slow: straight into it (see canShipDock)
+        const f = game.flights.find(q => q.n === cmd.id && !q.done);
+        if (!f || (f.player ?? 0) !== PID || !canShipDock(f)) return;
+        const d = shipDockAt(f).b;
+        f.engine = false; f.h = 0; f.vh = 0; f.gvx = 0; f.gvy = 0;
+        f.gx = d.i % W + 0.5; f.gy = ((d.i / W) | 0) + 0.5;
+        return touchDown(f);
+      }
       case 'engine': {
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
         if (!f || (f.player ?? 0) !== PID) return;
@@ -14104,7 +14142,7 @@ window.addEventListener('keydown', e => {
   if (k === 'l' && !e.repeat && game.flying && game.flying.ship) toggleLaser();
   if (k === 'v' && !e.repeat && game.flying && game.flying.ship && laserMode) toggleLaserView();
   if (k.startsWith('arrow') && (game.driving || game.flying)) e.preventDefault();
-  if (k === ' ' && game.flying) { e.preventDefault(); if (!e.repeat) act(canMoonSettle(game.flying) ? { t: 'moonsettle', id: game.flying.n } : { t: 'engine', id: game.flying.n }); }
+  if (k === ' ' && game.flying) { e.preventDefault(); if (!e.repeat) act(landCmd(game.flying) || { t: 'engine', id: game.flying.n }); }
   if (k === 'enter' && game.flying && !game.flying.ship) { e.preventDefault(); if (!e.repeat) act({ t: 'station', id: game.flying.n }); }   // in orbit: make it a space station
   if (k === 'f' && !e.repeat) toggleAim('missile');
   if (k === 'k' && !e.repeat) toggleAim('nuke');
@@ -14455,7 +14493,7 @@ function bindTouchButtons() {
     b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); keys.add(k); b.classList.add('on'); });
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
   }
-  $('dp-settle').addEventListener('click', () => { if (game.flying) act(canMoonSettle(game.flying) ? { t: 'moonsettle', id: game.flying.n } : { t: 'engine', id: game.flying.n }); else if (game.driving) act({ t: 'settle', id: game.driving.id }); });
+  $('dp-settle').addEventListener('click', () => { if (game.flying) act(landCmd(game.flying) || { t: 'engine', id: game.flying.n }); else if (game.driving) act({ t: 'settle', id: game.driving.id }); });
   $('dp-park').addEventListener('click', () => cancelAll());
   bindFlightPad();
   $('orders').addEventListener('click', e => {   // the x on the orders line: cancel them
@@ -14553,7 +14591,7 @@ function bindFlightPad() {
   $('dp-vship').addEventListener('click', () => { if (laserMode && laserView !== 'ship') toggleLaserView(); });
   $('dp-engine').addEventListener('click', () => {
     const f = game.flying;
-    if (f) act(canMoonSettle(f) ? { t: 'moonsettle', id: f.n } : { t: 'engine', id: f.n, keep: true });   // (the lever stays where you put it)
+    if (f) act(landCmd(f) || { t: 'engine', id: f.n, keep: true });   // (the lever stays where you put it)
   });
   const setTo = v => {
     const f = game.flying;
@@ -14573,9 +14611,9 @@ function bindFlightPad() {
 const flightPadShown = {};
 function showFlightPad(f) {
   const set = (k, v, fn) => { if (flightPadShown[k] !== v) { flightPadShown[k] = v; fn(v); } };
-  const tank = tankOf(f), fuel = clamp(f.fuel / tank, 0, 1), empty = f.fuel <= 0, land = canMoonSettle(f);
+  const tank = tankOf(f), fuel = clamp(f.fuel / tank, 0, 1), empty = f.fuel <= 0, dock = canShipDock(f), land = dock || canMoonSettle(f);
   const thr = leverV ?? f.throttle, eng = $('dp-engine');
-  set('eng', land ? (f.crew >= 2 ? 'Settle here' : 'Land here') : empty ? 'NO FUEL' : f.engine ? 'ON' : 'OFF', v => { eng.lastElementChild.textContent = v; });
+  set('eng', dock ? 'Dock here' : land ? (f.crew >= 2 ? 'Settle here' : 'Land here') : empty ? 'NO FUEL' : f.engine ? 'ON' : 'OFF', v => { eng.lastElementChild.textContent = v; });
   set('engc', land ? 'land' : empty ? 'empty' : f.engine ? 'on' : '', v => { eng.className = v; });
   set('ring', (fuel * 364.4).toFixed(1), v => $('dp-fuelring').setAttribute('stroke-dasharray', `${v} 365`));
   set('fcol', fuel < 0.15 ? '#ff7a6b' : f.ship ? '#c9d0e0' : '#5fc4f0', v => $('dpad').style.setProperty('--fuel', v));
@@ -14644,7 +14682,7 @@ function updateTouchButtons() {
     const padB = Math.round(innerHeight - $('inspect').getBoundingClientRect().top + 10);
     if (padB !== barH.pad) { barH.pad = padB; document.body.style.setProperty('--pad-b', padB + 'px'); }
   }
-  const fly = !!game.flying, mid = fly ? [canMoonSettle(game.flying) ? (game.flying.crew >= 2 ? 'Settle here' : 'Land here') : game.flying.engine ? 'Engine off' : 'Engine on', 'Stop flying'] : ['Settle', 'Park'];   // same pad, rocket words
+  const fly = !!game.flying, mid = fly ? [canShipDock(game.flying) ? 'Dock here' : canMoonSettle(game.flying) ? (game.flying.crew >= 2 ? 'Settle here' : 'Land here') : game.flying.engine ? 'Engine off' : 'Engine on', 'Stop flying'] : ['Settle', 'Park'];   // same pad, rocket words
   if ($('dp-settle').textContent !== mid[0]) { $('dp-settle').textContent = mid[0]; $('dp-park').textContent = mid[1]; }
   if (!game.driving && !game.flying) for (const k of ['arrowup', 'arrowdown', 'arrowleft', 'arrowright']) keys.delete(k);
 }
@@ -15480,6 +15518,42 @@ function tipMark(tip) {
   flyCam(x, y - ((band[0] + band[1]) / 2 - ch / 2) / z, z, 0.6);   // (the spot lands in the middle of the clear part)
 }
 // the ring itself: pulsing, with a word above it
+// flying a warship over the Moon: its nearest empty star dock, ringed where it can dock (green once slow enough),
+// or an arrow at the screen's edge pointing to it when it's off the screen
+function drawDockGuide() {
+  const f = game.flying;
+  if (!f || !f.ship || f.done || f.landed || f.over !== FLY_MOON) return;
+  const k = shipDockAt(f);
+  if (!k) return;
+  const [x, y] = toScreen(k.b.i % W + 0.5, ((k.b.i / W) | 0) + 0.5), ok = canShipDock(f), col = ok ? '#7be08a' : '#f2c14e';
+  const top = (parseFloat(getComputedStyle(document.body).getPropertyValue('--top-h')) || 56) + 20;
+  const pad = $('dpad'), bot = pad.classList.contains('show') && pad.offsetHeight ? pad.getBoundingClientRect().top - 16 : ch - 20;
+  const x0 = 20, x1 = cw - 20, y0 = top, y1 = Math.max(top + 40, bot);
+  ctx.save();
+  ctx.font = '800 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 4;
+  if (x >= x0 && x <= x1 && y >= y0 && y <= y1) {
+    const r = Math.max(14, CFG.warship.dockSnap * cam.zoom), t = (performance.now() / 1100) % 1;
+    ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.setLineDash([6, 5]);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]); ctx.globalAlpha = 1 - t;
+    ctx.beginPath(); ctx.arc(x, y, 8 + t * 14, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.textBaseline = 'bottom';
+    ctx.fillText(ok ? 'DOCK HERE' : 'STAR DOCK', x, y - r - 5);
+  } else {
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, dx = x - cx, dy = y - cy;
+    const s = Math.min(dx ? (dx > 0 ? x1 - cx : x0 - cx) / dx : Infinity, dy ? (dy > 0 ? y1 - cy : y0 - cy) / dy : Infinity);
+    const ax = cx + dx * s, ay = cy + dy * s, a = Math.atan2(dy, dx);
+    ctx.translate(ax, ay);
+    ctx.fillStyle = col; ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
+    ctx.lineTo(Math.cos(a + 2.5) * 12, Math.sin(a + 2.5) * 12);
+    ctx.lineTo(Math.cos(a - 2.5) * 12, Math.sin(a - 2.5) * 12);
+    ctx.closePath(); ctx.fill();
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`DOCK ${Math.round(k.d)}`, -Math.cos(a) * 34, -Math.sin(a) * 22);
+  }
+  ctx.restore();
+}
 function drawTipMark() {
   if (tips.mark < 0 || $('tip').hidden) return;
   const [sx, sy] = toScreen(...tileXY(tips.mark)), f = (performance.now() / 1100) % 1, r = Math.max(cam.zoom * 0.7, 13);
@@ -16890,6 +16964,7 @@ function start() {
       render();
       drawHold();
       drawTipMark();
+      drawDockGuide();
       tipGhost();
     } finally { game.time = simTime; drawnTime = simTime + lead; lead = 0; drawing = false; }
     hudT += dt;
