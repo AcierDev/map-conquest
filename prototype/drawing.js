@@ -1311,8 +1311,18 @@ function drawDockSpan(i, z) {
   ctx.strokeStyle = 'rgba(255,179,71,0.9)'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
   ctx.strokeRect(ax, ay, (2 * D.w + 1) * z, (2 * D.h + 1) * z); ctx.setLineDash([]);
 }
+// the first end of a bridge being built: a green tile with a pulsing ring, the handle the other end is dragged from
+function drawBridgeStart(i, z) {
+  const [sx, sy] = toScreen(i % W, (i / W) | 0), cx = sx + z / 2, cy = sy + z / 2, r = Math.max(10, z * 0.9);
+  ctx.fillStyle = 'rgba(123,211,137,0.3)'; ctx.fillRect(sx, sy, z, z);
+  ctx.strokeStyle = '#7bd389'; ctx.lineWidth = 2; ctx.strokeRect(sx, sy, z, z);
+  const pulse = 0.55 + 0.45 * Math.sin(performance.now() / 260);
+  ctx.strokeStyle = `rgba(123,211,137,${pulse})`; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(cx, cy, r + 4 * pulse, 0, Math.PI * 2); ctx.stroke();
+}
 function drawBuildPreview(z) {
   if (game.tool) drawWorkedTiles(game.tool, z);
+  if (game.tool === 'bridge' && game.bridgeStart != null && !mouse.in) return drawBridgeStart(game.bridgeStart, z);   // (a phone between drags)
   if (!game.tool || !mouse.in) return;
   const t = hoverTile();
   if (!t) return;
@@ -1327,7 +1337,7 @@ function drawBuildPreview(z) {
     if (st == null) return box(t.i, !!owner[t.i]);
     const p = bridgePlan(st, t.i), C = p.s != null && owner[p.s] ? countryAt(p.s) : null;
     const ok = !p.why && C && !missingFor(p.cost, C);
-    box(st, true);
+    drawBridgeStart(st, z);
     if (p.b >= 0 && p.b != null) { drawBridge(p.s, p.b, z, ok ? '#7bd389' : '#ff7a6b'); box(p.b, ok); }
     else if (p.tiles && p.tiles.length) drawBridge(p.s, p.tiles[p.tiles.length - 1], z, '#ff7a6b');
     return;

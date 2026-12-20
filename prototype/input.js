@@ -369,23 +369,36 @@ window.addEventListener('mousemove', e => {
   const dx = e.clientX - mouse.sx, dy = e.clientY - mouse.sy;
   if (!mouse.dragged && Math.hypot(dx, dy) > 5) {
     mouse.dragged = true; cancelHold();
+    if (mouse.down === 0 && game.tool === 'bridge') {   // the bridge tool: a left drag from your coast draws the bridge
+      const t = tileAtScreen(mouse.sx, mouse.sy);
+      if (game.bridgeStart == null && t && isMine(t.i)) game.bridgeStart = t.i;
+      mouse.bridge = game.bridgeStart != null;
+      return;
+    }
     if (mouse.down === 0 && !centreAim()) mouse.selecting = true;   // (aiming a missile: a left drag moves the map)
     else canvas.classList.add('dragging');
   }
-  if (mouse.dragged && !mouse.selecting) {
+  if (mouse.dragged && !mouse.selecting && !mouse.bridge) {
     if (cam.follow) { cam.offX = mouse.offX - dx / cam.zoom; cam.offY = mouse.offY - dy / cam.zoom; }
     else { if (camRide && !game.flying) camRide = null; cam.x = mouse.camX - dx / cam.zoom; cam.y = mouse.camY - dy / cam.zoom; clampCam(); }
   }
 });
 window.addEventListener('mouseup', e => {
   if (e.button === 0 && mouse.laser) { mouse.laser = false; laserHeld = false; return; }   // (only a mouse-held burst: a tap on the touch Fire button sends a mouseup too)
-  const wasDrag = mouse.dragged, wasSel = mouse.selecting, btn = mouse.down;
+  const wasDrag = mouse.dragged, wasSel = mouse.selecting, btn = mouse.down, wasBridge = mouse.bridge;
+  mouse.bridge = false;
   mouse.down = -1; mouse.dragged = false; mouse.selecting = false; canvas.classList.remove('dragging');
   cancelHold();
   if (btn < 0) return;
   if (btn === 2 && performance.now() - hold.fired < 400) return;   // that hold demolished something: not a right-click too
   mouse.x = e.clientX; mouse.y = e.clientY;
   if (wasSel) { finishSelection(mouse.sx, mouse.sy, e.clientX, e.clientY); return; }
+  if (wasBridge && btn === 0) {                    // let go of a dragged bridge: built if it can be, else the first end stays
+    const t = hoverTile(), st = game.bridgeStart;
+    if (!t || st == null || game.tool !== 'bridge' || t.i === st) return;
+    const p = bridgePlan(st, t.i);
+    return p.why ? toast(p.why) : bridgeClick(t.i);
+  }
   if (wasDrag || e.target !== canvas) return;
   if (btn === 0 && closeRivalCard(e.clientX, e.clientY)) return;
   clickAt(btn, e.clientX, e.clientY);
@@ -628,6 +641,8 @@ canvas.addEventListener('pointerdown', e => {
     tch.drag = true; tch.long = true; return;
   }
   if (!laserMode) laserHeld = false;
+  if (fingers.size === 1 && bridgeDown(e)) return;  // the bridge tool: this finger drags the far end
+  bdrag = null;                                    // (a second finger: a pinch, not a bridge)
   if (fingers.size === 1) {
     tch.drag = false; tch.long = false; tch.sx = e.clientX; tch.sy = e.clientY;
     // on another country's name: hold to open its card (see drawNameHold), not a right-click
@@ -670,6 +685,7 @@ canvas.addEventListener('pointermove', e => {
     nudgeScreen(-(mx1 - mx0) / cam.zoom, -(my1 - my0) / cam.zoom);
     return;
   }
+  if (bdrag && bdrag.id === e.pointerId && fingers.size === 1) { bridgeMove(e); f.x = e.clientX; f.y = e.clientY; return; }
   if (laserMode && fingers.size === 1 && game.flying && game.flying.ship) { nudgeLaser(e.clientX - f.x, e.clientY - f.y); f.x = e.clientX; f.y = e.clientY; return; }
   if (!tch.drag && Math.hypot(e.clientX - tch.sx, e.clientY - tch.sy) > 10) { tch.drag = true; clearTimeout(tch.timer); cancelHold(); nameHold = null; }
   if (tch.drag && !tch.long) { if (camRide && !game.flying && fingers.size < 2) camRide = null; nudgeScreen(-(e.clientX - f.x) / cam.zoom, -(e.clientY - f.y) / cam.zoom); }
@@ -678,6 +694,7 @@ canvas.addEventListener('pointermove', e => {
 function liftFinger(e, cancelled) {
   if (e.pointerType === 'mouse' || !fingers.delete(e.pointerId)) return;
   lastTouch = performance.now();
+  if (bdrag && bdrag.id === e.pointerId) { const d = bdrag; bdrag = null; clearTimeout(tch.timer); if (!fingers.size) bridgeUp(d, cancelled); return; }
   cancelHold(); nameHold = null;
   clearTimeout(tch.timer);
   if (fingers.size || cancelled || tch.drag || tch.long) return;
@@ -699,6 +716,7 @@ function closeRivalCard(x, y) {
 function touchTap(x, y) {
   if (game.aiming && !centreAim()) { const sh = shipAt(x, y); if (sh) { tch.pending = null; act({ t: 'fire', ship: sh.n, w: game.aimKind || 'missile' }); return; } }
   const [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy);
+  if (game.tool === 'bridge') { tch.pending = null; clickAt(0, x, y); mouse.in = false; return; }   // (a bridge is dragged: see bridgeDown)
   if ((game.tool || (game.aiming && !centreAim())) && inb(tx, ty)) {
     const p = tch.pending;
     if (!p || p.tool !== (game.tool || 'aim') || Math.hypot(tx - p.x, ty - p.y) > Math.max(1, 28 / cam.zoom)) {
@@ -717,6 +735,69 @@ function touchTap(x, y) {
   if (closeRivalCard(x, y)) return;
   clickAt(0, x, y);
   mouse.in = !!(game.tool || game.aiming);
+}
+
+// ---------- touch: building a bridge ----------
+// With the bridge tool out, press on your own coast to put the first end down there, then drag: the far end follows a
+// little above your finger (so the finger doesn't hide it), the span drawn green when it can be built and red when
+// not, and the card beside it says how long it is and what it costs. Lift your finger on a good far shore and it's
+// built. Lift anywhere else and the first end stays where it is: press anywhere and drag again, or tap your own land
+// to move the first end. A tap on the far shore builds too. A second finger (a pinch) puts the drag off; Cancel lets go.
+let bdrag = null;                                  // { id, sx, sy, fx, fy, moved, fresh }
+const tileAtScreen = (x, y) => { const [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy); return inb(tx, ty) ? { x: tx, y: ty, i: idx(tx, ty) } : null; };
+function bridgeDown(e) {
+  if (game.tool !== 'bridge' || game.over || blueprint) return false;
+  let fresh = false;
+  if (game.bridgeStart == null) {                  // no first end yet: only a press on your own land starts one
+    const t = tileAtScreen(e.clientX, e.clientY);
+    if (!t || !isMine(t.i)) return false;          // (anywhere else a finger pans the map as usual)
+    game.bridgeStart = t.i; fresh = true;
+  }
+  clearTimeout(tch.timer); cancelHold(); nameHold = null;
+  tch.drag = false; tch.long = false; tch.pending = null;
+  bdrag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, fx: e.clientX, fy: e.clientY, moved: false, fresh };
+  return true;
+}
+function bridgeMove(e) {
+  const d = bdrag;
+  d.fx = e.clientX; d.fy = e.clientY;
+  if (!d.moved && Math.hypot(d.fx - d.sx, d.fy - d.sy) > 10) d.moved = true;
+  if (d.moved) bridgeAim();
+}
+// the far end: above the finger, and only over the map
+function bridgeAim() {
+  const d = bdrag, [top, bot] = mapBand();
+  mouse.x = d.fx; mouse.y = Math.max(top + 2, d.fy - DRAG_LIFT);
+  mouse.in = d.fy < bot;
+}
+// every frame while dragging the far end: near an edge the view scrolls that way, as when dragging out of the bar
+function stepBridgeDrag(dt) {
+  const d = bdrag;
+  if (!d || !d.moved) return;
+  const [top, bot] = mapBand(), E = 44, gy = d.fy - DRAG_LIFT;
+  const push = gap => gap < E ? (1 - Math.max(0, gap) / E) ** 2 : 0;
+  const vx = push(cw - d.fx) - push(d.fx), vy = -push(gy - top) + push(bot - d.fy);
+  d.edgeT = vx || vy ? (d.edgeT || 0) + dt : 0;
+  if (d.edgeT > 0.35) { const sp = 260 * Math.min(1, (d.edgeT - 0.35) / 0.5) * dt / cam.zoom; nudgeScreen(vx * sp, vy * sp); camRide = null; }
+  bridgeAim();
+}
+function bridgeUp(d, cancelled) {
+  const st = game.bridgeStart;
+  if (cancelled || game.tool !== 'bridge' || st == null) { mouse.in = false; return; }
+  if (!d.moved) {                                  // a tap
+    mouse.in = false;
+    const t = tileAtScreen(d.sx, d.sy);
+    if (d.fresh) return toast('First end down. Now drag the other end across the water, and let go on the far shore');
+    if (t && !isMine(t.i) && t.i !== st && !bridgePlan(st, t.i).why) return bridgeClick(t.i);   // the far shore itself: build
+    if (t && isMine(t.i)) { game.bridgeStart = t.i; return toast('First end moved here. Now drag the other end across the water'); }
+    return toast(t ? bridgePlan(st, t.i).why || 'Drag the other end across the water' : 'Drag the other end across the water');
+  }
+  const t = mouse.in ? hoverTile() : null;
+  if (!t) { mouse.in = false; return toast('Drag the other end across the water, and let go on the far shore'); }
+  const p = bridgePlan(st, t.i), C = p.s != null && owner[p.s] ? countryAt(p.s) : null, miss = !p.why && C ? missingFor(p.cost, C) : null;
+  if (p.why || miss) return toast(`${p.why || `${C.short} doesn't have enough ${miss}: this bridge costs ${fmtNum(p.cost.stone)} stone`}. Drag again, or tap Cancel.`);   // (the red span stays where you left it)
+  mouse.in = false;
+  bridgeClick(t.i);
 }
 
 // ---------- touch screens: drag a building out of the bar onto the map to build it ----------
@@ -779,8 +860,8 @@ function bindBarDrag() {
     barDrag = null;
     if (!d.moved) { if (!cancelled) sayBarSlot(d.type); return; }
     const t = !cancelled && mouse.in ? hoverTile() : null;
-    if (t && !game.over) dropBuilding(d.type, t.i);
-    setTool(null);
+    const keep = t && !game.over && dropBuilding(d.type, t.i) === 'keep';
+    if (!keep) setTool(null);                      // (a bridge's first end put down: the tool stays out for the other)
     mouse.in = false;
   };
   bar.addEventListener('pointerup', end(false));
@@ -800,6 +881,7 @@ function barDragAim() {
 }
 // every frame while dragging: near an edge of the map the view scrolls that way, faster the closer you are
 function stepBarDrag(dt) {
+  stepBridgeDrag(dt);
   const d = barDrag;
   if (!d || !d.moved) return;
   const [top, bot] = mapBand(), E = 44, gy = d.fy - DRAG_LIFT;
@@ -813,10 +895,12 @@ function stepBarDrag(dt) {
 }
 // let go on the map: build it there, or say why not
 function dropBuilding(type, i) {
-  if (type === 'bridge') {
+  if (type === 'bridge') {                         // dropped on your land: the first end goes there, then drag the other
     const st = game.bridgeStart;
-    if (st == null || st === i) return toast('Drag the bridge from your coast across the water, and let go on the land on the far side');
-    return bridgeClick(i);
+    if (st != null && st !== i && !isMine(i) && !bridgePlan(st, i).why) return bridgeClick(i);   // (dragged right across: built)
+    if (isMine(i)) { game.bridgeStart = i; toast('First end down. Now drag the other end across the water, and let go on the far shore'); return 'keep'; }
+    game.bridgeStart = null;
+    return toast(st != null && st !== i ? bridgePlan(st, i).why || 'Drop the bridge on your own coast' : 'Drop the bridge on your own coast, then drag its other end across the water');
   }
   const why = canBuild(i, type);
   if (why) return toast(why.replace(/^Click one of your (\w+)s: a/, 'Drop it on one of your $1s: a'));
@@ -825,7 +909,8 @@ function dropBuilding(type, i) {
 // a plain tap on a slot: what it is and what it costs
 function sayBarSlot(type) {
   const b = CFG.buildings[type], cost = Object.entries(shownCost(type)).filter(([, n]) => n > 0).map(([r, n]) => `${n} ${r}`).join(' · ');
-  toast(`${b.name}${cost ? ': ' + cost : ''}. Drag it onto the map to build.`);
+  toast(type === 'bridge' ? 'Bridge: stone for every tile of water. Drag it onto your coast, then drag its other end across the water.'
+    : `${b.name}${cost ? ': ' + cost : ''}. Drag it onto the map to build.`);
 }
 
 // on-screen buttons for touch screens: the keys, and a steering pad while you drive

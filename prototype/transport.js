@@ -493,7 +493,6 @@ function bridgePlan(a, c) {
   const len = Math.max(1, Math.round(Math.hypot(b % W - s % W, ((b / W) | 0) - ((s / W) | 0))) - 1);
   const plan = { s, b, tiles, len, cost: bridgeCost(len) };
   if (len > B.maxLen) plan.why = `Too long: ${len} tiles of water (at most ${B.maxLen})`;
-  else if (aiOf[b]) plan.why = `That shore belongs to ${nationAt(b).full}`;
   else if (tiles.every(t => bridgeAt[t])) plan.why = 'There is already a bridge here';
   return plan;
 }
@@ -530,7 +529,7 @@ function bridgeClick(i) {
   if (st == null) {
     if (!isMine(i)) return toast('Start the bridge on your own land, at the coast');
     game.bridgeStart = i;
-    return toast(say('Now click the land across the water. Right-click to start somewhere else.', 'Now tap the land across the water'));
+    return toast(say('Now click the land across the water. Right-click to start somewhere else.', 'Now drag the other end across the water'));
   }
   if (NET.on && NET.role === 'guest') {            // a guest's bridge is built when the host's next steps come back
     if (bridgePlan(st, i).why) return toast(bridgePlan(st, i).why);
@@ -554,11 +553,13 @@ function buildBridge(st, i) {
   const br = { s: p.s, b: p.b, tiles: p.tiles, len: p.len };
   addBridge(br);
   noteBuilt('bridge');
-  const free = !owner[p.b], other = countryAt(p.b);
+  // A bridge may land on another side's shore (a person's, an AI player's or a nation's): building it is no attack,
+  // but from then on an advance of yours crosses it into their land as over a land border (see stepPush)
+  const foe = rivalAt(p.b, C.player), free = !owner[p.b] && !foe, other = countryAt(p.b);
   if (free) claim(p.b, C.id);                      // a bridge to free land claims the tile it lands on
   game.netDirty = true;                            // joins the land on both ends into one country
   const [fx, fy] = tileCenter(p.b);
-  floatText(fx, fy - 1, `Bridge: ${p.len} tiles${free ? ` · new land for ${C.short}` : other && other !== C ? ` · joins ${other.short}` : ''}`, '#7bd389');
+  floatText(fx, fy - 1, `Bridge: ${p.len} tiles${free ? ` · new land for ${C.short}` : foe ? ` · to ${sideName(foe)}'s shore` : other && other !== C ? ` · joins ${other.short}` : ''}`, '#7bd389');
   return br;
 }
 const KIT_RES = ['wood', 'stone', 'iron'];      // what an expedition takes along (never uranium)

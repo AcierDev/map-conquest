@@ -1769,16 +1769,17 @@ function bridgeTip(t) {
   const B = CFG.bridge, st = game.bridgeStart, back = say('Right-click', 'Tap Cancel');
   if (st == null) {
     const ok = !!owner[t.i];
-    return [`<div class="t">Bridge: ${say('click', 'tap')} your coast to start</div>
-      <div class="${ok ? 'g' : 'r'}">${ok ? `Start here, then ${say('click', 'tap')} the land across the water` : 'Start on your own land'}</div>
+    return [`<div class="t">Bridge: ${say('click', 'press')} your coast to start</div>
+      <div class="${ok ? 'g' : 'r'}">${ok ? `Start here, then ${say('click the land across the water (or drag across to it)', 'drag the other end across the water')}` : 'Start on your own land'}</div>
       <div class="d">Stone for every tile of water, each tile ${B.grow} more than the last: 10 tiles cost ${bridgeCost(10).stone}, 20 cost ${bridgeCost(20).stone}, 30 cost ${bridgeCost(30).stone}. At most ${B.maxLen} tiles.</div>`, !ok];
   }
   const p = bridgePlan(st, t.i), C = p.s != null && owner[p.s] ? countryAt(p.s) : null;
   const miss = !p.why && C ? missingFor(p.cost, C) : null;
   let html = `<div class="t">Bridge${p.len ? `: ${p.len} tile${p.len > 1 ? 's' : ''} of water` : ''}</div>`;
   if (!p.why) {
-    const there = countryAt(p.b);
-    html += !there ? `<div class="g">Lands on free land and claims it for ${C.short}</div>`
+    const there = countryAt(p.b), foe = rivalAt(p.b, C.player);
+    html += foe ? `<div class="g">Lands on ${sideName(foe)}'s shore. Building it is no attack; afterwards ${say('click', 'tap')} their land across it to attack through it</div>`
+      : !there ? `<div class="g">Lands on free land and claims it for ${C.short}</div>`
       : there !== C ? `<div class="g">Joins ${there.short} and ${C.short} into one country</div>`
       : `<div class="g">A shortcut across the water within ${C.short}</div>`;
     html += `<div class="d">Trucks drive over it and rail follows it</div>`;
@@ -1786,7 +1787,7 @@ function bridgeTip(t) {
   if (p.cost) html += `<div class="d">Cost: ${fmtNum(p.cost.stone)} stone${C ? `, paid by ${C.short} (has ${fmtNum(C.res.stone)})` : ''}</div>`;
   if (p.why) html += `<div class="r">${p.why}</div>`;
   else if (miss) html += `<div class="r">Not enough ${miss}</div>`;
-  html += `<div class="d">${back} to start somewhere else</div>`;
+  html += `<div class="d">${TOUCH ? (p.why || miss ? 'Let go here and the first end stays: drag again' : 'Let go to build it') : `${back} to start somewhere else`}</div>`;
   return [html, !!(p.why || miss)];
 }
 
@@ -1921,8 +1922,17 @@ function updateHoverTip() {
     }
     tip.style.display = 'none'; return;
   }
-  if (TOUCH && !barDrag) { tip.style.display = 'none'; return; }   // touch: the card shows only while you drag a building out of the bar
-  if (game.tool === 'bridge') { const [html, bad] = bridgeTip(t); placeTip(html, bad); return; }
+  if (TOUCH && !barDrag && !(bdrag && bdrag.moved)) { tip.style.display = 'none'; return; }   // touch: the card shows only while you drag a building out of the bar, or a bridge's far end
+  if (game.tool === 'bridge') {
+    const [html, bad] = bridgeTip(t);
+    placeTip(html, bad);
+    if (TOUCH) {                                   // on a phone: above the far end, clear of the finger below it
+      const w = tip.offsetWidth, h = tip.offsetHeight;
+      tip.style.left = clamp(mouse.x - w / 2, 8, cw - w - 8) + 'px';
+      tip.style.top = clamp(mouse.y - h - 22, $('topbar').offsetHeight + 4, ch - h - 8) + 'px';
+    }
+    return;
+  }
   const type = game.tool, bdef = CFG.buildings[type];
   const why = canBuild(t.i, type);
   const plan = planFor(t.i, type);

@@ -387,6 +387,13 @@ async function farTrip(key, { landed, not, city, sisters = [] }) {
     G.act({ t: 'push', x: Math.round(gas[0]), y: Math.round(gas[1]), pct: 20 });
     await R.on(5);
   }
+  // where fuel is made, the colony needs some ice for a drill: if its land missed every patch, it pushes to the nearest
+  for (let k = 0; k < 4 && far.fuel && !not.includes('drill') && H.call(spotFor, 'drill', key) < 0; k++) {
+    const ice = H.call(k => { const w = WORLD[k], c = myCountries(ME).find(c => countryWorld(c).key === k); return deposits.slice(w.dep0, w.dep1).filter(d => d.type === 'ice').map(d => [d.cx, d.cy]).sort((a, b) => Math.hypot(a[0] - c.lx, a[1] - c.ly) - Math.hypot(b[0] - c.lx, b[1] - c.ly))[0]; }, key);
+    if (!ice) break;
+    H.act({ t: 'push', x: ice[0], y: ice[1], pct: 30 });
+    await R.on(5);
+  }
   await buildAll(H, key, not, H1);
   await put(G, 'extractor', key);
   await growCity(H, key, H1['far settlement'], city);
