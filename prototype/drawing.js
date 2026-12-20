@@ -347,7 +347,7 @@ function render() {
   // rail lines (sea routes aren't drawn: the ships sailing them are enough)
   for (const L of game.links) if (L.kind === 'rail') drawRail(L.path, z, ranges);
 
-  if (z >= CFG.detailZoom) for (const V of ranges) drawDetail(V, z);
+  if (z >= CFG.detailZoom) { for (const V of ranges) drawDetail(V, z); sprawlAhead(); }
   else {
     // middle view: buildings as solid squares; map view: station/port icons (deposits show as their own coloured
     // ground). Either way the settlements as clusters of house pixels. All from the cached far layer; another
@@ -374,7 +374,9 @@ function render() {
   drawSelection(z);
   drawDiskLabel(z);
 
+  labelLeft = 4;
   drawCountryLabels(z);
+  labelLeft = Infinity;
 
 
   // pushes and raids: the land just taken glows along its outer rim, one badge per front (see drawFronts)
@@ -650,6 +652,11 @@ function farSig() {
   return h;
 }
 // ...and how big each town has grown (a few times a second)
+let sprawlAt = 0;
+function sprawlAhead() {                           // (while you're close in: a few towns' houses a frame, so zooming out doesn't have them all to work out at once)
+  const B = game.buildings;
+  for (let k = Math.min(12, B.length); k > 0; k--) { const b = B[sprawlAt = (sprawlAt + 1) % B.length]; if (b.type === 'settlement') sprawlOf(b); }
+}
 function townSig() {
   let h = 0;
   for (const b of game.buildings) if (b.type === 'settlement') { sprawlOf(b); h = (Math.imul(h, 31) + b._n * 5 + b._lvl) | 0; }
@@ -662,7 +669,7 @@ function drawFar(z) {
   const sig = (Math.imul(farSig(), 7) + FARL.tsig) | 0;
   let r = z / FARL.z, px = 0, py = 0;
   let ok = FARL.c && FARL.dpr === dpr && FARL.cw === cw && FARL.ch === ch && FARL.rot === rot && FARL.tier === tier
-    && (FARL.sig === sig || now - FARL.at < 250)   // (with a lot being built, at most four redraws a second)
+    && (FARL.sig === sig || now - FARL.at < (z < 1 ? 1000 : 250))   // (with a lot being built, at most four redraws a second, and one from far out)
     && !(FARL.miss && now - FARL.at > 250)
     && !(r !== 1 && now - FARL.zAt > 120);         // the zoom has settled at a new level: redraw it sharp
   if (ok) {                                        // (mid-zoom the picture is stretched, until the zoom stops)
@@ -1014,7 +1021,7 @@ function textImage(text, weight, size, spacing, lw, color) {
   const key = textKey(text, weight, size, spacing, lw, color);
   let im = TEXT_IMG.get(key);
   if (im) return im;
-  if (TEXT_IMG.size > 1500) TEXT_IMG.clear();        // the population numbers keep changing: forget old ones now and then
+  if (TEXT_IMG.size > 1500) { let n = 750; for (const k of TEXT_IMG.keys()) { if (!n--) break; TEXT_IMG.delete(k); } }   // the population numbers keep changing: forget the older half now and then
   const font = `${weight} ${size}px 'Segoe UI', Inter, Arial, sans-serif`;
   ctx.save(); ctx.font = font; ctx.letterSpacing = `${spacing}px`;
   const w = Math.ceil(ctx.measureText(text).width + spacing + lw * 2 + 4), h = Math.ceil(size * 1.5 + lw * 2);
@@ -1040,15 +1047,23 @@ const stampText = (im, x, y) => ctx.drawImage(im.c, x - im.w / 2, y - im.h / 2, 
 // rungs off): mid-zoom it makes no new images at all, only once the zoom has stopped somewhere new.
 const textKey = (text, weight, size, spacing, lw, color) => `${text}|${weight}|${Math.round(size * 2) / 2}|${spacing}|${lw}|${color}|${dpr}`;
 let labelZ = 0, labelZAt = 0;
+// Making an image is slow, and when a zoom stops every name on the map wants a new one: so only so much time a frame goes
+// into them (labelLeft, ms: see drawCountryLabels). Until its turn a name keeps the nearest size it has, or, if it has none, waits.
+let labelLeft = Infinity;
+const RUNGS = [0]; for (let d = 1; d <= 12; d++) RUNGS.push(-d, d);
 function stampLabel(text, weight, size, spacing, lw, color, x, y) {
   const rung = Math.round(Math.log(size / 10) / Math.log(1.1));
   let q = 10 * 1.1 ** rung;
-  if (performance.now() - labelZAt < 200) for (const d of [0, -1, 1, -2, 2, -3, 3, -4, 4]) {
-    const qq = 10 * 1.1 ** (rung + d);
-    if (TEXT_IMG.has(textKey(text, weight, qq, Math.round(qq * spacing), lw, color))) { q = qq; break; }
+  const has = qq => TEXT_IMG.has(textKey(text, weight, qq, Math.round(qq * spacing), lw, color)), late = labelLeft <= 0;
+  if (!has(q) && (late || performance.now() - labelZAt < 200)) {
+    const d = RUNGS.find(d => (late || Math.abs(d) <= 4) && has(10 * 1.1 ** (rung + d)));
+    if (d != null) q = 10 * 1.1 ** (rung + d);
+    else if (late && !text.endsWith(' people')) return;   // (a count changes while you watch, and must not blink)
   }
+  const t0 = has(q) ? 0 : performance.now();
   const im = textImage(text, weight, q, Math.round(q * spacing), lw, color), k = size / q;
   ctx.drawImage(im.c, x - im.w * k / 2, y - im.h * k / 2, im.w * k, im.h * k);
+  if (t0) labelLeft -= performance.now() - t0;     // (a new image's first drawing is as slow as making it)
 }
 // ---------- the names on the map ----------
 // Each name sits at its land's visual centre (the spot deepest inside it, not the middle of its outline), sized to the
