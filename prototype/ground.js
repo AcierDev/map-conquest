@@ -230,7 +230,7 @@ function generateWorld() {
 // world's square: w.biome (which of the sheet's ground names, or 255: nothing there), w.hgt (its height) and w.rgb (its
 // colour, lit). Ground that shines by itself also gets w.light (red, green, blue and
 // how much), drawn over its night side.
-const GROUND_MAKERS = { moon: makeMoonGround, aries: makeAriesGround, vulcan: makeVulcanGround, athena: makeAthenaGround, hermes: makeHermesGround };
+const GROUND_MAKERS = { moon: makeMoonGround, aries: makeAriesGround, vulcan: makeVulcanGround, athena: makeAthenaGround, hermes: makeHermesGround, hephaestus: makeHephaestusGround };
 // All the ground out there plays like mountains (slow to spread over), but for lava, which is no ground at all. Every world draws its own random numbers, so one
 // never changes another.
 function generateAway(w) {
@@ -550,6 +550,32 @@ function makeHermesGround(w) {
     const col = mix(mix(mix([74, 68, 62], [98, 90, 82], fbm(x / 20, y / 20, s, 4)), [140, 132, 122], ring * 0.35), [204, 197, 186], bright[i] * (0.8 + hash2(x, y, s + 1) * 0.2));
     return [bright[i] > 0.42 ? 1 : 0, col, fbm(x / 9, y / 9, s + 2, 3) * 0.25 + ring * 0.12 + dent[i]];
   }, 2);
+}
+// Yellow sulfur plains with volcanic vents, each in a ring of fresh red sulfur, like Io. The hot ones glow in the dark
+function makeHephaestusGround(w) {
+  const G = w.sheet.ground, S = w.size, c0 = S / 2, s = SEED + G.seed, rnd = mulberry32(s), light = w.light = new Uint8ClampedArray(S * S * 4);
+  const vents = Array.from({ length: G.vents }, (_, k) => {
+    const a = rnd() * Math.PI * 2, dist = Math.sqrt(rnd()) * w.r * 0.9;
+    return { x: c0 + Math.cos(a) * dist, y: c0 + Math.sin(a) * dist, r: 3 + rnd() * 7, hot: k % 5 < 2 };
+  });
+  layMoon(w, (x, y, i) => {
+    const m = fbm(x / 18, y / 18, s, 4), f = fbm(x / 5, y / 5, s + 1, 2);
+    let col = m > 0.55 ? mix([214, 194, 96], [232, 226, 190], clamp((m - 0.55) * 3, 0, 1)) : mix([190, 128, 62], [214, 194, 96], m / 0.55), kind = 0, h = m * 0.5 + f * 0.12;
+    col = mix(col, [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8], f * 0.5);
+    const wx = x + (fbm(x / 6, y / 6, s + 2, 2) - 0.5) * 8, wy = y + (fbm(x / 6, y / 6, s + 3, 2) - 0.5) * 8;   // (no vent is quite round)
+    let dd = 9, vent = null;
+    for (const v of vents) { const k = Math.hypot(wx - v.x, wy - v.y) / v.r; if (k < dd) { dd = k; vent = v; } }
+    if (dd < 2.4) {
+      h += 0.3 * (dd < 1 ? dd : 1 - (dd - 1) / 1.4);                                    // a low cone with a pit in it
+      if (dd >= 1) { kind = 1; col = mix(col, [172, 66, 42], 0.75 * (1 - (dd - 1) / 1.9)); }
+      else {
+        kind = 2; col = mix([40, 31, 27], [78, 44, 34], dd);
+        const hot = vent.hot ? clamp((0.55 - dd) / 0.4, 0, 1) : 0;
+        if (hot > 0) { col = mix(col, [255, 150, 50], 0.4 + 0.6 * hot); light.set([255, 110 + 70 * hot, 30, 200 * hot], i * 4); }
+      }
+    }
+    return [kind, col, h];
+  }, 1.8);
 }
 // In a square of S x S, every patch of kind `a` (joined 4 ways) smaller than `least` tiles turns into kind `b`. Returns the size of the biggest patch
 function dropSpecks(kind, S, a, b, least) {

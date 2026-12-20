@@ -292,4 +292,41 @@ const WORLDS = {
       houses: 'hermes',
     },
   },
+
+  // ---------- Hephaestus, the volcanic moon of Zeus ----------
+  // The uranium mine for its sisters, which need it for power. Nothing here to build big cities with: all iron comes by shuttle, and
+  // without ice so does all rocket fuel.
+  hephaestus: {
+    num: 5, name: 'Hephaestus', icon: '🔨',
+    copies: 'moon',
+    grid: { x: 390, y: 1782, size: 286 },
+    sky: { radius: 140, around: 'zeus', orbit: 2.4, period: 70, spin: 'locked', start: [41, 7] },
+    needs: { landedOn: 'vulcan', people: 10000 },
+    ground: {
+      make: 'hephaestus', seed: 1800, sea: false,
+      names: ['Sulfur plains', 'Red sulfur', 'Volcanic vents'],
+      vents: 14,
+    },
+    ores: {
+      uranium: { per: 1150, size: [8, 16], on: { 'Red sulfur': 1, 'Volcanic vents': 1, 'Sulfur plains': 0.08 } },   // thrown out by the vents
+      stone: { per: 960, size: [8, 16], on: { 'Sulfur plains': 1 } },
+      helium: { count: 16, size: [5, 9], apart: 39, on: { 'Sulfur plains': 1, 'Red sulfur': 1 } },
+    },
+    power: { sun: 0.1 },
+    supplies: { trip: 300 },
+    cities: {
+      levels: ['Landing', 'Outpost', 'Base', 'Dome City', 'Arcology', 'Hephaestus Metropolis'],
+      names: ['Lemnos', 'Talos', 'Aetna', 'Bellows', 'Hammer', 'Cyclops', 'Brontes', 'Steropes', 'Arges', 'Kabeiros', 'Pandora', 'Crucible',
+        'Tongs', 'Moschylos', 'Kedalion', 'Furnace', 'Anvil Rock', 'Loki', 'Pele', 'Prometheus', 'Tvashtar'],
+      titles: [['Camp {}'], ['{} Base'], ['{} Station', '{} Outpost'], ['{} City', 'the {} Domes'], ['the {} Mining Authority', 'Greater {}']],
+    },
+    flight: { cruise: 150 },                             // it pulls like the Moon
+    look: {
+      card: '#b99a48',                                   // sulfur
+      text: '#f5dd8a', dot: '#e0c25a', glow: [240, 210, 110], orbit: [240, 210, 120],
+      sleepers: '#8f7a3c', dust: [165, 200], dustTint: [1, 0.9, 0.5],
+      dusty: { house: ['#8fc49a', '#4a7d58', '#5a9068'], plate: ['#4f8460', '#1f3d2a'] },   // (green as old bronze, to show up on the yellow)
+      houses: 'hephaestus',
+    },
+  },
 };

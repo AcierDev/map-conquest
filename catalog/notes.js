@@ -11,7 +11,7 @@
 
 const numbered = (names, label) => names.map((n, i) => [`${label} ${i + 1}`, n]);
 // the worlds that wear the Moon's pictures in their own dust (`dusty` in world-sheets.js)
-const DUSTY = ['Aries', 'Vulcan', 'Athena', 'Hermes'];
+const DUSTY = ['Aries', 'Vulcan', 'Athena', 'Hermes', 'Hephaestus'];
 
 module.exports = {
   // everything else that has a look or numbers of its own

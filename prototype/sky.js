@@ -257,27 +257,6 @@ function paintGasGiant(b, st) {
   }, 0.45);
 }
 
-// ---------- moons of Zeus ----------
-function paintHephaestus(b) {            // sulfur-yellow volcanic moon (like Io)
-  const S = b.size, c0 = S / 2, R = b.texR, s = SEED + 1800, rnd = mulberry32(s);
-  const vents = Array.from({ length: 14 }, () => {
-    const a = rnd() * Math.PI * 2, dist = Math.sqrt(rnd()) * R * 0.9;
-    return { x: c0 + Math.cos(a) * dist, y: c0 + Math.sin(a) * dist, r: 2 + rnd() * 6, hot: rnd() < 0.4 };
-  });
-  paintBody(b, (x, y, u, v, out) => {
-    const m = fbm(x / 18, y / 18, s, 4), f = fbm(x / 5, y / 5, s + 1, 2);
-    let col = m > 0.55 ? mix([226, 206, 96], [242, 236, 206], (m - 0.55) * 3) : mix([206, 136, 60], [226, 206, 96], m / 0.55);
-    col = mix(col, [col[0] * 0.85, col[1] * 0.85, col[2] * 0.85], f * 0.4);
-    let bio = 0, glow = 0;
-    for (const vt of vents) {
-      const dd = Math.hypot(x - vt.x, y - vt.y) / vt.r;
-      if (dd < 1) { col = mix([34, 26, 22], [70, 40, 30], dd); bio = 1; if (vt.hot && dd < 0.45) { col = [255, 150, 50]; glow = 1; } }
-      else if (dd < 2.4) col = mix(col, [176, 64, 40], 0.45 * (1 - (dd - 1) / 1.4));   // red ring of fresh sulfur
-    }
-    out[0] = col[0]; out[1] = col[1]; out[2] = col[2]; out[3] = bio; out[4] = glow;
-  }, 0.3);
-}
-
 // ---------- moons of Poseidon ----------
 function paintTriton(b) {                // pinkish nitrogen ice, cantaloupe terrain, dark geyser streaks
   const s = SEED + 1830;
@@ -314,9 +293,6 @@ function paintAmphitrite(b) {            // blue-white ice plates over a frozen 
     rings: { inner: 1.3, outer: 2.05, gaps: [[1.55, 1.6], [1.83, 1.87]] },
     biomes: ['Cloud bands', 'Dark Storm'], blurb: 'ringed gas giant', paint: b => paintGasGiant(b, POSEIDON_STYLE) });
   const Rz = BODY.zeus.r, Rp = BODY.poseidon.r;
-  makeBody({ id: 'hephaestus', name: 'Hephaestus', parent: 'zeus', r: 140, tex: 1, orbit: Rz * 2.4, period: 70, spin: 'locked', seedOff: 41,
-    halo: '240,210,110', dot: '#e0c25a', label: '#f5dd8a', ring: '240,210,120', frame: 'rotating',
-    biomes: ['Sulfur plains', 'Volcanic vent'], blurb: 'volcanic moon of Zeus', paint: paintHephaestus });
   makeBody({ id: 'amphitrite', name: 'Amphitrite', parent: 'poseidon', r: 90, tex: 1, orbit: Rp * 2.6, period: 80, spin: 'locked', seedOff: 51,
     halo: '200,225,245', dot: '#c8e0f0', label: '#d8ecfa', ring: '200,225,245', frame: 'rotating',
     biomes: ['Ice plates', 'Frozen cracks'], blurb: 'frozen-ocean moon of Poseidon', paint: paintAmphitrite });
@@ -563,7 +539,7 @@ const GEN_MOON_IDS = [];
     world.followZoom = () => Math.min(cw, ch - 200) / (2 * reach);
   }
 }
-const DRAW_ORDER = ['zeus', 'hephaestus', 'poseidon', 'amphitrite', 'triton', 'seedworld', ...GEN_MOON_IDS];
+const DRAW_ORDER = ['zeus', 'poseidon', 'amphitrite', 'triton', 'seedworld', ...GEN_MOON_IDS];
 
 function drawBodyGeneric(b, z) {
   const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
@@ -642,7 +618,7 @@ const LOCKABLE = [
   ...AWAY.map(w => ({ id: w.key, name: w.the, short: w.name, frame: 'rotating', r: () => w.r, pos: () => { const P = placeAt(w, game.time); return [P.x, P.y, P.a]; },
     visible: z => w.orbitR * z >= 12,
     info: (wx, wy) => { const g = groundUnder(w, wx, wy); return `${Cap(w.the)}${g ? ' · ' + g : ''} · orbits ${w.round ? w.round.the : 'the Sun'} every ${Math.round(w.period / 60)} min`; } })),
-  ...['hephaestus', 'amphitrite', 'triton', ...GEN_MOON_IDS, 'zeus', 'poseidon', 'seedworld'].map(id => {
+  ...['amphitrite', 'triton', ...GEN_MOON_IDS, 'zeus', 'poseidon', 'seedworld'].map(id => {
     const b = BODY[id];
     return { id, name: b.name, short: b.name, key: b.key, frame: b.frame, r: () => b.r, pos: () => genericPos(b), zoom: b.followZoom,
       visible: z => b.parent === 'sun' || b.orbit * z >= 12,

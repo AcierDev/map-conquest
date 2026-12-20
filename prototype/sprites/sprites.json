@@ -20,4 +20,9 @@
  "hermesAirdef", "hermesFusion", "hermesHouse", "hermesHouse2", "hermesHouse2B", "hermesHouseB", "hermesHouseC",
  "hermesMortar", "hermesNuclear", "hermesRig", "hermesRuin1", "hermesRuin2", "hermesRuin3", "hermesRuin4", "hermesRuinHouse",
  "hermesSettle1", "hermesSettle2", "hermesSettle3", "hermesSettlement", "hermesSilo", "hermesSolar", "hermesStation",
- "hermesStationHouse", "hermesTurret"]
+ "hermesStationHouse", "hermesTurret",
+ "hephaestusAirdef", "hephaestusFusion", "hephaestusHouse", "hephaestusHouse2", "hephaestusHouse2B", "hephaestusHouseB",
+ "hephaestusHouseC", "hephaestusMortar", "hephaestusNuclear", "hephaestusRig", "hephaestusRuin1", "hephaestusRuin2",
+ "hephaestusRuin3", "hephaestusRuin4", "hephaestusRuinHouse", "hephaestusSettle1", "hephaestusSettle2", "hephaestusSettle3",
+ "hephaestusSettlement", "hephaestusSilo", "hephaestusSolar", "hephaestusStation", "hephaestusStationHouse",
+ "hephaestusTurret"]

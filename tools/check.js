@@ -14,8 +14,9 @@ const fs = require('fs'), os = require('os'), path = require('path'), { fork } =
 const DIR = path.join(__dirname, 'check'), BASE = path.join(DIR, 'baseline.json');
 const FLAGS = ['--experimental-vm-modules', '--no-warnings'];
 
+// (the long ones first: one started late is left running alone at the end)
 const ABOUT = {
-  long: 'a world of AI players for 10 minutes', longAgain: 'the same world on a phone, not drawn', together: 'a friend joins a shared world', tour: 'every order, weapon and vehicle, the Moon, save and load', aries: 'a far world: cruise, land, settle, build, shuttles', vulcan: 'another, with lava and no fuel', athena: 'a moon of Zeus',
+  zeus: 'the three moons of Zeus', long: 'a world of AI players for 10 minutes', longAgain: 'the same world on a phone, not drawn', together: 'a friend joins a shared world', tour: 'every order, weapon and vehicle, the Moon, save and load', aries: 'a far world: cruise, land, settle, build, shuttles', vulcan: 'another, with lava and no fuel',
   saves: 'saves from older versions load', again: 'the first world once more, on a phone', newWorlds: 'the ground and ores of new worlds', names: 'nothing missing, and what unlocks when', arena: 'the AI test world runs', catalog: 'the catalog matches', version: 'one version number for all files',
 };
 
@@ -76,7 +77,7 @@ async function main() {
   if (unknown.length) { console.error(`Unknown: ${unknown.join(', ')}. Parts: ${all.join(', ')}. Flags: --record, --add-save, --replace-saves (these on their own)`); process.exit(2); }
   const todo = picked.length ? all.filter(p => picked.includes(p)) : all, t0 = Date.now();
   // half the processors or so, at low priority, so the computer stays usable
-  const width = Math.max(1, Math.min(6, Math.floor(os.cpus().length / 2))), queue = [...todo], got = {};
+  const width = Math.max(1, Math.min(7, Math.floor(os.cpus().length * 0.6))), queue = [...todo], got = {};
   console.log(`Checking the game: ${todo.length} parts, ${width} at a time, about a minute...\n`);
   await Promise.all(Array.from({ length: width }, async () => {
     while (queue.length) { const r = await run(queue.shift()); got[r.part] = r; console.log(`  ${r.error ? 'FAILED' : 'played'}  ${r.part.padEnd(10)} ${ABOUT[r.part]} (${r.secs.toFixed(0)} s)`); }
