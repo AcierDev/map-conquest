@@ -15085,7 +15085,7 @@ const tipStore = (() => { try { return JSON.parse(localStorage.getItem(TIP_KEY))
 const tipSeen = new Set(tipStore.seen || []);      // building tips closed
 const tipDone = new Set(tipStore.early || []);     // first-game tips done
 // someone who got through the old starting tips already knows the basics
-if (!tipStore.early && tipStore.prog && tipStore.prog.step >= 4) for (const id of ['grow', 'wood', 'stone', 'house', 'grew']) tipDone.add(id);
+if (!tipStore.early && tipStore.prog && tipStore.prog.step >= 4) for (const id of ['grow', 'wood']) tipDone.add(id);
 // every new game starts the tips over from Tip 1 (× hides them for that game only); a resumed save carries on
 if (!RESUME && !ARENA) { tipDone.clear(); tipSeen.clear(); tipStore.off = false; saveTips(); }
 const newPlayer = !tipDone.has('grow') && !tipStore.off;
@@ -15120,7 +15120,6 @@ function tipCoast() {
   tips.spot.coast = { t: now, v };
   return v;
 }
-const tipFull = () => { const C = activeCountry(); return C && C.people >= C.cap - 0.5; };
 const tipPhone = () => innerWidth <= 760;
 const tipFits = s => !s.phone || TOUCH;            // phone-only tips (how to drag a building out) don't apply with a mouse
 // the opening, in order. info: just read it (closes by itself after a while, no "done!")
@@ -15139,17 +15138,6 @@ const EARLY = [
         `You can only build on your own land. Tap toward the trees in the ring to expand onto them, then build a Logger's cabin there.`),
     mark: () => tipForestSpot(),
     start: () => { tips.had = myOfType('cabin').length; }, done: () => myOfType('cabin').length > tips.had },
-  { id: 'stone', icon: 'camp', book: { title: 'Get stone', text: () => `${say(`Click the Miner's camp at the bottom, then click`, `Drag the Miner's camp from the bar onto`)} grey rocks inside your land. No rocks yet? Push toward them first.` }, hl: () => tipSpot('camp') && 'camp', title: () => tipSpot('camp') ? 'More stone' : 'Grow toward the rocks',
-    text: () => tipSpot('camp') ? say(`There are rocks in your land. Click the Miner's camp at the bottom, then click the grey rocks.`,
-        `There are rocks in your land. Drag the Miner's camp (lit up below) onto the grey rocks and let go.`)
-      : `Push toward some grey rocks, then build a Miner's camp on them.`,
-    start: () => { tips.had = myOfType('camp').length; }, done: () => myOfType('camp').length > tips.had },
-  { id: 'house', icon: 'settlement', hl: () => 'settlement', title: 'Your people are full', when: tipFull,
-    text: () => `They've stopped growing. ${say('Build', 'Drag')} a new Settlement ${say('', 'onto your land ')}at least ${CFG.settlement.spacing} tiles from your town to house more. Push out there first.`,
-    start: () => { tips.had = myOfType('settlement').length; }, done: () => myOfType('settlement').length > tips.had },
-  { id: 'grew', icon: 'settlement', info: true, title: 'Your country grew',
-    text: () => `More people, more storage, and a road joins your cities.`,
-    done: () => tipSec() > 15 },
 ];
 // these come up by themselves when their moment arrives (after: which opening tip must be done first)
 const EVENT_TIPS = [
@@ -15160,10 +15148,10 @@ const EVENT_TIPS = [
     text: () => { const C = activeCountry(), r = C && C.res.wood >= storeOf(C, 'wood') - 0.5 ? 'wood' : 'stone';
       return `You can't hold more ${r}, so the rest is wasted. “/ ${C ? fmtNum(storeOf(C, r)) : ''}” is the most you can hold. Spend it, or build a new Settlement: each one stores more.`; },
     done: e => game.time - e.at > 15 },
-  { id: 'sea', icon: 'port', hl: () => 'port', title: 'The sea', after: 'stone', when: tipCoast,
+  { id: 'sea', icon: 'port', hl: () => 'port', title: 'The sea', after: 'wood', when: tipCoast,
     text: () => `You can't push over water. ${say('Build', 'Drag')} a Port onto your coast, then ${say('click', 'tap')} it and press Launch to send a boat.`,
     start: () => { tips.ev.ports = myOfType('port').length; }, done: () => myOfType('port').length > tips.ev.ports },
-  { id: 'upgrade', icon: 'settlement', title: 'Upgrade a full city', after: 'grew',
+  { id: 'upgrade', icon: 'settlement', title: 'Upgrade a full city', after: 'wood',
     when: () => myOfType('settlement').some(b => (b.pop || 0) >= settlementCap(b) - 0.5),
     text: () => `A city is full. ${say('Click', 'Tap')} it and press Upgrade to fit more people.`,
     start: () => { tips.levels = myCityLevels(); },
@@ -15428,7 +15416,7 @@ function restartTips() {
 }
 // ---------- the tips book: every tip by topic (done, showing now, or still to come), every building you can build, and the on/off switch ----------
 let bookOpen = false;
-const BOOK = [['First minutes', ['grow', 'wood', 'stone']], ['Building on a phone', ['demolish']], ['People and storage', ['house', 'grew', 'store', 'upgrade']], ['The sea', ['sea']]];
+const BOOK = [['First minutes', ['grow', 'wood']], ['Building on a phone', ['demolish']], ['People and storage', ['store', 'upgrade']], ['The sea', ['sea']]];
 function toggleTipBook(force) {
   bookOpen = force === undefined ? !bookOpen : force;
   if (bookOpen) { if (menuOpen) toggleBuildMenu(false); if (techOpen) toggleTechTree(false); $('mt-morepanel')?.classList.remove('show'); renderTipBook(); $('tipbook').scrollTop = 0; }
