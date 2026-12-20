@@ -11,8 +11,8 @@ Needs only Node (made with version 26); nothing to install. It takes about a min
 | `long`, `longAgain` | 24 AI players for 10 minutes of game time, twice: once drawn on a computer, once in a hidden tab on a phone. No errors, no impossible numbers, and both come out the same |
 | `together`, `again` | The normal new world with 100 AI players. A friend on a phone joins partway from a copy of the world, through the game's own multiplayer code, and stays in step |
 | `tour` | Two players give every order there is: each building, upgrade, demolish, weapon, truck, boat, bridge, rocket, the Moon, the warship, truce and war. Each order is judged by what it did and what it cost. Its world is saved, loaded and played on. Then every card, menu and view is opened |
-| `saves` | The kept saves in `saves/`, made by older versions (one, v300, from when worlds had AI nations), still load and play on |
-| `newWorlds` | The ground of three more new worlds, the older layouts of the Moon's ores (older worlds keep those), a bomb's crater on each world and a boiled sea (and that they survive saving), and the planets' surfaces and orbits |
+| `saves` | The kept saves in `saves/`, made by older versions, still load and play on (the map had fewer rows in `save-v375.json`). Those in `saves/refused/` are too old to open: the game must say so, offer a copy and a new map, and never erase them, and the home page must not offer them |
+| `newWorlds` | The ground of three more new worlds, a bomb's crater on each world and a boiled sea (and that they survive saving), and the planets' surfaces and orbits |
 | `names` | No script uses a name that nothing defines (a rename that missed `mp.js`), and when each building unlocks |
 | `arena` | The AI test world (`?arena`) runs |
 | `catalog` | `node catalog/build.js --check` |
@@ -38,6 +38,10 @@ What is compared, between screens, with the baseline, or both:
 If a rules change makes the tour say it found no place for something, pick another seed at the top of `tour()` in `tour.js`.
 
 After a change to how saves are written, `node tools/check.js --add-save` keeps one made by the new version as well. After either, run `--record`.
+
+When `SAVE_V` is raised so that older worlds no longer open, raise it in `home/home.js` too, and keep one of the saves that became too old in `saves/refused/`.
+
+When a world is added, teach `ground()` in `parts.js` about it (one more line at its end, and one in `PLACE`), so that its ground and ores are watched like the others'.
 
 The check sets its own number of AI players, so changing the game's default doesn't touch it.
 

@@ -2,6 +2,8 @@
 
 Written 20 December 2026 against `main` at `a826c4f`. This file changes no game code.
 
+**Done since:** steps 1 to 7 (part 9). A world is now a sheet in `prototype/world-sheets.js`; `CLAUDE.md` says how to add one. Next is step 8, Aries.
+
 **Decided by the owner**
 
 - Worlds are built one at a time, Aries first. They keep their names: **Aries**, not Mars.
@@ -251,6 +253,18 @@ Opening land on first landing would save phones about 37 MB until someone goes. 
 
 ## 6. Memory and speed
 
+**Measured in Chrome after step 7,** strip A included (map 7, 100 AI players, 6 game minutes):
+
+| | Before step 1 | After step 7 |
+|---|---|---|
+| Rows of tiles | 1,270 | 1,778 |
+| Tile lists, with everything else of that kind | 104 MB (114 once rails were laid) | **77 MB** (the same with rails) |
+| Map pictures | 15 MB | 12 MB |
+| One step of the game | 1.9 ms | 1.9 ms |
+| `recomputeNetwork`, the pause when countries join | 17.5 ms | 16.5 ms |
+
+The scratch lists are now shared or shorter, and lists that only home needs are home's size. So strip A costs less than was saved. Strip B would add about 9 MB. The figures below are the older estimate, from before that.
+
 | What exists | Tile lists | Pictures | Total | Added |
 |---|---|---|---|---|
 | Home and Moon (today) | 100 MB | 25 MB | **126 MB** | |
@@ -280,6 +294,8 @@ Opening land on first landing would save phones about 37 MB until someone goes. 
 **What exists:** the red planet in the sky, with its painter (`paintAries`). At radius 249 it gave a good map of 194,824 tiles in all four maps I tried. It will look 6% smaller than today.
 
 ### The sheet
+
+*The layout that was built is in `prototype/world-sheets.js`, and differs a little: `names` for `biomeNames`, `seed` for `seedAdd`, `around` for `parent`, `copies: 'moon'` once for every `like`, `on` lists how readily an ore starts on each ground, and prices and what can't be built are in `items.js`. Use this for the values.*
 
 Home and the Moon get the same kind of sheet, filled with today's values. Anything left out uses the ordinary value.
 
@@ -385,13 +401,13 @@ Each can ship alone. Until step 8, players should notice only two things: the bl
 | # | Step | Done when |
 |---|---|---|
 | 0 | **Merge the blast fix.** Done on `claude/fix-moon-blast`, not merged | It is live |
-| 1 | **Safety net:** `tools/check.js` compares fixed maps, saves and reloads, and checks that an old save is refused | It fails if a Moon tile moves |
-| 2 | **Name the worlds:** `WORLDS`, `worldOf`, and `sameWorld` using them. `onMoon` checks the Moon's square, not just its rows | Same world |
-| 3 | **Rules from the sheet:** prices, storage, what can be built, unlocks, names | Same world; every price matches |
-| 4 | **Ground and ores from the sheet** | Same world |
-| 5 | **Flight from the sheet** | A recorded Moon flight lands on the same tile |
-| 6 | **Drawing, pictures, bars and text for any world** | The Moon looks the same at every distance |
-| 7 | **Longer lists,** with strip A empty and skipped when nobody lives there. Raise `SAVE_V`, drop the old Moon layouts | Same world in a new game; save, reload and joining work; old saves refused |
+| 1 ✓ | **Safety net:** `tools/check.js` compares fixed maps, saves and reloads, and checks that an old save is refused | It fails if a Moon tile moves |
+| 2 ✓ | **Name the worlds:** `WORLDS`, `worldOf`, and `sameWorld` using them. `onMoon` checks the Moon's square, not just its rows | Same world |
+| 3 ✓ | **Rules from the sheet:** prices, storage, what can be built, unlocks, names | Same world; every price matches |
+| 4 ✓ | **Ground and ores from the sheet** | Same world |
+| 5 ✓ | **Flight from the sheet** | A recorded Moon flight lands on the same tile |
+| 6 ✓ | **Drawing, pictures, bars and text for any world** | The Moon looks the same at every distance |
+| 7 ✓ | **Longer lists,** with strip A empty and skipped when nobody lives there. Raise `SAVE_V`, drop the old Moon layouts | Same world in a new game; save, reload and joining work; old saves refused |
 | 8 | **Rough Aries, hidden:** real ground and ores, Moon pictures, a button to found a colony | Two screens match for 30 minutes, then **phone test 1** |
 | 9 | **The journey:** trip, landing, shuttles, unlock | Works by touch and keyboard |
 | 10 | **Aries pictures, and Ariopolis,** then open to everyone | **Phone test 2**, then open |
@@ -452,29 +468,20 @@ About 15 minutes, on the owner's usual phone, in a big world:
 
 ---
 
-## Appendix: what is special about the Moon today
+## Appendix: what still treats the Moon as special
 
-Written when all of this was in `prototype/game.js`. Since then that file was split: most of it is in `worlds.js`, `ground.js`, `flight.js`, `economy.js` and `transport.js`, and a search for the name finds the rest.
+Everything else asks the world's sheet. These were left as they are, because changing them would change play or because only one world needs them yet:
 
-| Area | Where | What must change |
+| What | Where | For the next world |
 |---|---|---|
-| **Grid** | `MOON_S`, `MOON_X0`, `MOON_Y0`, `DISK_H`, `H`, `N`; `onMoon`, `moonCountry`, `onMoonTile`, `inMoonGrid`, `MOON_LM`; `moonFrame`, `moonToWorld`, `worldToMoon` | `onMoon` means "below row 1004", so Athena and Triton would count as the Moon. The fix branch's `moonRow` and `sameWorld` have the same limit until step 2 |
-| **Ground and ores** | `CFG.moon`, `computeMoon`, `generateMoon`, `moonOres`, `matchMoon`, `MOON_BIOME_NAME` | Move to the sheet. `matchMoon` and the old versions go |
-| **Land count** | `game.landTiles` | Counts Moon land. New worlds would change everyone's territory percentage, so count each world separately |
-| **Prices, storage** | `moonCost`, `moonStore`, `costAt`, `shownCost`, `shotCost`, `pricesOnMoon`, `upgradeStep` | Sheet |
-| **What can be built** | `NOT_ON_MOON`, `MOON_ONLY`, `moon: true`, `landedMoon`, `isUnlocked`, `lockedWhy`, `canBuild`, `MOON_RIG_ON` | Sheet. Unlocking needs "has landed on world X" |
-| **Supplies** | `supplyWish`, `askFor`, `arriveAs`, `shuttleTrip`, `shuttleAt`, `padWorld` | Trip time per world; a shuttle's other end |
-| **Top city** | `levelLock`, `topLevelAt`, `MOON_LEVELS`, `MOON_TIERS`, `MOON_NAMES` | One per world |
-| **Flight** | `f.over` (0 space, 1 home, 2 Moon), the `moon…` numbers in `CFG.rocket.flight`, `flyStep`, `landOf`, `canMoonSettle`, `settleRocket`, `predictPath` | `f.over` becomes a world number. `launchRocket` always starts at home, even from a Moon pad: it looks wrong, not tested |
-| **Weapons** | `pickWeapon`, `fireIntoSpace`, `spaceShot`, `shotHitsMoon`, `shotLands` | Keep as they are. Blasts and guns stay on their own world once the fix branch is merged |
-| **Warship** | `shipTouch`, `shipDockAt`, `laserTrace`, `laserAim` | Docks stay Moon-only for now |
-| **AI players** | `aiplayer.js`, `bot.js`, `spawnNations` | Home only |
-| **Drawing** | `drawMoon`, `drawMoonImage`, `clipMoon`, `viewRanges`, `drawBorderLines`, `paintFar`, `toScreen`, `toWorld`, `followBody` | Work for any world |
-| **Pictures** | `MOON_CARD`, `MOON_SKIN`, `settleSprite`, `ruinSprite`, `lookOf`, `farSprite`, `drawMoonNuclear` | `pictureFor` |
-| **Build bar, text** | `MOON_FIXED`, `MOON_START`, `barOf`, `game.moonBar`, `game.moonUsed`; "Moon" typed into descriptions | Per world; fill in the world's name |
-| **Saves** | `SAVE_V`, `loadGame`, `mv`, `moonIn`, `moonBar`, `moonUsed` | Store by world; drop `mv` |
-| **Multiplayer** | `mp.js`: `applyRoots`, `LOCAL`, `worldHash` | `applyRoots` stops calling `matchMoon` |
-| **Other tools** | `catalog/build.js`, `catalog/notes.js`, `tools/moon_town_sprites.py` | Use some of these names |
+| **Star docks** | `cantBuild` of `dock` in `items.js` | A world that copies the Moon may build them too, unless its name is added there with a reason |
+| **Hand-written texts** | Helium-3 "comes from the Moon" in `items.js` and `interface.js` | Reword when a second world has it |
+| **Unlocking** | Extractor, fusion plant and dock need a landing on the Moon (`items.js`) | Decide whether Aries counts |
+| **Rockets get lost** | `CFG.rocket.flight.lost` is 40 times home's radius: 19,920 tiles. The Sun is 53,784 away | Raise it, with `predictPath`'s reach and number of steps, for any world round the Sun |
+| **Air** | Full at home, none anywhere else (`airAround`) | Thin air is new code |
+| **Planets that are scenery** | `BODY`, `LOCKABLE` and the drawing order in `sky.js` | Take one out there when it becomes a world |
+| **A launch from a Moon pad** starts at home | `launchRocket` | It looks wrong. It was so before |
+| **AI players** | `aiplayer.js`, `bot.js` | They stay at home, and pay home prices if they hold Moon land |
 
 ### The blast bug
 

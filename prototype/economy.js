@@ -986,7 +986,7 @@ function canBuild(i, type) {
   }
   const def = CFG.buildings[type];
   const world = worldAt(i), refusal = forWorld(def.refusal, world);
-  if (refusal) return refusal;
+  if (refusal) return refusal.replace('{world}', WORLD[world].the);
   if (type === 'rig' && hasCamps(i) && building[i]) {   // on a camp: upgrade it
     const have = buildingAt(i).type;
     if (have === 'rig') return 'Already a mining rig';

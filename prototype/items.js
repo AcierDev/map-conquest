@@ -21,7 +21,7 @@
  *                 tree then). `peak`: and reach this many people too
  *   cost          its price, by world
  *   cantBuild     by world: why it can't go there, in a few words for its card. `false`: it can
- *   refusal       by world: the same in a full sentence, for someone who tries. Without it the ordinary rules answer
+ *   refusal       by world: the same in a full sentence, for someone who tries ({world}: its name). Without it the ordinary rules answer
  *   from          what it can be built on top of, as an upgrade
  *   coast         true: must be on the coast (home only: the Moon has no sea)
  *   people        settlers who move in                 workers   people it employs
@@ -159,7 +159,7 @@ const ITEMS = {
     howTo: 'Burns wood for power. Bigger cities need power to fill up.',
     unlock: 200, cost: { base: { wood: 50, stone: 50 } }, gen: 8, copyable: true,
     cantBuild: { moon: 'No air, no wood' },
-    refusal: { moon: 'No wood burners on the Moon: no trees, and no air to burn it in. Use solar or nuclear' },
+    refusal: { moon: 'No wood burners on {world}: no trees, and no air to burn it in. Use solar or nuclear' },
     pictures: { base: { card: 'burner', map: 'burner' } },
     find: { draw: ['drawBurnerSmoke'], rules: ['newPower'], settings: ['power.burnerWood'] },
   },
@@ -220,7 +220,7 @@ const ITEMS = {
     unlock: 0, cost: { base: { wood: 50, stone: 10 } }, workers: 5,
     on: ['forest'], works: 'trees', doing: 'Chopping', swing: 1.15,
     wrongSpot: { base: "Logger's cabins go in a forest: put it on the trees" },
-    cantBuild: { moon: 'No trees' }, refusal: { moon: 'No camps on the Moon: build a mining rig on the rock' },
+    cantBuild: { moon: 'No trees' }, refusal: { moon: 'No camps on {world}: build a mining rig on the rock' },
     pictures: { base: { card: 'cabin', map: 'cabin' } },
     find: { draw: ['drawDetail', 'drawWorkers'], rules: ['recomputeHarvest', 'collectorNear'], settings: ['prodPerTile', 'collectorReach'] },
   },
@@ -231,7 +231,7 @@ const ITEMS = {
     unlock: 0, cost: { base: { wood: 10, stone: 50 } }, workers: 5,
     on: ['stone', 'iron', 'uranium'], works: 'rock', doing: 'Mining', swing: 0.95,
     wrongSpot: { base: "Miner's camps go on stone, iron or uranium: put it on the rock" },
-    cantBuild: { moon: 'Build a mining rig' }, refusal: { moon: 'No camps on the Moon: build a mining rig on the rock' },
+    cantBuild: { moon: 'Build a mining rig' }, refusal: { moon: 'No camps on {world}: build a mining rig on the rock' },
     pictures: { base: { card: 'camp', map: 'camp' } },
     find: { draw: ['drawDetail', 'drawWorkers'], rules: ['recomputeHarvest', 'collectorNear'], settings: ['prodPerTile', 'collectorReach'] },
   },

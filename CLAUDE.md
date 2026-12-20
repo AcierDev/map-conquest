@@ -13,10 +13,11 @@ Plain HTML, CSS and JavaScript, no build step and no dependencies to install. Gi
 | Path | What it is |
 |---|---|
 | `prototype/items.js` | **Every building, vehicle and weapon, one entry each**: name, text, price, where it can go, pictures, size. The top of the file explains the fields |
+| `prototype/world-sheets.js` | **Every world you can live on, one settings sheet each**: place, sky, ground, ores, power, supplies, cities, flight, look. The top of the file explains the fields |
 | `prototype/config.js` | `CFG`: every other number of the rules. Small helpers (random numbers, `clamp`, `fmtNum`) |
 | `prototype/pictures.js` | How things look: the drawn shapes (`SHAPES`), loading the PNGs, buildings painted by code |
-| `prototype/worlds.js` | Where each world lies in the tile list, the lists themselves, `game` (all that a save holds), and the Moon as a place |
-| `prototype/ground.js` | Making the map, deposits and ores, painting the ground, craters and fallout |
+| `prototype/worlds.js` | Which world a tile is on (`worldOf`), the tile lists themselves, `game` (all that a save holds), where worlds are in the sky and drawing them |
+| `prototype/ground.js` | Making the map and the other worlds' ground (`GROUND_MAKERS`), deposits and ores, painting the ground, craters and fallout |
 | `prototype/sky.js` | Stars, the Sun, the planets and moons nobody can land on yet, locking the camera onto one |
 | `prototype/countries.js` | Starting, claiming land, borders, pushes, the old AI nations, wars and truces |
 | `prototype/economy.js` | Cities, people, collectors, goods, unlocks, what can be built where and for how much |
@@ -51,6 +52,16 @@ The files are plain scripts that share all their top-level names, loaded in the 
 4. Run `node catalog/build.js` (it says what the entry lacks), then `node tools/check.js`. Add a building to the two lists in `tools/check/tour.js` that the test builds (home and Moon). The check then reports the new item as a difference: if that is all it reports, run it with `--record`.
 
 The computer players don't build a new item until `aiplayer.js` is told when to.
+
+## Add a world
+
+1. In `prototype/world-sheets.js`, write a sheet: `copies: 'moon'`, the next number, and only what is different. Its square must lie on free rows of the map (the table in [docs/worlds-plan.md](docs/worlds-plan.md), part 5). Never move a world that has gone live or reuse its number: saves use both.
+2. For ground of a new kind, write a maker in `ground.js` and add it to `GROUND_MAKERS`. Without one, `make: 'moon'` lays plains and craters in the sheet's colours.
+3. In `prototype/items.js`, an item costs, looks and works on the new world as on the one it copies. Write only differences, under the world's name.
+4. If it is a planet in `sky.js` today, take its old picture, `BODY` entry and lock key out there.
+5. Run the check. A new world draws its own random numbers, so your world and the Moon must come out unchanged. Then teach `ground()` in `tools/check/parts.js` about it, and record.
+
+In code, ask the world, not "is it the Moon?": `worldOf(tile).power.sun`, never `onMoon`. A loop that looks for owned land goes over `LIVED`, which leaves out worlds nobody has reached.
 
 ## Rules that are easy to break
 
