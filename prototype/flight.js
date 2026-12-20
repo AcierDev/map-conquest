@@ -43,12 +43,13 @@ function stepRockets(c, dt) {
   c.rocketIron = ironUse;                         // (paid in one go, so it isn't a rate for the top bar)
 }
 // ---------- rocket flight: real thrust, mass, gravity and air ----------
-// Launch from a ready pad. The rocket starts pointing straight out from the middle of the world, and lifts off
+// Launch from a ready pad, on any world. The rocket starts pointing straight out from the middle of that world, and lifts off
 // once the engine pushes harder than gravity pulls. Coming back down inside the rim, falling, is a crash.
 function launchRocket(b) {
-  const x = b.i % W + 0.5, y = ((b.i / W) | 0) + 0.5;
-  const f = { x, y, vx: 0, vy: 0, a: Math.atan2(y - DISK.cy, x - DISK.cx), fuel: b.rocket.fuel, throttle: 1, engine: false,
-    landed: true, left: false, orbit: false, t: 0, trail: [[x, y]], n: ++rocketCount, over: FLY_HOME, h: 0, vh: 0 };
+  const gx = b.i % W + 0.5, gy = ((b.i / W) | 0) + 0.5, w = worldOf(b.i), M = placeAt(w, game.time), [x, y] = gridToWorldAt(w, gx, gy, M);
+  const f = { x, y, vx: M.vx, vy: M.vy, a: Math.atan2(y - M.y, x - M.x), fuel: b.rocket.fuel, throttle: 1, engine: false,
+    landed: true, left: false, orbit: false, t: 0, trail: [[x, y]], n: ++rocketCount, over: w.num, h: 0, vh: 0 };
+  if (w !== HOME) Object.assign(f, { gx, gy, gvx: 0, gvy: 0 });   // (there it flies in that world's frame)
   f.pad = b.i; f.home = countryAt(b.i) ? countryAt(b.i).id : null; f.player = PID;
   b.rocket = null; b.launchAt = game.time;         // (the gantry's arms swing back)
   // aboard: settlers and a starter kit, like a truck's, to found a colony wherever it lands (or crew a station)
