@@ -420,7 +420,7 @@ About 15 minutes, on the owner's usual phone, in a big world:
 ### For the other two programme steps
 
 - **Item details in one place:** write differences by world as `cost: { base, moon }`, not `moonCost`, and let one world copy another. Give each item its pictures by place: card, map, ruin. A table for resources is no longer urgent, but would make new goods easy later.
-- **Splitting `game.js`:** good pieces are worlds, ground, flight, sky and pictures. Split first, change after. Do both before step 2 here if possible.
+- **Splitting `game.js`:** (done: see the file table in `CLAUDE.md`) good pieces are worlds, ground, flight, sky and pictures. Split first, change after. Do both before step 2 here if possible.
 
 ## 10. Risks
 
