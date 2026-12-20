@@ -1,0 +1,541 @@
+# Catalog: what can be edited, and where
+
+Made by `node catalog/build.js` from the game. Don't edit this file: change the game or `catalog/notes.js`, then run it again.
+
+Code and settings are in `prototype/game.js`: search for the name (`function drawPort`, or `drawPort =`). A picture named `x` is `prototype/sprites/x.png`.
+A drawn look has no PNG: it is the `SHAPES` entry of that name. Running a sprite script overwrites the PNGs it makes.
+
+| Item | Key | Group |
+|---|---|---|
+| [Settlement](#settlement) | `settlement` | Cities |
+| [Ruins](#ruin) | `ruin` | Cities |
+| [Mining rig](#rig) | `rig` | Mining |
+| [Logger's cabin](#cabin) | `cabin` | Mining |
+| [Miner's camp](#camp) | `camp` | Mining |
+| [Ice drill](#drill) | `drill` | Mining |
+| [Helium-3 extractor](#extractor) | `extractor` | Mining |
+| [Wood burner](#burner) | `burner` | Power |
+| [Solar panel](#solar) | `solar` | Power |
+| [Nuclear plant](#nuclear) | `nuclear` | Power |
+| [Fusion plant](#fusion) | `fusion` | Power |
+| [Station](#station) | `station` | Transport |
+| [Port](#port) | `port` | Transport |
+| [Bridge](#bridge) | `bridge` | Transport |
+| [Launch pad](#pad) | `pad` | Transport |
+| [Mortar](#mortar) | `mortar` | Weapons |
+| [Gun turret](#turret) | `turret` | Weapons |
+| [Air defense](#airdef) | `airdef` | Weapons |
+| [Missile silo](#silo) | `silo` | Weapons |
+| [Nuclear silo](#nuke) | `nuke` | Weapons |
+| [Star dock](#dock) | `dock` | Weapons |
+| [Truck](#truck) | `truck` | Vehicles |
+| [Boat](#boat) | `boat` | Vehicles |
+| [Train](#train) | `train` | Vehicles |
+| [Cargo ship](#ship) | `ship` | Vehicles |
+| [Rocket](#rocket) | `rocket` | Vehicles |
+| [Fusion warship](#warship) | `warship` | Vehicles |
+| [Houses](#houses) | `houses` | Scenery |
+| [Trees](#trees) | `trees` | Deposits |
+| [Stone](#stone) | `stone` | Deposits |
+| [Iron ore](#iron) | `iron` | Deposits |
+| [Uranium](#uranium) | `uranium` | Deposits |
+| [Helium-3](#helium) | `helium` | Deposits |
+| [Explosions](#blasts) | `blasts` | Effects |
+| [Icons](#icons) | `icons` | Icons |
+
+<a id="settlement"></a>
+## Settlement
+
+A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis: 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.
+
+- **Defined in:** `CFG.buildings.settlement`
+- **Unlocks at:** the start
+- **Cost:** 100 wood, 100 stone
+- **Cost on the Moon:** 100 stone, 100 iron
+- **Pictures (tools/pixel_sprites.py):** Build menu `settlement` · Village `settle1` · Town `settle2` · City `settle3` · Metropolis and up `settle4`
+- **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonSettlement` · Moon Village `moonSettle1` · Moon Town `moonSettle2` · Moon City `moonSettle3` · Moon Metropolis and up `moonSettle4`
+- **Pictures (no script makes them):** Moonopolis `moonSettle5`
+- **Drawing:** `settleSprite`, `drawSettlementDetail`, `drawMoonopolisLights`
+- **Rules:** `upgradeCity`, `upgradeStep`, `settlementCap`
+- **Settings:** `CFG.settlement`, `CFG.cityHp`, `CFG.underFire`, `CFG.storage`
+- **Levels (`CFG.settlement.levels`):** Village → Town → City → Metropolis → Megacity → Megalopolis → Moonopolis
+- **Note:** Metropolis, Megacity and Megalopolis share one picture, drawn bigger at each level. The houses around a city are separate skins: see Houses.
+
+<a id="ruin"></a>
+## Ruins
+
+The ruins of a city shelled to nothing. Nobody lives here and it serves no one. Whoever takes this land gets it back as a living city, with its share of its old owner's goods.
+
+- **Defined in:** `CFG.buildings.ruin`
+- **Drawn looks:** Stand-in `ruin`
+- **Pictures (tools/pixel_sprites.py):** Village `ruin1` · Town `ruin2` · City `ruin3` · Metropolis and up `ruin4` · Moon Village `moonRuin1` · Moon Town `moonRuin2` · Moon City `moonRuin3` · Moon Metropolis and up `moonRuin4`
+- **Pictures (no script makes them):** Moonopolis `moonRuin5`
+- **Drawing:** `ruinSprite`, `drawRuinDetail`
+- **Rules:** `ruinCity`, `stepRuins`, `takeSpoils`
+- **Note:** Never built: it is what a city shelled to nothing leaves. The pictures are made from the city pictures, so redo them after changing a city.
+
+<a id="rig"></a>
+## Mining rig
+
+Build it straight on stone, iron or uranium, or click a miner's camp to upgrade it: 3x a camp's output with no workers, but runs on 4 MW. No power, no output. It mines rock, not trees.
+
+- **Defined in:** `CFG.buildings.rig`
+- **Unlocks at:** 500 people
+- **Cost:** 50 stone, 50 iron
+- **Uses:** 4 MW
+- **Upgrades from:** Miner's camp
+- **Pictures (tools/pixel_sprites.py):** Everywhere `rig`
+- **Pictures (tools/moon_town_sprites.py):** Moon `moonRig`
+- **Drawing:** `skinOf`, `drawDrill`
+- **Rules:** `recomputeHarvest`, `effortOf`
+- **Settings:** `CFG.power.rigMult`, `CFG.prodPerTile`, `CFG.collectorReach`
+
+<a id="cabin"></a>
+## Logger's cabin
+
+Build it in a forest: it cuts the trees within 4 tiles of it. Employs 5 of the country's people, who can't be sent anywhere. It can't go within 4 tiles of another cabin.
+
+- **Defined in:** `CFG.buildings.cabin`
+- **Unlocks at:** the start
+- **Cost:** 50 wood, 10 stone
+- **On the Moon:** can't be built: no trees
+- **Workers:** 5
+- **Works on:** forest
+- **Pictures (tools/pixel_sprites.py):** Everywhere `cabin`
+- **Drawing:** `drawDetail`, `drawWorkers`
+- **Rules:** `recomputeHarvest`, `collectorNear`
+- **Settings:** `CFG.prodPerTile`, `CFG.collectorReach`
+
+<a id="camp"></a>
+## Miner's camp
+
+Build it on stone, iron or uranium: it mines the rock within 4 tiles of it. Employs 5 of the country's people, who can't be sent anywhere. It can't go within 4 tiles of another camp.
+
+- **Defined in:** `CFG.buildings.camp`
+- **Unlocks at:** the start
+- **Cost:** 10 wood, 50 stone
+- **On the Moon:** can't be built: build a mining rig
+- **Workers:** 5
+- **Works on:** stone, iron, uranium
+- **Pictures (tools/pixel_sprites.py):** Everywhere `camp`
+- **Drawing:** `drawDetail`, `drawWorkers`
+- **Rules:** `recomputeHarvest`, `collectorNear`
+- **Settings:** `CFG.prodPerTile`, `CFG.collectorReach`
+
+<a id="drill"></a>
+## Ice drill
+
+Only on polar ice, or the Moon's ice. Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.
+
+- **Defined in:** `CFG.buildings.drill`
+- **Unlocks at:** 800 people
+- **Cost:** 20 stone, 25 iron
+- **Uses:** 100 MW
+- **Fuel made:** 0.5 a second
+- **Pictures (tools/pixel_sprites.py):** Everywhere `drill`
+- **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonDrill`
+- **Drawing:** `drawDrill`, `drawPipes`
+- **Rules:** `buildPipes`, `drillRate`
+
+<a id="extractor"></a>
+## Helium-3 extractor
+
+Build it on a helium-3 deposit (only on the Moon): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant's worth. No power, no output. Its tanks hold 150 helium-3.
+
+- **Defined in:** `CFG.buildings.extractor`
+- **Unlocks at:** a landing on the Moon
+- **Cost:** 200 stone, 150 iron
+- **Uses:** 2,400 MW
+- **Works on:** helium
+- **Stores:** 150 helium
+- **Pictures (tools/moon_town_sprites.py):** Everywhere `extractor`
+- **Drawing:** `drawKiln`
+- **Rules:** `recomputeHarvest`, `effortOf`
+- **Settings:** `CFG.prodPerTile`, `CFG.moon.helium`
+
+<a id="burner"></a>
+## Wood burner
+
+Burns wood for 8 MW of power, up to 0.25 wood/s. It only burns what your country needs.
+
+- **Defined in:** `CFG.buildings.burner`
+- **Unlocks at:** 200 people
+- **Cost:** 50 wood, 50 stone
+- **On the Moon:** can't be built: no air, no wood
+- **Makes:** 8 MW
+- **Pictures (tools/pixel_sprites.py):** Everywhere `burner`
+- **Drawing:** `drawBurnerSmoke`
+- **Rules:** `newPower`
+- **Settings:** `CFG.power.burnerWood`
+
+<a id="solar"></a>
+## Solar panel
+
+1.5 MW, free, forever. Each panel takes a tile you can't use for anything else. Cover land with them.
+
+- **Defined in:** `CFG.buildings.solar`
+- **Unlocks at:** 700 people
+- **Cost:** 10 stone, 5 iron
+- **Makes:** 1.5 MW
+- **Pictures (tools/pixel_sprites.py):** Everywhere `solar`
+- **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonSolar`
+- **Drawing:** `drawDetail`
+- **Rules:** `newPower`
+
+<a id="nuclear"></a>
+## Nuclear plant
+
+Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on the Moon it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.
+
+- **Defined in:** `CFG.buildings.nuclear`
+- **Unlocks at:** 1,500 people
+- **Cost:** 2000 iron, 100 uranium
+- **Makes:** 2,400 MW
+- **Drawn looks:** Build menu `nuclear`
+- **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonNuclear`
+- **Painted by code:** On the map · Moon: on the map
+- **Drawing:** `drawNuclear`, `paintNukeBody`, `drawMoonNuclear`, `paintMoonNukeBody`
+- **Rules:** `nukeLoad`, `meltdown`
+- **Settings:** `CFG.power.nukeUranium`, `CFG.weapons.meltdown`, `CFG.supply.nuke`
+- **Note:** On the map it is painted by code, not from a PNG: change the paint functions. Steam, fans and glow are added live.
+
+<a id="fusion"></a>
+## Fusion plant
+
+Makes 24,000 MW from helium-3, ten nuclear plants' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Takes 100 helium-3 to light it: mine it first with a helium-3 extractor on a nuclear plant's power. Helium-3 comes from the Moon: shuttles bring it down.
+
+- **Defined in:** `CFG.buildings.fusion`
+- **Unlocks at:** a landing on the Moon
+- **Cost:** 2000 iron, 100 helium
+- **Makes:** 24,000 MW
+- **Drawn looks:** Build menu `fusion`
+- **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonFusion`
+- **Painted by code:** On the map
+- **Drawing:** `drawFusion`, `paintFusionBody`
+- **Rules:** `fusionLoad`, `fusionBlast`
+- **Settings:** `CFG.power.fusionHelium`, `CFG.weapons.fusion`, `CFG.supply.fusion`
+- **Note:** On the map it is painted by code, not from a PNG. The little sun and the lasers are added live, so they are missing from the picture here.
+
+<a id="station"></a>
+## Station
+
+Launch trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.
+
+- **Defined in:** `CFG.buildings.station`
+- **Unlocks at:** the start
+- **Cost:** 50 wood, 50 stone
+- **Cost on the Moon:** 50 stone, 50 iron
+- **Pictures (tools/pixel_sprites.py):** Build menu `station` · On the map `stationHouse`
+- **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonStation` · Moon: on the map `moonStationHouse`
+- **Drawing:** `drawRailStation`
+- **Rules:** `launchVehicle`, `railHome`
+- **Settings:** `CFG.joinReach`, `CFG.routeReach`, `CFG.railReach`, `CFG.railPerTile`
+
+<a id="port"></a>
+## Port
+
+On the coast. Launch boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.
+
+- **Defined in:** `CFG.buildings.port`
+- **Unlocks at:** the start
+- **Cost:** 60 wood, 60 stone
+- **On the Moon:** can't be built: no sea
+- **Pictures (tools/pixel_sprites.py):** Build menu `port` · On the map `portHouse`
+- **Drawing:** `drawPort`, `portPier`
+- **Rules:** `launchVehicle`
+- **Settings:** `CFG.joinReach`, `CFG.routeReach`
+
+<a id="bridge"></a>
+## Bridge
+
+Click your own coast, then the land across the water. Costs stone for every tile of water it crosses, and each tile costs more than the last, so long bridges get expensive fast. Joins the land on both ends into one country; trucks drive over it and rail follows it. A bridge to free land claims the tile it lands on.
+
+- **Defined in:** `CFG.buildings.bridge`
+- **Unlocks at:** the start
+- **Cost:** 8 stone
+- **On the Moon:** can't be built: no sea
+- **Drawn looks:** Build menu `bridge`
+- **Drawing:** `drawBridge`
+- **Rules:** `bridgePlan`, `bridgeCost`, `buildBridge`
+- **Settings:** `CFG.bridge`
+- **Note:** On the map it is drawn by code, stretched to its length, so a new picture only changes the icon.
+
+<a id="pad"></a>
+## Launch pad
+
+Has its own depot (100 stone, 150 iron; on the Moon 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad for its card: Fly the rocket, or pause the pad.
+
+- **Defined in:** `CFG.buildings.pad`
+- **Unlocks at:** 800 people
+- **Cost:** 80 stone, 60 iron
+- **Stores:** 100 stone, 150 iron
+- **Stores on the Moon:** 500 stone, 2500 iron, 150 uranium
+- **Pictures (tools/rocket_sprites.py):** Build menu `pad` · On the map `padDeck`
+- **Drawing:** `drawRockets`
+- **Rules:** `stepRockets`, `launchRocket`
+- **Settings:** `CFG.rocket.iron`, `CFG.rocket.ironReserve`, `CFG.rocket.tank`
+- **Note:** The rocket standing on it is a separate skin (see Rocket). The two gantry arms are drawn by code.
+
+<a id="mortar"></a>
+## Mortar
+
+Fires by itself at the weapons and defenses of any nation you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell knocks 5 hit points off a city (a Village has 60, a Metropolis 240) and kills a few of its people. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.
+
+- **Defined in:** `CFG.buildings.mortar`
+- **Unlocks at:** 300 people
+- **Cost:** 40 stone, 100 iron
+- **Range:** 22 tiles
+- **Reload:** 2.5 seconds
+- **Blast:** 1.5 tiles
+- **Each shot:** 5 iron
+- **Pictures (tools/moon_town_sprites.py):** Build menu `mortar` · Moon: build menu `moonMortar`
+- **Pictures (tools/pixel_sprites.py):** Map: base `mortarBase` · Map: turning top `mortarTube`
+- **Drawing:** `drawDefence`
+- **Rules:** `yourMortars`, `launchShot`
+- **Settings:** `CFG.weapons.shell`, `CFG.mortarReserve`
+
+<a id="turret"></a>
+## Gun turret
+
+Guns down enemy soldiers pushing into your land within 10 tiles of it, by itself: 50 a second, for a little iron. Enough of them stop a wave dead.
+
+- **Defined in:** `CFG.buildings.turret`
+- **Unlocks at:** 400 people
+- **Cost:** 20 stone, 50 iron
+- **Pictures (tools/moon_town_sprites.py):** Build menu `turret` · Moon: build menu `moonTurret`
+- **Pictures (tools/pixel_sprites.py):** Map: base `turretBase` · Map: turning gun `turretGun`
+- **Drawing:** `drawDefence`
+- **Rules:** `upgradeTurret`, `turretsNow`, `turretRange`
+- **Settings:** `CFG.turret`
+- **Levels (`CFG.turret.levels`):** Gun turret → Heavy turret → Fortress turret
+- **Note:** All three levels use the same picture. Upgrades add gold chevrons, and the Fortress turret a green glow, by code.
+
+<a id="airdef"></a>
+## Air defense
+
+Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 8 iron, then it reloads for 3 seconds. Uses 2 MW; short on power, it reloads slower.
+
+- **Defined in:** `CFG.buildings.airdef`
+- **Unlocks at:** 500 people
+- **Cost:** 100 stone, 400 iron
+- **Uses:** 2 MW
+- **Pictures (tools/pixel_sprites.py):** Build menu `airdef` · Map: base `airdefBase` · Map: turning top `airdefTop`
+- **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonAirdef`
+- **Drawing:** `drawDefence`
+- **Rules:** `tryIntercept`
+- **Settings:** `CFG.airDefense`
+
+<a id="silo"></a>
+## Missile silo
+
+Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: a city it hits loses 20 hit points (a Village falls to 3, a City to 8, a Metropolis to 12) and stops growing for a while. Uses 3 MW; short on power, it reloads slower.
+
+- **Defined in:** `CFG.buildings.silo`
+- **Unlocks at:** 600 people
+- **Cost:** 100 stone, 400 iron
+- **Uses:** 3 MW
+- **Range:** 110 tiles
+- **Reload:** 10 seconds
+- **Blast:** 3 tiles
+- **Each shot:** 10 wood, 60 iron
+- **Each shot on the Moon:** 70 iron
+- **Pictures (tools/pixel_sprites.py):** Everywhere `silo`
+- **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonSilo`
+- **Drawing:** `drawDetail`, `drawSiloIcons`
+- **Rules:** `fireCmd`, `fireMissile`, `fireIntoSpace`
+- **Settings:** `CFG.weapons.missile`, `CFG.spaceShot`
+
+<a id="nuke"></a>
+## Nuclear silo
+
+Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 50 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too. Air defense can't stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.
+
+- **Defined in:** `CFG.buildings.nuke`
+- **Unlocks at:** 2,500 people
+- **Cost:** 500 iron, 100 uranium
+- **Uses:** 15 MW
+- **Range:** 220 tiles
+- **Reload:** 45 seconds
+- **Blast:** 16 tiles
+- **Each shot:** 200 iron, 50 uranium
+- **Drawn looks:** Everywhere `nuke` · Moon: build menu `moonNuke`
+- **Drawing:** `drawDetail`, `drawSiloIcons`
+- **Rules:** `fireCmd`, `fireMissile`, `nukeBlast`
+- **Settings:** `CFG.weapons.nuke`, `CFG.spaceShot`
+- **Note:** The code uses "nuke" for both the building and its bomb: the building is CFG.buildings.nuke, the bomb is CFG.weapons.nuke.
+
+<a id="dock"></a>
+## Star dock
+
+The late-game goal. Only on the Moon, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (short of any of it, it goes on more slowly, using what comes in). As soon as it's built the dock fills the warship's tank with helium-3: the only place a warship can refuel. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.
+
+- **Defined in:** `CFG.buildings.dock`
+- **Unlocks at:** a landing on the Moon, and 5,000 people
+- **Cost:** 2500 stone, 2400 iron, 100 uranium, 100 helium
+- **Uses:** 4,000 MW
+- **Stores:** 3000 stone, 6000 iron, 300 uranium, 300 helium
+- **Drawn looks:** Build menu `dock`
+- **Painted by code:** On the map, with a warship
+- **Drawing:** `drawDock`
+- **Rules:** `stepDocks`, `startShip`, `launchShip`
+- **Settings:** `CFG.warship.dockR`, `CFG.warship.build`, `CFG.warship.cost`
+- **Note:** On the map it is painted by code, not from a PNG.
+
+<a id="truck"></a>
+## Truck
+
+Launched from a station. Drive it to free land and settle: the colony gets its own station, with rail back along the road the truck took.
+
+- **Defined in:** `CFG.buildings.truck`
+- **Unlocks at:** the start
+- **Cost:** 20 wood, 10 stone
+- **Cost on the Moon:** 10 stone, 20 iron
+- **Pictures (tools/pixel_sprites.py):** Build menu `truck`
+- **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonTruck`
+- **Turning strips (tools/vehicle_angles.py):** `angles/truck`, `angles/crawler`
+- **Drawing:** `drawVehicle`, `drawAngled`
+- **Rules:** `launchVehicle`, `settleExpedition`
+- **Settings:** `CFG.drive.truck`, `CFG.truckSpeed`, `CFG.expeditionKit`
+- **Note:** On the Moon it is the crawler. Not in the build menu: it is launched from a station's card.
+
+<a id="boat"></a>
+## Boat
+
+Launched from a port. Sail it to free land and settle: the colony gets its own port, with a shipping lane back along the way the boat sailed.
+
+- **Defined in:** `CFG.buildings.boat`
+- **Unlocks at:** the start
+- **Cost:** 30 wood
+- **On the Moon:** can't be built: no sea
+- **Pictures (no script makes them):** Build menu `boat`
+- **Turning strips (tools/vehicle_angles.py):** `angles/boat`
+- **Drawing:** `drawVehicle`, `drawAngled`, `drawWake`
+- **Rules:** `launchVehicle`, `settleExpedition`
+- **Settings:** `CFG.drive.boat`, `CFG.expeditionKit`
+- **Note:** Not in the build menu: it is launched from a port's card.
+
+<a id="train"></a>
+## Train
+
+Runs along a rail supply line by itself, carrying people and goods.
+
+- **Pictures (tools/pixel_sprites.py):** Engine `engine` · Wagon `wagon`
+- **Turning strips (tools/vehicle_angles.py):** `angles/engine`, `angles/wagon`, `angles/wagonFull`
+- **Drawing:** `drawVehicles`, `drawAngled`
+- **Rules:** `loadAt`, `unloadAt`
+- **Settings:** `CFG.vehicles.rail`, `CFG.trainSpeed`
+
+<a id="ship"></a>
+## Cargo ship
+
+Runs along a shipping lane by itself, carrying people and goods.
+
+- **Pictures (tools/pixel_sprites.py):** Everywhere `ship`
+- **Turning strips (tools/vehicle_angles.py):** `angles/ship`
+- **Drawing:** `drawVehicles`, `drawAngled`, `drawWake`
+- **Rules:** `loadAt`, `unloadAt`
+- **Settings:** `CFG.vehicles.sea`, `CFG.shipSpeed`
+
+<a id="rocket"></a>
+## Rocket
+
+Built by a launch pad. You fly it, or it flies itself between two linked pads as a supply shuttle.
+
+- **Pictures (tools/rocket_sprites.py):** Everywhere `rocket`
+- **Drawing:** `drawRocketImg`, `drawFlights`, `drawShuttle`, `drawFire`
+- **Rules:** `launchRocket`, `stepRockets`, `settleRocket`
+- **Settings:** `CFG.rocket`, `CFG.vehicles.rocket`
+
+<a id="warship"></a>
+## Fusion warship
+
+Built at a star dock on the Moon, with a laser that burns whatever it sweeps over.
+
+- **Painted by code:** Ready to fly · Half built
+- **Drawing:** `WARSHIP`, `drawFlights`, `drawLasers`
+- **Rules:** `stepDocks`, `stepLasers`, `laserBurn`, `shipHit`, `shipDies`
+- **Settings:** `CFG.warship`
+- **Note:** Painted by code, not from a PNG: edit WARSHIP in game.js.
+
+<a id="houses"></a>
+## Houses
+
+The homes that spread around a city as it fills. The game picks one look for each spot.
+
+- **Pictures (tools/pixel_sprites.py):** Cottage 1 `house` · Cottage 2 `houseB` · Cottage 3 `houseC` · Cottage 4 `houseD` · Townhouse 1 `house2` · Townhouse 2 `house2B` · Townhouse 3 `house2C` · City block 1 `house3` · City block 2 `house3B` · City block 3 `house3C` · Ruined cottage `ruinHouse` · Ruined townhouse `ruinHouse2` · Ruined city block `ruinHouse3` · Ruined Moon home `moonRuinHouse`
+- **Pictures (tools/moon_town_sprites.py):** Moon home 1 `moonHouse` · Moon home 2 `moonHouseB` · Moon home 3 `moonHouseC` · Moon townhouse 1 `moonHouse2` · Moon townhouse 2 `moonHouse2B` · Moon city block 1 `moonHouse3` · Moon city block 2 `moonHouse3B`
+- **Drawing:** `lookOf`, `ruinHouseLook`, `drawSettlementDetail`
+- **Note:** To add another look: the PNG, a SHAPES entry, its name in sprites.json, and its name in HOUSE_LOOKS or MOON_LOOKS.
+
+<a id="trees"></a>
+## Trees
+
+Forest, worked by logger's cabins for wood.
+
+- **Pictures (tools/pixel_sprites.py):** Icon `tree` · Tree 1 `treeA` · Tree 2 `treeB` · Tree 3 `treeC` · Tree 4 `treeD`
+- **Drawing:** `drawDepositsDetail`
+- **Settings:** `CFG.prodPerTile`
+- **Note:** Drawn thousands of times on screen, so a new look here changes the whole map.
+
+<a id="stone"></a>
+## Stone
+
+Worked by miner's camps and mining rigs.
+
+- **Pictures (tools/pixel_sprites.py):** Icon `rock` · Rock 1 `rockA` · Rock 2 `rockB` · Rock 3 `rockC`
+- **Drawing:** `drawDepositsDetail`
+- **Settings:** `CFG.prodPerTile`, `CFG.moon.stonePer`
+
+<a id="iron"></a>
+## Iron ore
+
+Worked by miner's camps and mining rigs.
+
+- **Pictures (tools/pixel_sprites.py):** Icon `ore` · Ore 1 `oreA` · Ore 2 `oreB` · Ore 3 `oreC`
+- **Drawing:** `drawDepositsDetail`
+- **Settings:** `CFG.prodPerTile`, `CFG.moon.ironPer`
+
+<a id="uranium"></a>
+## Uranium
+
+Green crystals in dark rock. Fuel for nuclear plants and bombs.
+
+- **Drawn looks:** Icon `uranium`
+- **Drawing:** `drawDepositsDetail`, `drawUraniumGlow`
+- **Settings:** `CFG.prodPerTile`, `CFG.moon.uraniumPer`, `CFG.moon.uraniumSize`
+- **Note:** The green glow on the map is drawn by code.
+
+<a id="helium"></a>
+## Helium-3
+
+Glittering dust on the Moon. Fuel for fusion plants and the warship.
+
+- **Drawn looks:** Icon `helium`
+- **Drawing:** `drawDepositsDetail`, `heliumGlitter`
+- **Settings:** `CFG.prodPerTile`, `CFG.moon.helium`
+- **Note:** The glitter on the map is drawn by code.
+
+<a id="blasts"></a>
+## Explosions
+
+Shell and missile hits, shots brought down in the air, and the mark they leave.
+
+- **Pictures (tools/pixel_sprites.py):** Shell hit `blastS` · Missile hit `blastM` · Shot down in the air `blastA` · Scorch mark `scorch`
+- **Drawing:** `drawFx`, `drawMissiles`, `drawMushroom`, `drawNovas`
+- **Settings:** `CFG.weapons`
+- **Note:** Mushroom clouds and fusion blasts have no picture here: code draws them (drawMushroom, drawNovas).
+
+<a id="icons"></a>
+## Icons
+
+Small pictures in the top bar, on cards and in prices.
+
+- **Pictures (tools/pixel_sprites.py):** People `person` · Power `bolt` · Wood `log` · Rocket fuel `fuel`
+- **Drawing:** `iconFill`
+- **Note:** Stone, iron, uranium and helium-3 use the icon on their own page under Deposits.
+
+## All settings
+
+The top-level keys of `CFG`, besides `buildings`. The comment above each in `game.js` explains it.
+
+`mapW`, `mapH`, `continentScale`, `climateScale`, `iceWall`, `poles`, `waterFraction`, `mountainShare`, `desertShare`, `startPeople`, `startRadius`, `landCap`, `settlement`, `startResources`, `expeditionKit`, `vehicles`, `supply`, `growthRate`, `growthBase`, `tileCost`, `pushWorkPerSec`, `collectorReach`, `roadMax`, `roadLinks`, `truckSpeed`, `storage`, `iron`, `prodPerTile`, `rocket`, `warship`, `power`, `ai`, `hp`, `underFire`, `cityHp`, `airDefense`, `turret`, `mortarReserve`, `spaceShot`, `weapons`, `bridge`, `trainSpeed`, `shipSpeed`, `expeditionSpeed`, `drive`, `outpostRadius`, `settleGap`, `joinReach`, `orderMax`, `routeReach`, `railReach`, `railPerTile`, `moon`, `sun`, `vulcan`, `planets`, `tickHz`, `zoomMin`, `zoomMax`, `startZoom`, `detailZoom`, `cityZoom`
