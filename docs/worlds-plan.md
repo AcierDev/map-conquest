@@ -6,6 +6,7 @@ Written 20 December 2026 against `main` at `a826c4f`. This file changes no game 
 
 - Worlds are built one at a time, Aries first. They keep their names: **Aries**, not Mars.
 - **No new resources for now.** Worlds differ by which of today's ores they have: stone, iron, uranium, ice.
+- **Helium-3 is on every world except home,** as common as on the Moon.
 - The far world is left out for now.
 - Existing games may stop working. An old save must be turned away cleanly.
 
@@ -18,7 +19,7 @@ Numbers marked *proposal* are invented here and should be tuned by playing.
 - **One settings sheet per world.** The Moon was built as a long list of exceptions. Instead, each world gets a sheet: size, ground, ores, prices, gravity, sunlight, pictures. A new world is then mostly a new sheet.
 - **Nine worlds to live on:** home, the Moon, Aries, Vulcan, three moons of Zeus and two moons of Poseidon. Zeus and Poseidon stay as scenery.
 - **Every world is playable with today's ores.** Where one is missing, a single shuttle load covers a lot of building.
-- **The weak spot is the reason to go.** Without new goods, ore alone won't pull people far out. Aries, Vulcan and the Zeus moons still have a case. **Poseidon's moons don't yet**, and I would stop before them.
+- **The weak spot is the reason to go.** Helium-3 helps Aries and Vulcan most: both have far more of it than the Moon. The Zeus moons still have a case. **Poseidon's moons don't yet**, and I would stop before them.
 - **Forgetting old games makes this simpler.** Land for new worlds can exist from the start, so nothing has to grow in the middle of a game.
 - **Map memory** would go from about 126 MB to 163 MB with Aries and Vulcan, and 188 MB with everything. Phones are the biggest unknown.
 - **The blast bug is fixed** on its own branch, `claude/fix-moon-blast`, waiting to be merged.
@@ -34,32 +35,36 @@ Sizes are today's, except Aries (decided) and Vulcan (*proposal*).
 | World | Radius (tiles of ground) | Sunlight | Has | Lacks | What makes it different |
 |---|---|---|---|---|---|
 | **Home** | 498 (412,000, plus sea) | Full | Wood, stone, iron, a little uranium, ice | Helium-3 | The only trees and sea; people to spare |
-| **The Moon** | 130 (53,000) | Full | **All the helium-3**, much uranium, iron, stone, ice | Wood | The fuel station next door |
-| **Aries** | 249 (195,000) | 44% | Much iron, stone, ice, scattered uranium | | Lots of empty land, out of range of home's weapons |
-| **Vulcan** | 243 (149,000, plus lava) | 4.9 times | Much iron and stone, some uranium | Ice | Nearly free power, so cheap big cities |
-| **Hephaestus** (Zeus) | 140 (62,000) | 10% | Uranium, stone | Iron, ice | The fuel mine for its sister moons |
-| **Athena** (Zeus) | 120 (45,000) | 10% | Very much ice, a little iron and stone | Uranium | The rocket filling station |
-| **Hermes** (Zeus) | 190 (113,000) | 10% | Iron, stone | Uranium, ice | The building yard, with room for cities |
-| **Amphitrite** (Poseidon) | 90 (25,000) | 4% | Very much ice, a little iron and stone | Uranium | Tiny |
-| **Triton** (Poseidon) | 120 (45,000) | 4% | Very much ice, iron, some stone | Uranium | Remote |
+| **The Moon** | 130 (53,000) | Full | Helium-3, much uranium, iron, stone, ice | Wood | The fuel station next door |
+| **Aries** | 249 (195,000) | 44% | Much iron, stone, ice, scattered uranium, helium-3 | | Lots of empty land, out of range of home's weapons |
+| **Vulcan** | 243 (149,000, plus lava) | 4.9 times | Much iron and stone, some uranium, helium-3 | Ice | Nearly free power, so cheap big cities |
+| **Hephaestus** (Zeus) | 140 (62,000) | 10% | Uranium, stone, helium-3 | Iron, ice | The uranium mine for its sister moons |
+| **Athena** (Zeus) | 120 (45,000) | 10% | Very much ice, a little iron and stone, helium-3 | Uranium | The rocket filling station |
+| **Hermes** (Zeus) | 190 (113,000) | 10% | Iron, stone, helium-3 | Uranium, ice | The building yard, with room for cities |
+| **Amphitrite** (Poseidon) | 90 (25,000) | 4% | Very much ice, a little iron and stone, helium-3 | Uranium | Tiny |
+| **Triton** (Poseidon) | 120 (45,000) | 4% | Very much ice, iron, some stone, helium-3 | Uranium | Remote |
 
-No world except home has wood. **Helium-3 stays only on the Moon.** That keeps the Moon important: every fusion plant, wherever it stands, needs it.
+No world except home has wood.
+
+**What this leaves the Moon.** It stays the first and nearest source of helium-3: 75 seconds away, reached by hand, and the only one until you go further. Landing there still unlocks fusion, and star docks stay there. Later worlds no longer depend on it, and that is enough.
 
 ### The ore table
 
 Home and the Moon are **counted in the game** (map 7). Everything else is a *proposal*. Each cell is the number of ore tiles, then their share of the world's ground.
 
-| World | Iron | Stone | Uranium | Ice | Helium-3 |
+| World | Iron | Stone | Uranium | Ice | Helium-3 (deposits · tiles) |
 |---|---|---|---|---|---|
 | **Home** (counted) | 3,320 · 0.8% | 2,846 · 0.7% | 71 · 0.02% | The polar ice itself | 0 |
-| **Moon** (counted) | 528 · 1.0% | 416 · 0.8% | 539 · 1.0% | 3,814 · 7.2% | 48 · 0.1% |
-| **Aries** | 2,600 · 1.3% | 1,560 · 0.8% | 300 · 0.15% | 7,800 · 4% | 0 |
-| **Vulcan** | 2,470 · 1.7% | 2,230 · 1.5% | 740 · 0.5% | 0 | 0 |
-| **Hephaestus** | 0 | 740 · 1.2% | 620 · 1.0% | 0 | 0 |
-| **Athena** | 270 · 0.6% | 270 · 0.6% | 0 | 6,800 · 15% | 0 |
-| **Hermes** | 1,360 · 1.2% | 1,050 · 0.9% | 0 | 0 | 0 |
-| **Amphitrite** | 120 · 0.5% | 170 · 0.7% | 0 | 5,100 · 20% | 0 |
-| **Triton** | 360 · 0.8% | 270 · 0.6% | 0 | 6,800 · 15% | 0 |
+| **Moon** (counted) | 528 · 1.0% | 416 · 0.8% | 539 · 1.0% | 3,814 · 7.2% | 7 deposits · 48 tiles |
+| **Aries** | 2,600 · 1.3% | 1,560 · 0.8% | 300 · 0.15% | 7,800 · 4% | 26 · 180 |
+| **Vulcan** | 2,470 · 1.7% | 2,230 · 1.5% | 740 · 0.5% | 0 | 20 · 140 |
+| **Hephaestus** | 0 | 740 · 1.2% | 620 · 1.0% | 0 | 8 · 55 |
+| **Athena** | 270 · 0.6% | 270 · 0.6% | 0 | 6,800 · 15% | 6 · 40 |
+| **Hermes** | 1,360 · 1.2% | 1,050 · 0.9% | 0 | 0 | 15 · 105 |
+| **Amphitrite** | 120 · 0.5% | 170 · 0.7% | 0 | 5,100 · 20% | 3 · 20 |
+| **Triton** | 360 · 0.8% | 270 · 0.6% | 0 | 6,800 · 15% | 6 · 40 |
+
+**Helium-3 follows the Moon's rate:** one deposit for about every 7,600 tiles of ground (Vulcan's lava not counted), each about 7 tiles, rounded to whole deposits.
 
 Home's uranium is very scarce: 11 deposits on the whole map. That matters later.
 
@@ -95,7 +100,7 @@ Ground shares were measured with the game's own painters (map 7, today's sizes).
 
 Vulcan's "Heavy-metal ridges" should become **Metal ridges**, since there is no heavy metal to find.
 
-Per world, the settings (`per`) would be: Aries iron 900, stone 1,500, uranium 6,500. Vulcan iron 900, stone 1,000, uranium 2,500. Hephaestus stone 1,000, uranium 1,000. Athena iron and stone 2,000. Hermes iron 1,000, stone 1,300. Amphitrite iron 2,500, stone 1,800. Triton iron 1,500, stone 2,000. Deposit sizes are as on the Moon.
+Per world, the settings (`per`) would be: Aries iron 900, stone 1,500, uranium 6,500. Vulcan iron 900, stone 1,000, uranium 2,500. Hephaestus stone 1,000, uranium 1,000. Athena iron and stone 2,000. Hermes iron 1,000, stone 1,300. Amphitrite iron 2,500, stone 1,800. Triton iron 1,500, stone 2,000. Deposit sizes are as on the Moon. Helium-3 is scattered over any ground and kept far apart, as on the Moon, where it only avoids the poles. On the icy moons it may lie on the ice too, or there would be no room for it.
 
 ## 2. Is each world playable?
 
@@ -110,33 +115,37 @@ Per world, the settings (`per`) would be: Aries iron 900, stone 1,500, uranium 6
 
 | World | Must be shipped in | Fun or a chore? |
 |---|---|---|
-| **Aries** | Nothing to survive. Helium-3 for fusion | Fun. It stands on its own, with slow help from home |
+| **Aries** | Nothing | Fun. It stands on its own, with slow help from home |
 | **Vulcan** | Rocket fuel: none can be made there | Fine. The pad you left from fuels the shuttle both ways |
 | **Hephaestus** | **All iron**, and fuel | Fine if it stays a small mine. A chore as a place for big cities: a Megalopolis takes 2,500 iron, a whole shuttle load |
-| **Athena** | **Uranium** | Good. It is one small delivery, then you are set |
-| **Hermes** | **Uranium** and fuel | Good, for the same reason |
-| **Amphitrite, Triton** | **Uranium, from far away** | A chore. No neighbour has it, and there is little to do once it arrives |
+| **Athena** | **Uranium, to get started** | Good. Small deliveries, then you can run on your own helium-3 |
+| **Hermes** | **Uranium, to get started,** and fuel | Good, for the same reason |
+| **Amphitrite, Triton** | **Uranium, to get started,** from far away | Workable: one long delivery instead of many. But there is little to do once you are set up |
 
-**Uranium trips are rare, which is what makes this work.** A nuclear plant burns only what its colony uses. A base using 200 MW burns about 15 uranium an hour, so 100 last more than six hours.
+**Uranium trips are few, which is what makes this work.** A nuclear plant burns only what its colony uses. A base using 200 MW burns about 15 uranium an hour. A helium-3 extractor uses a whole plant's power: about 180 an hour.
+
+**Then helium-3 takes over.** An extractor needs about 16 minutes to collect the 100 helium-3 that lights a fusion plant, and burns about 50 uranium doing it. After that, one deposit gives far more helium-3 than the colony burns. So a dark moon needs about 150 uranium once, and 2,000 iron for each of the two plants. It makes its own power for good.
+
+**On Vulcan, sunlight alone can do it:** about 330 panels run an extractor, against 1,600 at home.
 
 **Without uranium, the dark moons barely work.** At Zeus a solar panel makes 0.15 MW, so one rig needs 27 panels, and an ice drill (100 MW) would need 667. So the first shuttle to a dark moon should carry a nuclear plant: 2,000 iron and 100 uranium. The game should say so before you leave.
 
-**The Zeus moons fit together.** Hephaestus has the uranium, Athena the rocket fuel, Hermes the iron. Each is missing something a sister has, and trips between them are short. This needs one new feature: choosing which pad a shuttle goes to (part 4).
+**The Zeus moons fit together.** Hephaestus has the uranium to start the others, Athena the rocket fuel, Hermes the iron. Helium-3 makes them depend on each other less once they run on fusion, but iron and rocket fuel still have to travel. This needs one new feature: choosing which pad a shuttle goes to (part 4).
 
 ## 3. Why go, and how you unlock it
 
 ### The honest answer
 
-Ores alone won't make people travel. The Moon already has plenty of uranium next door, and goods are the same everywhere. What is left:
+The Moon already has plenty of uranium next door, and goods are the same everywhere. What is scarce is helium-3: the Moon has only 7 deposits for everyone. So more of it is a real reason to go further, above all in a shared world. The rest:
 
 | World | Reason to go without new goods | Strong enough? |
 |---|---|---|
-| **Aries** | Land: nearly half as much as home, all empty. Safe from home's missiles and nuclear bombs. Four times home's uranium | **Yes**, most of all in a crowded shared world |
-| **Vulcan** | Sunlight. Filling a Megalopolis takes 106 solar panels there and 518 at home, with no fuel at all | **Yes**, for growing people |
+| **Aries** | Land: nearly half as much as home, all empty. Safe from home's missiles and nuclear bombs. Nearly four times the Moon's helium-3 | **Yes**, most of all in a crowded shared world |
+| **Vulcan** | Sunlight. Filling a Megalopolis takes 106 solar panels there and 518 at home, with no fuel at all. Nearly three times the Moon's helium-3 | **Yes**, for growing people |
 | **Zeus's moons** | The puzzle: three small bases that feed each other | **Maybe.** Some players will love it. Build one and watch |
-| **Poseidon's moons** | To have been there | **No.** Wait until there is something new to find |
+| **Poseidon's moons** | To have been there. Their helium-3 is also found much closer | **No.** Wait until there is something new to find |
 
-**One addition I recommend: every big world gets its own top city.** Today only the Moon has one, the Moonopolis (40,000 people). An **Ariopolis** and a **Vulcanopolis** (*working names*) would use the same rule: 20,000 people in your empire, and a fusion plant in that colony. It needs no new goods, gives a clear goal, and the fusion plant needs the Moon's helium-3. Small moons don't get one.
+**One addition I recommend: every big world gets its own top city.** Today only the Moon has one, the Moonopolis (40,000 people). An **Ariopolis** and a **Vulcanopolis** (*working names*) would use the same rule: 20,000 people in your empire, and a fusion plant in that colony. It needs no new goods, gives a clear goal, and puts the world's own helium-3 to use. Small moons don't get one.
 
 Nice but not needed: a line in the player list saying who holds the most land on each world.
 
@@ -158,7 +167,9 @@ A trip costs what a rocket costs today: 100 iron and a full tank.
 
 Aries, Vulcan, one moon of Zeus, its two sisters. **Then stop and look.** Poseidon only if people use Zeus.
 
-**Zeus and Poseidon themselves: leave them as scenery.** They have no ground, so they would need floating stations, and with no gas to collect a station has nothing to do. Space stations were also removed only yesterday. This drops a large piece of work. They can come back when new goods do.
+**Zeus and Poseidon themselves: leave them as scenery.** They have no ground to settle.
+
+**A later idea from the owner, not planned here:** a helium-3 extractor ship that collects it from the gas giants themselves, faster than any extractor on the ground.
 
 ## 4. Travel and supply
 
@@ -288,12 +299,13 @@ WORLDS.aries = {
     iron:    { per: 900,  size: [8, 16], on: ['Rust plains', 'Cratered highlands', 'Volcano', 'Canyon'] },
     stone:   { per: 1500, size: [8, 16], on: ['Dark basalt', 'Cratered highlands', 'Volcano', 'Canyon'] },
     uranium: { per: 6500, size: [7, 14], on: ['Dark basalt', 'Rust plains', 'Volcano', 'Canyon'] },
+    helium:  { per: 7600, size: [5, 9], notOn: ['Polar ice'], farApart: true },   // the Moon's rate: 26 deposits
   },
 
   build: {
     not: { cabin: 'No trees', camp: 'Build a mining rig', burner: 'Air too thin to burn wood',
            port: 'No sea', boat: 'No sea', bridge: 'No sea',
-           extractor: 'Only on the Moon', dock: 'Only on the Moon' },
+           dock: 'Only on the Moon' },
     nuclearNeedsCoast: false,
   },
   cost:   { like: 'moon' },                              // no wood there either
@@ -334,6 +346,7 @@ WORLDS.aries = {
 Only these; later worlds use all of them too:
 
 - Ore rules by named ground. The Moon knows only plains and highlands.
+- Helium-3 extractors allowed on every world that has helium-3. Today they are Moon-only (`MOON_ONLY`).
 - Sunlight strength. Solar is 1.5 MW everywhere today.
 - A world that circles the Sun and turns. `genericPos` already gives the place.
 - Thin air, between none and full.
@@ -385,7 +398,7 @@ Each can ship alone. Until step 8, players should notice only two things: the bl
 | 13 | **Hephaestus and Hermes,** and choosing a shuttle's other end | Phone test, then open |
 | – | **Stop and look.** Poseidon's moons only if people use Zeus | |
 
-Steps 3 to 6 can swap. The gas giants' stations, the old-save steps and the two resource steps are gone from the earlier version.
+Steps 3 to 6 can swap. The old-save steps and the two resource steps are gone from the earlier version.
 
 ### The phone test
 
@@ -411,11 +424,11 @@ About 15 minutes, on the owner's usual phone, in a big world:
 
 | Risk | What to do |
 |---|---|
-| People don't go | Ore alone is a weak reason. Open one world, watch, then decide on the next |
+| People don't go | Beyond helium-3 and land, the reasons are thin. Open one world, watch, then decide on the next |
 | Screens in a shared world stop matching | Step 1 first, one change at a time |
 | Phones run out of memory or stutter | The phone tests, then the stop list |
 | Leftover code still thinks "below row 1004 means Moon" | Search for `onMoon`, `moonRow`, `MOON_Y0`, `H` and `N` after each step |
-| A player is stuck on a dark moon without power | Warn before launch; let a stuck colony order a nuclear plant's goods |
+| A player is stuck on a dark moon without power | Warn before launch; let a stuck colony order a nuclear plant's goods, and enough uranium to start an extractor |
 | Names used in `mp.js` or the catalog are missed | Search every file; test with two screens |
 
 **Not checked:** any new world inside the running game, the ore amounts in play, real phones, or two screens together.
@@ -425,7 +438,7 @@ About 15 minutes, on the owner's usual phone, in a big world:
 **Before Aries opens**
 
 1. **Does the rocket fly itself, then you land by hand?** *Recommend yes.* The plan assumes it.
-2. **Does each big world get its own top city, like the Moonopolis?** *Recommend yes.* Without new goods it is the clearest reason to settle there.
+2. **Does each big world get its own top city, like the Moonopolis?** *Recommend yes.* With helium-3 and land, it is the clearest reason to settle there.
 
 **Before Vulcan**
 
@@ -433,7 +446,7 @@ About 15 minutes, on the owner's usual phone, in a big world:
 
 **Later**
 
-4. **Leave the gas giants as scenery, and wait with Poseidon's moons?** *Recommend yes,* until there is something new to find there.
+4. **Wait with Poseidon's moons?** *Recommend yes,* until there is something new to find there.
 
 ---
 
