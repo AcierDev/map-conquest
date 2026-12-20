@@ -193,9 +193,11 @@ function tick(dt) {
     }
     if (L.cargo === undefined) loadAt(L, L.dir > 0 ? A : B, L.dir > 0 ? B : A);   // a new link loads at its first stop
     if (L.kind === 'rocket' && L.t <= 0 && L.dir > 0) {   // a shuttle at its home pad leaves only on a full tank of that pad's fuel
-      const p = buildingAt(L.a), go = p && p.type === 'pad' && ferrying(p) && !p.paused && p.rocket && p.rocket.fuel >= CFG.rocket.tank - 1e-6;
+      const p = buildingAt(L.a), go = p && p.type === 'pad' && ferrying(p) && !p.paused && p.rocket && p.rocket.fuel >= CFG.rocket.tank - 1e-6
+        // (a pad that founded two colonies has a shuttle for each: the one that left longest ago has the tank, or the first would always be back for it)
+        && !game.links.some(M => M !== L && M.a === L.a && shuttleGrounded(M) && (M.left ?? -1) < (L.left ?? -1));
       if (!go) { if (L.cargo) unloadAt(L, A); L.wait = true; continue; }   // (goods wait in the country, not aboard)
-      p.rocket.fuel = 0;
+      p.rocket.fuel = 0; L.left = game.time;
       if (L.wait || !L.cargo) { if (L.cargo) unloadAt(L, A); loadAt(L, A, B); }
       L.wait = false;
       floatText(L.a % W + 0.5, ((L.a / W) | 0) - 1.5, 'Supply shuttle away', '#f2c14e', false, owner[L.a] - 1);
@@ -365,7 +367,7 @@ function saveGame() {
         brokeAt: n.brokeAt || null, nukedAt: n.nukedAt || null, want: n.want || null, iron: n.iron ?? CFG.iron.aiStart, hitBy: n.hitBy || null })),
       truces: game.truces, truceCool: game.truceCool, truceBroken: game.truceBroken, pwar: game.pwar,
       buildings: game.buildings.map(b => { const x = keptState(b); return x ? [b.i, b.type, b.ready || 0, x] : [b.i, b.type, b.ready || 0]; }),
-      links: game.links.map(L => ({ kind: L.kind, a: L.a, b: L.b, path: L.path, t: L.t, dir: L.dir, cargo: L.cargo || null, to: L.to ?? -1, out: L.out || null, wait: L.wait, next: L.next ?? null })),
+      links: game.links.map(L => ({ kind: L.kind, a: L.a, b: L.b, path: L.path, t: L.t, dir: L.dir, cargo: L.cargo || null, to: L.to ?? -1, out: L.out || null, wait: L.wait, next: L.next ?? null, left: L.left })),
       routes: game.routes,
       missiles: game.missiles.filter(m => !m.done),
       spaceShots: (game.spaceShots || []).filter(m => !m.done), ssN: game.ssN || 0,
