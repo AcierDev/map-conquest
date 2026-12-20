@@ -849,8 +849,7 @@ function screenAngle(wx, wy, a) {
   return Math.atan2(y1 - y0, x1 - x0);
 }
 // an angle skin at a screen point, `size` as the old sprite's square, facing screen angle `ang`; false if not loaded
-function drawAngled(name, sx, sy, size, ang, hat = false) {
-  if (RABBIT_CARS.has(name)) { drawRabbit(sx, sy, size * ANG_SCALE[name], ang, name === 'crawler', hat); return true; }
+function drawAngled(name, sx, sy, size, ang) {
   const A = ANG[name];
   if (!A) return false;
   const k = ((Math.round(ang / (Math.PI * 2 / A.frames)) % A.frames) + A.frames) % A.frames, s = size * ANG_SCALE[name];
@@ -859,39 +858,6 @@ function drawAngled(name, sx, sy, size, ang, hat = false) {
   ctx.drawImage(A.img, k * A.n, 0, A.n, A.n, sx - s / 2, sy - s / 2, s, s);
   ctx.imageSmoothingEnabled = smooth;
   return true;
-}
-// The cars (a truck on the road, by a station or driven out to settle, and the Moon's crawler) are drawn as a rabbit
-// emoji, upright, facing the way it's going: the emoji faces left, so it's mirrored when heading right. On the Moon
-// (a crawler) the rabbit wears a spacesuit: a glass helmet and an air tank on its back. A rabbit out on an expedition
-// (the truck or crawler you drive to settle) wears a little top hat. Screen-only.
-const RABBIT_CARS = new Set(['truck', 'crawler']), RABBIT = '\u{1F407}';
-const RABBIT_FONT = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
-function drawRabbit(sx, sy, s, ang, suit = false, hat = false) {
-  const e = Math.max(6, Math.round(s * 0.6));    // the emoji's size; the rabbit's head is up and to its left (front)
-  ctx.save(); ctx.translate(sx, sy); if (Math.cos(ang) > 0) ctx.scale(-1, 1);
-  const hx = -e * 0.22, hy = -e * 0.16, hr = e * 0.38;   // its head and ears, and the helmet's radius round them
-  if (suit) {                                    // the air tank, behind its back
-    ctx.fillStyle = '#c9ced6'; ctx.strokeStyle = '#59606b'; ctx.lineWidth = Math.max(1, e * 0.04);
-    ctx.beginPath(); ctx.roundRect(e * 0.18, -e * 0.3, e * 0.2, e * 0.36, e * 0.06); ctx.fill(); ctx.stroke();
-  }
-  ctx.font = `${e}px ${RABBIT_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fff'; ctx.fillText(RABBIT, 0, 0);
-  if (suit) {                                    // the helmet: a glass bubble round its head, a glint, a collar ring
-    ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(170,215,255,0.28)'; ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = Math.max(1, e * 0.05); ctx.stroke();
-    ctx.beginPath(); ctx.arc(hx, hy, hr * 0.7, Math.PI * 1.1, Math.PI * 1.45);
-    ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = Math.max(1, e * 0.04); ctx.stroke();
-    ctx.fillStyle = '#8a929e'; ctx.fillRect(hx - hr * 0.55, hy + hr * 0.85, hr * 1.1, Math.max(1, e * 0.06));
-  }
-  if (hat) {                                     // a little top hat between its ears (above the helmet, if it wears one)
-    const tx = hx + e * 0.02, ty = hy - (suit ? hr * 1.02 : e * 0.2), w = e * 0.26, h = e * 0.2;
-    ctx.fillStyle = '#222'; ctx.strokeStyle = '#000'; ctx.lineWidth = Math.max(0.5, e * 0.02);
-    ctx.fillRect(tx - w * 0.75, ty - h * 0.12, w * 1.5, h * 0.18);           // the brim
-    ctx.fillRect(tx - w / 2, ty - h, w, h);                                  // the crown
-    ctx.fillStyle = '#c0392b'; ctx.fillRect(tx - w / 2, ty - h * 0.38, w, h * 0.18);   // its band
-  }
-  ctx.restore();
 }
 // a wake behind something sailing screen-direction (dx, dy) from (sx, sy): two white lines spreading back from its
 // stern, and foam that drifts back along them. k: 0..1, how fast it's going; len: how long the wake is
@@ -2879,11 +2845,15 @@ function drawRoads(z, ranges = viewRanges()) {
       const [x0, y0] = r.pts[q - 1], [x1, y1] = r.pts[q], f = (d - r.at[q - 1]) / Math.max(1e-6, r.at[q] - r.at[q - 1]);
       const [sx, sy] = toScreen(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5);
       if (sx < -20 || sy < -20 || sx > cw + 20 || sy > ch + 20) continue;
-      const kind = r.moon ? 'crawler' : 'truck';   // on the Moon: a crawler on tracks, kicking up dust
+      const kind = r.moon && ANG.crawler ? 'crawler' : 'truck';   // on the Moon: a crawler on tracks, kicking up dust
       if (r.moon && dusty) kickDust(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5, Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0), dt);
-      if (z >= CFG.detailZoom) {                    // (a rabbit: see drawRabbit)
+      if (z >= CFG.detailZoom && ANG[kind]) {
         const a = Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0);
         drawAngled(kind, sx, sy, z * 1.15, screenAngle(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5, a));
+      } else if (z >= CFG.detailZoom && RAS.truck) {
+        const a = Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0), size = z * 1.15;
+        ctx.save(); ctx.translate(sx, sy); ctx.rotate(a); if (Math.cos(a) < -0.5) ctx.scale(1, -1);
+        ctx.drawImage(RAS.truck[1], -size / 2, -size / 2, size, size); ctx.restore();
       } else {
         const p = Math.max(2, z * 0.42);
         ctx.fillStyle = 'rgba(20,26,37,0.9)'; ctx.fillRect(sx - p / 2 - 0.5, sy - p / 2 - 0.5, p + 1, p + 1);
@@ -10398,7 +10368,7 @@ function drawRailStation(b, z, k) {
   // the truck stands beside the hall: toward the track's buffer end, or (by an upright track) on the hall's far side
   const tdir = Math.abs(dx) > 0.35 ? -Math.sign(dx) : Math.sign(px) || 1;
   const tx = hx + tdir * u * 0.95, ty = hy + u * 0.12;
-  const veh = moon ? 'crawler' : 'truck';         // (on the Moon a crawler waits there)
+  const veh = moon && ANG.crawler ? 'crawler' : 'truck';         // (on the Moon a crawler waits there)
   const truck = () => drawAngled(veh, tx, ty, u * 0.7, tdir < 0 ? Math.PI : 0) || drawTurnedSprite('truck', tx, ty, u * 0.7, 0, tdir < 0);
   if (ty < hy) truck();
   drawTurnedSprite(moon && RAS.moonStationHouse ? 'moonStationHouse' : 'stationHouse', hx, hy - u * 0.2, u * 1.3);
@@ -12977,7 +12947,6 @@ function upgradePanel(b, c) {
 // a vehicle's picture for the HUD: one frame of its angle skin (turned a little toward you), else its old sprite
 const angIcons = {};
 function angIcon(name) {
-  if (RABBIT_CARS.has(name)) return `<span class="rabbit-icon" style="font-size:28px;line-height:1">${RABBIT}</span>`;
   const A = ANG[name];
   if (!A) return SVG[name] || '';
   if (!angIcons[name]) {
@@ -13476,14 +13445,14 @@ function drawVehicle(e, z) {
   // the vehicle in the view nearest its heading, a wake or dust behind it as it goes
   const [ex, ey] = shownPos(e), sa = screenAngle(ex, ey, e.a), hdx = Math.cos(sa), hdy = Math.sin(sa);
   const sp = Math.hypot(e.vx || 0, e.vy || 0), top = e.kind === 'boat' ? 10 : 11;
-  if (ANG[e.kind] || RABBIT_CARS.has(e.kind)) {   // (a truck is a rabbit: see drawRabbit)
+  if (ANG[e.kind]) {
     ctx.restore();
     if (e.kind === 'boat') drawWake(sx - hdx * size * 0.25, sy - hdy * size * 0.15 + size * 0.15, hdx, hdy, size * 0.9, clamp(sp / top, 0, 1), e.id);
     else {
       const t = idx(Math.floor(ex), Math.floor(ey)), land = biome[t] === OCEAN ? 'grass' : landKey(t);
       drawDust(sx - hdx * size * 0.3, sy - hdy * size * 0.2 + size * 0.15, hdx, hdy, size, clamp(sp / top, 0, 1), DUST[land] || DUST.grass);
     }
-    drawAngled(e.kind === 'truck' && onMoon(idx(Math.floor(ex), Math.floor(ey))) ? 'crawler' : e.kind, sx, sy, size, sa, true);   // (on the Moon a crawler; a truck's rabbit wears its expedition hat)
+    drawAngled(e.kind === 'truck' && ANG.crawler && onMoon(idx(Math.floor(ex), Math.floor(ey))) ? 'crawler' : e.kind, sx, sy, size, sa);   // (on the Moon a crawler)
   } else {
   ctx.save(); ctx.rotate(e.a);
   ctx.beginPath(); ctx.moveTo(size * 0.82, 0); ctx.lineTo(size * 0.62, -size * 0.13); ctx.lineTo(size * 0.62, size * 0.13); ctx.closePath();
