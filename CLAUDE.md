@@ -43,7 +43,7 @@ Plain HTML, CSS and JavaScript, no build step and no dependencies to install. Gi
 
 Not the live game: `next/` (a generated copy, never edit it), `conquest/` (a separate side game), `galaxy-demo/`, `biome-lab/`, `biome-builder/` (demos).
 
-The files are plain scripts that share all their top-level names, loaded in the order of `prototype/index.html`. They are long: search for a name, don't read them whole. The top of each says what is in it, and sections have `// =====` or `// -----` headings. Functions may call anything in any file, but **code that runs while a file loads** (`const X = ...` at the top level) can only use what is in the same file or one loaded before it. A new file needs `'use strict';` at its top and a line in `index.html`. If a file doesn't load, the loading screen says so and the game doesn't start.
+The files are plain scripts that share all their top-level names, loaded in the order of `prototype/index.html`. They are long: search for a name, don't read them whole. A name may be defined in one file only: the later one would silently win (the check looks for it). The top of each says what is in it, and sections have `// =====` or `// -----` headings. Functions may call anything in any file, but **code that runs while a file loads** (`const X = ...` at the top level) can only use what is in the same file or one loaded before it. A new file needs `'use strict';` at its top and a line in `index.html`. If a file doesn't load, the loading screen says so and the game doesn't start.
 
 ## Add an item
 
