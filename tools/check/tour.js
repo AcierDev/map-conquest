@@ -320,11 +320,13 @@ const aries = () => farTrip('aries', { landed: ['moon'], not: ['dock', 'burner',
 // Zeus's three moons: the whole journey to Athena, and from there short hops to its sisters (neither has ice, so no drill)
 const zeus = () => farTrip('athena', { landed: ['moon', 'aries', 'vulcan'], not: ['dock', 'burner', 'cabin', 'camp', 'port'], city: 'Athena Metropolis',
   sisters: [{ key: 'hermes', city: 'Hermes Metropolis' }, { key: 'hephaestus', city: 'Hephaestus Metropolis' }] });
+// Poseidon's: the same journey, the longest there is. Any one of Zeus's moons opens the way
+const poseidon = () => farTrip('triton', { landed: ['moon', 'aries', 'vulcan', 'hermes'], not: ['dock', 'burner', 'cabin', 'camp', 'port'], city: 'Triton Metropolis' });
 const vulcan = () => farTrip('vulcan', { landed: ['moon', 'aries'], not: ['dock', 'burner', 'cabin', 'camp', 'port', 'drill'], city: 'Vulcanopolis' });
 async function farTrip(key, { landed, not, city, sisters = [] }) {
   const { R, H, G, order, put, until, same, stock, each, fly } = await begin();
   const H1 = { pad: await put(H, 'pad') }, G1 = { pad: await put(G, 'pad') };
-  const out = {}, from = { host: H1.pad, guest: G1.pad }, far = H.call(k => { const w = WORLD[k]; return { name: w.name, num: w.num, x: w.gx, y: w.gy, r: w.r, fuel: makesFuel(w), before: WORLD[w.sheet.needs.landedOn].the }; }, key), there = far.name;
+  const out = {}, from = { host: H1.pad, guest: G1.pad }, far = H.call(k => { const w = WORLD[k]; return { name: w.name, num: w.num, x: w.gx, y: w.gy, r: w.r, fuel: makesFuel(w), before: [].concat(w.sheet.needs.landedOn).map(k => WORLD[k].the).join(' or ') }; }, key), there = far.name;
   for (const w of [H, G]) {
     const n = out[w.name] = await fly(w, from[w.name]);
     await order(w, 'cruise from the air (refused)', { t: 'cruise', id: n, to: far.num }, n => !game.flights.find(f => f.n === n).trip, [n]);
@@ -470,4 +472,4 @@ async function farTrip(key, { landed, not, city, sisters = [] }) {
     await until('a rocket lost in the lava', n => !game.flights.some(f => f.n === n && !f.done), [n], 20);
   }
 }
-module.exports = { tour, aries, vulcan, zeus };
+module.exports = { tour, aries, vulcan, zeus, poseidon };

@@ -25,4 +25,8 @@
  "hephaestusHouseC", "hephaestusMortar", "hephaestusNuclear", "hephaestusRig", "hephaestusRuin1", "hephaestusRuin2",
  "hephaestusRuin3", "hephaestusRuin4", "hephaestusRuinHouse", "hephaestusSettle1", "hephaestusSettle2", "hephaestusSettle3",
  "hephaestusSettlement", "hephaestusSilo", "hephaestusSolar", "hephaestusStation", "hephaestusStationHouse",
- "hephaestusTurret"]
+ "hephaestusTurret",
+ "tritonAirdef", "tritonDrill", "tritonFusion", "tritonHouse", "tritonHouse2", "tritonHouse2B", "tritonHouseB",
+ "tritonHouseC", "tritonMortar", "tritonNuclear", "tritonRig", "tritonRuin1", "tritonRuin2", "tritonRuin3", "tritonRuin4",
+ "tritonRuinHouse", "tritonSettle1", "tritonSettle2", "tritonSettle3", "tritonSettlement", "tritonSilo", "tritonSolar",
+ "tritonStation", "tritonStationHouse", "tritonTurret"]

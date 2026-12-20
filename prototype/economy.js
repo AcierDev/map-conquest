@@ -940,7 +940,11 @@ const landedOn = (world, pid) => !!(game.landed[pid] && game.landed[pid][world])
 function worldLocked(w, pid, short) {
   const N = w.needs;
   if (isCheater(pid)) return null;
-  if (N.landedOn && !landedOn(N.landedOn, pid)) return short ? `settle ${WORLD[N.landedOn].the} first` : `Settle ${WORLD[N.landedOn].the} first: then you can settle ${w.the}`;
+  const on = [].concat(N.landedOn || []);          // (a list: any one of them will do, and they are the moons of one planet)
+  if (on.length && !on.some(k => landedOn(k, pid))) {
+    const it = on.length > 1 ? `a moon of ${WORLD[on[0]].round.the}` : WORLD[on[0]].the;
+    return short ? `settle ${it} first` : `Settle ${it} first: then you can settle ${w.the}`;
+  }
   if (N.people && peakOf(pid) < N.people) return short ? `reach ${fmtNum(N.people)} people first` : `You can settle ${w.the} once your empire has reached ${fmtNum(N.people)} people`;
   return null;
 }

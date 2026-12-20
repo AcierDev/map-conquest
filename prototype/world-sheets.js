@@ -21,7 +21,8 @@
  *             period   seconds for one time round (0: what gravity gives. Round a gas giant, always say). Below 0: backwards
  *             spin     seconds for one turn on itself ('locked': it keeps one face to what it circles)
  *             start    two numbers that pick where on its circle each map starts it
- *   needs     what you must have done before you may settle there: { landedOn: 'moon', people: 5000 }. Empty: nothing
+ *   needs     what you must have done before you may settle there: { landedOn: 'moon', people: 5000 }. Empty: nothing. A list of
+ *             worlds: any one of them (the moons of one planet)
  *   ground    make     which maker in ground.js lays its ground (GROUND_MAKERS). The other lines are that maker's settings
  *             seed     added to the map's number, so that no two worlds come out alike
  *             names    the kinds of ground it has, in the maker's order
@@ -327,6 +328,42 @@ const WORLDS = {
       sleepers: '#8f7a3c', dust: [165, 200], dustTint: [1, 0.9, 0.5],
       dusty: { house: ['#8fc49a', '#4a7d58', '#5a9068'], plate: ['#4f8460', '#1f3d2a'] },   // (green as old bronze, to show up on the yellow)
       houses: 'hephaestus',
+    },
+  },
+
+  // ---------- Triton, the moon of Poseidon that goes round backwards ----------
+  // The far filling station: thick ice at its pole, some iron and stone. As dark as it gets, and no uranium.
+  triton: {
+    num: 9, name: 'Triton', icon: '🔱',
+    copies: 'moon',
+    grid: { x: 637, y: 1004, size: 246 },
+    sky: { radius: 120, around: 'poseidon', orbit: 3.8, period: -150, spin: 'locked', start: [52, 7] },
+    needs: { landedOn: ['athena', 'hermes', 'hephaestus'], people: 20000 },
+    ground: {
+      make: 'triton', seed: 1830, sea: false,
+      names: ['Nitrogen ice', 'Polar cap', 'Geyser streaks'],
+    },
+    ores: {
+      helium: { count: 12, size: [5, 9], apart: 39, on: { 'Nitrogen ice': 1, 'Polar cap': 1, 'Geyser streaks': 1 } },   // (first, or the ice leaves it no room)
+      iron: { per: 1350, size: [8, 16], on: { 'Geyser streaks': 1, 'Nitrogen ice': 0.03 } },
+      stone: { per: 1830, size: [8, 16], on: { 'Geyser streaks': 1, 'Nitrogen ice': 0.03 } },
+      ice: { per: 625, size: [40, 160], on: { 'Polar cap': 1, 'Nitrogen ice': 0.08 } },
+    },
+    power: { sun: 0.04 },
+    supplies: { trip: 420 },
+    cities: {
+      levels: ['Landing', 'Outpost', 'Base', 'Dome City', 'Arcology', 'Triton Metropolis'],
+      names: ['Conch', 'Trumpet', 'Tritonis', 'Trident', 'Ruach', 'Cipango', 'Monad', 'Bubembe', 'Tuonela', 'Leviathan', 'Kraken', 'Slidr',
+        'Leipter', 'Abatos', 'Vodyanoy', 'Mazomba', 'Medamothi', 'Hili', 'Mahilani', 'Geyser Flats', 'Last Light'],
+      titles: [['Camp {}'], ['{} Base'], ['{} Station', '{} Outpost'], ['{} City', 'the {} Domes'], ['the {} Ice Authority', 'Greater {}']],
+    },
+    flight: { cruise: 210 },                             // it pulls like the Moon
+    look: {
+      card: '#b08f88',                                   // pink nitrogen ice
+      text: '#f0d6d0', dot: '#dcbcb4', glow: [230, 200, 195], orbit: [230, 200, 195],
+      sleepers: '#94807c', dust: [195, 225], dustTint: [1.04, 0.95, 0.93],
+      dusty: { house: ['#7f97ea', '#3f519e', '#5166ba'], plate: ['#4a5eb0', '#1d2857'] },   // (deep blue, to show up on the pink)
+      houses: 'triton',
     },
   },
 };

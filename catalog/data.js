@@ -305,6 +305,41 @@ window.CATALOG = {
      "file": "prototype/sprites/moonSettle4.png",
      "size": 32,
      "madeBy": "tools/moon_town_sprites.py"
+    },
+    {
+     "label": "Triton: build menu",
+     "name": "tritonSettlement",
+     "file": "prototype/sprites/tritonSettlement.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton Village",
+     "name": "tritonSettle1",
+     "file": "prototype/sprites/tritonSettle1.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton Town",
+     "name": "tritonSettle2",
+     "file": "prototype/sprites/tritonSettle2.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton City",
+     "name": "tritonSettle3",
+     "file": "prototype/sprites/tritonSettle3.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton Metropolis and up",
+     "name": "moonSettle4",
+     "file": "prototype/sprites/moonSettle4.png",
+     "size": 32,
+     "madeBy": "tools/moon_town_sprites.py"
     }
    ],
    "angles": [],
@@ -667,6 +702,34 @@ window.CATALOG = {
      "file": "prototype/sprites/hephaestusRuin4.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton Village",
+     "name": "tritonRuin1",
+     "file": "prototype/sprites/tritonRuin1.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton Town",
+     "name": "tritonRuin2",
+     "file": "prototype/sprites/tritonRuin2.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton City",
+     "name": "tritonRuin3",
+     "file": "prototype/sprites/tritonRuin3.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton Metropolis and up",
+     "name": "tritonRuin4",
+     "file": "prototype/sprites/tritonRuin4.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -763,6 +826,13 @@ window.CATALOG = {
      "label": "Hephaestus: everywhere",
      "name": "hephaestusRig",
      "file": "prototype/sprites/hephaestusRig.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton: everywhere",
+     "name": "tritonRig",
+     "file": "prototype/sprites/tritonRig.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -990,6 +1060,13 @@ window.CATALOG = {
      "file": "prototype/sprites/athenaDrill.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton: build menu",
+     "name": "tritonDrill",
+     "file": "prototype/sprites/tritonDrill.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1091,6 +1168,10 @@ window.CATALOG = {
     {
      "key": "WORLDS.hephaestus.ores.helium",
      "value": "{ count: 16, size: [5, 9], apart: 39, on: { Sulfur plains: 1, Red sulfur: 1 } }"
+    },
+    {
+     "key": "WORLDS.triton.ores.helium",
+     "value": "{ count: 12, size: [5, 9], apart: 39, on: { Nitrogen ice: 1, Polar cap: 1, Geyser streaks: 1 } }"
     }
    ],
    "table": null,
@@ -1226,6 +1307,13 @@ window.CATALOG = {
      "file": "prototype/sprites/hephaestusSolar.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton: build menu",
+     "name": "tritonSolar",
+     "file": "prototype/sprites/tritonSolar.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1309,6 +1397,13 @@ window.CATALOG = {
      "label": "Hephaestus: build menu",
      "name": "hephaestusNuclear",
      "file": "prototype/sprites/hephaestusNuclear.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton: build menu",
+     "name": "tritonNuclear",
+     "file": "prototype/sprites/tritonNuclear.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -1420,6 +1515,13 @@ window.CATALOG = {
      "label": "Hephaestus: build menu",
      "name": "hephaestusFusion",
      "file": "prototype/sprites/hephaestusFusion.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton: build menu",
+     "name": "tritonFusion",
+     "file": "prototype/sprites/tritonFusion.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -1579,6 +1681,20 @@ window.CATALOG = {
      "label": "Hephaestus: on the map",
      "name": "hephaestusStationHouse",
      "file": "prototype/sprites/hephaestusStationHouse.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton: build menu",
+     "name": "tritonStation",
+     "file": "prototype/sprites/tritonStation.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton: on the map",
+     "name": "tritonStationHouse",
+     "file": "prototype/sprites/tritonStationHouse.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -1902,6 +2018,13 @@ window.CATALOG = {
      "file": "prototype/sprites/hephaestusMortar.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton: build menu",
+     "name": "tritonMortar",
+     "file": "prototype/sprites/tritonMortar.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -2007,6 +2130,13 @@ window.CATALOG = {
      "label": "Hephaestus: build menu",
      "name": "hephaestusTurret",
      "file": "prototype/sprites/hephaestusTurret.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton: build menu",
+     "name": "tritonTurret",
+     "file": "prototype/sprites/tritonTurret.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -2145,6 +2275,13 @@ window.CATALOG = {
      "file": "prototype/sprites/hephaestusAirdef.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton: build menu",
+     "name": "tritonAirdef",
+     "file": "prototype/sprites/tritonAirdef.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -2262,6 +2399,13 @@ window.CATALOG = {
      "file": "prototype/sprites/hephaestusSilo.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton: build menu",
+     "name": "tritonSilo",
+     "file": "prototype/sprites/tritonSilo.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -2366,6 +2510,11 @@ window.CATALOG = {
      "label": "Hephaestus: build menu",
      "name": "hephaestusNuke",
      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-15 -15 30 30\" width=\"64\" height=\"64\"><rect x=\"-11\" y=\"-10\" width=\"26\" height=\"25\" fill=\"#000\" opacity=\"0.25\"/>\n    <rect x=\"-13\" y=\"-13\" width=\"26\" height=\"26\" rx=\"2\" fill=\"#4f8460\" stroke=\"#1f3d2a\" stroke-width=\"1\"/>\n    <rect x=\"-11.5\" y=\"-11.5\" width=\"23\" height=\"23\" rx=\"1.5\" fill=\"none\" stroke=\"#f2c14e\" stroke-width=\"2\" stroke-dasharray=\"3 2.5\"/>\n    <circle r=\"8.6\" fill=\"#1d2126\" stroke=\"#0e1013\" stroke-width=\"1.2\"/>\n    <circle r=\"6.6\" fill=\"#f2c14e\"/><circle r=\"1.4\" fill=\"#1d2126\"/>\n    <path d=\"M0 -1.8 L-2.9 -6.2 A6.6 6.6 0 0 1 2.9 -6.2 Z M1.6 0.9 L6.6 0.6 A6.6 6.6 0 0 1 3.7 5.6 Z M-1.6 0.9 L-3.7 5.6 A6.6 6.6 0 0 1 -6.6 0.6 Z\" fill=\"#1d2126\"/></svg>"
+    },
+    {
+     "label": "Triton: build menu",
+     "name": "tritonNuke",
+     "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-15 -15 30 30\" width=\"64\" height=\"64\"><rect x=\"-11\" y=\"-10\" width=\"26\" height=\"25\" fill=\"#000\" opacity=\"0.25\"/>\n    <rect x=\"-13\" y=\"-13\" width=\"26\" height=\"26\" rx=\"2\" fill=\"#4a5eb0\" stroke=\"#1d2857\" stroke-width=\"1\"/>\n    <rect x=\"-11.5\" y=\"-11.5\" width=\"23\" height=\"23\" rx=\"1.5\" fill=\"none\" stroke=\"#f2c14e\" stroke-width=\"2\" stroke-dasharray=\"3 2.5\"/>\n    <circle r=\"8.6\" fill=\"#1d2126\" stroke=\"#0e1013\" stroke-width=\"1.2\"/>\n    <circle r=\"6.6\" fill=\"#f2c14e\"/><circle r=\"1.4\" fill=\"#1d2126\"/>\n    <path d=\"M0 -1.8 L-2.9 -6.2 A6.6 6.6 0 0 1 2.9 -6.2 Z M1.6 0.9 L6.6 0.6 A6.6 6.6 0 0 1 3.7 5.6 Z M-1.6 0.9 L-3.7 5.6 A6.6 6.6 0 0 1 -6.6 0.6 Z\" fill=\"#1d2126\"/></svg>"
     }
    ],
    "angles": [],
@@ -2434,6 +2583,10 @@ window.CATALOG = {
     ],
     [
      "On Hephaestus",
+     "can't be built: only on the Moon"
+    ],
+    [
+     "On Triton",
      "can't be built: only on the Moon"
     ],
     [
@@ -3211,6 +3364,48 @@ window.CATALOG = {
      "label": "Ruined Hephaestus home",
      "name": "hephaestusRuinHouse",
      "file": "prototype/sprites/hephaestusRuinHouse.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton home 1",
+     "name": "tritonHouse",
+     "file": "prototype/sprites/tritonHouse.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton home 2",
+     "name": "tritonHouseB",
+     "file": "prototype/sprites/tritonHouseB.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton home 3",
+     "name": "tritonHouseC",
+     "file": "prototype/sprites/tritonHouseC.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton townhouse 1",
+     "name": "tritonHouse2",
+     "file": "prototype/sprites/tritonHouse2.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Triton townhouse 2",
+     "name": "tritonHouse2B",
+     "file": "prototype/sprites/tritonHouse2B.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Ruined Triton home",
+     "name": "tritonRuinHouse",
+     "file": "prototype/sprites/tritonRuinHouse.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }

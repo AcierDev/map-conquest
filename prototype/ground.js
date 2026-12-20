@@ -230,7 +230,7 @@ function generateWorld() {
 // world's square: w.biome (which of the sheet's ground names, or 255: nothing there), w.hgt (its height) and w.rgb (its
 // colour, lit). Ground that shines by itself also gets w.light (red, green, blue and
 // how much), drawn over its night side.
-const GROUND_MAKERS = { moon: makeMoonGround, aries: makeAriesGround, vulcan: makeVulcanGround, athena: makeAthenaGround, hermes: makeHermesGround, hephaestus: makeHephaestusGround };
+const GROUND_MAKERS = { moon: makeMoonGround, aries: makeAriesGround, vulcan: makeVulcanGround, athena: makeAthenaGround, hermes: makeHermesGround, hephaestus: makeHephaestusGround, triton: makeTritonGround };
 // All the ground out there plays like mountains (slow to spread over), but for lava, which is no ground at all. Every world draws its own random numbers, so one
 // never changes another.
 function generateAway(w) {
@@ -576,6 +576,19 @@ function makeHephaestusGround(w) {
     }
     return [kind, col, h];
   }, 1.8);
+}
+// Pinkish nitrogen ice, dimpled like a melon, with a bright cap at its south pole that dark geyser streaks blow across, like Triton
+function makeTritonGround(w) {
+  const s = SEED + w.sheet.ground.seed, c0 = w.size / 2;
+  layMoon(w, (x, y) => {
+    let col = mix([222, 196, 186], [196, 166, 156], fbm(x / 24, y / 24, s, 4)), h = fbm(x / 10, y / 10, s + 4, 3) * 0.2;
+    const dimple = Math.abs(fbm(x / 7, y / 7, s + 1, 3) - 0.5);
+    if (dimple < 0.04) { col = mix(col, [166, 138, 132], 0.6); h += 0.1 * (1 - dimple / 0.04); }      // the ridges between the dimples
+    if ((y + 0.5 - c0) / w.r < 0.35 + (fbm(x / 14, y / 14, s + 2, 2) - 0.5) * 0.3) return [0, col, h];
+    const dark = fbm(x / 3, y / 16, s + 3, 3);
+    col = mix(col, [240, 230, 224], 0.7);
+    return dark > 0.66 ? [2, mix(col, [96, 76, 74], 0.75), h * 0.5] : [1, col, h * 0.5];
+  }, 1.6);
 }
 // In a square of S x S, every patch of kind `a` (joined 4 ways) smaller than `least` tiles turns into kind `b`. Returns the size of the biggest patch
 function dropSpecks(kind, S, a, b, least) {
