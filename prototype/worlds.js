@@ -339,9 +339,11 @@ function drawAway(w, z) {
   const nk = clamp(1.15 - z * 0.25, 0.35, 1);       // up close the night side is lighter, so the ground stays readable
   lg.addColorStop(0, 'rgba(0,0,12,0)'); lg.addColorStop(0.45, `rgba(0,0,12,${0.12 * nk})`); lg.addColorStop(0.75, `rgba(0,0,12,${0.5 * nk})`); lg.addColorStop(1, `rgba(0,0,12,${0.82 * nk})`);
   ctx.fillStyle = lg; ctx.fillRect(sx - rr, sy - rr, rr * 2, rr * 2);
-  if (w.light) {                                   // molten ground shines by itself, so it lies over the night
+  if (w.light) {                                   // molten ground shines by itself, so it lies over the night (the dark half is enough)
+    const nx = -ldx * rc, ny = -ldy * rc;
+    ctx.beginPath(); ctx.moveTo(sx - ny, sy + nx); ctx.lineTo(sx - ny + nx, sy + nx + ny); ctx.lineTo(sx + ny + nx, sy - nx + ny); ctx.lineTo(sx + ny, sy - nx); ctx.clip();
     ctx.translate(sx, sy); ctx.rotate(Math.atan2(F.s, F.c) + cam.rot);
-    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6;
+    ctx.globalAlpha = 0.5;
     image(lightPic(w));
   }
   ctx.restore();

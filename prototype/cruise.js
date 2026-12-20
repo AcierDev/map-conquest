@@ -244,5 +244,6 @@ function tripNote(f, btn) {
   const goTo = go && `<div style="margin-top:7px;opacity:0.75;font-size:11px;letter-spacing:0.05em">SEND IT TO</div><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${go}</div>`;
   if (!w) return goTo;
   return box(`${say('Click', 'Tap')} the ground to pick where to land${TOUCH ? ', then Go down' : ''}`) + (TOUCH ? '' : `<div style="display:flex;margin-top:5px">${btn('down', 'Go down (Space)', true)}</div>`)
-    + (w === HOME && f.fuel < CR().brake ? box('Too little fuel to brake: it would crash on landing here', '#ffb0a0', 'rgba(255,110,90,0.16)') : '') + goTo;
+    + (w === HOME && f.fuel < CR().brake ? box('Too little fuel to brake: it would crash on landing here', '#ffb0a0', 'rgba(255,110,90,0.16)') : '')
+    + (!makesFuel(w) && f.fuel < CR().leave ? box(`Too little fuel to take off again, and none is made on ${w.the}: once down, it stays`, '#ffb0a0', 'rgba(255,110,90,0.16)') : '') + goTo;
 }

@@ -1065,8 +1065,8 @@ function drawRockets(z, x0, y0, x1, y1) {
       }
     } else if (b.rocket) drawSprite('rocket', x + 0.45, y + 0.2, z * 1.5);
     const by = sy + size * 0.5 + 3;                // under the deck
-    if (!b.rocket) {                               // waiting for the iron to build one
-      if (z >= CFG.cityZoom && owner[b.i] && !(b.launchAt != null && game.time - b.launchAt < 4)) {
+    if (!b.rocket) {                               // waiting for the iron to build one (where no fuel can be made it has none)
+      if (z >= CFG.cityZoom && owner[b.i] && makesFuel(worldOf(b.i)) && !(b.launchAt != null && game.time - b.launchAt < 4)) {
         const txt = b.paused ? 'Paused' : `Needs ${R.iron + R.ironReserve} iron`;   // (a rocket costs R.iron, and R.ironReserve stays back: the card says the same)
         ctx.font = `700 ${Math.round(clamp(z * 0.42, 9, 13))}px 'Segoe UI', Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText(txt, sx, by);

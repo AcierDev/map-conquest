@@ -491,10 +491,10 @@ function makeVulcanGround(w) {
       if (t > 0) { col = mix(col, [150, 52, 26], t); glow = t * (1 - nd * 0.7) * 0.4; }
     } else if (b === SULFUR) {
       const sv = fbm(X / 9, Y / 9, s + 15, 3);
-      col = sv > 0.5 ? mix([230, 206, 70], [242, 232, 150], (sv - 0.5) * 2) : mix([206, 150, 46], [230, 206, 70], sv * 2);
-      if (nd < 2.4) col = mix(col, [172, 192, 72], clamp((2.4 - nd) * 0.2, 0, 0.4));                        // greener near a volcano
-      col = lit(hash2(x, y, s + 11) > 0.985 ? [252, 248, 214] : col);
-    } else if (b === METAL) col = lit(hash2(x, y, s + 12) > 0.93 ? [214, 216, 226] : mix([132, 68, 44], [80, 58, 52], fine * 0.7));
+      col = sv > 0.5 ? mix([204, 178, 66], [216, 200, 122], (sv - 0.5) * 2) : mix([172, 122, 48], [204, 178, 66], sv * 2);
+      if (nd < 2.4) col = mix(col, [148, 162, 70], clamp((2.4 - nd) * 0.2, 0, 0.4));                        // greener near a volcano
+      col = lit(hash2(x, y, s + 11) > 0.985 ? [236, 228, 184] : col);
+    } else if (b === METAL) col = lit(hash2(x, y, s + 12) > 0.975 ? [196, 190, 192] : mix([132, 68, 44], [80, 58, 52], fine * 0.7));
     else if (b === ASH) col = lit(mix([124, 116, 110], [98, 92, 88], fine * 0.7));
     else if (Math.abs(fbm(X / 18, Y / 18, s + 13, 3) - 0.5) < 0.008) { col = [120, 48, 28]; glow = 0.35; }  // a crack in the glass, with a glow deep down
     else {

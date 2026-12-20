@@ -1831,6 +1831,7 @@ function updateHoverTip() {
   const b = biome[t.i];
   let info = nuked[t.i] === 2 ? 'Scorched ground' : nuked[t.i] ? 'Nuked wasteland' : t.i >= ND ? `${worldOf(t.i).name} · ${groundName(t.i)}` : BIOME_NAME[b];
   if (b === WALL) info += ' · the edge of the world';
+  if (b === LAVA) info += ' · nobody can hold it, build on it or cross it';
   if (onBridge(t.i)) info += ' · bridge';
   if (isLand(t.i)) {
     const foe = nationAt(t.i);
