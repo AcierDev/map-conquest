@@ -78,7 +78,7 @@ async function main() {
   const todo = picked.length ? all.filter(p => picked.includes(p)) : all, t0 = Date.now();
   // half the processors or so, at low priority, so the computer stays usable
   const width = Math.max(1, Math.min(7, Math.floor(os.cpus().length * 0.6))), queue = [...todo], got = {};
-  console.log(`Checking the game: ${todo.length} parts, ${width} at a time, about a minute...\n`);
+  console.log(`Checking the game: ${todo.length} parts, ${width} at a time, about a minute and a half...\n`);
   await Promise.all(Array.from({ length: width }, async () => {
     while (queue.length) { const r = await run(queue.shift()); got[r.part] = r; console.log(`  ${r.error ? 'FAILED' : 'played'}  ${r.part.padEnd(10)} ${ABOUT[r.part]} (${r.secs.toFixed(0)} s)`); }
   }));

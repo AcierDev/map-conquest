@@ -2,7 +2,7 @@
 
 Written 20 December 2026 against `main` at `a826c4f`. This file changes no game code.
 
-**Done since:** steps 1 to 11 (part 9): the Moon, Aries and Vulcan can be settled. A world is now a sheet in `prototype/world-sheets.js`; `CLAUDE.md` says how to add one. Next is step 12, one moon of Zeus.
+**Done since:** steps 1 to 13 (part 9): the Moon, Aries, Vulcan and the three moons of Zeus can be settled. A world is now a sheet in `prototype/world-sheets.js`; `CLAUDE.md` says how to add one. Next is to stop and look: does anybody use Zeus?
 
 **Decided by the owner**
 
@@ -52,7 +52,7 @@ No world except home has wood.
 
 ### The ore table
 
-Home and the Moon are **counted in the game** (map 7), except the Moon's new helium-3 amount, which is being changed in the game separately. Everything else is a *proposal*. Each cell is the number of ore tiles, then their share of the world's ground.
+Zeus's moons are the average of five maps. Home and the Moon are **counted in the game** (map 7), except the Moon's new helium-3 amount, which is being changed in the game separately. Everything else is a *proposal*. Each cell is the number of ore tiles, then their share of the world's ground.
 
 | World | Iron | Stone | Uranium | Ice | Helium-3 (deposits · tiles) |
 |---|---|---|---|---|---|
@@ -60,9 +60,9 @@ Home and the Moon are **counted in the game** (map 7), except the Moon's new hel
 | **Moon** (counted) | 528 · 1.0% | 416 · 0.8% | 539 · 1.0% | 3,814 · 7.2% | 14 · about 96 (7 · 48 counted today) |
 | **Aries** | 2,600 · 1.3% | 1,560 · 0.8% | 300 · 0.15% | 7,800 · 4% | 51 · 350 |
 | **Vulcan** | 2,470 · 1.7% | 2,230 · 1.5% | 740 · 0.5% | 0 | 39 · 270 |
-| **Hephaestus** | 0 | 740 · 1.2% | 620 · 1.0% | 0 | 16 · 110 |
-| **Athena** | 270 · 0.6% | 270 · 0.6% | 0 | 6,800 · 15% | 12 · 80 |
-| **Hermes** | 1,360 · 1.2% | 1,050 · 0.9% | 0 | 0 | 30 · 205 |
+| **Hephaestus** (counted) | 0 | 723 · 1.2% | 627 · 1.0% | 0 | 16 · 102 |
+| **Athena** (counted) | 260 · 0.6% | 266 · 0.6% | 0 | 7,148 · 16% | 12 · 78 |
+| **Hermes** (counted) | 1,378 · 1.2% | 1,084 · 1.0% | 0 | 0 | 30 · 197 |
 | **Amphitrite** | 120 · 0.5% | 170 · 0.7% | 0 | 5,100 · 20% | 7 · 50 |
 | **Triton** | 360 · 0.8% | 270 · 0.6% | 0 | 6,800 · 15% | 12 · 80 |
 
@@ -89,12 +89,12 @@ Ground shares were measured with the game's own painters (map 7, today's sizes).
 | | Metal ridges 18% | Most | Some | Some | |
 | | Sulfur flats 10% | | | Most | |
 | | Volcano 12% | Some | Some | | |
-| **Hephaestus** | Sulfur plains 98% | | All | Scattered | |
-| | Volcanic vents 2% | | | Richest, around the vents | |
-| **Athena** | Ice sheet 89% | | | | Wide patches |
-| | Cracked ridges 11% | All | All | | |
-| **Hermes** | Dark crust 85% | Most | Some | | |
-| | Bright craters 15% | Some | Most | | |
+| **Hephaestus** | Sulfur plains 83% | | All | A third, scattered | |
+| | Red sulfur round the vents 14%, vents 3% | | | Two thirds | |
+| **Athena** | Ice sheet 88 to 90% | | | | Wide patches |
+| | Cracked ridges 10 to 12% | All | All | | |
+| **Hermes** | Dark crust 83% | Most | Some | | |
+| | Bright craters 17% | Some | Most | | |
 | **Amphitrite** | Ice plates 91% | | | | Wide patches |
 | | Frozen cracks 9% | All | All | | |
 | **Triton** | Nitrogen ice 72%, polar cap 24% | Some | Some | | Most at the cap |
@@ -102,7 +102,7 @@ Ground shares were measured with the game's own painters (map 7, today's sizes).
 
 Vulcan's "Heavy-metal ridges" should become **Metal ridges**, since there is no heavy metal to find.
 
-Per world, the settings (`per`) would be: Aries iron 900, stone 1,500, uranium 6,500. Vulcan iron 900, stone 1,000, uranium 2,500. Hephaestus stone 1,000, uranium 1,000. Athena iron and stone 2,000. Hermes iron 1,000, stone 1,300. Amphitrite iron 2,500, stone 1,800. Triton iron 1,500, stone 2,000. (*Built: Vulcan needed iron 720, stone 800, uranium 2,000 to come out at the shares above. On map 7 that is 2,334 iron, 2,083 stone, 729 uranium and 250 helium-3 tiles on 146,720 of solid ground.*) Deposit sizes are as on the Moon. Helium-3 is scattered over any ground. On the Moon and Aries it avoids the poles. On the icy moons it may lie on the ice too, or there would be no room for it.
+Per world, the settings (`per`) would be: Aries iron 900, stone 1,500, uranium 6,500. Vulcan iron 900, stone 1,000, uranium 2,500. Hephaestus stone 1,000, uranium 1,000. Athena iron and stone 2,000. Hermes iron 1,000, stone 1,300. Amphitrite iron 2,500, stone 1,800. Triton iron 1,500, stone 2,000. (*Built: Vulcan needed iron 720, stone 800, uranium 2,000 to come out at the shares above. On map 7 that is 2,334 iron, 2,083 stone, 729 uranium and 250 helium-3 tiles on 146,720 of solid ground.* Zeus's moons needed Athena iron 1,550 and stone 1,450, Hermes iron 950 and stone 1,220, Hephaestus uranium 1,150 and stone 960.) Deposit sizes are as on the Moon. Helium-3 is scattered over any ground. On the Moon and Aries it avoids the poles. On the icy moons it may lie on the ice too, or there would be no room for it.
 
 **Helium-3 deposits must sit closer together than now.** On the Moon the first 4 are kept 91 tiles apart and the others 52 (`apart` 0.7 and `apart2` 0.4, as shares of its radius). In 2,000 random layouts worked out outside the game, 52 tiles left room for all 14 only 7% of the time, and sometimes for just 8. At **39 tiles** (`apart2` 0.3) all 14 fitted every time. Use 39 tiles on every world, not a share of its radius, or big worlds would spread them too far and small ones too little. The same test found room for every amount above, except on Vulcan, which I didn't test because of its lava. *Built since: all 39 fitted on each of 44 maps.*
 
@@ -135,6 +135,12 @@ Per world, the settings (`per`) would be: Aries iron 900, stone 1,500, uranium 6
 **Without uranium, the dark moons barely work.** At Zeus a solar panel makes 0.15 MW, so one rig needs 27 panels, and an ice drill (100 MW) would need 667. So the first shuttle to a dark moon should carry a nuclear plant: 2,000 iron and 100 uranium. The game should say so before you leave.
 
 **The Zeus moons fit together.** Hephaestus has the uranium to start the others, Athena the rocket fuel, Hermes the iron. Helium-3 makes them depend on each other less once they run on fusion, but iron and rocket fuel still have to travel. This needs one new feature: choosing which pad a shuttle goes to (part 4).
+
+**Tried once built.** A colony on Hermes was given nothing but what its rocket carried, and home was kept well stocked. Its orders brought a nuclear plant after 5 minutes, an extractor after 15 and a fusion plant after 25. So a dark moon starts well from home alone, and the three moons *can* feed each other but don't have to:
+
+- **Athena** earns its place: the only fuel out there. Its shuttles reach the sisters in 75 seconds, not the 5 minutes from home, and bring their goods back.
+- **Hermes** does too, if you want land and helium-3: more than twice the Moon's ground, and twice its helium-3.
+- **Hephaestus is the weak one.** Once a colony runs on fusion it hardly needs uranium, and the Moon has nearly as much (538 tiles against 627) much nearer. It matters to whoever has lost the Moon, or builds many nuclear bombs. Something only it has would change that.
 
 ## 3. Why go, and how you unlock it
 
@@ -210,7 +216,7 @@ The game keeps one long numbered list of tiles, 1,000 to a row. Each world is a 
 rows 0–999          Home
 rows 1000–1269      Athena │ the Moon │ Triton        (these rows exist today)
 strip A 1270–1777   Aries │ Vulcan                    added with Aries
-strip B 1778–2171   Hermes │ Hephaestus │ Amphitrite  added with the first moon of Zeus
+strip B 1778–2171   Hermes │ Hephaestus │ Amphitrite  added with Hermes
 ```
 
 | World | Number | Radius | First column | First row | Square |
@@ -263,7 +269,7 @@ Opening land on first landing would save phones about 37 MB until someone goes. 
 | One step of the game | 1.9 ms | 1.9 ms |
 | `recomputeNetwork`, the pause when countries join | 17.5 ms | 16.5 ms |
 
-The scratch lists are now shared or shorter, and lists that only home needs are home's size. So strip A costs less than was saved. Strip B would add about 9 MB. The figures below are the older estimate, from before that.
+The scratch lists are now shared or shorter, and lists that only home needs are home's size. So strip A costs less than was saved. Strip B, once built, added 11.5 MB (82.6 to 94.1 MB), for players who never leave home too. Their steps cost the same as before. The figures below are the older estimate, from before that.
 
 | What exists | Tile lists | Pictures | Total | Added |
 |---|---|---|---|---|
@@ -420,8 +426,8 @@ Each can ship alone. Until step 8, players should notice only two things: the bl
 | 9 ✓ | **The journey:** trip, landing, shuttles, unlock | Works by touch and keyboard |
 | 10 ✓ | **Aries pictures, and Ariopolis,** then open to everyone. *Built, with step 9's shuttle choice; the owner's phone tests are still to do* | **Phone test 2**, then open |
 | 11 ✓ | **Vulcan:** lava, strong sun. *Built; the owner's phone test is still to do* | Phone test, then open |
-| 12 | **One moon of Zeus,** with strip B. I suggest Athena: it has ice, iron and stone | Phone test, then open |
-| 13 | **Hephaestus and Hermes** (choosing a shuttle's other end came with step 9) | Phone test, then open |
+| 12 ✓ | **One moon of Zeus,** Athena. *Built; the owner's phone test is still to do* | Phone test, then open |
+| 13 ✓ | **Hephaestus and Hermes,** with strip B (choosing a shuttle's other end came with step 9). *Built; the owner's phone test is still to do* | Phone test, then open |
 | – | **Stop and look.** Poseidon's moons only if people use Zeus | |
 
 Steps 3 to 6 can swap. The old-save steps and the two resource steps are gone from the earlier version.

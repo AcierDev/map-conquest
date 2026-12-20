@@ -59,9 +59,10 @@ The computer players don't build a new item until `aiplayer.js` is told when to.
 1. In `prototype/world-sheets.js`, write a sheet: `copies: 'moon'` (or `'aries'`), the next number, and only what is different. Its square must lie on free rows of the map (the table in [docs/worlds-plan.md](docs/worlds-plan.md), part 5). Never move a world that has gone live or reuse its number: saves use both.
 2. For ground of a new kind, write a maker in `ground.js` and add it to `GROUND_MAKERS`. Without one, `make: 'moon'` lays plains and craters in the sheet's colours.
 3. A world that isn't near home needs `flight.cruise`, the seconds a rocket takes to get there, and `supplies.trip`, its shuttles'. The list of destinations, the trip, the orbit and the landing need nothing more.
-4. In `prototype/items.js`, an item costs, looks and works on the new world as on the one it copies. Write only differences, under the world's name. For pictures, recolour the Moon's with a script like `tools/world_sprites.py` (one line in its `WORLDS`); its houses also need a `HOUSE_SETS` and a `RUIN_HOUSES` entry and their far-away colours in `PIXEL`, in `pictures.js`.
-5. If it is a planet in `sky.js` today, take its old picture, `BODY` entry and lock key out there.
-6. Run the check. A new world draws its own random numbers, so your world and the Moon must come out unchanged. Then teach `ground()` in `tools/check/parts.js` about it, give it a journey with `farTrip()` in `tools/check/tour.js`, and record.
+4. In `prototype/items.js`, an item costs, looks and works on the new world as on the one it copies. Write only differences, under the world's name. For pictures, give the sheet's `look` a `dusty` (the colours of its houses and of the plates under its buildings): the game then wears the Moon's pictures recoloured, and loads them once somebody lives there. Make them with one line in `WORLDS` of `tools/world_sprites.py`, list them in `prototype/sprites/sprites.json`, and add the world's name to `DUSTY` in `catalog/notes.js`.
+5. A moon of a gas giant says `around: 'zeus'` (or `'poseidon'`: see `GIANT` in `worlds.js`) and its own `period`. Small moons can share `layMoon` in `ground.js`.
+6. If it is a planet in `sky.js` today, take its old picture, `BODY` entry and lock key out there.
+7. Run the check. A new world draws its own random numbers, so your world and the Moon must come out unchanged. (If the map got more rows, every fingerprint of the whole map changes: compare the old rows alone.) Then give it a journey in `tools/check/tour.js`, with `farTrip()` or as one of the `sisters` of a trip there is, and record.
 
 Ground that nobody can stand on (Vulcan's lava) needs only the sheet's `lava`: it counts as no one's land, can't be built on or crossed, and a rocket that comes down on it is lost. Keep a world's solid ground in one piece, as `makeVulcanGround` does, or a colony can be cut off. A world with no `ice` in its `ores` makes no rocket fuel: `makesFuel(w)` is what the messages, pads and shuttles ask. Ground that glows hands back `light` from its maker.
 
@@ -77,7 +78,7 @@ In code, ask the world, not "is it the Moon?": `worldOf(tile).power.sun`, never 
 
 ## Check your work
 
-Run `node tools/check.js` first (about a minute, offline). It plays the real game and says whether a change broke it, put screens out of step, lost something from saves or changed how the game plays. After an intended rules change, run it with `--record` and commit the new baseline. It can't see how things look: [tools/check/README.md](tools/check/README.md).
+Run `node tools/check.js` first (about a minute and a half, offline). It plays the real game and says whether a change broke it, put screens out of step, lost something from saves or changed how the game plays. After an intended rules change, run it with `--record` and commit the new baseline. It can't see how things look: [tools/check/README.md](tools/check/README.md).
 
 Serve the repo root with `python -m http.server 8000` and open `http://localhost:8000/prototype/`. Opened as a plain file, the pictures don't load.
 

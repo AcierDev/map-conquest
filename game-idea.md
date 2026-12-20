@@ -858,7 +858,7 @@ A browser prototype of the core loop is in [`prototype/`](prototype/). To play, 
   The lava has its own light layer, so it keeps glowing on Vulcan's night side. Hover it to see the biome under your cursor; **click it** to lock on (it holds still, like the Moon).
 - **The outer planets** (beyond your world), each with its own seeded surface, sunlight from the real Sun, and hover info:
   - **Aries** (press **R**): the red planet, about half your world's size, at 1.5× your distance from the Sun. Rusty dust plains, dark basalt regions, white polar ice caps, a giant shield volcano, a huge canyon rift, and cratered highlands.
-  - **Zeus** (press **Z**): a gas giant 5× your world's size, at 3.2× your distance. Cream, tan and rust cloud belts with turbulence, white ovals, and a **Great Red Storm**. Three moons:
+  - **Zeus** (press **Z**): a gas giant 5× your world's size, at 3.2× your distance. Cream, tan and rust cloud belts with turbulence, white ovals, and a **Great Red Storm**. Three moons, which you can settle since v381:
     - **Hephaestus:** sulfur-yellow volcanic moon with black vents ringed in red, some glowing (like Io)
     - **Athena:** bright ice crisscrossed with brown cracks and jumbled "chaos" terrain (like Europa)
     - **Hermes:** dark, ancient crust peppered with bright craters and a giant ringed impact basin (like Callisto)
@@ -920,7 +920,8 @@ A browser prototype of the core loop is in [`prototype/`](prototype/). To play, 
 - [ ] Decide what the ice wall and outer space are for (a late-game "space" stage?)
 - [ ] Decide what the Moon is for: a place to settle? rare resources? something launched from the disk to reach it?
 - [x] Decide what Vulcan is for: a world to settle, after Aries, with today's ores (iron, stone, uranium, helium-3) and strong sunlight, but no ice. No new metals for now.
-- [ ] Decide what the outer planets and their moons are for (a late-game space-travel layer?)
+- [x] Decide what Zeus and its moons are for: three worlds to settle after Vulcan, with today's ores. Athena makes the fuel, Hermes has the iron and the room, Hephaestus the uranium. Zeus itself is scenery.
+- [ ] Decide what Poseidon's moons are for
 - [x] Unlock system: population unlocks the tech tree; build menu on **E**
 - [x] People are per country, like resources; countries get generated names
 - [x] End goal: fly into the black hole at the centre of the galaxy
