@@ -451,7 +451,7 @@ async function version() {
   return { points: [], notes };
 }
 // (tour.js needs the things above, so it is loaded only when asked for)
-const tour = () => require('./tour.js').tour(), aries = () => require('./tour.js').aries(), vulcan = () => require('./tour.js').vulcan(), zeus = () => require('./tour.js').zeus(), poseidon = () => require('./tour.js').poseidon();
+const tour = () => require('./tour.js').tour(), aries = () => require('./tour.js').aries(), vulcan = () => require('./tour.js').vulcan(), zeus = () => require('./tour.js').zeus(), poseidon = () => require('./tour.js').poseidon(), trouble = () => require('./trouble.js').trouble();
 
 module.exports = { Room, World, Wire, peek, look, state, whole, fields, sane, checkSane, differences, scriptList, missingNames, PHONE, DRAWN, SAVES, SAVE_KEY, saveAndLoad,
-  parts: { newWorlds, long, longAgain, together, tour, aries, vulcan, zeus, poseidon, saves, again, names, arena, catalog, version } };
+  parts: { newWorlds, long, longAgain, together, tour, aries, vulcan, zeus, poseidon, trouble, saves, again, names, arena, catalog, version } };
