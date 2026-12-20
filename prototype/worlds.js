@@ -17,16 +17,20 @@ const BIOME_KEY = [null, 'grass', 'desert', 'mountain', 'ice', null, null];
 const params = new URLSearchParams(location.search);
 // autosave lives in this browser (localStorage). Opening the game without ?seed= resumes it.
 const SAVE_KEY = 'map-factory-save-v1';
-const SAVE_V = 4;                               // v2: settlements replaced houses; v3: polar ice reshaped the map; v4: people live in cities
-// A save that is there but can't be read (broken, or from an older version) is never deleted or written over on its
-// own: start() shows a recovery screen instead (showSaveRecovery), with Retry, Download save and New map.
-let unreadableSave = false, saveFailed = false;
+const SAVE_V = 5;                               // v5: every world has its own land. (home/home.js has this number too: savedSeed)
+// A save that is there but can't be read ('broken', or 'old': made by an older version) is never deleted or written over
+// on its own: start() shows a recovery screen instead (showSaveRecovery), with Download save and New map.
+let unreadableSave = null, saveFailed = false;
 const SAVED = (() => {
   let raw;
   try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return null; }   // storage blocked: no save
   if (raw === null) return null;
-  try { const v = JSON.parse(raw); if (v && v.v === SAVE_V && Number.isSafeInteger(v.seed)) return v; } catch (e) { /* recovery screen */ }
-  unreadableSave = true;
+  unreadableSave = 'broken';
+  try {
+    const v = JSON.parse(raw);
+    if (v && v.v === SAVE_V && Number.isSafeInteger(v.seed)) { unreadableSave = null; return v; }
+    if (v && v.v < SAVE_V) unreadableSave = 'old';
+  } catch (e) { /* recovery screen */ }
   return null;
 })();
 const SEED = params.has('seed') ? (parseInt(params.get('seed'), 10) || 1) : SAVED ? SAVED.seed : ((Math.random() * 1e6) | 0);
@@ -95,10 +99,10 @@ const game = {
   sendPct: 25, tool: null, netDirty: true,   // sendPct: every push sends a quarter of the free people (fixed: no send % buttons)
   nations: [],                     // AI nations
   // the build bar, keys 1-5: three fixed slots, then your 2 latest other builds (a station and a port to start). What it
-  // starts with is BUILD_BAR, in items.js. The Moon has a bar of its own: building on one world never touches the other's
-  hotbar: [...BUILD_BAR.base.fixed, ...BUILD_BAR.base.start],
-  barUsed: [0, 0, 0, 0, 0], useTick: 0,           // when each recent slot was last built from: something new takes the older one
-  moonBar: [...BUILD_BAR.moon.fixed, ...BUILD_BAR.moon.start], moonUsed: [0, 0, 0, 0, 0],   // the same, for the bar shown on the Moon
+  // starts with is BUILD_BAR, in items.js. Every world has a bar of its own: building on one never touches another's.
+  // By world: { slots, used }, `used` being when each recent slot was last built from (something new takes the older one)
+  bars: {}, useTick: 0,
+  landed: [],                      // the worlds each player has had land on: landed[player] = { moon: 1 }
   seenTech: new Set(),    // unlocked buildings you've looked at in the E menu (the rest show NEW)
   missiles: [], blasts: [], scorch: [], tracers: [], smoke: [], aiming: false,
   spaceShots: [], ssN: 0,          // missiles and nukes fired out of the world into space (see fireIntoSpace)

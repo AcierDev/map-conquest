@@ -418,21 +418,21 @@ const MOON_NAMES = ['Copernicus', 'Tycho', 'Kepler', 'Clavius', 'Plato', 'Arista
   'Eratosthenes', 'Tranquility', 'Serenity', 'Imbrium', 'Apollo', 'Hadley', 'Langrenus', 'Ptolemaeus', 'Gassendi', 'Petavius', 'Endymion'];
 const MOON_TIERS = [['Camp {}'], ['{} Base'], ['{} Station', '{} Outpost'], ['{} City', 'the {} Domes'], ['the {} Lunar Authority', 'Greater {}']];
 function moonName(c) {
-  const used = new Set(game.countries.filter(o => o !== c && o.moon).map(o => o.short));
+  const used = new Set(game.countries.filter(o => o !== c && o.world === 'moon').map(o => o.short));
   const k = Math.floor(hash2(SEED, c.id + 1, 4343) * MOON_NAMES.length);
   for (let j = 0; j < MOON_NAMES.length; j++) { const nm = MOON_NAMES[(k + j) % MOON_NAMES.length]; if (!used.has(nm)) return nm; }
   return `${MOON_NAMES[k]} ${c.id}`;
 }
 function titleFor(c) {
   const T = TITLE_TIERS[c.tier], n = Math.max(1, c.tiles), g = c.geo;
-  if (c.moon) { const o = MOON_TIERS[c.tier]; return o[Math.floor(hash2(SEED, c.id * 7 + c.tier, 5151) * o.length)].replace('{}', c.short); }
+  if (c.world === 'moon') { const o = MOON_TIERS[c.tier]; return o[Math.floor(hash2(SEED, c.id * 7 + c.tier, 5151) * o.length)].replace('{}', c.short); }
   if (c.tier === 0) return `the Colony of ${c.short}`;
   const env = g.port || g.coast / n > 0.06 ? 'coast' : g.mtn / n > 0.4 ? 'mtn' : g.desert / n > 0.4 ? 'desert' : 'land';
   const opts = T.forms ? (env === 'coast' && T.coast ? [...T.forms, ...T.coast] : T.forms) : T[env];
   return opts[Math.floor(hash2(SEED, c.id * 7 + c.tier, 5151) * opts.length)].replace('{}', c.short);
 }
 function retitle(c, quiet) {
-  if (c.moon == null && c.tiles) { c.moon = c.ly >= MOON_Y0; if (c.moon) c.short = moonName(c); }   // (decided once, saved)
+  if (!c.world && c.tiles) { c.world = c.ly >= MOON_Y0 ? 'moon' : 'base'; if (c.world === 'moon') c.short = moonName(c); }   // (decided once, saved)
   const full = c.cap ?? c.capBase;                     // housing right now, powered part included
   let tier = c.tier;
   while (tier + 1 < TITLE_TIERS.length && full >= TITLE_TIERS[tier + 1].cap) tier++;

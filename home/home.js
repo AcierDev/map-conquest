@@ -466,7 +466,9 @@ function needName() {
   nameIn.focus();
   return null;
 }
-const savedSeed = () => { try { const v = JSON.parse(store.get('map-factory-save-v1')); return v && Number.isFinite(v.seed) ? v.seed : null; } catch (e) { return null; } };
+// your saved world's map number, if this version of the game can open it (SAVE_V in prototype/worlds.js: raise both together)
+const SAVE_V = 5;
+const savedSeed = () => { try { const v = JSON.parse(store.get('map-factory-save-v1')); return v && v.v === SAVE_V && Number.isFinite(v.seed) ? v.seed : null; } catch (e) { return null; } };
 const hasSave = savedSeed() != null;
 if (!hasSave) { $('start-saved').hidden = true; $('start-new').textContent = 'Start'; }
 

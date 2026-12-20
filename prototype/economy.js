@@ -923,9 +923,9 @@ function nearestCountryTo(tx, ty) {
 // ---------- unlocks: your empire's peak population opens up new buildings ----------
 // (in a shared world every player's peak is kept in game.peaks; game.peakPop is this screen's player's)
 const peakOf = pid => (game.peaks ? game.peaks[pid] || 0 : game.peakPop);
-// landing: true = unlocked by landing on the Moon (holding land there, once), not by people. game.moonIn[pid] = 1 once a
-// player has had land on the Moon; set in the step from the countries, so every screen agrees (and old saves catch up)
-const landedMoon = pid => !!(game.moonIn && game.moonIn[pid]);
+// landing: true = unlocked by landing on the Moon (holding land there, once), not by people. game.landed[pid].moon = 1
+// once a player has had land on the Moon; set in the step from the countries, so every screen agrees
+const landedMoon = pid => !!(game.landed[pid] && game.landed[pid].moon);
 const isUnlocked = (type, pid = PID) => { const b = CFG.buildings[type]; return isCheater(pid) || (b.landing ? landedMoon(pid) && peakOf(pid) >= (b.peak || 0) : peakOf(pid) >= (b.unlock || 0)); };
 // (the menus and the tech tree ask for this screen's player, ME: they are also redrawn from inside the step, where PID is the world)
 const lockedWhy = b => b.peak ? `${b.name}: land on the Moon and grow your empire to ${fmtNum(b.peak)} people to unlock it` : b.landing ? `${b.name}: land on the Moon to unlock it` : `${b.name} unlocks when your empire reaches ${fmtNum(b.unlock)} people`;

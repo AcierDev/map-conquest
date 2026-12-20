@@ -230,20 +230,14 @@ function generateMoon() {
     biome[i] = MOUNTAIN; landmass[i] = MOON_LM; moonTiles.push(i);
   }
   moonTileList = moonTiles;
-  moonOres(MOON_ORES);
+  moonOres();
   game.landTiles += moonTiles.length;
 }
-// What lies in the Moon's ground. v1: iron mostly on the dark basalt plains and uranium anywhere. v2: uranium only on
-// the basalt plains, iron only on the highlands, so where you land decides what you mine. A world keeps the version it
-// was made with (in its save, and in what the host sends a joining player), so no old Moon colony finds its ground changed.
-// v3: seven helium-3 deposits, not three or four (the old ones stay put, the new ones come after).
-// v4: twice as many again, fourteen, added the same way.
-const MOON_ORES = 4;
+// What lies in the Moon's ground: where you land decides what you mine.
 let moonTileList = [], moonDep0 = 0;
-function moonOres(v) {
+function moonOres() {
   const S = MOON_S, R = MOON.r, r = mulberry32(SEED + 6161), M = CFG.moon, moonTiles = moonTileList;
   moonDep0 = deposits.length;
-  game.moonV = v;
   const local = i => [i % W - MOON_X0, ((i / W) | 0) - MOON_Y0];
   const plains = i => { const [x, y] = local(i); return moonBiome[y * S + x] === 0; };
   const lat = i => Math.abs(((i / W) | 0) + 0.5 - moonGridY) / R;   // 0 at the equator, 1 at a pole
@@ -264,32 +258,21 @@ function moonOres(v) {
   const north = i => ((i / W) | 0) < moonGridY;
   for (const pole of [north, i => !north(i)])     // half near each pole, thicker the nearer the pole
     scatter('ice', Math.round(IC.count / 2), i => Math.round(IC.size[0] + (IC.size[1] - IC.size[0]) * iceT(i) * (0.6 + r() * 0.4)), i => polar(i) && pole(i) && r() < iceT(i) ** IC.power, i => polar(i) && pole(i));
-  if (v >= 2) scatter('iron', Math.round(n / M.ironPer), [8, 16], i => !polar(i) && !plains(i), i => !polar(i) && !plains(i));   // highlands only
-  else scatter('iron', Math.round(n / M.ironPer), [8, 16], i => !polar(i) && (plains(i) || r() < 0.25), i => !polar(i));
+  scatter('iron', Math.round(n / M.ironPer), [8, 16], i => !polar(i) && !plains(i), i => !polar(i) && !plains(i));   // highlands only
   scatter('stone', Math.round(n / M.stonePer), [8, 16], i => !polar(i) && (!plains(i) || r() < 0.25), i => !polar(i));
-  if (v >= 2) scatter('uranium', Math.round(n / M.uraniumPer), M.uraniumSize, i => !polar(i) && plains(i), i => !polar(i) && plains(i));   // basalt plains only (it doesn't glow here)
-  else scatter('uranium', Math.round(n / M.uraniumPer), M.uraniumSize, i => !polar(i), i => !polar(i));
+  scatter('uranium', Math.round(n / M.uraniumPer), M.uraniumSize, i => !polar(i) && plains(i), i => !polar(i) && plains(i));   // basalt plains only (it doesn't glow here)
   // helium-3: only a handful, small and far apart (made last, so every map keeps its older deposits)
   const apart = (M.helium.apart * R) ** 2;
   const farOff = i => deposits.every(d => d.type !== 'helium' || (i % W - d.cx) ** 2 + (((i / W) | 0) - d.cy) ** 2 >= apart);
   scatter('helium', M.helium.count, M.helium.size, i => !polar(i) && farOff(i), i => !polar(i));
-  // v3: more of them (7 in all), then v4 (14): each laid after the ones above so those stay where they were; a little closer together
+  // then more of them (7 in all, then 14): each laid after the ones above so those stay where they were; a little closer together
   const topUp = (total, gap) => {
     const gap2 = (gap * R) ** 2, has = deposits.filter(d => d.type === 'helium').length;
     const far = i => deposits.every(d => d.type !== 'helium' || (i % W - d.cx) ** 2 + (((i / W) | 0) - d.cy) ** 2 >= gap2);
     scatter('helium', Math.max(0, total - has), M.helium.size, i => !polar(i) && far(i), i => !polar(i));
   };
-  if (v >= 3) topUp(7, M.helium.apart2);
-  if (v >= 4) topUp(M.helium.total, M.helium.apart3);
-}
-// a save or a host's world made with other Moon ores: lay those instead (the Moon's deposits are the last ones made)
-function matchMoon(v) {
-  v = v || 1;
-  if (game.moonV === v) return;
-  for (let k = moonDep0; k < deposits.length; k++) for (const t of deposits[k].tiles) depositOf[t] = -1;
-  deposits.length = moonDep0;
-  moonOres(v);
-  if (terrainCanvas.width) paintTerrain();          // (the ground was already painted with the other ores)
+  topUp(7, M.helium.apart2);
+  topUp(M.helium.total, M.helium.apart3);
 }
 const seabedCol = (x, y) => (hash2(x, y, SEED + 31) < 0.08 ? [196, 200, 188]       // salt
   : mix([92, 70, 52], [128, 104, 78], hash2(x, y, SEED + 32)));

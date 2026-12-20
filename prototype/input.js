@@ -734,9 +734,9 @@ const DRAG_LIFT = 56;                              // the ghost sits this far ab
 let barDrag = null, barHints = 0;
 // a pick from the build menu: onto the first of the bar's two recent slots (unless it's on the bar already)
 function toBar(type) {
-  const { slots, used, moon } = shownBar();
+  const { slots, used, world } = shownBar();
   let k = slots.indexOf(type);
-  if (k < 0 && !fitsBar(type, moon)) { renderBuildBar(); return; }   // (a dimmed card: no use on this world, so not on its bar)
+  if (k < 0 && !fitsBar(type, world)) { renderBuildBar(); return; }   // (a dimmed card: no use on this world, so not on its bar)
   if (k < 0) {
     slots[4] = slots[3]; used[4] = used[3];
     slots[3] = type; used[3] = ++game.useTick; k = 3;

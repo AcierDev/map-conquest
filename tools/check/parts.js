@@ -148,7 +148,7 @@ function ground() {
     return out;
   };
   return { home: world(0, 0, W, MOON_Y0, 0, moonDep0, [['sea and mountain levels', [seaLevel, mtnLevel, maxElev]], ['starting place', [spawn.x, spawn.y]]]),
-    Moon: world(MOON_X0, MOON_Y0, MOON_S, MOON_S, moonDep0, deposits.length, [['plains and highlands', moonBiome], ['craters', moonHgt], ['ore version', [game.moonV]]]) };
+    Moon: world(MOON_X0, MOON_Y0, MOON_S, MOON_S, moonDep0, deposits.length, [['plains and highlands', moonBiome], ['craters', moonHgt]]) };
 }
 const PLACE = { home: 'home', Moon: 'Moon' };
 const groundOf = w => {                                  // {'Moon helium-3 deposits': 7, 'part: Moon terrain': 123...}
@@ -292,7 +292,7 @@ function planets() {
   game.time = was;
   return out;
 }
-// the ground of a few more worlds, and the older layouts of the Moon's ores, which worlds made back then keep
+// the ground of a few more worlds
 async function newWorlds() {
   const points = [];
   for (const seed of [1, 42, 2026]) {
@@ -309,12 +309,6 @@ async function newWorlds() {
       points.push({ after: 'a fusion blast at sea', ground: after });
       points.push(...(await saveAndLoad(w)).points);      // (all of it is still there after saving and loading)
     }
-    if (seed !== 1) continue;
-    const now = w.run('MOON_ORES');
-    for (let v = now - 1; v >= 1; v--) { w.run(`matchMoon(${v})`); points.push({ after: `laying the Moon's ores as in version ${v}`, ground: groundOf(w) }); }
-    w.run(`matchMoon(${now})`);
-    const d = differences(R.points[0].ground, groundOf(w));
-    if (d.length) throw new Error(`Laying the Moon's older ores and then today's again does not give the same Moon. Before / after:\n  ` + d.slice(0, 8).join('\n  '));
   }
   return { points };
 }
@@ -351,6 +345,7 @@ async function saveAndLoad(w) {
 // The saves kept in tools/check/saves, made by older versions of the game, still load and play on. Told apart from the
 // rest (`oldSaves`), because dropping old games can be a decision, while anything else broken never is.
 async function saves() {
+  await refused();
   const points = [], oldSaves = [], files = fs.readdirSync(SAVES).filter(f => f.endsWith('.json')).sort();
   if (!files.length) throw new Error('There is no save in tools/check/saves to load. Make one: node tools/check.js --replace-saves');
   for (const f of files) {
@@ -362,6 +357,23 @@ async function saves() {
     }
   }
   return { points, oldSaves };
+}
+// Saves from before SAVE_V was last raised (saves/refused) can't be opened any more. The game must say so, offer a copy and
+// a new map, and leave the save alone; the home page must not offer to carry on with it. A broken save likewise.
+async function refused() {
+  const dir = path.join(SAVES, 'refused'), files = fs.readdirSync(dir).filter(f => f.endsWith('.json')).sort(), home = fs.readFileSync(path.join(REPO, 'home', 'home.js'), 'utf8');
+  const reads = (/const SAVE_V = (\d+);/.exec(home) || [])[1];
+  if (!files.length) throw new Error('There is no save in tools/check/saves/refused: keep one there that is too old to open');
+  for (const [f, text, says, not] of [...files.map(f => [f, fs.readFileSync(path.join(dir, f), 'utf8'), /older version/, 'save-retry']), ['a broken save', '{"v":', /Couldn't load/, null]]) {
+    const w = new World({ name: f, url: '', seed: 1, storage: { [SAVE_KEY]: text } });
+    const shown = await w.start().then(() => '', e => { if (!/loading screen never went away/.test(e.message)) throw e; return e.message; });
+    if (!says.test(shown)) throw new Error(`${f} should be refused with a message that says ${says}, but ${shown ? 'it says: ' + shown : 'the game opened a world'}`);
+    for (const id of ['save-backup', 'save-new']) if (!w.run(`!!document.getElementById('${id}')`)) throw new Error(`${f} is refused without the button ${id}`);
+    if (not && w.run(`!!document.getElementById('${not}')`)) throw new Error(`${f} is refused with a Retry button, which can't help`);
+    w.page.advance(60000, false); w.run('saveGame()'); w.hide(true);
+    if (w.page.store.get(SAVE_KEY) !== text) throw new Error(`${f} could not be opened, and the game then erased or changed it`);
+    if (+reads !== w.run('SAVE_V')) throw new Error(`The home page offers saves of version ${reads} (SAVE_V in home/home.js), but the game opens version ${w.run('SAVE_V')}`);
+  }
 }
 // what one save says that another doesn't (new fields, which an old save can't have, are fine)
 function lost(before, after) {
@@ -387,13 +399,13 @@ async function names() {
   if (bad.length) throw new Error(`These names are used, but nothing defines them (renamed or removed?):\n  ` + bad.slice(0, 12).join('\n  '));
   const unlocks = w.call(() => {
     const out = {};
-    game.cheaters = null; game.moonIn = { 0: 1 };
+    game.cheaters = null; game.landed = [{ moon: 1 }];
     for (const t in CFG.buildings) {
       const open = n => { game.peakPop = n; game.peaks = [n]; return isUnlocked(t, 0); };
       let lo = -1, hi = 2 ** 40;
       if (!open(hi)) { out[t] = 'never'; continue; }
       while (hi - lo > 1) { const m = Math.floor((lo + hi) / 2); if (open(m)) hi = m; else lo = m; }
-      game.moonIn = null; out[t] = `${hi} people${open(2 ** 40) ? '' : ' and the Moon'}`; game.moonIn = { 0: 1 };
+      game.landed = []; out[t] = `${hi} people${open(2 ** 40) ? '' : ' and the Moon'}`; game.landed = [{ moon: 1 }];
     }
     return out;
   });
