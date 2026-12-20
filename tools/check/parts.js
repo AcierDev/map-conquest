@@ -362,12 +362,12 @@ async function saves() {
   return { points, oldSaves };
 }
 // Saves from before SAVE_V was last raised (saves/refused) can't be opened any more. The game must say so, offer a copy and
-// a new map, and leave the save alone; the home page must not offer to carry on with it. A broken save likewise.
+// a new map, and leave the save alone; the home page must not offer to carry on with it. A newer or a broken save likewise.
 async function refused() {
   const dir = path.join(SAVES, 'refused'), files = fs.readdirSync(dir).filter(f => f.endsWith('.json')).sort(), home = fs.readFileSync(path.join(REPO, 'home', 'home.js'), 'utf8');
   const reads = (/const SAVE_V = (\d+);/.exec(home) || [])[1];
   if (!files.length) throw new Error('There is no save in tools/check/saves/refused: keep one there that is too old to open');
-  for (const [f, text, says, not] of [...files.map(f => [f, fs.readFileSync(path.join(dir, f), 'utf8'), /older version/, 'save-retry']), ['a broken save', '{"v":', /Couldn't load/, null]]) {
+  for (const [f, text, says, not] of [...files.map(f => [f, fs.readFileSync(path.join(dir, f), 'utf8'), /older version/, 'save-retry']), ['a save from a newer version', '{"v":99,"seed":5}', /newer version/, null], ['a broken save', '{"v":', /Couldn't load/, null]]) {
     const w = new World({ name: f, url: '', seed: 1, storage: { [SAVE_KEY]: text } });
     const shown = await w.start().then(() => '', e => { if (!/loading screen never went away/.test(e.message)) throw e; return e.message; });
     if (!says.test(shown)) throw new Error(`${f} should be refused with a message that says ${says}, but ${shown ? 'it says: ' + shown : 'the game opened a world'}`);

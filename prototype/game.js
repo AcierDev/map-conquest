@@ -490,17 +490,20 @@ function loadGame(sv) {
 }
 // The save is there but won't load: never write over it. Say so, with Download save (a copy to keep) and New map; and
 // Retry, unless an older version of the game made it (`old`), which trying again can't change.
-function showSaveRecovery(old) {
+function showSaveRecovery(why) {
   noSave = true;
   const ld = $('loading');
   if (!ld) return;
-  ld.innerHTML = old ? `<div class="save-recovery" role="alert"><h2>Your world is from an older version</h2>
+  ld.innerHTML = why === 'old' ? `<div class="save-recovery" role="alert"><h2>Your world is from an older version</h2>
     <p>The game has changed too much since this world was made to open it. It is still saved in this browser until you start a new map. You can download a copy to keep first.</p>
     <button id="save-backup">Download save</button><button id="save-new">New map</button></div>`
+    : why === 'new' ? `<div class="save-recovery" role="alert"><h2>Your world is from a newer version</h2>
+    <p>This page still has an older version of the game open. Reload it to get the new one: your world is safe in this browser.</p>
+    <button id="save-retry">Reload</button><button id="save-backup">Download save</button><button id="save-new">New map</button></div>`
     : `<div class="save-recovery" role="alert"><h2>Couldn't load your world</h2>
     <p>Your save is still in this browser. Retry, or download a copy to keep, before starting a new map.</p>
     <button id="save-retry">Retry</button><button id="save-backup">Download save</button><button id="save-new">New map</button></div>`;
-  if (!old) $('save-retry').onclick = () => location.reload();
+  if (why !== 'old') $('save-retry').onclick = () => location.reload();
   $('save-backup').onclick = () => {
     let raw = null;
     try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { /* storage blocked */ }
@@ -648,7 +651,7 @@ function init() {
 }
 
 function start() {
-  if (unreadableSave && !params.has('join')) return showSaveRecovery(unreadableSave === 'old');
+  if (unreadableSave && !params.has('join')) return showSaveRecovery(unreadableSave);
   const t0 = performance.now();
   generateWorld();
   groundPic(HOME);
@@ -676,12 +679,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=383';
+    sc.src = 'arena.js?v=384';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=383';
+    sc.src = 'bot.js?v=384';
     document.body.appendChild(sc);
   }
   window.addEventListener('beforeunload', saveGame);

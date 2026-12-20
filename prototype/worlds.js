@@ -18,7 +18,7 @@ const params = new URLSearchParams(location.search);
 // autosave lives in this browser (localStorage). Opening the game without ?seed= resumes it.
 const SAVE_KEY = 'map-factory-save-v1';
 const SAVE_V = 5;                               // v5: every world has its own land. (home/home.js has this number too: savedSeed)
-// A save that is there but can't be read ('broken', or 'old': made by an older version) is never deleted or written over
+// A save that is there but can't be read ('broken', or made by an 'old' or a 'new' version of the game: newer than this page) is never deleted or written over
 // on its own: start() shows a recovery screen instead (showSaveRecovery), with Download save and New map.
 let unreadableSave = null, saveFailed = false;
 const SAVED = (() => {
@@ -30,6 +30,7 @@ const SAVED = (() => {
     const v = JSON.parse(raw);
     if (v && v.v === SAVE_V && Number.isSafeInteger(v.seed)) { unreadableSave = null; return v; }
     if (v && v.v < SAVE_V) unreadableSave = 'old';
+    if (v && v.v > SAVE_V) unreadableSave = 'new';
   } catch (e) { /* recovery screen */ }
   return null;
 })();
