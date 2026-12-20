@@ -4,7 +4,7 @@
  * Where each world lies in the one long list of tiles (worldOf, sameWorld), the lists themselves (biome, owner,
  * building ...), `game` (everything else a save holds), and whose screen this is (ME, PID, asPlayer).
  * Every world but home as a place: where it is in the sky (placeAt), from its tiles to space and back (worldToSpace,
- * spaceToWorld), and drawing it (drawMoon). Their ground and ores are in ground.js, the other planets in sky.js.
+ * spaceToWorld), and drawing it (drawAway). Their ground and ores are in ground.js, the other planets in sky.js.
  */
 
 // ======================================================================
@@ -100,8 +100,6 @@ const awayAt = (x, y) => { const w = inb(Math.floor(x), Math.floor(y)) ? worldXY
 const worldAt = i => worldOf(i).key;
 // the world a country is on (all its land is on one)
 const countryWorld = C => (C && C.tiles > 0 ? worldOf(C.box[1] * W + C.box[0]) : HOME);
-// (the Moon's place by its old names, used where the Moon itself is meant)
-const MOON_S = MOON.size, MOON_X0 = MOON.x0, MOON_Y0 = MOON.y0;
 const rng = mulberry32(SEED);
 const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const DIRS8 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [1, 1, 1], [1, -1, 1], [-1, 1, 1], [-1, -1, 1]];
@@ -213,7 +211,6 @@ const myCountries = (pid = ME) => game.countries.filter(c => c.alive && c.player
 // numbers, so mp.js swaps both for one seeded generator whose state is kept in the shared state (game.rs).
 let simRand = Math.random, pushRand = rng;
 
-const moonGridX = MOON.gx, moonGridY = MOON.gy;   // its middle, in grid coordinates
 // A world's tiles sit in the grid below your world's, but are drawn on that world: grid point -> where that spot of it is
 // right now (the Moon turns as it goes round, so the same face always points at your world), and back.
 function frameOf(w) {
@@ -222,7 +219,6 @@ function frameOf(w) {
   if (F.t !== game.time) { const P = placeAt(w, game.time); F.t = game.time; F.x = P.x; F.y = P.y; F.c = Math.cos(P.a); F.s = Math.sin(P.a); }
   return F;
 }
-const moonFrame = () => frameOf(MOON);
 // is grid point (x, y) in world w's square (or just outside it)?
 const inGrid = (w, x, y) => y >= w.y0 - 1 && y <= w.y0 + w.size + 1 && x >= w.x0 - 1 && x <= w.x0 + w.size + 1;
 const gridWorld = (x, y) => { if (y >= HOME_END / W - 1) for (const w of AWAY) if (inGrid(w, x, y)) return w; return null; };   // whose square (or null)
@@ -231,11 +227,10 @@ function worldToSpace(w, gx, gy) {
   const F = frameOf(w), lx = gx - w.gx, ly = gy - w.gy;
   return [F.x + lx * F.c - ly * F.s, F.y + lx * F.s + ly * F.c];
 }
-const moonToWorld = (gx, gy) => worldToSpace(MOON, gx, gy);
-// your building on the Moon at grid point (gx, gy), the tap's tile or (a star dock) anywhere on its deck
-function moonBuildingAt(gx, gy) {
-  const tx = Math.floor(gx), ty = Math.floor(gy);
-  return game.buildings.find(b => onMoon(b.i) && mineOf(b) && (b.type === 'dock'
+// your building on another world at grid point (gx, gy), the tap's tile or (a star dock) anywhere on its deck
+function awayBuildingAt(gx, gy) {
+  const tx = Math.floor(gx), ty = Math.floor(gy), w = awayAt(gx, gy);
+  return w && game.buildings.find(b => worldOf(b.i) === w && mineOf(b) && (b.type === 'dock'
     ? Math.abs(b.i % W + 0.5 - gx) <= DOCK_SPAN.w && Math.abs(((b.i / W) | 0) + 0.5 - gy) <= DOCK_SPAN.h : b.i === idx(tx, ty))) || null;
 }
 function spaceToWorld(w, wx, wy) {
@@ -243,15 +238,6 @@ function spaceToWorld(w, wx, wy) {
   const F = frameOf(w), dx = wx - F.x, dy = wy - F.y;
   return [w.gx + dx * F.c + dy * F.s, w.gy - dx * F.s + dy * F.c];
 }
-const worldToMoon = (wx, wy) => spaceToWorld(MOON, wx, wy);
-function drawMoonImage(img) {
-  const z = cam.zoom, F = moonFrame(), [sx, sy] = toScreenRaw(F.x, F.y), h = MOON_S / 2 * z;
-  ctx.save();
-  ctx.translate(sx, sy); ctx.rotate(Math.atan2(F.s, F.c) + cam.rot);
-  ctx.drawImage(img, MOON_X0, MOON_Y0, MOON_S, MOON_S, -h, -h, MOON_S * z, MOON_S * z);
-  ctx.restore();
-}
-
 // the land there is to hold: your world's, the Moon's, and that of any other world someone has landed on
 const landShare = () => AWAY.reduce((n, w) => n + (Object.keys(w.needs).length && game.landed.some(l => l && l[w.key]) ? w.land : 0), game.landTiles);
 // what tile i of another world is called: 'Highlands'
@@ -262,7 +248,6 @@ function groundUnder(w, wx, wy) {
   return x < w.x0 || y < w.y0 || x >= w.x0 + w.size || y >= w.y0 + w.size ? null : w.sheet.ground.names[w.biome[(y - w.y0) * w.size + x - w.x0]] || null;
 }
 
-const moonPos = () => { const M = moonAt(game.time); return [M.x, M.y, M.a]; };
 // Where a world is at time t, how fast it's going (vx, vy), which way its ground is turned (a, with its cos and sin) and how
 // fast that turns (w). Your world stays put, with the sun going round it; the rest circle one or the other.
 const HOME_PLACE = { x: DISK.cx, y: DISK.cy, vx: 0, vy: 0, a: 0, c: 1, s: 0, w: 0 };
@@ -279,47 +264,50 @@ function placeAt(o, t) {
   if (o.sky.spin !== 'locked') { at.w = 2 * Math.PI / o.sky.spin; at.a = o.phase + t * at.w; at.c = Math.cos(at.a); at.s = Math.sin(at.a); }
   return at;
 }
-const moonAt = t => placeAt(MOON, t);
 // a spot of world w's ground in space, with w at place M (from placeAt)
 const gridToWorldAt = (w, gx, gy, M) => { const lx = gx - w.gx, ly = gy - w.gy; return [M.x + lx * M.c - ly * M.s, M.y + lx * M.s + ly * M.c]; };
 
-function drawMoon(z) {
+// ---------- drawing another world ----------
+// All of it: its glow, its ground and who holds it (as your world's: see render), its night side, its name.
+function drawAway(w, z) {
   const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
-  if (MOON.orbitR * z < 6) return;   // from far out it would just sit on top of your world
-  const [mx, my, a] = moonPos();
-  const [sx, sy] = toScreen(mx, my), rr = MOON.r * z;
+  if (w.orbitR * z < 6) return;   // from far out it would just sit on top of what it circles
+  const F = frameOf(w), [sx, sy] = toScreen(F.x, F.y), rr = w.r * z, glow = w.look.glow.join(',');
   // faint orbit line when zoomed out
   if (z < 1.6) {
-    const [cx, cy] = toScreen(DISK.cx, DISK.cy);
-    ctx.setLineDash([3, 10]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(200,215,255,0.2)';
-    ctx.beginPath(); ctx.arc(cx, cy, MOON.orbitR * z, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    const P = w.round && w.round !== HOME ? frameOf(w.round) : null, [cx, cy] = toScreen(...(P ? [P.x, P.y] : w.round ? [DISK.cx, DISK.cy] : sunPos()));
+    ctx.setLineDash([3, 10]); ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(${w.look.orbit.join(',')},0.2)`;
+    ctx.beginPath(); ctx.arc(cx, cy, w.orbitR * z, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
   }
   if (sx + rr * 1.2 < 0 || sy + rr * 1.2 < 0 || sx - rr * 1.2 > cw || sy - rr * 1.2 > ch) return;
   if (rr < 5) {
-    // so far out the moon is just a speck: draw a small glowing dot so it can still be found
+    // so far out it is just a speck: draw a small glowing dot so it can still be found
     const gd = ctx.createRadialGradient(sx, sy, 0, sx, sy, 12);
-    gd.addColorStop(0, 'rgba(225,230,240,0.5)'); gd.addColorStop(1, 'rgba(225,230,240,0)');
+    gd.addColorStop(0, `rgba(${glow},0.5)`); gd.addColorStop(1, `rgba(${glow},0)`);
     ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(sx, sy, 12, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#c9ccd4'; ctx.beginPath(); ctx.arc(sx, sy, Math.max(rr, 3.5), 0, Math.PI * 2); ctx.fill();
-    if (z > 0.006) pill(sx, sy + 22, 'The Moon', { fg: '#dfe4ee', size: 12 });
+    ctx.fillStyle = w.look.dot; ctx.beginPath(); ctx.arc(sx, sy, Math.max(rr, 3.5), 0, Math.PI * 2); ctx.fill();
+    if (z > 0.006) pill(sx, sy + 22, Cap(w.the), { fg: w.look.text, size: 12 });
     return;
   }
   // soft glow
   const gl = ctx.createRadialGradient(sx, sy, rr * 0.95, sx, sy, rr * 1.18);
-  gl.addColorStop(0, 'rgba(225,230,240,0.28)'); gl.addColorStop(1, 'rgba(225,230,240,0)');
+  gl.addColorStop(0, `rgba(${glow},0.28)`); gl.addColorStop(1, `rgba(${glow},0)`);
   ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(sx, sy, rr * 1.18, 0, Math.PI * 2); ctx.fill();
-  // body: tidally locked, so it turns as it orbits and the same face always points at the disk
   ctx.imageSmoothingEnabled = z < 1.5;
   // its ground is tiles, so its rim would be a staircase: cut it to a true circle (drawn smooth), just inside the
   // outermost tiles so no gap shows
-  const rc = (MOON.r - 0.75) * z;
-  clipMoon();
-  drawMoonImage(terrainCanvas);
-  flushLayer(fillLayer); flushLayer(borderLayer);
-  drawMoonImage(fillLayer.c);
-  if (z < PIXEL_BORDER_BELOW) drawMoonImage(borderLayer.c);
+  const rc = (w.r - 0.75) * z;
+  clipAway(w);
+  ctx.translate(sx, sy); ctx.rotate(Math.atan2(F.s, F.c) + cam.rot);   // (it turns as it goes round, and its tiles with it)
+  const h = w.size / 2 * z, image = c => ctx.drawImage(c, -h, -h, h * 2, h * 2);
+  image(groundPic(w));
+  if (w.layers) {
+    flushLayer(w.layers.fill); flushLayer(w.layers.border);
+    image(w.layers.fill.c);
+    if (z < PIXEL_BORDER_BELOW) image(w.layers.border.c);
+  }
   ctx.restore();
-  // sunlight comes from the actual sun, so the day/night shadow swings round as the moon orbits (phases)
+  // sunlight comes from the actual sun, so the day/night shadow swings round as it goes round (phases)
   const [ssx, ssy] = toScreen(...sunPos().slice(0, 2));
   let ldx = ssx - sx, ldy = ssy - sy;
   const ll = Math.hypot(ldx, ldy) || 1; ldx /= ll; ldy /= ll;
@@ -331,7 +319,13 @@ function drawMoon(z) {
   ctx.fillStyle = lg; ctx.fillRect(sx - rr, sy - rr, rr * 2, rr * 2);
   ctx.restore();
   ctx.imageSmoothingEnabled = true;
-  if (z < 2.5) pill(sx, sy + Math.max(rr, 4) + 18, 'The Moon', { fg: '#dfe4ee', size: 12 });
+  if (z < 2.5) pill(sx, sy + Math.max(rr, 4) + 18, Cap(w.the), { fg: w.look.text, size: 12 });
+}
+// Cut what's drawn next to a world's round edge (the same circle its ground is cut to), so its square tiles'
+// borders and glows don't stick out into space. Undo with ctx.restore().
+function clipAway(w) {
+  const F = frameOf(w), [sx, sy] = toScreenRaw(F.x, F.y);
+  ctx.save(); ctx.beginPath(); ctx.arc(sx, sy, Math.max(0, w.r - 0.75) * cam.zoom, 0, Math.PI * 2); ctx.clip();
 }
 
 // when the disk is only a few pixels wide, label it so you can find home
@@ -341,17 +335,4 @@ function drawDiskLabel(z) {
   const [dx, dy] = toScreen(DISK.cx, DISK.cy);
   if (DISK.R * z < 3) { ctx.fillStyle = '#6fa3d6'; ctx.beginPath(); ctx.arc(dx, dy, 3, 0, Math.PI * 2); ctx.fill(); }
   pill(dx, dy + Math.max(DISK.R * z, 4) + 28, 'Your world', { fg: '#cfe0ff', size: 12 });   // clear of the ring round it
-}
-
-// Cut what's drawn next to the Moon's round edge (the same circle its ground is cut to), so its square tiles'
-// borders and glows don't stick out into space. Undo with ctx.restore().
-function clipMoon() {
-  const F = moonFrame(), [sx, sy] = toScreenRaw(F.x, F.y);
-  ctx.save(); ctx.beginPath(); ctx.arc(sx, sy, Math.max(0, MOON.r - 0.75) * cam.zoom, 0, Math.PI * 2); ctx.clip();
-}
-
-function overMoon(wx, wy) {
-  const [mx, my] = moonPos();
-  // at least ~24 px to aim at, so the tiny dot is still easy to click from far out
-  return Math.hypot(wx - mx, wy - my) < Math.max(MOON.r, 24 / cam.zoom);
 }

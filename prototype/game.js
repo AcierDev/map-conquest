@@ -479,9 +479,8 @@ function loadGame(sv) {
   scanNationTiles();
   buildFronts();
   recomputeNetwork();
-  fillLayer.img.data.fill(0); borderLayer.img.data.fill(0);
+  clearLayers();
   for (let t = 0; t < N; t++) if (owner[t] || aiOf[t]) paintTerr(t);
-  markDirty(fillLayer, 0, 0); markDirty(fillLayer, W - 1, H - 1); markDirty(borderLayer, 0, 0); markDirty(borderLayer, W - 1, H - 1);
   // (a world whose last country has fallen still loads: you can watch it, or rejoin a shared one)
   if (sv.cam) { Object.assign(cam, sv.cam); applyFollow(); }   // (the camera lock on the Moon or a planet too)
   game.savedAt = game.time;
@@ -636,7 +635,7 @@ function start() {
   if (unreadableSave && !params.has('join')) return showSaveRecovery(unreadableSave === 'old');
   const t0 = performance.now();
   generateWorld();
-  paintTerrain();
+  groundPic(HOME);
   paintSun();
   paintVulcan();
   for (const b of Object.values(BODY)) b.paint(b);
@@ -730,7 +729,7 @@ function start() {
 }
 
 // handy for debugging/testing in the browser console
-window.__game = { RFX, shuttleAt, padWorld, launchRocket, predictPath, moonAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, moonColony: (x = moonGridX, y = moonGridY, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), moonGridX, moonGridY, MOON_X0, MOON_Y0, MOON_S, onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, moonPos, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, followMoon, lockWorld, groundUnder, WORLD, HOME, AWAY, worldOf, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing, feedLaser, toggleLaser, fusionBlast, laserState: () => ({ laserMode, laserHeld }) };
+window.__game = { RFX, shuttleAt, padWorld, launchRocket, predictPath, placeAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, moonColony: (x = MOON.gx, y = MOON.gy, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, lockWorld, groundUnder, WORLD, HOME, AWAY, worldOf, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing, feedLaser, toggleLaser, fusionBlast, laserState: () => ({ laserMode, laserHeld }) };
 init();
 
 // ?perf (remembered on this device until ?perf=0): a speed meter in the corner, to find out what makes a phone lag.
@@ -744,7 +743,7 @@ function startPerfMeter() {
   const parts = ['simTick', 'render', 'updateHud', 'updateInspect', 'updateTouchButtons', 'drawSpace', 'drawAtmosphere', 'drawWorldImage',
     'flushLayer', 'drawFar', 'paintFar', 'drawTownCentres', 'drawRoads', 'drawPipes', 'drawBridges', 'drawUraniumGlow', 'strokeRoute',
     'drawDepositsDetail', 'drawVehicles', 'drawFlights', 'drawPops', 'drawCityLevels', 'drawRingFx', 'drawRings',
-    'drawCountryLabels', 'drawMissiles', 'drawClaimFlash', 'drawSun', 'drawMoon', 'drawOuterBodies', 'drawVulcan'];
+    'drawCountryLabels', 'drawMissiles', 'drawClaimFlash', 'drawSun', 'drawAway', 'drawOuterBodies', 'drawVulcan'];
   const T = {};
   const wrap = (obj, k, label) => {
     const f = obj[k];

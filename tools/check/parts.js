@@ -292,7 +292,7 @@ function planets() {
   for (const t of [0, 1000]) {
     game.time = t;
     for (const id in BODY) if (BODY[id].parent && BODY[id].orbit) out[`${id} at ${t} s`] = genericPos(BODY[id]).map(v => v.toFixed(3)).join(' ');
-    const m = moonAt(t); out[`the Moon at ${t} s`] = [m.x, m.y].map(v => v.toFixed(3)).join(' ');
+    const m = placeAt(MOON, t); out[`the Moon at ${t} s`] = [m.x, m.y].map(v => v.toFixed(3)).join(' ');
   }
   game.time = was;
   return out;
@@ -305,7 +305,7 @@ async function newWorlds() {
     points.push(...R.points);
     if (seed === 42) {                                  // a bomb's crater in the middle of each world: what it burns, and that the other stays whole
       points.push({ after: 'finding the planets', ground: w.call(planets) });
-      w.run('falloutLand(Math.floor(moonGridX), Math.floor(moonGridY), 12)'); points.push({ after: 'a bomb on the Moon', ground: groundOf(w) });
+      w.run('falloutLand(MOON.gx, MOON.gy, 12)'); points.push({ after: 'a bomb on the Moon', ground: groundOf(w) });
       w.run('falloutLand(spawn.x, spawn.y, 12)'); points.push({ after: 'a bomb at home', ground: groundOf(w) });
       const sea = w.call(() => { for (let k = 0; k < ND; k++) { const i = (k * 7919) % ND; if (biome[i] === OCEAN && oceanDist[i] > 12) return i; } });   // (open sea)
       w.run(`fusionBlast(${sea} % W, Math.floor(${sea} / W), 'The check set off a')`);

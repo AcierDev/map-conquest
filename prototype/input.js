@@ -230,7 +230,7 @@ function boxGeom(o, z) {
     return fitted(settleSprite(o, lvl), cx, cy - 0.2 - citySpriteLift(o, lvl), citySpriteSize(o, lvl, z));
   }
   if (!far) {
-    const body = z >= CFG.detailZoom || !onMoon(o.i);   // (in the middle view a plant on Earth is drawn as its body: farSprite)
+    const body = z >= CFG.detailZoom || worldOf(o.i) === HOME;   // (in the middle view a plant on Earth is drawn as its body: farSprite)
     if (o.type === 'nuclear' && body) { const G = nukeGeom(o, z); return [...toWorld(G.bx, G.by - 26 * G.p), 51 * G.p, 34 * G.p]; }
     if (o.type === 'fusion' && body) { const G = fusionGeom(o, z); return [...toWorld(G.bx, G.by - 37 * G.p), 56 * G.p, 44 * G.p]; }
     if (o.type === 'station' && z >= CFG.detailZoom && RAS.stationHouse) { const G = stationGeom(o, z, popScale(o)); const [x, y] = toWorld(G.hx - 2 * u, G.hy - G.u * 0.2 + 5 * u); return [x, y, 23 * u, 15 * u]; }
@@ -408,7 +408,7 @@ function clickAt(btn, x, y) {
     const [wx, wy] = toWorld(x, y);
     const body = bodyUnder(wx, wy);
     if (body && cam.follow !== body.id) {
-      const pb = body.id === 'moon' ? moonBuildingAt(...worldToMoon(wx, wy)) : null;   // (your building there: its card too, not just the lock)
+      const pb = WORLD[body.id] ? awayBuildingAt(...spaceToWorld(WORLD[body.id], wx, wy)) : null;   // (your building there: its card too, not just the lock)
       followBody(body.id);
       if (pb) inspect(pb);
       return;
@@ -529,11 +529,11 @@ window.addEventListener('keydown', e => {
     if (t) act({ t: 'paste', x: t.x, y: t.y, items: blueprint ? blueprint.items : null });
   }
   if (k === 'm') toggleMapView();
-  // lock-on key: L for the Moon (press again to let go). The other worlds have no key any more (R, V, Z, P, G, U sent
-  // players flying off to far planets by accident): click one in space to follow it.
-  if (!e.repeat) for (const en of LOCKABLE) {
-    if (en.id !== 'moon' || en.key !== k || (k === 'l' && game.flying && game.flying.ship) || (k === 'v' && game.flying && game.flying.ship && laserMode)) continue;   // (flying a warship, L is its laser)
-    if (cam.follow === en.id) { stopFollow(); toast(`Let go of ${en.name}`); } else followBody(en.id);
+  // lock-on key: L for the Moon (press again to let go). The others have none (R, V, Z, P, G, U sent players flying off
+  // to far planets by accident): click one in space to follow it.
+  if (!e.repeat) for (const w of AWAY) {
+    if (w.sheet.key !== k || (k === 'l' && game.flying && game.flying.ship)) continue;   // (flying a warship, L is its laser)
+    if (cam.follow === w.key) { stopFollow(); toast(`Let go of ${w.the}`); } else followBody(w.key);
   }
   if (k === 'h') goHome();
   if (k === 'tab') { e.preventDefault(); nextCountry(e.shiftKey ? -1 : 1); }
@@ -567,7 +567,7 @@ document.addEventListener('focusin', e => { if (e.target.matches('input, textare
 // Esc: let go of whatever you're doing. keepLock (Esc on a computer): stay locked onto the Moon or planet you follow,
 // so a stray Esc never throws you off it (L, or a double-click on empty space, lets go). The phone's Cancel still lets go
 function cancelAll(keepLock) {
-  if (game.driving && game.driving.y >= MOON_Y0 && !game.tool && !menuOpen && !game.aiming) keepLock = true;   // (parking on the Moon: the view stays on it)
+  if (game.driving && awayAt(game.driving.x, game.driving.y) && !game.tool && !menuOpen && !game.aiming) keepLock = true;   // (parking on another world: the view stays on it)
   if ((game.tool || game.aiming) && !menuOpen) { setTool(null); setAiming(false); return; }
   if (game.flying && !game.tool && !menuOpen && !game.aiming) {
     parkRocket();
@@ -919,16 +919,14 @@ function weaponReach(kind) {
   const silos = silosOf(kind);
   if (!silos.length) { reachUI[kind].on = false; return { show: false, wait: false }; }
   const st = reachUI[kind], margin = st.on ? 3 : 0, now = performance.now();
-  // Everything in drawn-space (where things are on screen, before any Moon tile lookup): each silo, the ground of the
-  // body it stands on (your world's disk, or the Moon) and points of the screen. A silo counts when some point on
+  // Everything in drawn-space (where things are on screen, before any tile lookup): each silo, the ground of the
+  // world it stands on and points of the screen. A silo counts when some point on
   // screen is on its body's ground and within its range: so looking at the Moon, space or another planet shows
   // nothing unless a silo up there reaches it. Locked onto a body (the Moon, a planet, the Sun), only silos on that
   // body count, even when your world is a dot in the corner.
-  const F = moonFrame();
-  const sites = silos.filter(b => !cam.follow || (cam.follow === 'moon' && onMoon(b.i))).map(b => {
-    const x = b.i % W + 0.5, y = ((b.i / W) | 0) + 0.5, moon = y >= MOON_Y0;
-    const [wx, wy] = moon ? moonToWorld(x, y) : [x, y];
-    return { b, wx, wy, R: weaponOf(b).range + margin, gx: moon ? F.x : DISK.cx, gy: moon ? F.y : DISK.cy, gr: moon ? MOON.r : DISK.R };
+  const sites = silos.filter(b => !cam.follow || cam.follow === worldAt(b.i)).map(b => {
+    const w = worldOf(b.i), [wx, wy] = worldToSpace(w, b.i % W + 0.5, ((b.i / W) | 0) + 0.5), [gx, gy] = w === HOME ? [DISK.cx, DISK.cy] : worldToSpace(w, w.gx, w.gy);
+    return { b, wx, wy, R: weaponOf(b).range + margin, gx, gy, gr: w.r };
   });
   const pts = [];
   if (TOUCH) pts.push(toWorldRaw(...aimScreen()));
@@ -1086,7 +1084,7 @@ function clampCam() {
 }
 // M cycles: your view -> whole disk -> moon's orbit -> whole solar system -> back to your view
 let mapStage = 0;
-const orbitZoom = () => clamp(Math.min(cw, ch - 200) / (2 * (MOON.orbitR + MOON.r)) * 0.96, CFG.zoomMin, CFG.zoomMax);
+const orbitZoom = () => clamp(Math.min(cw, ch - 200) / (2 * Math.max(...AWAY.filter(w => w.round === HOME).map(w => w.orbitR + w.r))) * 0.96, CFG.zoomMin, CFG.zoomMax);
 const systemZoom = () => clamp(Math.min(cw, ch - 200) / (2 * (BODY.seedworld.orbit + BODY.seedworld.r * 2.5)) * 0.96, CFG.zoomMin, CFG.zoomMax);
 function toggleMapView() {
   if (!game.flying) camRide = null;                // zooming out to the map lets go of a station
@@ -1156,13 +1154,14 @@ function panKeys(dt) {
   if (game.driving) {                              // at the wheel: the keys drive, and the camera rides along
     const e = game.driving, k = Math.min(1, dt * 7);
     let [ex, ey] = shownPos(e);
-    if (ey >= MOON_Y0) {                           // on the Moon: its tiles move and turn with it, so follow in its frame
-      if (cam.follow === 'moon') { cam.offX += (ex - moonGridX - cam.offX) * k; cam.offY += (ey - moonGridY - cam.offY) * k; driveCam = null; return; }
-      // (let go of the lock with L: still ride along, just without turning; the glide is kept in the Moon's grid, else
-      // the camera trailed far behind a Moon that moves faster than the truck)
-      if (!driveCam || driveCam.e !== e) { const [gx, gy] = worldToMoon(cam.x, cam.y); driveCam = { e, gx, gy }; }
+    const w = awayAt(ex, ey);
+    if (w) {                                       // on another world: its tiles move and turn with it, so follow in its frame
+      if (cam.follow === w.key) { cam.offX += (ex - w.gx - cam.offX) * k; cam.offY += (ey - w.gy - cam.offY) * k; driveCam = null; return; }
+      // (let go of the lock with L: still ride along, just without turning; the glide is kept in the world's grid, else
+      // the camera trailed far behind a moon that moves faster than the truck)
+      if (!driveCam || driveCam.e !== e) { const [gx, gy] = spaceToWorld(w, cam.x, cam.y); driveCam = { e, gx, gy }; }
       driveCam.gx += (ex - driveCam.gx) * k; driveCam.gy += (ey - driveCam.gy) * k;
-      [cam.x, cam.y] = moonToWorld(driveCam.gx, driveCam.gy);
+      [cam.x, cam.y] = worldToSpace(w, driveCam.gx, driveCam.gy);
       return;
     }
     driveCam = null;
@@ -1184,18 +1183,17 @@ function panKeys(dt) {
 // tidally locked moon's planet then hangs in one spot in its sky). For the sun and the gas
 // giants the camera just rides along, so you can watch things orbit around them.
 function followBody(id, { zoom, quiet, keepView } = {}) {
-  const e = LOCK[id];
+  const e = LOCK[id], key = WORLD[id] && WORLD[id].sheet.key;
   game.driving = null;
   cam.follow = id;
   setCamRot(0);
-  cam.a0 = e.frame === 'rotating' && id !== 'moon' ? e.pos()[2] : 0;   // the body's spin angle at the moment you lock on (the Moon: square to its tiles)
+  cam.a0 = e.frame === 'rotating' && !WORLD[id] ? e.pos()[2] : 0;   // the body's spin angle at the moment you lock on (a world with tiles: square to them)
   cam.zoom = clamp(zoom || (e.zoom ? e.zoom() : Math.min(cw, ch - 200) / (e.r() * 2.4)), CFG.zoomMin, CFG.zoomMax);
   cam.offX = 0; cam.offY = 30 / cam.zoom;              // nudge it up a little, clear of the bottom panels
   if (!keepView) { savedView = null; mapStage = 0; }
   applyFollow();
-  if (!quiet) toast(TOUCH ? `Locked onto ${e.name}. Tap Cancel to let go.` : (id === 'moon' ? `Locked onto ${e.name}. Press L to let go.` : `Locked onto ${e.name}. Double-click empty space to let go.`));
+  if (!quiet) toast(TOUCH ? `Locked onto ${e.name}. Tap Cancel to let go.` : (key ? `Locked onto ${e.name}. Press ${key.toUpperCase()} to let go.` : `Locked onto ${e.name}. Double-click empty space to let go.`));
 }
-const followMoon = () => followBody('moon');
 const followVulcan = () => followBody('vulcan');
 const followSun = () => followBody('sun');
 
@@ -1213,7 +1211,7 @@ function flyToCountry(c) {
   game.active = c.id;
   game.driving = null;
   const [x0, y0, x1, y1] = c.box;
-  if (y0 >= MOON_Y0) {                             // a Moon colony: lock the view onto the Moon, over the colony
+  if (awayAt(x0, y0)) {                            // a colony on another world: lock the view onto that world, over the colony
     viewWorldAt((x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5);
     return toast(`${c.full} · ${fmtNum(c.people)} people · ${c.tiles} tiles`);
   }
@@ -1223,8 +1221,8 @@ function flyToCountry(c) {
   flyCam((x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5, z);
   toast(`${c.full} · ${fmtNum(c.people)} people · ${c.tiles} tiles`);
 }
-// (screen only) the little arrow beside your country's name: a list of all your countries, on Earth and on the Moon.
-// Pick one to make it the one the HUD shows and fly there (onto the Moon, or back down to Earth)
+// (screen only) the little arrow beside your country's name: a list of all your countries, on Earth and on other worlds.
+// Pick one to make it the one the HUD shows and fly there (onto its world, or back down to Earth)
 let countryListOpen = false;
 function toggleCountryList(force) {
   countryListOpen = force === undefined ? !countryListOpen : force;
@@ -1234,8 +1232,8 @@ function toggleCountryList(force) {
   if (!countryListOpen) return;
   const C = activeCountry(), mine = myCountries();
   box.innerHTML = '<div class="cl-head">Your countries</div>' + mine.map(c => {
-    const moon = c.box[1] >= MOON_Y0;
-    return `<button class="cl-item${c === C ? ' on' : ''}" data-id="${c.id}"><span class="cl-where" title="${moon ? 'On the Moon' : 'On Earth'}">${moon ? '🌙' : '🌍'}</span>`
+    const w = awayAt(c.box[0], c.box[1]);
+    return `<button class="cl-item${c === C ? ' on' : ''}" data-id="${c.id}"><span class="cl-where" title="${w ? 'On ' + w.the : 'On Earth'}">${(w || HOME).icon}</span>`
       + `<span class="cl-name">${esc(c.full)}</span><span class="cl-ppl">${fmtNum(c.people)} people</span></button>`;
   }).join('');
   const r = document.querySelector('#topbar .res.country').getBoundingClientRect();

@@ -405,7 +405,7 @@ function drawAtmosphere(z) {
 const RFX = { list: [], last: 0 };
 function puff(x, y, vx, vy, life, r0, r1, col, a, o = {}) {
   if (RFX.list.length > 1800) return;
-  RFX.list.push({ x, y, vx, vy, t: 0, life, r0, r1, col, a, drag: o.drag ?? 1.2, rise: o.rise || 0, hot: o.hot || 0, on: o.on || null });
+  RFX.list.push({ x, y, vx, vy, t: 0, life, r0, r1, col, a, drag: o.drag ?? 1.2, rise: o.rise || 0, hot: o.hot || 0, on: o.on || null, tint: o.tint || null });
 }
 const frnd = (a, b) => a + Math.random() * (b - a);
 // air round a rocket, 0..1 (smoke only shows where there's air to carry it)
@@ -450,7 +450,7 @@ function rocketEmit(f, z, dt) {
       for (let k = rate(170 * Math.max(thr, 0.35) * near); k > 0; k--) {
         const ang = Math.random() * Math.PI * 2, s = frnd(8, 20) * sc;
         puff(f.gx + Math.cos(ang) * 0.6 * sc, f.gy + Math.sin(ang) * 0.6 * sc, Math.cos(ang) * s, Math.sin(ang) * s, frnd(1, 2),
-          0.4 * sc, frnd(1.4, 2.4) * sc, frnd(...away.look.dust), 0.7, { on: away, drag: 2 });
+          0.4 * sc, frnd(1.4, 2.4) * sc, frnd(...away.look.dust), 0.7, { on: away, drag: 2, tint: away.look.dustTint });
       }
     }
   }
@@ -556,6 +556,7 @@ function stepRfx() {
   RFX.list = RFX.list.filter(p => p.t < 1);
   return dt;
 }
+const WHITE = [1, 1, 1];
 function drawRfx(z) {
   for (const p of RFX.list) {
     const [sx, sy] = p.on ? toScreenRaw(...worldToSpace(p.on, p.x, p.y)) : toScreenRaw(p.x, p.y);
@@ -563,9 +564,10 @@ function drawRfx(z) {
     if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
     const a = p.a * (1 - p.t) ** 1.3 * Math.min(1, p.t * 12);
     const hot = p.t < p.hot ? 1 - p.t / p.hot : 0, c = p.col;   // fresh exhaust smoke glows orange for a moment
-    const R = Math.round(c + (255 - c) * hot), G = Math.round(c + (170 - c) * hot), B = Math.round(c + (90 - c) * hot);
+    const [tr, tg, tb] = p.tint || WHITE;          // (dust has the colour of its world)
+    const R = Math.round((c + (255 - c) * hot) * tr), G = Math.round((c + (170 - c) * hot) * tg), B = Math.round((c + (90 - c) * hot) * tb);
     if (r > 5) {                                   // a shaded underside, so the clouds look round and heavy
-      ctx.fillStyle = `rgba(${c - 70},${c - 66},${c - 60},${(a * 0.5).toFixed(3)})`;
+      ctx.fillStyle = `rgba(${(c - 70) * tr},${(c - 66) * tg},${(c - 60) * tb},${(a * 0.5).toFixed(3)})`;
       ctx.beginPath(); ctx.arc(sx + r * 0.16, sy + r * 0.22, r * 0.92, 0, Math.PI * 2); ctx.fill();
     }
     ctx.fillStyle = `rgba(${R},${G},${B},${a.toFixed(3)})`;

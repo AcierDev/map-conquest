@@ -125,7 +125,7 @@
       let best = null, bd = rad + 60;
       for (const d of G.deposits) {
         const i = d.tiles[0];
-        if (G.owner[i] || G.aiOf[i] || G.onMoon(i)) continue;   // (the Moon's are out of reach on foot)
+        if (G.owner[i] || G.aiOf[i] || G.worldOf(i) !== G.HOME) continue;   // (another world's are out of reach on foot)
         const dd = Math.hypot(d.cx - C.lx, d.cy - C.ly);
         if (dd < bd) { bd = dd; best = d; }
       }
@@ -151,7 +151,7 @@
     for (const d of G.deposits) {
       if (d.type !== 'iron') continue;
       const i = d.tiles[0];
-      if (G.owner[i] || G.aiOf[i] || G.onMoon(i)) continue;
+      if (G.owner[i] || G.aiOf[i] || G.worldOf(i) !== G.HOME) continue;
       const dd = Math.hypot(d.cx - home.lx, d.cy - home.ly);
       if (dd < bd) { bd = dd; best = d; }
     }

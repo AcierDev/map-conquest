@@ -242,16 +242,16 @@ function hidePick() {
 // ======================================================================
 // territory layers
 // ======================================================================
-// Two 1-px-per-tile layers: a flat tint for every owned tile, and the border
+// Two 1-px-per-tile layers for each world (made once someone holds land there): a flat tint for every owned tile, and the border
 // pixels. Far out, both are drawn (chunky pixel border, like openfront). Close
 // up, only the tint is drawn and the border is stroked as thin lines instead.
 // Your countries are blue (new colonies too); AI nations use their own colours.
-function makeLayer() {
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
+function makeLayer(w) {
+  const c = document.createElement('canvas'), S = w.size;
+  c.width = c.height = S;
   const g = c.getContext('2d');
   // x0..y1: bounding box of pixels changed since the last upload (only that part is re-uploaded)
-  return { c, g, img: g.createImageData(W, H), dirty: true, x0: 0, y0: 0, x1: W - 1, y1: H - 1 };
+  return { c, g, img: g.createImageData(S, S), dirty: true, x0: 0, y0: 0, x1: S - 1, y1: S - 1 };
 }
 function markDirty(L, x, y) {
   if (!L.dirty) { L.dirty = true; L.x0 = L.x1 = x; L.y0 = L.y1 = y; return; }
@@ -263,7 +263,10 @@ function flushLayer(L) {
   L.g.putImageData(L.img, 0, 0, L.x0, L.y0, L.x1 - L.x0 + 1, L.y1 - L.y0 + 1);
   L.dirty = false;
 }
-const fillLayer = makeLayer(), borderLayer = makeLayer();
+const layersOf = w => w.layers || (w.layers = { fill: makeLayer(w), border: makeLayer(w) });
+function clearLayers() {                           // nobody holds anything (before painting a loaded world)
+  for (const k in WORLD) for (const L of Object.values(WORLD[k].layers || {})) { L.img.data.fill(0); markDirty(L, 0, 0); markDirty(L, L.c.width - 1, L.c.height - 1); }
+}
 const PIXEL_BORDER_BELOW = 6;   // zoom where the border switches from pixels to lines
 const COL = {
   fill: [47, 125, 225, 72], border: [28, 98, 214, 230],
@@ -304,9 +307,9 @@ function syncTruceBorders() {
 }
 function paintTerr(i, quiet = false) {             // (quiet: only the colours changed, not who owns it)
   if (!quiet) landTouch(i);                        // every change of hands repaints the tile: the land recompute only redoes these
-  const o = i * 4, f = fillLayer.img.data, b = borderLayer.img.data;
-  const x = i % W, y = (i / W) | 0;
-  markDirty(fillLayer, x, y); markDirty(borderLayer, x, y);
+  const w = worldOf(i), L = layersOf(w), f = L.fill.img.data, b = L.border.img.data;
+  const x = i % W, y = (i / W) | 0, lx = x - w.x0, ly = y - w.y0, o = (ly * w.size + lx) * 4;
+  markDirty(L.fill, lx, ly); markDirty(L.border, lx, ly);
   if (!owner[i]) {
     const a = aiOf[i];
     if (!a) { f[o + 3] = 0; b[o + 3] = 0; return; }
@@ -1635,7 +1638,7 @@ function drawFronts() {
     fronts.push({ x: r.mx, y: r.my, n: r.budget, key: 'n' + r.n, nation: game.nations[r.n] });
   }
 
-  // The glowing rim, drawn in map units (the map can be turned); Moon land in the Moon's own units, as it turns.
+  // The glowing rim, drawn in map units (the map can be turned); land on another world in its own units, as it turns.
   // Each side of a lit tile that faces land not (yet) its owner's glows; when the land beyond is taken too, that side
   // fades out as the new tile's rim fades in, so the rim slides outward instead of hopping a tile at a time.
   // Thousands of tiles can glow in a big push: the rectangles are sorted by colour and brightness, so the drawing
@@ -1643,9 +1646,10 @@ function drawFronts() {
   if (glowTiles.size) {
     const base = ctx.getTransform(), deg = 180 / Math.PI;
     const earthM = base.translate(cw / 2, ch / 2).rotate(Math.atan2(cam.sin, cam.cos) * deg).scale(cam.zoom).translate(-cam.x, -cam.y);
-    const F = moonFrame(), moonM = earthM.translate(F.x, F.y).rotate(Math.atan2(F.s, F.c) * deg).translate(-moonGridX, -moonGridY);
+    const onto = [];                                // by a world's number: its ground on screen
+    for (const w of Object.values(WORLD)) { const F = w !== HOME && frameOf(w); onto[w.num] = F ? earthM.translate(F.x, F.y).rotate(Math.atan2(F.s, F.c) * deg).translate(-w.gx, -w.gy) : earthM; }
     const PW = ctx.canvas.width, PH = ctx.canvas.height, pad = 3 * cam.zoom * Math.max(1, base.a) + 4;
-    const per = new Map();                         // front -> { f: how strong, b: rim width, hue, core, halo/cores: [rectangles per brightness, Earth then Moon] }
+    const per = new Map();                         // front -> { f: how strong, b: rim width, hue, core, halo/cores: [rectangles per brightness, 25 for each world, by its number] }
     const add = (L, k, x, y, w, h) => { const R = L[k] || (L[k] = []); R.push(x, y, w, h); };
     const bMin = 1.5 / cam.zoom;
     let sides = 0;                                 // (past a few thousand sides a frame, the rest go without their soft halo)
@@ -1653,7 +1657,7 @@ function drawFronts() {
       const age = now - g.t, cur = g.raid ? aiOf[i] : owner[i];
       if (age > FRONT_GLOW || cur !== g.own) { glowTiles.delete(i); continue; }
       if (age < 0) continue;                       // (its turn to light up hasn't come yet)
-      const x = i % W, y = (i / W) | 0, moon = onMoon(i), M = moon ? moonM : earthM;
+      const x = i % W, y = (i / W) | 0, num = worldOf(i).num, M = onto[num];
       const sx = M.a * (x + 0.5) + M.c * (y + 0.5) + M.e, sy = M.b * (x + 0.5) + M.d * (y + 0.5) + M.f;
       if (sx < -pad || sy < -pad || sx > PW + pad || sy > PH + pad) continue;
       let s = per.get(g.f);
@@ -1662,7 +1666,7 @@ function drawFronts() {
         s = { f, b: Math.max(0.2 + 0.35 * f, bMin), hue: g.raid ? (game.nations[g.f.n]?.hex || '#e05050') : '#f2c14e', core: g.raid ? '#ffe2dc' : '#fff0be', halo: [], cores: [] };
         per.set(g.f, s);
       }
-      const { f, b } = s, a0 = ease(age / GLOW_IN) * (1 - age / FRONT_GLOW), mo = moon ? 25 : 0, O = g.raid ? aiOf : owner;
+      const { f, b } = s, a0 = ease(age / GLOW_IN) * (1 - age / FRONT_GLOW), mo = num * 25, O = g.raid ? aiOf : owner;
       let open = 0;
       for (let d = 0; d < 4; d++) {
         const dx = d === 0 ? 1 : d === 1 ? -1 : 0, dy = d === 2 ? 1 : d === 3 ? -1 : 0, nx = x + dx, ny = y + dy;
@@ -1686,14 +1690,16 @@ function drawFronts() {
       // sides facing it are done fading too by now)
       if (!open && age > GLOW_COVER) glowTiles.delete(i);
     }
-    for (const moon of [false, true]) {             // your world's glow, then the Moon's, cut to its round edge
-      if (moon) clipMoon(); else ctx.save();
-      ctx.setTransform(moon ? moonM : earthM);    // (setting the transform is slow: once per world)
+    for (const w of Object.values(WORLD)) {         // your world's glow, then the others', cut to their round edges
+      const mo = w.num * 25, any = L => { for (let k = mo; k < mo + 25 && k < L.length; k++) if (L[k]) return true; return false; };
+      if (![...per.values()].some(s => any(s.halo) || any(s.cores))) continue;
+      if (w !== HOME) clipAway(w); else ctx.save();
+      ctx.setTransform(onto[w.num]);               // (setting the transform is slow: once per world)
       for (const part of ['halo', 'cores']) {      // halos first, then the bright cores on top of them
         for (const s of per.values()) {
           const L = s[part];
           ctx.fillStyle = part === 'halo' ? s.hue : s.core;
-          for (let k = moon ? 25 : 0; k < (moon ? L.length : Math.min(25, L.length)); k++) {
+          for (let k = mo; k < mo + 25 && k < L.length; k++) {
             if (!L[k]) continue;
             ctx.globalAlpha = (k % 25) / 24;
             const R = L[k];

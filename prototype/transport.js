@@ -54,7 +54,7 @@ function buildRoads() {
       for (let q = 1; q < pts.length; q++) at.push(at[q - 1] + Math.abs(pts[q][0] - pts[q - 1][0]) + Math.abs(pts[q][1] - pts[q - 1][1]));
       const x0 = Math.min(pos[k][0], pos[j][0]), x1 = Math.max(pos[k][0], pos[j][0]);   // (every bend lies in the box between the towns)
       const y0 = Math.min(pos[k][1], pos[j][1]), y1 = Math.max(pos[k][1], pos[j][1]);
-      roads.push({ pts, at, x0, x1, y0, y1, len: at[at.length - 1], mine: pos[k][2] > 0, ph: hash2(b.i % 9973, S[j].i % 9973, 81), moon: onMoon(b.i) });
+      roads.push({ pts, at, x0, x1, y0, y1, len: at[at.length - 1], mine: pos[k][2] > 0, ph: hash2(b.i % 9973, S[j].i % 9973, 81), on: worldOf(b.i) });
     }
   });
   roadsDirty = false; roadsAt = game.time;
@@ -69,15 +69,15 @@ function drawRoads(z, ranges = viewRanges()) {
   ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
   for (const pass of [0, 1]) {                    // a dark edge first, then the pale road on top
     ctx.beginPath();
-    for (const r of visible) if (!r.moon) r.pts.forEach((q, k) => { const [sx, sy] = toScreen(q[0] + 0.5, q[1] + 0.5); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+    for (const r of visible) if (r.on.look.roads) r.pts.forEach((q, k) => { const [sx, sy] = toScreen(q[0] + 0.5, q[1] + 0.5); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
     ctx.strokeStyle = pass ? 'rgba(216,200,160,0.92)' : 'rgba(50,42,30,0.55)'; ctx.lineWidth = pass ? w : w + 1.6; ctx.stroke();
   }
-  drawMoonTracks(z, visible);
+  drawTracks(z, visible);
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
   if (z < 1.8) return;
-  const dt = clamp(game.time - MOON_DUST.t, 0, 0.1); MOON_DUST.t = game.time;
+  const dt = clamp(game.time - TRUCK_DUST.t, 0, 0.1); TRUCK_DUST.t = game.time;
   const dusty = z >= 5;
-  drawMoonDust(z, dt, dusty);
+  drawDust(z, dt, dusty);
   for (const r of visible) {                        // trucks shuttling back and forth, turning at the corners
     if (r.len < 1) continue;
     const n = r.len > 22 ? 2 : 1;
@@ -88,8 +88,8 @@ function drawRoads(z, ranges = viewRanges()) {
       const [x0, y0] = r.pts[q - 1], [x1, y1] = r.pts[q], f = (d - r.at[q - 1]) / Math.max(1e-6, r.at[q] - r.at[q - 1]);
       const [sx, sy] = toScreen(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5);
       if (sx < -20 || sy < -20 || sx > cw + 20 || sy > ch + 20) continue;
-      const kind = turningSkin('truck', r.moon ? 'moon' : 'base');   // on the Moon: a crawler on tracks, kicking up dust
-      if (r.moon && dusty) kickDust(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5, Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0), dt);
+      const kind = turningSkin('truck', r.on.key);   // on the Moon: a crawler on tracks, kicking up dust
+      if (!r.on.look.roads && dusty) kickDust(r.on, lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5, Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0), dt);
       if (z >= CFG.detailZoom && ANG[kind]) {
         const a = Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0);
         drawAngled(kind, sx, sy, z * 1.15, screenAngle(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5, a));
@@ -105,8 +105,8 @@ function drawRoads(z, ranges = viewRanges()) {
     }
   }
 }
-// The Moon has no roads: a route there is two tyre tracks pressed into the dust, with a faint scuffed band between.
-// Its line pushed sideways by o tiles (square corners: both neighbours' normals added there), in Moon tiles.
+// A world without roads (the Moon; look.roads in its sheet): a route there is two tyre tracks pressed into the dust, with a faint scuffed band between.
+// Its line pushed sideways by o tiles (square corners: both neighbours' normals added there), in its own tiles.
 function roadSide(pts, o) {
   return pts.map((p, q) => {
     let nx = 0, ny = 0;
@@ -117,9 +117,9 @@ function roadSide(pts, o) {
     return [p[0] + 0.5 + nx * o, p[1] + 0.5 + ny * o];
   });
 }
-function drawMoonTracks(z, visible = roads) {
-  const moon = visible.filter(r => r.moon);
-  if (!moon.length) return;
+function drawTracks(z, visible = roads) {
+  const dirt = visible.filter(r => !r.on.look.roads);
+  if (!dirt.length) return;
   const line = (lines, col, width, dash) => {
     ctx.beginPath();
     for (const pts of lines) pts.forEach((q, k) => { const [sx, sy] = toScreen(q[0], q[1]); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
@@ -127,28 +127,28 @@ function drawMoonTracks(z, visible = roads) {
     ctx.strokeStyle = col; ctx.lineWidth = width; ctx.stroke();
     if (dash) ctx.setLineDash([]);
   };
-  const mid = moon.map(r => roadSide(r.pts, 0));
+  const mid = dirt.map(r => roadSide(r.pts, 0));
   if (z < 4) return line(mid, 'rgba(52,54,60,0.45)', Math.max(1, z * 0.3));      // far: one faint dark line
   line(mid, 'rgba(190,190,196,0.10)', z * 0.62);                                  // scuffed band
-  const ruts = moon.flatMap(r => [roadSide(r.pts, -0.17), roadSide(r.pts, 0.17)]);
+  const ruts = dirt.flatMap(r => [roadSide(r.pts, -0.17), roadSide(r.pts, 0.17)]);
   line(ruts, 'rgba(48,50,56,0.55)', Math.max(1, z * 0.075));
   if (z >= 10) line(ruts, 'rgba(30,32,36,0.5)', z * 0.07, [z * 0.06, z * 0.12]);   // tread marks
 }
-// Moon dust behind the crawlers: grains thrown up in slow, high arcs that fall back (no air to hold them), drawn
-// on this screen only, in Moon tiles so they stay on the ground as it turns. Paused game: the dust waits too.
-const MOON_DUST = { list: [], t: 0 };
-function kickDust(x, y, a, dt) {
+// Dust behind the crawlers: grains thrown up in slow, high arcs that fall back (no air to hold them), drawn
+// on this screen only, in their world's tiles so they stay on the ground as it turns. Paused game: the dust waits too.
+const TRUCK_DUST = { list: [], t: 0 };
+function kickDust(on, x, y, a, dt) {
   let n = 30 * dt;
-  while (n > 0 && MOON_DUST.list.length < 1500) {
+  while (n > 0 && TRUCK_DUST.list.length < 1500) {
     if (n < 1 && Math.random() > n) break;
     n--;
     const back = a + Math.PI + (Math.random() - 0.5) * 1.1, sp = 0.4 + Math.random() * 0.9, side = (Math.random() - 0.5) * 0.5;
-    MOON_DUST.list.push({ x: x - Math.cos(a) * 0.35 - Math.sin(a) * side, y: y - Math.sin(a) * 0.35 + Math.cos(a) * side,
+    TRUCK_DUST.list.push({ tint: on.look.dustTint, x: x - Math.cos(a) * 0.35 - Math.sin(a) * side, y: y - Math.sin(a) * 0.35 + Math.cos(a) * side,
       vx: Math.cos(back) * sp, vy: Math.sin(back) * sp, h: 0.05, vh: 0.9 + Math.random() * 1.3, down: -1, s: Math.random() });
   }
 }
-function drawMoonDust(z, dt, show) {
-  const L = MOON_DUST.list;
+function drawDust(z, dt, show) {
+  const L = TRUCK_DUST.list;
   if (!L.length) return;
   let keep = 0;
   for (const p of L) {
@@ -162,8 +162,8 @@ function drawMoonDust(z, dt, show) {
   for (const p of L) {
     const [sx, sy] = toScreen(p.x, p.y);
     if (sx < -10 || sy < -10 || sx > cw + 10 || sy > ch + 10) continue;
-    const c = 200 + p.s * 30 | 0, s = p.s > 0.7 ? g * 1.6 : g;
-    ctx.fillStyle = `rgba(${c},${c - 2},${c - 8},${0.75 * (p.down < 0 ? 1 : 1 - p.down / 0.6)})`;
+    const c = 200 + p.s * 30 | 0, s = p.s > 0.7 ? g * 1.6 : g, [tr, tg, tb] = p.tint;
+    ctx.fillStyle = `rgba(${c * tr},${(c - 2) * tg},${(c - 8) * tb},${0.75 * (p.down < 0 ? 1 : 1 - p.down / 0.6)})`;
     ctx.fillRect(sx - s / 2, sy - p.h * z * 0.85 - s / 2, s, s);
   }
 }
@@ -270,7 +270,7 @@ function drawPipes(z, ranges = viewRanges()) {
   const visible = [], pad = 2 + 10 / z;
   for (const v of ranges) for (const e of pipes) {
     const a = e.pts[0], b = e.pts[e.pts.length - 1];
-    if ((a[1] >= MOON_Y0) !== v.moon) continue;
+    if (worldXY(a[0], a[1]) !== v.w) continue;
     if (Math.max(a[0], b[0]) < v.x0 - pad || Math.min(a[0], b[0]) > v.x1 + pad || Math.max(a[1], b[1]) < v.y0 - pad || Math.min(a[1], b[1]) > v.y1 + pad) continue;
     visible.push(e);
   }
@@ -623,12 +623,12 @@ function launchExpedition(tx, ty) {
   game.expeditions.push({ id: ++expeditionId, player: src.player, x: tile % W + 0.5, y: ((tile / W) | 0) + 0.5, tx: tx + 0.5, ty: ty + 0.5, n, kit: packKit(src), from: src.id, auto: true });
 }
 function takeWheel(e) {
-  // (a truck on the Moon: the view locks onto the Moon, over the truck, so it rides along as the Moon orbits; an Earth
-  // vehicle lets go of any lock as before)
-  const moon = e && e.y >= MOON_Y0;
-  if (!moon || cam.follow !== 'moon') stopFollow();
+  // (a truck on another world: the view locks onto that world, over the truck, so it rides along as it orbits; a
+  // vehicle at home lets go of any lock as before)
+  const away = e && awayAt(e.x, e.y), there = !!away && cam.follow === away.key;
+  if (!there) stopFollow();
   cam.anim = null;
-  if (moon && cam.follow !== 'moon') viewWorldAt(e.x, e.y);   // (this lets go of game.driving, so it's set again below)
+  if (away && !there) viewWorldAt(e.x, e.y);   // (this lets go of game.driving, so it's set again below)
   if (e) game.flying = null;
   game.driving = e;
   // phones: the card closes so the steering buttons (with their own Settle and Park) show at once; computers open its card
@@ -847,7 +847,6 @@ function drawRail(path, z, ranges) {
   }
   if (inView(r, ranges, Math.max(2, 2 / z))) strokeRoute(r.bends, 'rail', z);
 }
-const MOON_SLEEPER = '#77736c';                   // no wood on the Moon: sleepers of grey regolith concrete
 function strokeRoute(path, kind, z, ghost = false) {
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (ghost) {
@@ -858,7 +857,7 @@ function strokeRoute(path, kind, z, ghost = false) {
       tracePath(path);   // sleepers
       ctx.lineCap = 'butt';
       ctx.setLineDash([Math.max(1.5, z * 0.13), Math.max(3, z * 0.3)]);
-      ctx.lineWidth = Math.max(4, z * 0.6); ctx.strokeStyle = path.length && onMoon(path[0]) ? MOON_SLEEPER : '#6b4f3a'; ctx.stroke();
+      ctx.lineWidth = Math.max(4, z * 0.6); ctx.strokeStyle = (path.length ? worldOf(path[0]) : HOME).look.sleepers; ctx.stroke();
       ctx.setLineDash([]);
       tracePath(path);   // rail
       ctx.lineWidth = Math.max(1.5, z * 0.16); ctx.strokeStyle = '#59616a'; ctx.stroke();
@@ -902,9 +901,9 @@ function drawBridge(s, b, z, ghost = null) {
 function drawBridges(z) { for (const br of game.bridges) drawBridge(br.s, br.b, z); }
 
 // ---------- supply shuttles: rockets flying themselves between two linked pads ----------
-// The route is a curve out over the worlds from one pad to the other (a pad on the Moon is where the Moon is now);
+// The route is a curve out over the worlds from one pad to the other (a pad on another world is where that world is now);
 // the shuttle burns hard leaving, coasts, then turns round and burns to land.
-const padWorld = i => { const [x, y] = tileCenter(i); return onMoon(i) ? moonToWorld(x, y) : [x, y]; };
+const padWorld = i => { const [x, y] = tileCenter(i); return worldToSpace(worldOf(i), x, y); };
 function shuttleAt(L) {
   const t = clamp(L.t + linkSpeed(L) * L.dir * lead, 0, 1), p = L.dir > 0 ? t : 1 - t;   // how far along from where it left
   const [ax, ay] = padWorld(L.dir > 0 ? L.a : L.b), [bx, by] = padWorld(L.dir > 0 ? L.b : L.a);
@@ -925,7 +924,7 @@ function drawShuttle(L, z) {
   }
   ctx.setLineDash([4, 7]); ctx.strokeStyle = 'rgba(200,230,255,0.22)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
   if (sx < -size * 3 || sy < -size * 3 || sx > cw + size * 3 || sy > ch + size * 3) return;
-  const leaving = q.p < 0.18, landing = q.p > 0.82, homeAir = !onMoon(q.from);
+  const leaving = q.p < 0.18, landing = q.p > 0.82, homeAir = worldOf(q.from) === HOME;
   if (leaving && homeAir && q.p < 0.08 && RFX.dt && !shuttleGrounded(L)) {   // lifting off at home: smoke out of the pad
     const sc = size / (4 * z), [gx, gy] = tileCenter(q.from);
     for (let k = 0; k < 2; k++) if (Math.random() < RFX.dt * 30) {
@@ -1081,7 +1080,7 @@ function drawVehicle(e, z) {
     if (e.kind === 'boat') drawWake(sx - hdx * size * 0.25, sy - hdy * size * 0.15 + size * 0.15, hdx, hdy, size * 0.9, clamp(sp / top, 0, 1), e.id);
     else {
       const t = idx(Math.floor(ex), Math.floor(ey)), land = biome[t] === OCEAN ? 'grass' : landKey(t);
-      drawDust(sx - hdx * size * 0.3, sy - hdy * size * 0.2 + size * 0.15, hdx, hdy, size, clamp(sp / top, 0, 1), DUST[land] || DUST.grass);
+      drawDust(sx - hdx * size * 0.3, sy - hdy * size * 0.2 + size * 0.15, hdx, hdy, size, clamp(sp / top, 0, 1), TRUCK_DUST[land] || TRUCK_DUST.grass);
     }
     drawAngled(turningSkin(e.kind, worldAt(idx(Math.floor(ex), Math.floor(ey)))), sx, sy, size, sa);   // (on the Moon a crawler)
   } else {

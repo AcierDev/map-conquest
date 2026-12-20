@@ -198,8 +198,8 @@ async function tour() {
     w.act({ t: 'steer', v: 'f', id: n, k: IN.left }); await R.on(1); w.act({ t: 'steer', v: 'f', id: n, k: 0 }); await R.on(0.5);
     return n;
   };
-  const overMoon = (n, dx, dy) => { for (const s of R.all) s.call((n, dx, dy) => { const f = game.flights.find(f => f.n === n); Object.assign(f, { over: MOON.num, h: 8, vh: 0, gx: moonGridX + dx, gy: moonGridY + dy, gvx: 0.2, gvy: 0, engine: false, left: true }); }, n, dx, dy); };
-  const helium = H.call(() => { const d = deposits.filter(d => d.type === 'helium' && d.tiles.length).map(d => [Math.round(d.cx - moonGridX), Math.round(d.cy - moonGridY)]); return d.sort((a, b) => Math.hypot(...a) - Math.hypot(...b)); });
+  const overMoon = (n, dx, dy) => { for (const s of R.all) s.call((n, dx, dy) => { const f = game.flights.find(f => f.n === n); Object.assign(f, { over: MOON.num, h: 8, vh: 0, gx: MOON.gx + dx, gy: MOON.gy + dy, gvx: 0.2, gvy: 0, engine: false, left: true }); }, n, dx, dy); };
+  const helium = H.call(() => { const d = deposits.filter(d => d.type === 'helium' && d.tiles.length).map(d => [Math.round(d.cx - MOON.gx), Math.round(d.cy - MOON.gy)]); return d.sort((a, b) => Math.hypot(...a) - Math.hypot(...b)); });
   for (const [w, pad, [dx, dy]] of [[H, H1.pad, helium[0]], [G, G1.pad, helium[helium.length - 1]]]) {
     const n = await fly(w, pad);
     overMoon(n, dx + 3, dy); await R.on(0.5);
@@ -243,7 +243,7 @@ async function tour() {
   H.act({ t: 'laser', id: ship, on: true, x: prey[0] + 20, y: prey[1] }); await R.on(2);
   await order(H, 'laser off', { t: 'laser', id: ship, on: false }, n => !game.flights.find(f => f.n === n).las.on, [ship]);
   // over the Moon again and into its dock
-  const [dx, dy] = H.call(i => [i % W + 0.5 - moonGridX, ((i / W) | 0) + 0.5 - moonGridY], dock);
+  const [dx, dy] = H.call(i => [i % W + 0.5 - MOON.gx, ((i / W) | 0) + 0.5 - MOON.gy], dock);
   overMoon(ship, dx + 4, dy); await R.on(0.2);
   await order(H, 'dock the warship', { t: 'shipdock', id: ship }, (i, n) => !!buildingAt(i).ship && !game.flights.some(f => f.n === n && !f.done), [dock, ship]);
   for (const s of R.all) s.call(i => { buildingAt(i).ship.fuel = CFG.warship.tank; }, dock);
@@ -283,7 +283,7 @@ async function tour() {
   const range = H.run('CFG.weapons.missile.range');
   each(() => { CFG.weapons.missile.range = 3000; });
   // shots into space, set on course just short of what they are to hit
-  for (const [what, aim] of [['the Moon', 'moonAt(game.time)'], ['the Sun', '(([x, y]) => ({ x, y }))(sunPos())'], ['a warship', `game.flights.find(f => f.n === ${second})`]]) {
+  for (const [what, aim] of [['the Moon', 'placeAt(MOON, game.time)'], ['the Sun', '(([x, y]) => ({ x, y }))(sunPos())'], ['a warship', `game.flights.find(f => f.n === ${second})`]]) {
     if (what === 'a warship') each((n, m) => { const g = game.flights.find(f => f.n === m); g.hp = 1; g.player = 1; }, gun, second);
     each(() => { for (const b of game.buildings) if (b.type === 'silo') b.ready = 0; });
     await order(H, 'fire at ' + what, { t: 'fire', sp: 1, w: 'missile', ...H.call(() => ({ x: DISK.cx + DISK.R * 1.4, y: DISK.cy })) }, () => game.spaceShots.length > 0, [], 0.1);

@@ -42,6 +42,16 @@
  *   topCity   the name of its great city, the last level. Left out (it isn't copied): its cities stop one level below
  *   flight    how a rocket flies over its ground (home's air and its space are in CFG.rocket.flight)
  *   look      its colours and which pictures it uses. Nothing here changes the game, only what you see
+ *             card     what is behind the pictures on its build bar
+ *             text, dot, glow, orbit   from far off: its name, the dot it is, the glow round it, its circle
+ *             houses   whose houses stand round its cities ('home' or 'moon': HOUSE_SETS in pictures.js)
+ *             roads    false: trucks leave tracks in the dust instead
+ *             sleepers what lies under its rails
+ *             dust     how light the dust is that rockets and trucks throw up, from and to. dustTint: its colour, as how much
+ *                      red, green and blue (1 is all of it: grey)
+ *             uraniumGlows   its uranium glows green, as at home
+ *             topCity  how its great city is drawn: `tiles` wide, set `lift` tiles up, `lights` the picture its lit windows fit
+ *   key       the key that locks the view onto it, if it has one
  */
 
 // the one big map every world has its square on: how many tiles wide, and how many rows
@@ -60,14 +70,14 @@ const WORLDS = {
     supplies: { trip: 75, never: [] },
     cities: {},
     flight: { g: 1.5 },                                  // how hard it pulls a rocket down
-    look: { houses: 'home', roads: true, sleepers: '#6b4f3a', vehicles: 'road', uraniumGlows: true },
+    look: { houses: 'home', roads: true, sleepers: '#6b4f3a', dustTint: [1, 1, 1], uraniumGlows: true },
   },
 
   // ---------- the Moon ----------
   // Where you land decides what you mine: uranium on the dark basalt plains, iron and most stone on the highlands, and
   // ice near the poles, in craters the sun never reaches.
   moon: {
-    num: 2, name: 'Moon', the: 'the Moon', icon: '🌙',
+    num: 2, name: 'Moon', the: 'the Moon', icon: '🌙', key: 'l',
     copies: 'base',
     grid: { x: 367, y: 1004, size: 266 },
     // a tenth of the real distance (the real Moon is about 60 Earth radii away), so the pair fit one view. About 16 minutes round
@@ -112,6 +122,7 @@ const WORLDS = {
       card: '#8f8b84',                                   // behind the pictures on its build bar: grey regolith
       text: '#dfe4ee', dot: '#c9ccd4', glow: [225, 230, 240], orbit: [200, 215, 255],
       houses: 'moon', roads: false, sleepers: '#77736c', dust: [150, 180], uraniumGlows: false,   // (no wood: sleepers of grey regolith concrete)
+      topCity: { tiles: 8.5, lift: 2.4, lights: 'moonSettle5' },
     },
   },
 };

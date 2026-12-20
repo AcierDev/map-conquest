@@ -2,7 +2,7 @@
 /*
  * The sky: stars, the Sun, and the planets and moons that nobody can land on yet.
  * Vulcan, Aries, Zeus, Poseidon, their moons and the planet made from the map's seed: where they are, how they are
- * painted, and locking the camera onto one (LOCKABLE). The Moon is in worlds.js.
+ * painted, and locking the camera onto one (LOCKABLE). The worlds you can stand on are in worlds.js.
  */
 
 // ---------- outer space ----------
@@ -941,9 +941,9 @@ function drawOuterBodies(z) { for (const id of DRAW_ORDER) drawBodyGeneric(BODY[
 // everything you can lock onto, in hit-test order (small moons first, the sun last)
 // ======================================================================
 const LOCKABLE = [
-  { id: 'moon', name: 'the Moon', short: 'Moon', key: 'l', frame: 'rotating', r: () => MOON.r, pos: moonPos,
-    visible: z => MOON.orbitR * z >= 12,
-    info: (wx, wy) => { const mb = groundUnder(MOON, wx, wy); return `The Moon${mb ? ' · ' + mb : ''} · orbits your world every ${Math.round(MOON.period / 60)} min`; } },
+  ...AWAY.map(w => ({ id: w.key, name: w.the, short: w.name, frame: 'rotating', r: () => w.r, pos: () => { const P = placeAt(w, game.time); return [P.x, P.y, P.a]; },
+    visible: z => w.orbitR * z >= 12,
+    info: (wx, wy) => { const g = groundUnder(w, wx, wy); return `${Cap(w.the)}${g ? ' · ' + g : ''} · orbits ${w.round ? w.round.the : 'the Sun'} every ${Math.round(w.period / 60)} min`; } })),
   ...['hephaestus', 'athena', 'hermes', 'amphitrite', 'triton', ...GEN_MOON_IDS, 'aries', 'zeus', 'poseidon', 'seedworld'].map(id => {
     const b = BODY[id];
     return { id, name: b.name, short: b.name, key: b.key, frame: b.frame, r: () => b.r, pos: () => genericPos(b), zoom: b.followZoom,

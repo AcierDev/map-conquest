@@ -216,7 +216,7 @@ function botThink(B) {
       if (unlocked('solar') && mw.need > mw.max * 0.6 && built(C, 'solar').length < 2 + Math.floor(C.tiles / 1500) && afford(C, CFG.buildings.solar.cost.base, 40)) {
         const s = botSpot(C, pid, 'solar', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'solar' });
       }
-      if (step && !step.lock && (unlocked('burner') || onMoon(big.i)) && (poweredShare(C) >= 0.95 || !C.pw.capPow) && mw.max - mw.need >= stepMW * 0.5 && afford(C, step.cost, 20))
+      if (step && !step.lock && (unlocked('burner') || worldOf(big.i) !== HOME) && (poweredShare(C) >= 0.95 || !C.pw.capPow) && mw.max - mw.need >= stepMW * 0.5 && afford(C, step.cost, 20))
         cmd({ t: 'upgrade', i: big.i });
       if (unlocked('rig') && mw.max - mw.need >= 4 && afford(C, CFG.buildings.rig.cost.base, 30)) {
         const camps = built(C, 'camp');
@@ -240,7 +240,7 @@ function botThink(B) {
     const canSettle = afford(C, CFG.buildings.settlement.cost.base) && freePeople(C) >= CFG.buildings.settlement.people + 10;
     let s = canSettle ? botSettleSite(C, pid, BOT.look[S], false) : -1;
     if (s < 0 && need) {
-      const v = built(C, 'settlement').find(b => cityLevel(b) === 1 && !onMoon(b.i)), up = v && upgradeStep(1, v.i);
+      const v = built(C, 'settlement').find(b => cityLevel(b) === 1 && worldOf(b.i) === HOME), up = v && upgradeStep(1, v.i);
       if (up && afford(C, up.cost)) { cmd({ t: 'upgrade', i: v.i }); s = -2; }
       else if (canSettle) s = botSettleSite(C, pid, Math.max(30, BOT.look[S] * 2), true);
     }
@@ -299,7 +299,7 @@ function botPushTarget(C, B, small) {
   for (const d of deposits) {
     if (d.type === 'ice' || d.type === 'helium' || !d.tiles.length) continue;
     const i = d.tiles[0];
-    if (owner[i] || aiOf[i] || onMoon(i)) continue;
+    if (owner[i] || aiOf[i] || worldOf(i) !== HOME) continue;
     const dd = Math.hypot(d.cx - C.lx, d.cy - C.ly);
     if (dd > rad + BOT.reach) continue;
     if (!landPath(C, d.cx, d.cy)) continue;
@@ -585,7 +585,7 @@ function botVoyage(B, mine) {
   for (const d of deposits) {
     if (d.type !== 'iron' || !d.tiles.length) continue;
     const i = d.tiles[0];
-    if (owner[i] || aiOf[i] || onMoon(i)) continue;
+    if (owner[i] || aiOf[i] || worldOf(i) !== HOME) continue;
     const dd = Math.hypot(d.cx - C.lx, d.cy - C.ly);
     if (dd < bd && dd < 160) { bd = dd; best = d; }
   }

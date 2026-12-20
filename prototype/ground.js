@@ -371,15 +371,15 @@ function makeMoonGround(w) {
 const seabedCol = (x, y) => (hash2(x, y, SEED + 31) < 0.08 ? [196, 200, 188]       // salt
   : mix([92, 70, 52], [128, 104, 78], hash2(x, y, SEED + 32)));
 function boilSea(cx, cy, R, quiet, k) {
-  const reach = blastReach(R, k), x0 = Math.max(0, cx - reach), y0 = Math.max(0, cy - reach), x1 = Math.min(W - 1, cx + reach), y1 = Math.min(H - 1, cy + reach);
+  const reach = blastReach(R, k), x0 = Math.max(0, cx - reach), y0 = Math.max(0, cy - reach), x1 = Math.min(W - 1, cx + reach), y1 = Math.min(DISK_H - 1, cy + reach);   // (the only seas are your world's)
   let n = 0;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = idx(x, y);
     if (biome[i] !== OCEAN || !inBlast(cx, cy, R, x - cx, y - cy, k)) continue;
     boiled[i] = 1; n++;
   }
-  if (!n || !terrainCanvas.width || x1 < x0 || y1 < y0) return n;
-  const g = terrainCanvas.getContext('2d'), w = x1 - x0 + 1, img = g.getImageData(x0, y0, w, y1 - y0 + 1), d = img.data;
+  if (!n || !HOME.pic || x1 < x0 || y1 < y0) return n;
+  const g = HOME.pic.getContext('2d'), w = x1 - x0 + 1, img = g.getImageData(x0, y0, w, y1 - y0 + 1), d = img.data;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     if (!boiled[idx(x, y)]) continue;
     const c = seabedCol(x, y), j = (hash2(x, y, SEED + 33) - 0.5) * 12, o = ((y - y0) * w + (x - x0)) * 4;
@@ -520,18 +520,19 @@ function rebuildFrontiers() {
 // no green, the flecks are black soot instead)
 const wasteCol = (x, y, n) => (hash2(x, y, SEED + 21) < 0.06 ? (n === 2 ? [30, 27, 25] : [118, 142, 64])
   : mix([50, 46, 42], [86, 76, 64], hash2(x, y, SEED + 22)));
-// repaint the nuked tiles around (cx, cy) on the terrain image (paintTerrain does the same for the whole map)
+// repaint the nuked tiles around (cx, cy) on the terrain image (paintTerrain does the same for the whole world)
 function paintCrater(cx, cy, R, k) {
-  const r = blastReach(R, k), x0 = Math.max(0, cx - r), y0 = Math.max(0, cy - r), x1 = Math.min(W - 1, cx + r), y1 = Math.min(H - 1, cy + r);
-  if (!terrainCanvas.width || x1 < x0 || y1 < y0) return;   // (not painted yet: paintTerrain will draw them)
-  const g = terrainCanvas.getContext('2d'), w = x1 - x0 + 1, img = g.getImageData(x0, y0, w, y1 - y0 + 1), d = img.data;
+  const on = worldXY(cx, cy), r = blastReach(R, k);
+  const x0 = Math.max(on.x0, cx - r), y0 = Math.max(on.y0, cy - r), x1 = Math.min(on.x0 + on.size - 1, cx + r), y1 = Math.min(on.y0 + on.size - 1, cy + r);
+  if (!on.pic || x1 < x0 || y1 < y0) return;       // (not painted yet: paintTerrain will draw them)
+  const g = on.pic.getContext('2d'), w = x1 - x0 + 1, img = g.getImageData(x0 - on.x0, y0 - on.y0, w, y1 - y0 + 1), d = img.data;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const n = nuked[idx(x, y)];
     if (!n) continue;
     const c = wasteCol(x, y, n), j = (hash2(x, y, SEED + 9) - 0.5) * 10, o = ((y - y0) * w + (x - x0)) * 4;
     d[o] = c[0] + j; d[o + 1] = c[1] + j; d[o + 2] = c[2] + j; d[o + 3] = 255;
   }
-  g.putImageData(img, x0, y0);
+  g.putImageData(img, x0 - on.x0, y0 - on.y0);
 }
 // put back every crater in game.nuked: after loading a save, or joining a shared world (whose snapshot carries
 // game.nuked and the tile owners, but not this screen's own terrain and deposit list)
@@ -545,21 +546,23 @@ function scarCraters() {
 // ======================================================================
 // terrain image
 // ======================================================================
-const terrainCanvas = document.createElement('canvas');
-function paintTerrain() {
-  terrainCanvas.width = W; terrainCanvas.height = H;
-  const g = terrainCanvas.getContext('2d');
-  const img = g.createImageData(W, H), d = img.data;
+// Each world's ground is a picture of its own square, a pixel per tile, made when it is first drawn.
+function groundPic(w) { return w.pic || (w.pic = paintTerrain(w)); }
+function paintTerrain(w) {
+  const pic = document.createElement('canvas'), S = w.size, away = w === HOME ? null : w;
+  pic.width = pic.height = S;
+  const g = pic.getContext('2d');
+  const img = g.createImageData(S, S), d = img.data;
   const SHALLOW = [96, 152, 192], DEEP = [55, 108, 158];
   const GR_LO = [166, 199, 122], GR_HI = [182, 194, 132], HILL = [212, 192, 148];
   const DS_A = [231, 210, 152], DS_B = [212, 186, 124];
   const MT_LO = [150, 146, 136], MT_HI = [240, 240, 236];
   const FOREST_A = [78, 126, 60], FOREST_B = [98, 146, 72], STONE = [168, 172, 176], IRON = [156, 98, 74];
-  for (let i = 0; i < N; i++) {
-    const x = i % W, y = (i / W) | 0, away = i >= ND && biome[i] !== VOID ? worldOf(i) : null;
+  for (let k = 0; k < S * S; k++) {
+    const x = w.x0 + k % S, y = w.y0 + ((k / S) | 0), i = idx(x, y), o = k * 4;
     let c;
     const b = biome[i];
-    if (b === VOID) { d[i * 4 + 3] = 0; continue; }   // transparent: space shows through
+    if (b === VOID) continue;                      // transparent: space shows through
     if (b === OCEAN) {
       c = mix(SHALLOW, DEEP, clamp(oceanDist[i] / 16, 0, 1));
     } else if (b === GRASS) {
@@ -573,7 +576,6 @@ function paintTerrain() {
       c = mix([188, 212, 232], [234, 243, 250], clamp((elev[i] - seaLevel) * 2.2 + (detail[i] - 0.5) * 0.6, 0, 1));
       if (detail[i] > 0.6 && detail[i] < 0.63) c = mix(c, [140, 172, 204], 0.6);
     } else if (away) {
-      const o = ((y - away.y0) * away.size + x - away.x0) * 4;
       c = [away.rgb[o], away.rgb[o + 1], away.rgb[o + 2]];
     } else if (b === WALL) {
       // bright cliff top on the inside, colder blue toward the drop into space, with cracks
@@ -601,11 +603,11 @@ function paintTerrain() {
     }
     if (nuked[i]) c = wasteCol(x, y, nuked[i]);              // nuked wasteland (see scarLand)
     if (boiled[i]) c = seabedCol(x, y);            // a sea a fusion blast boiled dry (see boilSea)
-    const j = away && dep < 0 ? 0 : (hash2(x, y, SEED + 9) - 0.5) * (b === OCEAN ? 4 : 10);
-    const o = i * 4;
+    const j = away && dep < 0 && !nuked[i] ? 0 : (hash2(x, y, SEED + 9) - 0.5) * (b === OCEAN ? 4 : 10);
     d[o] = c[0] + j; d[o + 1] = c[1] + j; d[o + 2] = c[2] + j; d[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);
+  return pic;
 }
 
 // Forests and deposits up close. Each tile gets a patch of ground (forest floor, gravel, rust-stained earth)

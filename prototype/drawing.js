@@ -253,13 +253,13 @@ function awaySpot(wx, wy) {
   }
   return null;
 }
-// draw a 1-px-per-tile world image (terrain, territory) with the camera's pan, zoom and rotation: your world's rows
-// here, the Moon's on the Moon (drawMoonImage)
+// draw a 1-px-per-tile world image (terrain, territory) with the camera's pan, zoom and rotation: your world's
+// here, another world's in drawAway
 function drawWorldImage(img) {
   const z = cam.zoom;
   ctx.save();
   ctx.translate(cw / 2, ch / 2); ctx.rotate(cam.rot);
-  ctx.drawImage(img, 0, 0, W, DISK_H, -cam.x * z, -cam.y * z, W * z, DISK_H * z);
+  ctx.drawImage(img, -cam.x * z, -cam.y * z, W * z, DISK_H * z);
   ctx.restore();
 }
 const tileCenter = i => [i % W + 0.5, ((i / W) | 0) + 0.5];
@@ -294,7 +294,7 @@ function dashRing(sx, sy, r, color = '#f2c14e', { alpha = 1, width = 2, march = 
 }
 
 function render() {
-  syncTruceBorders();                              // (before the Moon or the world draws the border layer)
+  syncTruceBorders();                              // (before any world draws its border layer)
   const z = cam.zoom;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // a missile landing on screen shakes the picture for a moment (a mortar shell, just a little)
@@ -314,7 +314,7 @@ function render() {
   drawSun(z);
   drawVulcan(z);
   drawOuterBodies(z);
-  drawMoon(z);
+  for (const w of AWAY) drawAway(w, z);
   drawLockHover(z);
 
   // terrain + territory (1 px per tile, scaled up crisp)
@@ -322,22 +322,23 @@ function render() {
   ctx.imageSmoothingEnabled = z < 1.5;
   drawAtmosphere(z);
   // the ice wall's outer edge is tiles, so it would be a staircase against space: cut it to a true circle (as the
-  // Moon's is), just inside the outermost tiles so no gap shows
+  // other worlds' are), just inside the outermost tiles so no gap shows
   { const [dx, dy] = toScreenRaw(DISK.cx, DISK.cy); ctx.save(); ctx.beginPath(); ctx.arc(dx, dy, (DISK.R - 0.75) * z, 0, Math.PI * 2); ctx.clip(); }
-  drawWorldImage(terrainCanvas);
-  flushLayer(fillLayer); flushLayer(borderLayer);
-  drawWorldImage(fillLayer.c);
-  if (z < PIXEL_BORDER_BELOW) drawWorldImage(borderLayer.c);
+  drawWorldImage(groundPic(HOME));
+  { const L = layersOf(HOME);
+    flushLayer(L.fill); flushLayer(L.border);
+    drawWorldImage(L.fill.c);
+    if (z < PIXEL_BORDER_BELOW) drawWorldImage(L.border.c); }
   ctx.restore();
   ctx.imageSmoothingEnabled = true;
 
-  // the tiles on screen: a range on your world, and one on the Moon if it's in view
+  // the tiles on screen: a range on your world, and one on every other world in view
   const ranges = viewRanges();
   for (const V of ranges) {
-    if (V.moon) clipMoon();          // (the Moon's border lines and flashes stop at its round edge)
+    if (V.w !== HOME) clipAway(V.w);   // (border lines and flashes stop at a world's round edge)
     if (z >= PIXEL_BORDER_BELOW) drawBorderLines(V, z);
     drawClaimFlash(z, V.x0, V.y0, V.x1, V.y1);
-    if (V.moon) ctx.restore();
+    if (V.w !== HOME) ctx.restore();
   }
 
   drawBridges(z);
@@ -350,10 +351,10 @@ function render() {
   if (z >= CFG.detailZoom) for (const V of ranges) drawDetail(V, z);
   else {
     // middle view: buildings as solid squares; map view: station/port icons (deposits show as their own coloured
-    // ground). Either way the settlements as clusters of house pixels. All from the cached far layer; the Moon's
-    // buildings are drawn fresh, on the Moon wherever it is.
+    // ground). Either way the settlements as clusters of house pixels. All from the cached far layer; another
+    // world's buildings are drawn fresh, on it wherever it is.
     drawFar(z);
-    if (ranges.some(V => V.moon)) paintFar(ctx, z, 0, farTier(z), true);
+    for (const V of ranges) if (V.w !== HOME) paintFar(ctx, z, 0, farTier(z), V.w);
   }
 
   drawRingFx(z);
@@ -407,25 +408,28 @@ function render() {
   }
 }
 
-// The tiles on screen, as ranges of the grid: your world's rows, and the Moon's when it's in view (its tiles turn
-// with it, so the range covers the corners of the screen as they fall on the Moon).
+// The tiles on screen, as ranges of the grid: your world's rows, and those of any other world in view (its tiles
+// turn with it, so the range covers the corners of the screen as they fall on it). w: whose they are
 function viewRanges() {
   const out = [], z = cam.zoom;
-  const add = (cs, xlo, xhi, ylo, yhi, moon) => {
+  const add = (cs, w) => {
     const xs = cs.map(c => c[0]), ys = cs.map(c => c[1]);
-    const x0 = Math.max(xlo, Math.floor(Math.min(...xs)) - 1), x1 = Math.min(xhi, Math.ceil(Math.max(...xs)) + 1);
-    const y0 = Math.max(ylo, Math.floor(Math.min(...ys)) - 1), y1 = Math.min(yhi, Math.ceil(Math.max(...ys)) + 1);
-    if (x0 <= x1 && y0 <= y1) out.push({ x0, y0, x1, y1, moon });
+    const x0 = Math.max(w.x0, Math.floor(Math.min(...xs)) - 1), x1 = Math.min(w.x0 + w.size - 1, Math.ceil(Math.max(...xs)) + 1);
+    const y0 = Math.max(w.y0, Math.floor(Math.min(...ys)) - 1), y1 = Math.min(w.y0 + w.size - 1, Math.ceil(Math.max(...ys)) + 1);
+    if (x0 <= x1 && y0 <= y1) out.push({ x0, y0, x1, y1, w });
   };
   const raw = [toWorldRaw(0, 0), toWorldRaw(cw, 0), toWorldRaw(0, ch), toWorldRaw(cw, ch)];
-  add(raw, 0, W - 1, 0, DISK_H - 1, false);
-  const F = moonFrame(), [sx, sy] = toScreenRaw(F.x, F.y), rr = MOON.r * z;
-  if (rr >= 3 && MOON.orbitR * z >= 6 && sx + rr > 0 && sy + rr > 0 && sx - rr < cw && sy - rr < ch)
-    add(raw.map(c => worldToMoon(c[0], c[1])), MOON_X0, MOON_X0 + MOON_S - 1, MOON_Y0, H - 1, true);
+  add(raw, HOME);
+  for (const w of AWAY) {
+    const rr = w.r * z;
+    if (rr < 3 || w.orbitR * z < 6) continue;
+    const F = frameOf(w), [sx, sy] = toScreenRaw(F.x, F.y);
+    if (sx + rr > 0 && sy + rr > 0 && sx - rr < cw && sy - rr < ch) add(raw.map(c => spaceToWorld(w, c[0], c[1])), w);
+  }
   return out;
 }
 // close up: borders as crisp lines along tile edges that face someone else's land (u, v: one tile's step across
-// and down on screen, so the Moon's tiles, turned, get their lines along their own edges)
+// and down on screen, so another world's tiles, turned, get their lines along their own edges)
 function drawBorderLines(V, z) {
   const { x0, y0, x1, y1 } = V, [ox, oy] = toScreen(x0, y0), [ax, ay] = toScreen(x0 + 1, y0), [bx, by] = toScreen(x0, y0 + 1);
   const ux = ax - ox, uy = ay - oy, vx = bx - ox, vy = by - oy;
@@ -461,14 +465,14 @@ function drawBorderLines(V, z) {
     edges(p, x, y, l, r, t, d);
   }
   const lw = Math.min(4, 1.5 + z * 0.12);
-  // On the Moon the tiles' outer edges are cut off at its round rim (see clipMoon): where land reaches the rim, its
+  // On another world the tiles' outer edges are cut off at its round rim (see clipAway): where land reaches the rim, its
   // border runs along the curve instead, so it still closes. Walk round the rim, a step per half tile.
-  if (V.moon) {
-    const F = moonFrame(), [cx, cy] = toScreenRaw(F.x, F.y), rs = (MOON.r - 0.75) * z - lw / 2, rg = MOON.r - 0.8;
-    const N = Math.ceil(MOON.r * 4 * Math.PI), m = rs + 8;
+  if (V.w !== HOME) {
+    const w = V.w, F = frameOf(w), [cx, cy] = toScreenRaw(F.x, F.y), rs = (w.r - 0.75) * z - lw / 2, rg = w.r - 0.8;
+    const N = Math.ceil(w.r * 4 * Math.PI), m = rs + 8;
     let run = null;
     for (let k = 0; k <= N; k++) {
-      const t = (k / N) * Math.PI * 2, gx = moonGridX + Math.cos(t) * rg, gy = moonGridY + Math.sin(t) * rg;
+      const t = (k / N) * Math.PI * 2, gx = w.gx + Math.cos(t) * rg, gy = w.gy + Math.sin(t) * rg;
       const [px, py] = toScreen(gx, gy), dx = px - cx, dy = py - cy, d = Math.hypot(dx, dy) || 1;
       const qx = cx + dx / d * rs, qy = cy + dy / d * rs;
       let key = null;
@@ -493,13 +497,12 @@ function drawBorderLines(V, z) {
   }
   ctx.lineCap = 'butt';
 }
-// detail view: every deposit tile and building in range V as a sprite (the Moon's deposits are drawn directly:
+// detail view: every deposit tile and building in range V as a sprite (another world's deposits are drawn directly:
 // the chunk cache lies flat on your world's grid)
 function drawDetail(V, z) {
   const { x0, y0, x1, y1 } = V;
-  if (V.moon) {                                  // (cut to the Moon's rim, as its ground is)
-    const F = moonFrame(), [sx, sy] = toScreenRaw(F.x, F.y);
-    ctx.save(); ctx.beginPath(); ctx.arc(sx, sy, (MOON.r - 0.75) * z, 0, Math.PI * 2); ctx.clip();
+  if (V.w !== HOME) {                            // (cut to its rim, as its ground is)
+    clipAway(V.w);
     paintDeposits(ctx, x0, y0, x1, y1, z, dpr, toScreen);
     ctx.restore();
   } else drawDepositsDetail(x0, y0, x1, y1, z);
@@ -568,7 +571,7 @@ const farTier = z => (z >= CFG.cityZoom ? 2 : z >= FAR_MARK ? 1 : 0);
 // without the animation). True when drawn; false when its picture hasn't loaded yet; null when it has none.
 function farSprite(g, b, z) {
   if (b.type === 'nuclear' || b.type === 'fusion') {
-    if (onMoon(b.i)) return null;
+    if (worldOf(b.i) !== HOME) return null;        // (a square, on another world)
     const nuke = b.type === 'nuclear', body = nuke ? nukeBody || (nukeBody = paintNukeBody()) : fusionBody || (fusionBody = paintFusionBody());
     const G = nuke ? nukeGeom(b, z) : fusionGeom(b, z), f = nuke ? G.flip : 1;
     g.save(); g.imageSmoothingEnabled = true; g.translate(G.bx, G.by); g.scale(G.p * f, G.p); g.drawImage(body, -NUKE.ox, -NUKE.oy); g.restore();
@@ -581,14 +584,14 @@ function farSprite(g, b, z) {
   g.save(); g.imageSmoothingEnabled = true; g.drawImage(ras[S * dpr > 44 ? 0 : 1], sx - S / 2, sy - S / 2, S, S); g.restore();
   return true;
 }
-function paintFar(g, z, m, tier, moon = false) {
+function paintFar(g, z, m, tier, on = HOME) {
   const zc = z * cam.cos, zs = z * cam.sin, hw = cw / 2, hh = ch / 2, ox = cam.x - 0.5, oy = cam.y - 0.5;   // toScreen, inlined
   const off = (sx, sy, r) => sx < -m - r || sy < -m - r || sx > cw + m + r || sy > ch + m + r;
   let miss = false;
   if (tier === 2) {                                // middle view: each building as its own sprite, shrunk (a square until it loads)
     const sq = {};
     for (const b of game.buildings) {
-      if (b.type === 'settlement' || onMoon(b.i) !== moon) continue;
+      if (b.type === 'settlement' || worldOf(b.i) !== on) continue;
       const [sx, sy] = toScreen(b.i % W, (b.i / W) | 0);
       if (off(sx, sy, z * 4)) continue;
       const drawn = farSprite(g, b, z);
@@ -601,7 +604,7 @@ function paintFar(g, z, m, tier, moon = false) {
   } else {                                         // map view: stations, ports and pads
     const edge = new Path2D(), core = {};
     for (const b of game.buildings) {
-      if (b.type !== 'station' && b.type !== 'port' && b.type !== 'pad' || onMoon(b.i) !== moon) continue;
+      if (b.type !== 'station' && b.type !== 'port' && b.type !== 'pad' || worldOf(b.i) !== on) continue;
       const [sx, sy] = toScreen(...tileCenter(b.i));
       if (off(sx, sy, 10)) continue;
       if (tier === 0) {                            // far out: a dark square with a dot of its colour
@@ -623,13 +626,13 @@ function paintFar(g, z, m, tier, moon = false) {
   const fill = c => fills[c] || (fills[c] = new Path2D());
   for (const b of game.buildings) {
     const ruin = b.type === 'ruin';
-    if (b.type !== 'settlement' && !ruin || onMoon(b.i) !== moon) continue;
+    if (b.type !== 'settlement' && !ruin || worldOf(b.i) !== on) continue;
     const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy;
-    if (!moon && off(dx * zc - dy * zs + hw, dx * zs + dy * zc + hh, 60)) continue;
+    if (on === HOME && off(dx * zc - dy * zs + hw, dx * zs + dy * zc + hh, 60)) continue;
     for (const h of sprawlOf(b)) {                 // a house: its roof on top, its wall below
       if (ruin && hash2(h.x, h.y, 76) >= 0.8) continue;   // (a ruined city: some of its houses are gone altogether)
       let sx, sy;
-      if (moon) { [sx, sy] = toScreen(h.x + 0.5, h.y + 0.5); sx -= px / 2; sy -= px / 2; }
+      if (on !== HOME) { [sx, sy] = toScreen(h.x + 0.5, h.y + 0.5); sx -= px / 2; sy -= px / 2; }
       else { const ex = h.x - ox, ey = h.y - oy; sx = ex * zc - ey * zs + hw - px / 2; sy = ex * zs + ey * zc + hh - px / 2; }
       const c = ruin ? RUIN_PX : h.c || (h.c = PIXEL[lookOf(h)]), r = Math.round(px * 0.45);
       edges.rect(sx - edge, sy - edge, px + edge * 2, px + edge * 2);
@@ -824,7 +827,7 @@ function drawTownCentres(z) {
       if (!dots && z >= CFG.cityZoom) continue;
       const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy;
       let cx = dx * zc - dy * zs + hw, cy = dx * zs + dy * zc + hh;
-      if (onMoon(b.i)) [cx, cy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
+      if (b.i >= HOME_END) [cx, cy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
       if (cx < -20 || cy < -20 || cx > cw + 20 || cy > ch + 20) continue;
       const d = dots ? clamp(2 + z * 0.8 + (cityLevel(b) - 1) * 0.4, 2.5, 5) : cs * 1.25, x = Math.round(cx - d / 2), y = Math.round(cy - d / 2);
       ruins.rect(x, y, d, d);
@@ -834,7 +837,7 @@ function drawTownCentres(z) {
     if (b.type !== 'settlement') continue;
     const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy;
     let cx = dx * zc - dy * zs + hw, cy = dx * zs + dy * zc + hh;
-    if (onMoon(b.i)) [cx, cy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
+    if (b.i >= HOME_END) [cx, cy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
     if (cx < -20 || cy < -20 || cx > cw + 20 || cy > ch + 20) continue;
     if (dots) {
       const d = clamp(1.6 + z * 0.8 + (cityLevel(b) - 1) * 0.4, 2, 4.5), x = Math.round(cx - d / 2), y = Math.round(cy - d / 2);

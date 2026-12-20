@@ -310,17 +310,20 @@ const skinOf = (type, i) => pictureFor(type, worldAt(i), 'far') || pictureFor(ty
 const turningSkin = (type, world) => pictureFor(type, world, 'turning', ANG) || type;
 // a settlement's centre at level l (0-based): a village to a capital, home or Moon look
 const settleSprite = (b, l) => pictureFor('settlement', worldAt(b.i), 'map', RAS, l);
-// the Moonopolis (level index 6) is drawn from a 64x64 sprite at the same pixel size as the others: 8.5 tiles across,
-// its centre lifted so its domes stand on the city's tile. Other levels: their 32x32 centre, bigger as they grow.
+// a world's great city (level index 6, the Moonopolis) is drawn from a 64x64 sprite at the same pixel size as the others:
+// 8.5 tiles across, its centre lifted so its domes stand on the city's tile (look.topCity in the world's sheet). Other
+// levels: their 32x32 centre, bigger as they grow.
 const BIG_CITY = 6;
-const citySpriteSize = (b, lvl, z) => lvl >= BIG_CITY && onMoon(b.i) ? z * 8.5 : z * (2.5 + lvl * 0.35);
-const citySpriteLift = (b, lvl) => lvl >= BIG_CITY && onMoon(b.i) ? 2.4 : 0;
+const bigCity = (b, lvl) => (lvl >= BIG_CITY && worldOf(b.i).look.topCity) || null;
+const citySpriteSize = (b, lvl, z) => z * (bigCity(b, lvl)?.tiles || 2.5 + lvl * 0.35);
+const citySpriteLift = (b, lvl) => bigCity(b, lvl)?.lift || 0;
 // a city's ruins look like the city it was, broken: its roofs fallen in, its walls snapped, its colours burnt to ash, a
 // heap of rubble round its feet (sprites ruin1-4 and moonRuin1-4, made from the city sprites by tools/pixel_sprites.py).
 // (Until they load the old drawn ruins stand in.) Its houses lie in ruins round it too (ruinHouse*).
 const ruinSprite = (b, l = settlementLevel(b)) => { const n = pictureFor('settlement', worldAt(b.i), 'ruin', RAS, l); return RAS[n] ? n : 'ruin'; };
-const RUIN_HOUSE = { house: 'ruinHouse', house2: 'ruinHouse2', house3: 'ruinHouse3' };
-const ruinHouseLook = h => { const n = h.y >= MOON_Y0 ? 'moonRuinHouse' : RUIN_HOUSE[h.type]; return RAS[n] ? n : null; };
+const RUIN_HOUSES = { home: { house: 'ruinHouse', house2: 'ruinHouse2', house3: 'ruinHouse3' }, moon: { house: 'moonRuinHouse', house2: 'moonRuinHouse', house3: 'moonRuinHouse' } };
+const housesAt = h => worldOf(idx(h.x, h.y)).look.houses;   // which set of houses its world has
+const ruinHouseLook = h => { const n = RUIN_HOUSES[housesAt(h)][h.type]; return RAS[n] ? n : null; };
 // Pixel-art skins. Put a PNG named after any SHAPES key in prototype/sprites/ (sprites/boat.png,
 // sprites/settle1.png, ...) and list the name in sprites/sprites.json: it replaces the drawn shape on the map
 // and in the HUD. Anything not listed keeps its drawn shape. See sprites/README.md.
@@ -502,13 +505,13 @@ function onStationHall(b, z, x, y) {
   return Math.abs(x - g.hx) < g.u * 0.62 && Math.abs(y - (g.hy - g.u * 0.2)) < g.u * 0.55;
 }
 function drawRailStation(b, z, k) {
-  const { L, sx, sy, dx, dy, nx, ny, u, px, hx, hy } = stationGeom(b, z, k), moon = onMoon(b.i);
+  const { L, sx, sy, dx, dy, nx, ny, u, px, hx, hy } = stationGeom(b, z, k);
   // the track: sleepers, then two rails, the way strokeRoute draws a rail line, so it runs on into the line
   const back = u * 0.9, front = L ? u * 0.5 : u * 0.9;
   const seg = () => { ctx.beginPath(); ctx.moveTo(sx - dx * back, sy - dy * back); ctx.lineTo(sx + dx * front, sy + dy * front); };
   ctx.lineCap = 'butt';
   seg(); ctx.setLineDash([Math.max(1.5, z * 0.13), Math.max(3, z * 0.3)]);
-  ctx.lineWidth = Math.max(4, z * 0.6); ctx.strokeStyle = moon ? MOON_SLEEPER : '#6b4f3a'; ctx.stroke(); ctx.setLineDash([]);
+  ctx.lineWidth = Math.max(4, z * 0.6); ctx.strokeStyle = worldOf(b.i).look.sleepers; ctx.stroke(); ctx.setLineDash([]);
   for (const o of [-0.13, 0.13]) {
     ctx.beginPath(); ctx.moveTo(sx - dx * back + nx * o * u, sy - dy * back + ny * o * u); ctx.lineTo(sx + dx * front + nx * o * u, sy + dy * front + ny * o * u);
     ctx.lineWidth = Math.max(1, z * 0.06); ctx.strokeStyle = '#59616a'; ctx.stroke();
@@ -627,7 +630,7 @@ function drawDefence(b, z) {
 // The houses around a settlement are drawn, not built: more of them (and bigger ones) as it grows.
 // Always the same spots for the same settlement, skipping water, deposits and real buildings.
 function sprawlOf(b) {
-  const lvl = settlementLevel(b), big = lvl >= BIG_CITY && onMoon(b.i);   // (a Moonopolis: a wider, denser ring of domes)
+  const lvl = settlementLevel(b), big = !!bigCity(b, lvl);   // (a Moonopolis: a wider, denser ring of domes)
   const n = Math.min(big ? 70 : lvl >= 4 ? 36 : 26, Math.floor(settlementCap(b) / 8));
   if (b._n === n && b._lvl === lvl) return b.sprawl;
   const side = sideOf(b.i), cx = b.i % W, cy = (b.i / W) | 0, out = [], used = new Set([b.i]);
@@ -648,11 +651,13 @@ function sprawlOf(b) {
 const OWN_HEX = '#2f7de1';
 // The looks each kind of house comes in (sprites/house*.png), and where a look's chimney is (sprite pixels,
 // 32x32) for its smoke. A house keeps its look: it's picked from its spot.
-const HOUSE_LOOKS = { house: ['house', 'houseB', 'houseC', 'houseD'], house2: ['house2', 'house2B', 'house2C'], house3: ['house3', 'house3B', 'house3C'] };
-const CHIMNEY = { house: [20, 10], houseC: [11, 11], house2: [20, 7] };
 // On the Moon the houses are dust-covered domes, glass domes from Metropolis up, with no chimneys (CHIMNEY has none of them)
-const MOON_LOOKS = { house: ['moonHouse', 'moonHouseB', 'moonHouseC'], house2: ['moonHouse2', 'moonHouse2B'], house3: ['moonHouse3', 'moonHouse3B'] };
-const lookOf = h => { const L = (h.y >= MOON_Y0 ? MOON_LOOKS : HOUSE_LOOKS)[h.type]; return L[Math.min(L.length - 1, Math.floor((h.v || 0) * L.length))]; };
+const HOUSE_SETS = {
+  home: { house: ['house', 'houseB', 'houseC', 'houseD'], house2: ['house2', 'house2B', 'house2C'], house3: ['house3', 'house3B', 'house3C'] },
+  moon: { house: ['moonHouse', 'moonHouseB', 'moonHouseC'], house2: ['moonHouse2', 'moonHouse2B'], house3: ['moonHouse3', 'moonHouse3B'] },
+};
+const CHIMNEY = { house: [20, 10], houseC: [11, 11], house2: [20, 7] };
+const lookOf = h => { const L = HOUSE_SETS[housesAt(h)][h.type]; return L[Math.min(L.length - 1, Math.floor((h.v || 0) * L.length))]; };
 // The Moonopolis at work: lit windows in its towers (each on its own slow beat; short of power, only its share of
 // them light, and they stutter), a red beacon on top of the great dome and a glint of light sweeping over the glass.
 // Spots are in the sprite's own 64x64 pixels. Drawing only.
@@ -688,7 +693,8 @@ function drawSettlementDetail(b, z) {
   for (const h of houses) if (h.y <= y) house(h);
   const S = citySpriteSize(b, lvl, z), lift = citySpriteLift(b, lvl);
   drawSprite(settleSprite(b, lvl), x + 0.5, y + 0.3 - lift, S);
-  if (lift && RAS.moonSettle5) drawMoonopolisLights(b, x + 0.5, y + 0.3 - lift, S);
+  const lit = bigCity(b, lvl)?.lights;
+  if (lit && RAS[lit]) drawMoonopolisLights(b, x + 0.5, y + 0.3 - lift, S);
   for (const h of houses) if (h.y > y) house(h);
   // chimney smoke: a few soft puffs rising and drifting off, each house on its own beat
   const px = Math.max(1.5, size / 32 * 1.6);
@@ -841,7 +847,7 @@ function paintNukeBody() {
   return c;
 }
 // ---------- the Moon's nuclear plant ----------
-// No sea to cool it, so it stands anywhere: a reactor under a heap of moon dust (the same shielding as the Moon's
+// (Any world without a sea has this one.) No sea to cool it, so it stands anywhere: a reactor under a heap of moon dust (the same shielding as the Moon's
 // homes), a low turbine hall in front, and two wings of tall white radiator panels that shed the heat into space.
 // At work the panels glow, dull red at a trickle up to hot orange at full load, with heat rippling up them; the
 // reactor's band glows teal and the mast lamp blinks. Same body canvas and pixel size as the home plant.
@@ -1187,10 +1193,11 @@ function nukeLoad(b) {
 // where it all goes on screen: the plant's tile (pump house), the sea's way, the mirror, body pixel size, and the
 // body's ground centre, placed so the reactor's front sits a little inland of the pump house (further when the sea
 // is up the screen, so the dome doesn't hide the pump house)
+const drySide = i => worldOf(i).sheet.ground.sea === false;   // no sea on this world: the plant stands anywhere, and looks it
 function nukeGeom(b, z) {
-  if (onMoon(b.i)) {
+  if (drySide(b.i)) {
     const [tx, ty] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5), p = z * NUKE.px;
-    return { moon: true, tx, ty, dx: 0, dy: 1, flip: 1, p, bx: tx, by: ty + 6 * p };
+    return { tx, ty, dx: 0, dy: 1, flip: 1, p, bx: tx, by: ty + 6 * p };
   }
   const S = nukeSeaOf(b), x = b.i % W + 0.5, y = ((b.i / W) | 0) + 0.5;
   const [tx, ty] = toScreen(x, y), [ax, ay] = toScreen(x + S.vx, y + S.vy);
@@ -1204,7 +1211,7 @@ function onNuke(b, z, x, y) {
   return Math.abs(x - G.bx) < 48 * p && y > G.by - 62 * p && y < G.by + 8 * p || Math.hypot(x - G.tx, y - G.ty) < Math.max(8, 8 * p);
 }
 function drawNuclear(b, z, k) {
-  if (onMoon(b.i)) return drawMoonNuclear(b, z, k);
+  if (drySide(b.i)) return drawMoonNuclear(b, z, k);
   if (!nukeBody) nukeBody = paintNukeBody();
   const G = nukeGeom(b, z), { S, tx, ty, dx, dy, flip, bx, by } = G, p = G.p * k;
   const load = nukeLoad(b), t = game.time, v = hash2(b.i % 9973, 3, 91), on = load > 0.01;

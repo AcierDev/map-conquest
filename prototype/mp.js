@@ -187,9 +187,8 @@ const NET = (() => {
     settleSid = V.settleSid; landFullAt = V.landFullAt; capitalTile = V.capitalTile; spawn = V.spawn; landRoot = V.landRoot;
     // this screen's own view: nothing driven or aimed, the HUD on one of its own countries, the land repainted
     game.driving = game.flying = null; game.aiming = false; game.over = false; game.bridgeStart = null; game.selection = [];
-    fillLayer.img.data.fill(0); borderLayer.img.data.fill(0);
+    clearLayers();
     for (let t = 0; t < N; t++) if (owner[t] || aiOf[t]) paintTerr(t);
-    markDirty(fillLayer, 0, 0); markDirty(fillLayer, W - 1, H - 1); markDirty(borderLayer, 0, 0); markDirty(borderLayer, W - 1, H - 1);
     resetSimCaches();
   }
   function encode(v) {
