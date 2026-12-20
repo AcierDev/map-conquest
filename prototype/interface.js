@@ -1832,7 +1832,7 @@ function updateHoverTip() {
   const t = mouse.in ? hoverTile() : null;
   if (!t) { setHudText($('hover-info'), '\u00a0'); tip.style.display = 'none'; return; }
   const b = biome[t.i];
-  let info = nuked[t.i] === 2 ? 'Scorched ground' : nuked[t.i] ? 'Nuked wasteland' : t.i >= ND ? `${worldOf(t.i).name} · ${groundName(t.i)}` : BIOME_NAME[b];
+  let info = nuked[t.i] === 2 ? 'Scorched ground' : nuked[t.i] ? 'Nuked wasteland' : worldOf(t.i).biome ? `${worldOf(t.i).name} · ${groundName(t.i)}` : BIOME_NAME[b];   // (another world's ground; the empty space between the worlds' squares is your world's, and Space)
   if (b === WALL) info += ' · the edge of the world';
   if (b === LAVA) info += ' · nobody can hold it, build on it or cross it';
   if (onBridge(t.i)) info += ' · bridge';

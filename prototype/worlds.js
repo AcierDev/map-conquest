@@ -278,7 +278,8 @@ function spaceToWorld(w, wx, wy) {
 // the land there is to hold: your world's, the Moon's, and that of any other world someone has landed on
 const landShare = () => AWAY.reduce((n, w) => n + (Object.keys(w.needs).length && game.landed.some(l => l && l[w.key]) ? w.land : 0), game.landTiles);
 // what tile i of another world is called: 'Highlands'
-function groundName(i) { const w = worldOf(i); return w.sheet.ground.names[w.biome[(((i / W) | 0) - w.y0) * w.size + i % W - w.x0]]; }
+// (a tile of no other world, such as the empty space under your world's square: what your world calls it)
+function groundName(i) { const w = worldOf(i); if (!w.biome) return BIOME_NAME[biome[i]]; return w.sheet.ground.names[w.biome[(((i / W) | 0) - w.y0) * w.size + i % W - w.x0]]; }
 // the ground of world w under a spot in space: 'Highlands' (null: none of it is there)
 function groundUnder(w, wx, wy) {
   const [gx, gy] = spaceToWorld(w, wx, wy), x = Math.floor(gx), y = Math.floor(gy);
