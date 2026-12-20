@@ -921,7 +921,7 @@ A browser prototype of the core loop is in [`prototype/`](prototype/). To play, 
 - [ ] Decide what the Moon is for: a place to settle? rare resources? something launched from the disk to reach it?
 - [x] Decide what Vulcan is for: a world to settle, after Aries, with today's ores (iron, stone, uranium, helium-3) and strong sunlight, but no ice. No new metals for now.
 - [x] Decide what Zeus and its moons are for: three worlds to settle after Vulcan, with today's ores. Athena makes the fuel, Hermes has the iron and the room, Hephaestus the uranium. Zeus itself is scenery.
-- [ ] Decide what Poseidon's moons are for
+- [x] Decide what Poseidon's moons are for: two small, far worlds to settle after a moon of Zeus, with today's ores but no uranium. Being so far out is their only point until there is something new to find there. Poseidon itself is scenery.
 - [x] Unlock system: population unlocks the tech tree; build menu on **E**
 - [x] People are per country, like resources; countries get generated names
 - [x] End goal: fly into the black hole at the centre of the galaxy

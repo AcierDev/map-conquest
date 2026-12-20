@@ -2,7 +2,7 @@
 
 Written 20 December 2026 against `main` at `a826c4f`. This file changes no game code.
 
-**Done since:** steps 1 to 13 (part 9): the Moon, Aries, Vulcan and the three moons of Zeus can be settled. A world is now a sheet in `prototype/world-sheets.js`; `CLAUDE.md` says how to add one. Next is to stop and look: does anybody use Zeus?
+**Done since:** steps 1 to 14 (part 9): all nine worlds can be settled. A world is now a sheet in `prototype/world-sheets.js`; `CLAUDE.md` says how to add one. Next are the phone tests, and to look: does anybody use Zeus, and Poseidon?
 
 **Decided by the owner**
 
@@ -102,7 +102,7 @@ Ground shares were measured with the game's own painters (map 7, today's sizes).
 
 Vulcan's "Heavy-metal ridges" should become **Metal ridges**, since there is no heavy metal to find.
 
-Per world, the settings (`per`) would be: Aries iron 900, stone 1,500, uranium 6,500. Vulcan iron 900, stone 1,000, uranium 2,500. Hephaestus stone 1,000, uranium 1,000. Athena iron and stone 2,000. Hermes iron 1,000, stone 1,300. Amphitrite iron 2,500, stone 1,800. Triton iron 1,500, stone 2,000. (*Built: Vulcan needed iron 720, stone 800, uranium 2,000 to come out at the shares above. On map 7 that is 2,334 iron, 2,083 stone, 729 uranium and 250 helium-3 tiles on 146,720 of solid ground.* Zeus's moons needed Athena iron 1,550 and stone 1,450, Hermes iron 950 and stone 1,220, Hephaestus uranium 1,150 and stone 960.) Deposit sizes are as on the Moon. Helium-3 is scattered over any ground. On the Moon and Aries it avoids the poles. On the icy moons it may lie on the ice too, or there would be no room for it.
+Per world, the settings (`per`) would be: Aries iron 900, stone 1,500, uranium 6,500. Vulcan iron 900, stone 1,000, uranium 2,500. Hephaestus stone 1,000, uranium 1,000. Athena iron and stone 2,000. Hermes iron 1,000, stone 1,300. Amphitrite iron 2,500, stone 1,800. Triton iron 1,500, stone 2,000. (*Built: Vulcan needed iron 720, stone 800, uranium 2,000 to come out at the shares above. On map 7 that is 2,334 iron, 2,083 stone, 729 uranium and 250 helium-3 tiles on 146,720 of solid ground.* Zeus's moons needed Athena iron 1,550 and stone 1,450, Hermes iron 950 and stone 1,220, Hephaestus uranium 1,150 and stone 960. Poseidon's needed Triton iron 1,350 and stone 1,830, Amphitrite iron 1,800 and stone 1,300.) Deposit sizes are as on the Moon. Helium-3 is scattered over any ground. On the Moon and Aries it avoids the poles. On the icy moons it may lie on the ice too, or there would be no room for it.
 
 **Helium-3 deposits must sit closer together than now.** On the Moon the first 4 are kept 91 tiles apart and the others 52 (`apart` 0.7 and `apart2` 0.4, as shares of its radius). In 2,000 random layouts worked out outside the game, 52 tiles left room for all 14 only 7% of the time, and sometimes for just 8. At **39 tiles** (`apart2` 0.3) all 14 fitted every time. Use 39 tiles on every world, not a share of its radius, or big worlds would spread them too far and small ones too little. The same test found room for every amount above, except on Vulcan, which I didn't test because of its lava. *Built since: all 39 fitted on each of 44 maps.*
 
@@ -142,6 +142,8 @@ Per world, the settings (`per`) would be: Aries iron 900, stone 1,500, uranium 6
 - **Hermes** does too, if you want land and helium-3: more than twice the Moon's ground, and twice its helium-3.
 - **Hephaestus is the weak one.** Once a colony runs on fusion it hardly needs uranium, and the Moon has nearly as much (538 tiles against 627) much nearer. It matters to whoever has lost the Moon, or builds many nuclear bombs. Something only it has would change that.
 
+**Triton and Amphitrite** were tried the same way: a nuclear plant after 7 minutes, an extractor after 21, a fusion plant after 35. They start themselves, only slower, and then there is little left to do. Should the home pad be lost before the fusion plant is paid for, the colony is stuck until another of your pads supplies it.
+
 ## 3. Why go, and how you unlock it
 
 ### The honest answer
@@ -153,7 +155,7 @@ The Moon already has plenty of uranium next door, and goods are the same everywh
 | **Aries** | Land: nearly half as much as home, all empty. Safe from home's missiles and nuclear bombs. Nearly four times the Moon's helium-3 | **Yes**, most of all in a crowded shared world |
 | **Vulcan** | Sunlight. Filling a Megalopolis takes 106 solar panels there and 518 at home, with no fuel at all. Nearly three times the Moon's helium-3 | **Yes**, for growing people |
 | **Zeus's moons** | The puzzle: three small bases that feed each other | **Maybe.** Some players will love it. Build one and watch |
-| **Poseidon's moons** | To have been there. Their helium-3 is also found much closer | **No.** Wait until there is something new to find |
+| **Poseidon's moons** | To have been there. Their helium-3 is also found much closer | **No.** Wait until there is something new to find. *(Built all the same, because the owner asked for every world. This is still true)* |
 
 **One addition I recommend: every big world gets its own top city.** Today only the Moon has one, the Moonopolis (40,000 people). An **Ariopolis** and a **Vulcanopolis** (*working names*) would use the same rule: 20,000 people in your empire, and a fusion plant in that colony. It needs no new goods, gives a clear goal, and puts the world's own helium-3 to use. Small moons don't get one.
 
@@ -175,7 +177,7 @@ A trip costs what a rocket costs today: 100 iron and a full tank.
 
 ### Order
 
-Aries, Vulcan, one moon of Zeus, its two sisters. **Then stop and look.** Poseidon only if people use Zeus.
+Aries, Vulcan, one moon of Zeus, its two sisters. **Then stop and look.** Poseidon only if people use Zeus. *(The owner chose to have them all, so Triton and Amphitrite followed at once.)*
 
 **Zeus and Poseidon themselves: leave them as scenery.** They have no ground to settle.
 
@@ -428,7 +430,7 @@ Each can ship alone. Until step 8, players should notice only two things: the bl
 | 11 ✓ | **Vulcan:** lava, strong sun. *Built; the owner's phone test is still to do* | Phone test, then open |
 | 12 ✓ | **One moon of Zeus,** Athena. *Built; the owner's phone test is still to do* | Phone test, then open |
 | 13 ✓ | **Hephaestus and Hermes,** with strip B (choosing a shuttle's other end came with step 9). *Built; the owner's phone test is still to do* | Phone test, then open |
-| – | **Stop and look.** Poseidon's moons only if people use Zeus | |
+| 14 ✓ | **Poseidon's moons,** Triton and Amphitrite. *Built because the owner asked for all the worlds; the owner's phone test is still to do* | Phone test, then open |
 
 Steps 3 to 6 can swap. The old-save steps and the two resource steps are gone from the earlier version.
 
@@ -478,7 +480,7 @@ About 15 minutes, on the owner's usual phone, in a big world:
 
 **Later**
 
-4. **Wait with Poseidon's moons?** *Recommend yes,* until there is something new to find there.
+4. **Wait with Poseidon's moons?** *Recommend yes,* until there is something new to find there. *Decided otherwise: both are built.*
 
 ---
 
