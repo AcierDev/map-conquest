@@ -1956,7 +1956,10 @@ function abandonCountry(c) {
 }
 // Land no settlement holds goes back to being free land. A piece of a nation's or a player's land cut off from every
 // one of its cities (by a push, a raid, a blast) is let go here: no city of theirs can reach it, so no one holds it.
-// What's built on it goes too; ruins stay, with what they hold. (A player's country cut in two stays one country on
+// What's built on it stays standing, empty and idle (like ruins), and whoever takes that land next owns it: a power
+// plant you captured that a counter-push cuts off is still there to take back. (It used to be torn down, so captured
+// buildings at a see-saw front kept vanishing.) A pocket closed in by one player's land is theirs at once, with what
+// stands on it (below). (A player's country cut in two stays one country on
 // the books, so without this its town-less piece, down to single tiles touching only at their corners, would stay
 // forever: specks along a coast. A country with no settlement at all is left to abandonCountry, which says so.)
 // Part of the shared sim: it runs every CUT_EVERY seconds of game time (the same steps on every screen, and a saved
@@ -1995,7 +1998,7 @@ function releaseCutLand(dt) {
     if (owner[i]) { owner[i] = 0; countryOf[i] = -1; game.ownedCount--; game.netDirty = true; }   // (its country is recounted)
     aiOf[i] = 0;
   }
-  for (const i of freed) if (building[i] && building[i] !== BLD_CODE.ruin) removeBuilding(i);
+  for (const i of freed) if (building[i]) cutLines(i);   // (its buildings stay, for whoever takes the land)
   // A freed pocket closed in by one player's land (and the sea), like a speck in a notch of your coast, is theirs:
   // a hole in their land they could only fill tile by tile otherwise. A pocket that touches anyone else, or free land,
   // stays free. (cutMark: 2 = freed, 3 = already looked at; in ascending tile order, so every screen does the same.)
@@ -2115,11 +2118,7 @@ let quietTake = false;                             // settlers landing on enemy 
 function playerLose(i, toNation = false) {
   const x = i % W, y = (i / W) | 0, c = countryAt(i), who = owner[i];
   loseSettlement(i);                               // a city taken: its people are gone, and the winner's move in
-  if (building[i]) {                               // the winner keeps the building, but not the loser's supply lines from it
-    game.links = game.links.filter(L => L.a !== i && L.b !== i);
-    game.routes = game.routes.filter(r => r.home !== i);
-    if (building[i] === BLD_CODE.pad) buildingAt(i).supply = null;
-  }
+  if (building[i]) cutLines(i);                    // the winner keeps the building, but not the loser's supply lines from it
   const own = (dx, dy) => inb(x + dx, y + dy) && owner[idx(x + dx, y + dy)] === who ? 1 : 0;
   const N4 = own(0, -1), E4 = own(1, 0), S4 = own(0, 1), W4 = own(-1, 0);
   let parts = N4 + E4 + S4 + W4;
@@ -2141,6 +2140,13 @@ function playerLose(i, toNation = false) {
   }
   game.landDirty = true;                           // (housing catches up within 0.3 s, as for land won: see tick)
   if (building[i] || (depositOf[i] >= 0 && collectorNear(i))) game.bldDirty = true;   // what the collectors work only changes on these
+}
+// A building changing hands (taken in a push, or left standing on land cut loose): it keeps its type, level, hit points
+// and stock, but not its old owner's rail lines, sea lanes, truck routes or a pad's supply run.
+function cutLines(i) {
+  game.links = game.links.filter(L => L.a !== i && L.b !== i);
+  game.routes = game.routes.filter(r => r.home !== i);
+  if (building[i] === BLD_CODE.pad) buildingAt(i).supply = null;
 }
 // a nation takes one of your tiles: the land, and anything built on it, is now theirs
 function aiTake(n, i) {
