@@ -3,12 +3,12 @@
 // Builds the catalog from the game:
 //   node catalog/build.js           writes data.js (for index.html) and CATALOG.md (for agents)
 //   node catalog/build.js --check   writes nothing; fails if those two are out of date
-// Either way it stops if the game has an item or picture the catalog doesn't cover, or notes.js names something gone.
+// Either way it stops if the game has an item or picture the catalog doesn't cover, or items.js or notes.js names something gone.
 const fs = require('fs'), path = require('path');
 const { ROOT, GAME, readGame } = require('./read-game.js');
 const notes = require('./notes.js');
 
-const G = readGame(), { CFG, SHAPES, SVG } = G, problems = [];
+const G = readGame(), { CFG, ITEMS, SHAPES, SVG } = G, problems = [];
 const CATS = { Housing: 'Cities', Ruin: 'Cities', Energy: 'Power', Resources: 'Mining', Transport: 'Transport', Military: 'Weapons', Vehicles: 'Vehicles' };
 const GROUPS = ['Cities', 'Mining', 'Power', 'Transport', 'Weapons', 'Vehicles', 'Scenery', 'Deposits', 'Effects', 'Icons'];
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -87,7 +87,58 @@ function readSettings() {
     }
     above = [];
   }
-  return Object.keys(CFG).filter(k => k !== 'buildings').map(k => ({ key: k, value: show(CFG[k]), about: about[k] || '' }));
+  return Object.keys(CFG).filter(k => CFG[k] !== ITEMS).map(k => ({ key: k, value: show(CFG[k]), about: about[k] || '' }));
+}
+
+// ---------------------------------------------------------------- items (prototype/items.js)
+const worldName = w => ({ moon: 'the Moon' })[w] || w[0].toUpperCase() + w.slice(1);
+const onWorld = w => w === 'base' ? '' : worldName(w).replace('the ', '') + ': ';
+// a city's pictures, one for each level: [[label, picture] ...], a run of the same picture as one
+function levelLooks(names, w) {
+  const out = [], levels = CFG.settlement.levels.filter(L => w !== 'base' || !L.moon);
+  levels.forEach((L, i) => {
+    const name = names[Math.min(i, names.length - 1)], last = out[out.length - 1];
+    if (last && last[1] === name) last[0] = last[0].replace(/( and up)?$/, ' and up');
+    else out.push([L.moon || w === 'base' ? L.name : onWorld(w).replace(':', '') + L.name, name]);
+  });
+  return out;
+}
+const PLACES = { card: 'Build menu', map: 'On the map', top: 'On the map: turning top', far: 'From further away' };
+function itemLooks(id, b) {
+  const out = [], seen = new Set();
+  for (const w in b.pictures) {
+    const P = b.pictures[w], all = P.card && P.card === P.map;      // one picture for everything
+    for (const place in PLACES) {
+      if (!P[place] || seen.has(P[place])) continue;
+      if (Array.isArray(P[place])) { out.push(...levelLooks(P[place], w)); continue; }
+      seen.add(P[place]);
+      out.push([onWorld(w) ? onWorld(w) + (all ? 'everywhere' : PLACES[place].toLowerCase()) : all ? 'Everywhere' : PLACES[place], P[place]]);
+    }
+  }
+  if (id === 'ruin') for (const c of Object.values(ITEMS)) for (const w in c.pictures) if (c.pictures[w].ruin) out.push(...levelLooks(c.pictures[w].ruin, w));
+  return out;
+}
+const itemNotes = (id, b) => {
+  const f = b.find || {}, P = Object.values(b.pictures);
+  return { looks: itemLooks(id, b), angles: P.map(p => p.turning).filter(Boolean), draw: f.draw, code: f.rules, settings: f.settings, table: f.levels, note: f.note,
+    live: Object.entries(f.painted || {}).map(([w, p]) => [onWorld(w) ? onWorld(w) + 'on the map' : 'On the map', p]) };
+};
+// what would go wrong in the game without a word
+const codes = new Map();
+for (const [id, b] of Object.entries(ITEMS)) {
+  const bad = s => problems.push(`items.js, ${id}: ${s}`);
+  if (!b.name || !b.desc) bad('needs a name and a desc');
+  if (!b.pictures || !b.pictures.base || !b.pictures.base.card) { bad('needs a picture for its card: pictures: { base: { card: ... } }'); b.pictures = { base: {} }; }
+  if (!b.find) bad('needs find: { draw: [], rules: [] }, so the catalog can say where the rest of it is');
+  for (const k of ['cost', 'store']) for (const w in b[k] || {}) for (const r in b[k][w])
+    if (typeof b[k][w] !== 'object') { bad(`${k} must be written by world: ${k}: { base: { ... } }`); break; } else if (!CFG.storage[r]) bad(`${k}: there is no "${r}" in CFG.storage`);
+  if (!b.cost || !b.cost.base) bad('needs a cost: { base: { ... } }');
+  if (b.vehicle || b.span) continue;                                // (these never stand on the map's grid)
+  if (!Number.isInteger(b.code) || b.code < 1 || b.code > 255) bad('needs a code from 1 to 255');
+  else if (codes.has(b.code)) bad(`has the same code as ${codes.get(b.code)}, ${b.code}`);
+  codes.set(b.code, id);
+  if (!b.color) bad('needs a color, its dot on the map');
+  if (id !== 'ruin' && !b.howTo) bad('needs a howTo, its line in the tips');
 }
 
 // ---------------------------------------------------------------- entries
@@ -108,29 +159,28 @@ function facts(id, b) {
   const out = [], add = (k, v) => { if (v !== undefined && v !== null && v !== false) out.push([k, v]); };
   if (id === 'ruin') return out;
   const num = n => n.toLocaleString('en-US');
-  add('Unlocks at', b.moon ? `a landing on the Moon${b.peak ? `, and ${num(b.peak)} people` : ''}` : b.unlock ? `${num(b.unlock)} people` : 'the start');
-  add('Cost', b.cost); add('Cost on the Moon', b.moonCost);
-  if (G.NOT_ON_MOON[id]) add('On the Moon', `can't be built: ${G.NOT_ON_MOON[id].toLowerCase()}`);
+  add('Unlocks at', b.landing ? `a landing on the Moon${b.peak ? `, and ${num(b.peak)} people` : ''}` : b.unlock ? `${num(b.unlock)} people` : 'the start');
+  const byWorld = (k, v) => { for (const w in v) add(w === 'base' ? k : `${k} on ${worldName(w)}`, v[w]); };
+  byWorld('Cost', b.cost);
+  for (const w in b.cantBuild) if (b.cantBuild[w]) add(w === 'base' ? 'At home' : `On ${worldName(w)}`, `can't be built: ${b.cantBuild[w].replace(/^./, c => c.toLowerCase())}`);
   add('Makes', b.gen && `${num(b.gen)} MW`); add('Uses', b.use && `${num(b.use)} MW`); add('Workers', b.workers);
   add('Fuel made', b.fuel && `${b.fuel} a second`); add('Works on', b.on && b.on.join(', '));
   add('Upgrades from', b.from && b.from.map(f => CFG.buildings[f].name).join(', '));
-  add('Stores', b.store); add('Stores on the Moon', b.moonStore);
+  byWorld('Stores', b.store);
   const w = b.weapon && CFG.weapons[b.weapon];
-  if (w) { add('Range', `${w.range} tiles`); add('Reload', `${w.reload} seconds`); add('Blast', `${w.radius} tiles`); add('Each shot', w.cost); add('Each shot on the Moon', w.moonCost); }
+  if (w) { add('Range', `${w.range} tiles`); add('Reload', `${w.reload} seconds`); add('Blast', `${w.radius} tiles`); byWorld('Each shot', w.cost); }
   return out;
 }
-for (const id of Object.keys(CFG.buildings)) if (!notes.items[id]) problems.push(`CFG.buildings.${id} has no entry in catalog/notes.js`);
-for (const id of Object.keys(notes.items)) if (!CFG.buildings[id]) problems.push(`catalog/notes.js has "${id}", which is not in CFG.buildings`);
 const entries = [
-  ...Object.entries(CFG.buildings).filter(([id]) => notes.items[id]).map(([id, b]) => {
-    if (!CATS[b.cat]) problems.push(`${id}: unknown category "${b.cat}" (add it to CATS in catalog/build.js)`);
-    return entry(id, notes.items[id], { name: b.name, group: CATS[b.cat] || b.cat, about: b.desc, facts: facts(id, b), define: `CFG.buildings.${id}` });
+  ...Object.entries(ITEMS).map(([id, b]) => {
+    if (!CATS[b.group]) problems.push(`items.js, ${id}: unknown group "${b.group}" (add it to CATS in catalog/build.js)`);
+    return entry(id, itemNotes(id, b), { name: b.name, group: CATS[b.group] || b.group, about: b.desc, facts: facts(id, b), define: `ITEMS.${id}` });
   }),
   ...Object.entries(notes.things).map(([id, n]) => entry(id, n, { name: n.name, group: n.group, about: n.about, facts: [], define: '' })),
 ].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group));
-for (const n of Object.keys(SHAPES)) if (!used.sprites.has(n)) problems.push(`the look "${n}" is on no page: add it in catalog/notes.js`);
-for (const n of pngs) if (!used.sprites.has(n) && !used.fx.has(n)) problems.push(`sprites/${n}.png is on no page: add it in catalog/notes.js`);
-for (const n of angles) if (!used.angles.has(n)) problems.push(`sprites/angles/${n}.png is on no page: add it in catalog/notes.js`);
+for (const n of Object.keys(SHAPES)) if (!used.sprites.has(n)) problems.push(`the look "${n}" is on no page: add it to an item in prototype/items.js, or in catalog/notes.js`);
+for (const n of pngs) if (!used.sprites.has(n) && !used.fx.has(n)) problems.push(`sprites/${n}.png is on no page: add it to an item in prototype/items.js, or in catalog/notes.js`);
+for (const n of angles) if (!used.angles.has(n)) problems.push(`sprites/angles/${n}.png is on no page: add it to an item in prototype/items.js, or in catalog/notes.js`);
 
 // ---------------------------------------------------------------- output
 // (no game version or line numbers in the files: they would put the catalog out of date after every unrelated change)
@@ -144,12 +194,12 @@ const code = a => a.map(x => `\`${x}\``).join(', ');
 function markdown() {
   const out = ['# Catalog: what can be edited, and where', '',
     'Made by `node catalog/build.js` from the game. Don\'t edit this file: change the game or `catalog/notes.js`, then run it again.', '',
-    'Code and settings are in `prototype/game.js`: search for the name (`function drawPort`, or `drawPort =`). A picture named `x` is `prototype/sprites/x.png`.',
+    'Buildings, vehicles and weapons are in `prototype/items.js`, one entry each: names, prices, pictures, where they can go. The functions and settings are in `prototype/game.js`: search for the name (`function drawPort`, or `drawPort =`). A picture named `x` is `prototype/sprites/x.png`.',
     'A drawn look has no PNG: it is the `SHAPES` entry of that name. Running a sprite script overwrites the PNGs it makes.', '',
     '| Item | Key | Group |', '|---|---|---|', ...entries.map(e => `| [${e.name}](#${e.id}) | \`${e.id}\` | ${e.group} |`), ''];
   for (const e of entries) {
     out.push(`<a id="${e.id}"></a>`, `## ${e.name}`, '', e.about, '');
-    if (e.define) out.push(`- **Defined in:** \`${e.define}\``);
+    if (e.define) out.push(`- **Defined in:** \`${e.define}\` in \`prototype/items.js\``);
     for (const [k, v] of e.facts) out.push(`- **${k}:** ${price(v)}`);
     const by = new Map();
     for (const l of [...e.looks, ...e.fx]) {
@@ -161,12 +211,12 @@ function markdown() {
     if (e.live.length) out.push(`- **Painted by code:** ${e.live.map(l => l[0]).join(' · ')}`);
     if (e.draw.length) out.push(`- **Drawing:** ${code(e.draw)}`);
     if (e.code.length) out.push(`- **Rules:** ${code(e.code)}`);
-    if (e.settings.length) out.push(`- **Settings:** ${code(e.settings.map(s => 'CFG.' + s.key))}`);
+    if (e.settings.length) out.push(`- **Settings:** ${code(e.settings.map(s => s.key.startsWith('weapons.') ? s.key.replace('weapons', 'WEAPONS') : 'CFG.' + s.key))}`);
     if (e.table) out.push(`- **Levels (\`CFG.${e.table.key}\`):** ${e.table.rows.map(r => r.name).join(' → ')}`);
     if (e.note) out.push(`- **Note:** ${e.note}`);
     out.push('');
   }
-  out.push('## All settings', '', 'The top-level keys of `CFG`, besides `buildings`. The comment above each in `game.js` explains it.', '', code(settings.map(s => s.key)), '');
+  out.push('## All settings', '', 'The top-level keys of `CFG`, besides `buildings` (that is `ITEMS`; `weapons` is `WEAPONS`). The comment above each in `game.js` explains it.', '', code(settings.map(s => s.key)), '');
   return out.join('\n');
 }
 

@@ -1,96 +1,17 @@
 'use strict';
-// The only handwritten part of the catalog: which looks belong to which item, where its code is, and anything
-// surprising about it. Names, prices, unlocks, descriptions, settings and pictures come from the game (see build.js).
+// Everything with a look or numbers of its own that isn't an item: houses, scenery, deposits, effects, icons ... Which looks
+// belong to it, where its code is, and anything surprising about it. Buildings and vehicles are in prototype/items.js.
 //
 // looks:    [label, sprite name]: a key of SHAPES in prototype/game.js
 // angles:   strips in prototype/sprites/angles/     fx: effect strips in prototype/sprites/
 // live:     [label, painter]: big landmarks painted by code; the page runs the game's own painter (PAINTERS in build.js)
 // draw:     functions that draw it on the map       code: functions that hold its rules
 // settings: paths in CFG                            table: a CFG list to show as a table
-// build.js stops if a sprite, function or setting named here no longer exists, or if a building or sprite is missing here.
+// build.js stops if a sprite, function or setting named here no longer exists, or if a sprite is on no page.
 
 const numbered = (names, label) => names.map((n, i) => [`${label} ${i + 1}`, n]);
 
 module.exports = {
-  // one entry for every key of CFG.buildings
-  items: {
-    settlement: {
-      looks: [['Build menu', 'settlement'], ['Village', 'settle1'], ['Town', 'settle2'], ['City', 'settle3'], ['Metropolis and up', 'settle4'],
-        ['Moon: build menu', 'moonSettlement'], ['Moon Village', 'moonSettle1'], ['Moon Town', 'moonSettle2'], ['Moon City', 'moonSettle3'],
-        ['Moon Metropolis and up', 'moonSettle4'], ['Moonopolis', 'moonSettle5']],
-      draw: ['settleSprite', 'drawSettlementDetail', 'drawMoonopolisLights'], code: ['upgradeCity', 'upgradeStep', 'settlementCap'],
-      settings: ['settlement', 'cityHp', 'underFire', 'storage'], table: 'settlement.levels',
-      note: 'Metropolis, Megacity and Megalopolis share one picture, drawn bigger at each level. The houses around a city are separate skins: see Houses.',
-    },
-    ruin: {
-      looks: [['Stand-in', 'ruin'], ['Village', 'ruin1'], ['Town', 'ruin2'], ['City', 'ruin3'], ['Metropolis and up', 'ruin4'],
-        ['Moon Village', 'moonRuin1'], ['Moon Town', 'moonRuin2'], ['Moon City', 'moonRuin3'], ['Moon Metropolis and up', 'moonRuin4'], ['Moonopolis', 'moonRuin5']],
-      draw: ['ruinSprite', 'drawRuinDetail'], code: ['ruinCity', 'stepRuins', 'takeSpoils'],
-      note: 'Never built: it is what a city shelled to nothing leaves. The pictures are made from the city pictures, so redo them after changing a city.',
-    },
-    station: {
-      looks: [['Build menu', 'station'], ['On the map', 'stationHouse'], ['Moon: build menu', 'moonStation'], ['Moon: on the map', 'moonStationHouse']],
-      draw: ['drawRailStation'], code: ['launchVehicle', 'railHome'], settings: ['joinReach', 'routeReach', 'railReach', 'railPerTile'],
-    },
-    port: { looks: [['Build menu', 'port'], ['On the map', 'portHouse']], draw: ['drawPort', 'portPier'], code: ['launchVehicle'], settings: ['joinReach', 'routeReach'] },
-    bridge: {
-      looks: [['Build menu', 'bridge']], draw: ['drawBridge'], code: ['bridgePlan', 'bridgeCost', 'buildBridge'], settings: ['bridge'],
-      note: 'On the map it is drawn by code, stretched to its length, so a new picture only changes the icon.',
-    },
-    truck: {
-      looks: [['Build menu', 'truck'], ['Moon: build menu', 'moonTruck']], angles: ['truck', 'crawler'],
-      draw: ['drawVehicle', 'drawAngled'], code: ['launchVehicle', 'settleExpedition'], settings: ['drive.truck', 'truckSpeed', 'expeditionKit'],
-      note: 'On the Moon it is the crawler. Not in the build menu: it is launched from a station\'s card.',
-    },
-    boat: {
-      looks: [['Build menu', 'boat']], angles: ['boat'], draw: ['drawVehicle', 'drawAngled', 'drawWake'], code: ['launchVehicle', 'settleExpedition'],
-      settings: ['drive.boat', 'expeditionKit'], note: 'Not in the build menu: it is launched from a port\'s card.',
-    },
-    burner: { looks: [['Everywhere', 'burner']], draw: ['drawBurnerSmoke'], code: ['newPower'], settings: ['power.burnerWood'] },
-    rig: { looks: [['Everywhere', 'rig'], ['Moon', 'moonRig']], draw: ['skinOf', 'drawDrill'], code: ['recomputeHarvest', 'effortOf'], settings: ['power.rigMult', 'prodPerTile', 'collectorReach'] },
-    solar: { looks: [['Everywhere', 'solar'], ['Moon: build menu', 'moonSolar']], draw: ['drawDetail'], code: ['newPower'] },
-    nuclear: {
-      looks: [['Build menu', 'nuclear'], ['Moon: build menu', 'moonNuclear']], live: [['On the map', 'nuclear'], ['Moon: on the map', 'moonNuclear']],
-      draw: ['drawNuclear', 'paintNukeBody', 'drawMoonNuclear', 'paintMoonNukeBody'], code: ['nukeLoad', 'meltdown'], settings: ['power.nukeUranium', 'weapons.meltdown', 'supply.nuke'],
-      note: 'On the map it is painted by code, not from a PNG: change the paint functions. Steam, fans and glow are added live.',
-    },
-    fusion: {
-      looks: [['Build menu', 'fusion'], ['Moon: build menu', 'moonFusion']], live: [['On the map', 'fusion']],
-      draw: ['drawFusion', 'paintFusionBody'], code: ['fusionLoad', 'fusionBlast'], settings: ['power.fusionHelium', 'weapons.fusion', 'supply.fusion'],
-      note: 'On the map it is painted by code, not from a PNG. The little sun and the lasers are added live, so they are missing from the picture here.',
-    },
-    cabin: { looks: [['Everywhere', 'cabin']], draw: ['drawDetail', 'drawWorkers'], code: ['recomputeHarvest', 'collectorNear'], settings: ['prodPerTile', 'collectorReach'] },
-    camp: { looks: [['Everywhere', 'camp']], draw: ['drawDetail', 'drawWorkers'], code: ['recomputeHarvest', 'collectorNear'], settings: ['prodPerTile', 'collectorReach'] },
-    mortar: {
-      looks: [['Build menu', 'mortar'], ['Map: base', 'mortarBase'], ['Map: turning top', 'mortarTube'], ['Moon: build menu', 'moonMortar']],
-      draw: ['drawDefence'], code: ['yourMortars', 'launchShot'], settings: ['weapons.shell', 'mortarReserve'],
-    },
-    turret: {
-      looks: [['Build menu', 'turret'], ['Map: base', 'turretBase'], ['Map: turning gun', 'turretGun'], ['Moon: build menu', 'moonTurret']],
-      draw: ['drawDefence'], code: ['upgradeTurret', 'turretsNow', 'turretRange'], settings: ['turret'], table: 'turret.levels',
-      note: 'All three levels use the same picture. Upgrades add gold chevrons, and the Fortress turret a green glow, by code.',
-    },
-    airdef: {
-      looks: [['Build menu', 'airdef'], ['Map: base', 'airdefBase'], ['Map: turning top', 'airdefTop'], ['Moon: build menu', 'moonAirdef']],
-      draw: ['drawDefence'], code: ['tryIntercept'], settings: ['airDefense'],
-    },
-    silo: { looks: [['Everywhere', 'silo'], ['Moon: build menu', 'moonSilo']], draw: ['drawDetail', 'drawSiloIcons'], code: ['fireCmd', 'fireMissile', 'fireIntoSpace'], settings: ['weapons.missile', 'spaceShot'] },
-    nuke: {
-      looks: [['Everywhere', 'nuke'], ['Moon: build menu', 'moonNuke']], draw: ['drawDetail', 'drawSiloIcons'], code: ['fireCmd', 'fireMissile', 'nukeBlast'],
-      settings: ['weapons.nuke', 'spaceShot'], note: 'The code uses "nuke" for both the building and its bomb: the building is CFG.buildings.nuke, the bomb is CFG.weapons.nuke.',
-    },
-    drill: { looks: [['Everywhere', 'drill'], ['Moon: build menu', 'moonDrill']], draw: ['drawDrill', 'drawPipes'], code: ['buildPipes', 'drillRate'] },
-    extractor: { looks: [['Everywhere', 'extractor']], draw: ['drawKiln'], code: ['recomputeHarvest', 'effortOf'], settings: ['prodPerTile', 'moon.helium'] },
-    dock: {
-      looks: [['Build menu', 'dock']], live: [['On the map, with a warship', 'dock']], draw: ['drawDock'], code: ['stepDocks', 'startShip', 'launchShip'], settings: ['warship.dockR', 'warship.build', 'warship.cost'],
-      note: 'On the map it is painted by code, not from a PNG.',
-    },
-    pad: {
-      looks: [['Build menu', 'pad'], ['On the map', 'padDeck']], draw: ['drawRockets'], code: ['stepRockets', 'launchRocket'], settings: ['rocket.iron', 'rocket.ironReserve', 'rocket.tank'],
-      note: 'The rocket standing on it is a separate skin (see Rocket). The two gantry arms are drawn by code.',
-    },
-  },
-
   // everything else that has a look or numbers of its own
   things: {
     houses: {

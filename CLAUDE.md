@@ -12,7 +12,8 @@ Plain HTML, CSS and JavaScript, no build step and no dependencies to install. Gi
 
 | Path | What it is |
 |---|---|
-| `prototype/game.js` | Almost everything: rules, drawing, interface. Very large: search for a name, don't read it whole |
+| `prototype/items.js` | **Every building, vehicle and weapon, one entry each**: name, text, price, where it can go, pictures, size. The top of the file explains the fields |
+| `prototype/game.js` | Almost everything else: rules, drawing, interface. Very large: search for a name, don't read it whole |
 | `prototype/mp.js` | Multiplayer |
 | `prototype/aiplayer.js` | The computer players |
 | `prototype/arena.js` | AI-only test world (`?arena`) |
@@ -26,15 +27,24 @@ Plain HTML, CSS and JavaScript, no build step and no dependencies to install. Gi
 
 Not the live game: `next/` (a generated copy, never edit it), `conquest/` (a separate side game), `galaxy-demo/`, `biome-lab/`, `biome-builder/` (demos).
 
-In `game.js`, numbers are in the `CFG` block at the top and the drawn shapes are in `SHAPES`. Sections have `// =====` or `// -----` headings.
+In `game.js`, the other numbers are in the `CFG` block at the top and the drawn shapes are in `SHAPES`. Sections have `// =====` or `// -----` headings.
+
+## Add an item
+
+1. In `prototype/items.js`, copy the entry most like the new one and change it. Anything that differs by world is written by world, `cost: { base: {...}, moon: {...} }`; a world that isn't mentioned uses the one it copies. Give it the next free `code`, and never change the code of an item that exists: saved games use it.
+2. Draw its picture (`prototype/sprites/README.md`) and name it under `pictures`, or name one that exists.
+3. If it does something no other item does, write that in `game.js` and name the functions under `find`. A collector (`on`), a store (`store`) or an upgrade (`from`) needs no code. A new kind of power plant, weapon or vehicle does.
+4. Raise `?v=` for `items.js` in `prototype/index.html`, run `node catalog/build.js` (it says what the entry lacks), then `node tools/check.js`. A new item only has to be recorded: `--record`.
+
+The computer players don't build a new item until `aiplayer.js` is told when to.
 
 ## Rules that are easy to break
 
-1. **Bump the version.** When you change `game.js`, `mp.js`, `aiplayer.js` or `style.css`, raise its `?v=N` in `prototype/index.html`, or players keep the old file. Players on different versions can't share a world. Files in `home/` have the same in the root `index.html`. PNGs don't need it.
+1. **Bump the version.** When you change `items.js`, `game.js`, `mp.js`, `aiplayer.js` or `style.css`, raise its `?v=N` in `prototype/index.html`, or players keep the old file. Players on different versions can't share a world. Files in `home/` have the same in the root `index.html`. PNGs don't need it.
 2. **Keep every screen in step.** In multiplayer each screen runs the whole simulation itself. Anything that changes the world goes through `act({ t: ... })` into `applyCommand`, and must come out the same on every screen: use `simRand`, not `Math.random`; game time, not the clock; and a fixed order when looping. Drawing and interface code must never change the world.
 3. **Removing or renaming something?** Search all of `prototype/*.js`, not only `game.js`. `mp.js` uses its globals, and a test in the arena won't show that multiplayer broke.
 4. **Sprite scripts overwrite PNGs.** With `pixel_sprites.py`, name the ones you want (`python tools/pixel_sprites.py rig silo`). The other scripts redraw all of theirs, so check `git diff --stat` after.
-5. **Update the catalog.** After changing an item, a picture or a setting, run `node catalog/build.js` and commit what it writes. If it says something is missing, fix `catalog/notes.js`. Never edit `CATALOG.md` or `data.js` by hand.
+5. **Update the catalog.** After changing an item, a picture or a setting, run `node catalog/build.js` and commit what it writes. If it says something is missing, fix the item's entry in `prototype/items.js`, or `catalog/notes.js` for scenery, effects and icons. Never edit `CATALOG.md` or `data.js` by hand.
 
 ## Check your work
 

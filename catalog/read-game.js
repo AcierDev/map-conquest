@@ -1,12 +1,12 @@
 'use strict';
-// Reads the items, settings and skins out of prototype/game.js by running the top of that file (everything before its
-// "world state" heading: CFG, the small helpers and the sprites) with the browser parts stubbed out. The values are
+// Reads the items, settings and skins by running prototype/items.js and the top of prototype/game.js (everything before
+// its "world state" heading: CFG, the small helpers and the sprites) with the browser parts stubbed out. The values are
 // the game's own, never a copy kept by hand.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..'), GAME = path.join(ROOT, 'prototype');
 const read = f => fs.readFileSync(path.join(GAME, f), 'utf8').replace(/\r\n/g, '\n');
 
-const WANTED = ['CFG', 'SHAPES', 'SVG', 'MOON_CARD', 'MOON_SKIN', 'NOT_ON_MOON', 'ANG_SCALE', 'RES_ICON', 'DEP_SPRITE', 'DEP_RES', 'DEP_COLOR', 'BLD_COLOR'];
+const WANTED = ['CFG', 'ITEMS', 'SHAPES', 'SVG'];
 
 function readGame() {
   const source = read('game.js');
@@ -21,7 +21,9 @@ function readGame() {
     addEventListener() {}, devicePixelRatio: 1, innerWidth: 1280, innerHeight: 800, document: el(), Image: class {}, fetch: () => never,
   };
   sandbox.window = sandbox.self = sandbox;
-  const game = vm.runInNewContext(source.slice(0, end) + `\n;({ ${WANTED.join(', ')} })`, sandbox, { filename: 'prototype/game.js' });
+  vm.createContext(sandbox);
+  vm.runInContext(read('items.js'), sandbox, { filename: 'prototype/items.js' });
+  const game = vm.runInContext(source.slice(0, end) + `\n;({ ${WANTED.join(', ')} })`, sandbox, { filename: 'prototype/game.js' });
   const version = /game\.js\?v=(\d+)/.exec(read('index.html'));
   return { ...game, source, version: version ? +version[1] : 0 };
 }

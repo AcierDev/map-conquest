@@ -326,7 +326,7 @@ Open: is **hydrogen** its own resource, or just made from water? How do you actu
 > **Draft for review.** Every number is a placeholder; the point is the *shape*: which objects exist, how they group, what unlocks them, and what each era adds. **Unlock** = your empire's peak population. **In game** marks what the prototype already has.
 
 ### How the catalogue works
-- **One table row per object** (in the code, one entry in `CFG.buildings`). Each row has: name, category, era, unlock population, cost, what it does, and (for some) **levels**.
+- **One table row per object** (in the code, one entry in `prototype/items.js`). Each row has: name, category, era, unlock population, cost, what it does, and (for some) **levels**.
 - **Levels upgrade in place:** pick the higher level from the build menu and click an existing lower one. You pay only the steps in between and keep the spot. Placing a higher level on clear land is allowed but pays the whole ladder, so upgrading is always cheaper.
 - **Categories:** Housing · Extraction · Processing · Energy · Transport · Science · Military (military is its own tree, designed with combat).
 - **Eras** follow "progression is about reach": each era's buildings let you cross the next barrier, and each era adds the resources the next one needs.

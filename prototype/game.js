@@ -114,9 +114,9 @@ const CFG = {
   iron: { aiStart: 30, aiTrickle: 0.15 },
   prodPerTile: { forest: 0.1, stone: 0.12, iron: 0.1, uranium: 0.02, helium: 0.005 },   // stone a bit richer: it's in almost everything   // per owned, connected deposit tile, per second
 
-  // Everything you can build, and what the weapons fire: one entry each, in items.js
+  // Everything you can build: one entry each, in items.js
   buildings: ITEMS,
-  weapons: WEAPONS,
+  weapons: WEAPONS,   // what the weapons fire. One entry each, in items.js
 
   // Rockets: a launch pad with no rocket builds one at once for `iron`, as soon as the country has that much on top of
   // `ironReserve` (kept back so your mortars keep firing). Then the ice drills on the pad's pipe network pump fuel into its

@@ -5,6 +5,8 @@ Any object in the game can wear a pixel-art skin in place of its drawn shape.
 1. Draw a square PNG with a transparent background. 32×32 is a good size; 16×16 and 48×48 also work.
 2. Save it here, named after the object, for example `settle1.png`.
 3. Add the name to `sprites.json`, for example `["boat", "settle1"]`.
+   A new name also has to be used somewhere: for a building or vehicle, under `pictures` in its entry in `../items.js`, which says
+   where each picture goes (card, map, ruin), world by world.
 4. Reload the game. Your art replaces the shape on the map, in the build bar and in the build menu.
 
 To go back to the drawn shape, take the name out of `sprites.json`.
