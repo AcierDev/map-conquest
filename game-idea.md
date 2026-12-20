@@ -19,7 +19,7 @@ A Factorio-style growth game played entirely from a **map view**, like openfront
 
 ## How the game works now (prototype v22)
 
-The rules as they are in the playable prototype ([`prototype/`](prototype/), or [play it online](https://yclen.github.io/map-conquest/)). Everything below is current; older versions are in the Archive at the end. All numbers live in `CFG` at the top of `prototype/game.js` and are placeholders until playtesting.
+The rules as they are in the playable prototype ([`prototype/`](prototype/), or [play it online](https://yclen.github.io/map-conquest/)). Everything below is current; older versions are in the Archive at the end. All numbers live in `CFG` at the top of `prototype/config.js` and are placeholders until playtesting.
 
 **The world.** A seeded 1000 × 1000 disk floating in space, ringed by an ice wall: continents, islands, grassland, desert and mountains. Same seed (`?seed=42`), same world. Above it is a whole solar system (the Moon, the Sun, lava world Vulcan, red Aries, gas giants Zeus and Poseidon with their moons, and a seed world generated from the map seed); zoom from one house out to the solar system, and click any body to lock on.
 
@@ -549,7 +549,7 @@ Across 200 seeds the rolls come out about half gas and half rocky; about half th
 
 ## Tuning (the dials)
 
-Settings to adjust in playtesting. All of them are in `CFG` at the top of `prototype/game.js`:
+Settings to adjust in playtesting. All of them are in `CFG` at the top of `prototype/config.js`:
 - **Settlements** (`landCap`, `settlement.reach`, `settlement.levels`, `settlement.powerAbove`, `settlement.shrink`, and the cost in `buildings.settlement`): people per tile by terrain, how far a settlement reaches, the level thresholds, where power starts to matter, how fast overcrowding kills.
 - **People regrowth rate** (`rate` in the formula)
 - **People per tile** for each terrain
@@ -901,7 +901,7 @@ A browser prototype of the core loop is in [`prototype/`](prototype/). To play, 
 - **Copy and paste houses:** hold left click and drag a box over houses to select them (gold outlines). A ghost copy follows the mouse, with green tiles where it fits and red where it doesn't. Press **C** to paste it there. It only builds on your own clear land, skips blocked tiles, and stops if you run out of resources. Press C again for more copies; Esc or a click clears the selection. Stations and ports aren't copied. Because of this, **panning is right-drag** (or WASD).
 - **Previews:** with the Station or Port tool selected, hovering shows the route it would build (green dashed line), its length, and the total cost including track. Hover any tile to see its biome, cost per tile, and whether it's yours and connected.
 
-**Tuning:** every number is in the `CFG` block at the top of [`prototype/game.js`](prototype/game.js). A few differ from the doc so it feels OK to play: land costs **0.5 / 1.5 / 2.5** people per tile (grass / desert / mountains), and you start with 30 wood + 30 stone.
+**Tuning:** every number is in the `CFG` block at the top of [`prototype/config.js`](prototype/config.js). A few differ from the doc so it feels OK to play: land costs **0.5 / 1.5 / 2.5** people per tile (grass / desert / mountains), and you start with 30 wood + 30 stone.
 
 **Not in yet:** factories, drills, AI or other players, saving, and a win condition.
 

@@ -19,13 +19,6 @@
  * Add ?seed=123 to the URL to replay a specific map.
  */
 
-// An error while the page loads or the world generates would otherwise leave "Generating world…" spinning
-// forever with nothing said: put the error on the loading screen instead.
-window.addEventListener('error', e => {
-  const ld = document.getElementById('loading');
-  if (ld) ld.innerHTML = `<div style="max-width:520px;text-align:center;line-height:1.5">The game couldn't start: ${String(e.message || e.error || 'unknown error').replace(/</g, '&lt;')}<br><span style="opacity:0.7;font-size:12px">Reload to try again. If it keeps happening, the details are in the browser console.</span></div>`;
-});
-
 // ======================================================================
 // CONFIG — all tuning numbers live here
 // ======================================================================

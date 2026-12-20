@@ -16,7 +16,7 @@ const FLAGS = ['--experimental-vm-modules', '--no-warnings'];
 
 const ABOUT = {
   long: 'a world of AI players for 10 minutes', longAgain: 'the same world on a phone, not drawn', together: 'a friend joins a shared world', tour: 'every order, weapon and vehicle, the Moon, save and load',
-  saves: 'saves from older versions load', again: 'the first world once more, on a phone', newWorlds: 'the ground and ores of new worlds', names: 'nothing missing, and what unlocks when', arena: 'the AI test world runs', catalog: 'the catalog matches',
+  saves: 'saves from older versions load', again: 'the first world once more, on a phone', newWorlds: 'the ground and ores of new worlds', names: 'nothing missing, and what unlocks when', arena: 'the AI test world runs', catalog: 'the catalog matches', version: 'one version number for all files',
 };
 
 // ---------------------------------------------------------------- one part, in a process of its own

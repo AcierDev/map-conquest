@@ -3,7 +3,7 @@
 Demo: `tools/missile-lab.html` (open it in a browser; no server needed). Four panels fly the same shots over a
 stand-in map: Today, Shadow that drifts, Boost-coast-dive, Smoke that lingers.
 
-## What is game logic and what is drawing (prototype/game.js)
+## What is game logic and what is drawing (prototype/game.js, since split: see weapons.js)
 
 - Logic, must stay the same on every screen: `launchShot` (adds `{x0,y0,x1,y1,t,dur,w,ai}` to `game.missiles`),
   the step in the update loop (`m.t += dt / m.dur`, explode at 1), `dur = max(minDur, dist / speed)`, and the ground

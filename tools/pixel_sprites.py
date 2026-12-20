@@ -621,7 +621,7 @@ def fuel():
 
 
 # ---------------------------------------------------------------- the map: trees, rocks, ore (seen from above)
-# Same shapes and colours as the drawn versions in game.js (SHAPES), turned into pixels and given
+# Same shapes and colours as the drawn versions in pictures.js (SHAPES), turned into pixels and given
 # a leafy texture and an outline one shade darker than the object, so forests stay soft, not inky.
 
 def ring(s, n, R, r, c, ox=0.0, oy=0.0, rot=0.0):
@@ -731,7 +731,7 @@ def shingles(s, colour, every=2):
 
 # Houses round a settlement, front-on like the settlements themselves, in a few looks each so a town isn't one
 # stamp repeated: cottages on the edge (house*), townhouses and shops in the middle ring (house2*),
-# apartment blocks in a city's core (house3*). The game picks a look per spot (HOUSE_LOOKS in game.js).
+# apartment blocks in a city's core (house3*). The game picks a look per spot (HOUSE_LOOKS in pictures.js).
 
 BROWN = ('#8a5a3c', '#a8744e', '#5e3a24')                                   # roof: mid, lit, shade
 SLATE = ('u', 'U', '#2c4260')

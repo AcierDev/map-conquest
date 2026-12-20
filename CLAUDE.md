@@ -8,12 +8,26 @@ Plain HTML, CSS and JavaScript, no build step and no dependencies to install. Gi
 
 ## Find what to edit
 
-**Start with [catalog/CATALOG.md](catalog/CATALOG.md).** It lists every item in the game with its pictures, the functions that draw it, the functions that hold its rules, and its settings. `catalog/index.html` is the same thing with pictures, for people.
+**Start with [catalog/CATALOG.md](catalog/CATALOG.md).** It lists every item in the game with its pictures, the functions that draw it, the functions that hold its rules (and the file each is in), and its settings. `catalog/index.html` is the same thing with pictures, for people.
 
 | Path | What it is |
 |---|---|
 | `prototype/items.js` | **Every building, vehicle and weapon, one entry each**: name, text, price, where it can go, pictures, size. The top of the file explains the fields |
-| `prototype/game.js` | Almost everything else: rules, drawing, interface. Very large: search for a name, don't read it whole |
+| `prototype/config.js` | `CFG`: every other number of the rules. Small helpers (random numbers, `clamp`, `fmtNum`) |
+| `prototype/pictures.js` | How things look: the drawn shapes (`SHAPES`), loading the PNGs, buildings painted by code |
+| `prototype/worlds.js` | Where each world lies in the tile list, the lists themselves, `game` (all that a save holds), and the Moon as a place |
+| `prototype/ground.js` | Making the map, deposits and ores, painting the ground, craters and fallout |
+| `prototype/sky.js` | Stars, the Sun, the planets and moons nobody can land on yet, locking the camera onto one |
+| `prototype/countries.js` | Starting, claiming land, borders, pushes, the old AI nations, wars and truces |
+| `prototype/economy.js` | Cities, people, collectors, goods, unlocks, what can be built where and for how much |
+| `prototype/transport.js` | Roads, rail, sea lines, pipes, bridges, supply shuttles, trucks and boats you drive |
+| `prototype/weapons.js` | Mortars, missiles, nuclear bombs, air defense, turrets, and how their shots and blasts look |
+| `prototype/flight.js` | Rockets: building, flying, gravity, landing, flames, the flight panel |
+| `prototype/warship.js` | Star docks, the fusion warship and its laser |
+| `prototype/drawing.js` | The camera, and drawing a frame: `render()`, borders, the far view, names on the map |
+| `prototype/interface.js` | Cards, the build bar and menu, the tech tree, messages, tips, the top bar |
+| `prototype/input.js` | Mouse, keyboard, touch, the phone's buttons, moving the camera |
+| `prototype/game.js` | Runs it all, loaded last: `tick()`, `applyCommand()`, saving and loading, the start |
 | `prototype/mp.js` | Multiplayer |
 | `prototype/aiplayer.js` | The computer players |
 | `prototype/arena.js` | AI-only test world (`?arena`) |
@@ -27,22 +41,22 @@ Plain HTML, CSS and JavaScript, no build step and no dependencies to install. Gi
 
 Not the live game: `next/` (a generated copy, never edit it), `conquest/` (a separate side game), `galaxy-demo/`, `biome-lab/`, `biome-builder/` (demos).
 
-In `game.js`, the other numbers are in the `CFG` block at the top and the drawn shapes are in `SHAPES`. Sections have `// =====` or `// -----` headings.
+The files are plain scripts that share all their top-level names, loaded in the order of `prototype/index.html`. They are long: search for a name, don't read them whole. The top of each says what is in it, and sections have `// =====` or `// -----` headings. Functions may call anything in any file, but **code that runs while a file loads** (`const X = ...` at the top level) can only use what is in the same file or one loaded before it. A new file needs `'use strict';` at its top and a line in `index.html`. If a file doesn't load, the loading screen says so and the game doesn't start.
 
 ## Add an item
 
 1. In `prototype/items.js`, copy the entry most like the new one and change it. Anything that differs by world is written by world, `cost: { base: {...}, moon: {...} }`; a world that isn't mentioned uses the one it copies. Give it the next free `code`, and never change the code of an item that exists: saved games use it.
 2. Draw its picture (`prototype/sprites/README.md`) and name it under `pictures`, or name one that exists.
-3. If it does something no other item does, write that in `game.js` and name the functions under `find`. A collector (`on`), a store (`store`) or an upgrade (`from`) needs no code. A new kind of power plant, weapon or vehicle does.
-4. Raise `?v=` for `items.js` in `prototype/index.html`, run `node catalog/build.js` (it says what the entry lacks), then `node tools/check.js`. Add a building to the two lists in `tools/check/tour.js` that the test builds (home and Moon). The check then reports the new item as a difference: if that is all it reports, run it with `--record`.
+3. If it does something no other item does, write that in the file it belongs to and name the functions under `find`. A collector (`on`), a store (`store`) or an upgrade (`from`) needs no code. A new kind of power plant, weapon or vehicle does.
+4. Run `node catalog/build.js` (it says what the entry lacks), then `node tools/check.js`. Add a building to the two lists in `tools/check/tour.js` that the test builds (home and Moon). The check then reports the new item as a difference: if that is all it reports, run it with `--record`.
 
 The computer players don't build a new item until `aiplayer.js` is told when to.
 
 ## Rules that are easy to break
 
-1. **Bump the version.** When you change `items.js`, `game.js`, `mp.js`, `aiplayer.js` or `style.css`, raise its `?v=N` in `prototype/index.html`, or players keep the old file. Players on different versions can't share a world. Files in `home/` have the same in the root `index.html`. PNGs don't need it.
+1. **Bump the version.** Before a change to any file of the game goes live, run `node tools/bump.js`, or players keep the old file. It raises the one number that all the files carry (`?v=N` in `prototype/index.html`); never raise one by hand. `node tools/check.js` says when it's due. Players on different versions can't share a world. Files in `home/` have the same in the root `index.html`. PNGs don't need it.
 2. **Keep every screen in step.** In multiplayer each screen runs the whole simulation itself. Anything that changes the world goes through `act({ t: ... })` into `applyCommand`, and must come out the same on every screen: use `simRand`, not `Math.random`; game time, not the clock; and a fixed order when looping. Drawing and interface code must never change the world.
-3. **Removing or renaming something?** Search all of `prototype/*.js`, not only `game.js`. `mp.js` uses its globals, and a test in the arena won't show that multiplayer broke.
+3. **Removing or renaming something?** Search all of `prototype/*.js`: every file uses names of the others, `mp.js` too, and a test in the arena won't show that multiplayer broke.
 4. **Sprite scripts overwrite PNGs.** With `pixel_sprites.py`, name the ones you want (`python tools/pixel_sprites.py rig silo`). The other scripts redraw all of theirs, so check `git diff --stat` after.
 5. **Update the catalog.** After changing an item, a picture or a setting, run `node catalog/build.js` and commit what it writes. If it says something is missing, fix the item's entry in `prototype/items.js`, or `catalog/notes.js` for scenery, effects and icons. Never edit `CATALOG.md` or `data.js` by hand.
 

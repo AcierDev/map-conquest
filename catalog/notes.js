@@ -2,7 +2,7 @@
 // Everything with a look or numbers of its own that isn't an item: houses, scenery, deposits, effects, icons ... Which looks
 // belong to it, where its code is, and anything surprising about it. Buildings and vehicles are in prototype/items.js.
 //
-// looks:    [label, sprite name]: a key of SHAPES in prototype/game.js
+// looks:    [label, sprite name]: a key of SHAPES in prototype/pictures.js
 // angles:   strips in prototype/sprites/angles/     fx: effect strips in prototype/sprites/
 // live:     [label, painter]: big landmarks painted by code; the page runs the game's own painter (PAINTERS in build.js)
 // draw:     functions that draw it on the map       code: functions that hold its rules
@@ -37,7 +37,7 @@ module.exports = {
     warship: {
       name: 'Fusion warship', group: 'Vehicles', about: 'Built at a star dock on the Moon, with a laser that burns whatever it sweeps over.', live: [['Ready to fly', 'warship'], ['Half built', 'warshipHalf']],
       draw: ['WARSHIP', 'drawFlights', 'drawLasers'], code: ['stepDocks', 'stepLasers', 'laserBurn', 'shipHit', 'shipDies'], settings: ['warship'],
-      note: 'Painted by code, not from a PNG: edit WARSHIP in game.js.',
+      note: 'Painted by code, not from a PNG: edit WARSHIP in warship.js.',
     },
     trees: {
       name: 'Trees', group: 'Deposits', about: 'Forest, worked by logger\'s cabins for wood.', looks: [['Icon', 'tree'], ...numbered(['treeA', 'treeB', 'treeC', 'treeD'], 'Tree')],

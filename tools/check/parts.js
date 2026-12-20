@@ -3,7 +3,7 @@
 // { points, texts }: points are fingerprints of the world at fixed moments, held against baseline.json.
 // Anything wrong is thrown as a sentence someone can act on.
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
-const { World, Wire, scriptList, REPO } = require('./world.js');
+const { World, Wire, scriptList, REPO, GAME } = require('./world.js');
 const { missingNames } = require('./names.js');
 const SAVES = path.join(__dirname, 'saves'), SAVE_KEY = 'map-factory-save-v1';
 
@@ -417,8 +417,23 @@ async function catalog() {
   if (r.status !== 0) throw new Error(`node catalog/build.js --check says:\n  ` + `${r.stdout}${r.stderr}`.trim().split('\n').slice(0, 12).join('\n  '));
   return { points: [] };
 }
+// every file of the game has the same version number, and it was raised since a file last changed (tools/bump.js)
+async function version() {
+  const all = require('../bump.js').versions(GAME), top = Math.max(...all.map(x => x.v)), low = all.filter(x => x.v !== top), notes = [];
+  for (const s of scriptList()) if (!s.name.includes(' ') && !all.some(x => x.file === s.name)) throw new Error(`index.html loads ${s.name} without a ?v= number, so players would keep an old copy of it. Give it ?v=${top}`);
+  if (low.length) throw new Error(`The game's files must all have the same version number, ${top}, but ${low.map(x => `${x.file} has ${x.v}`).join(', ')}. Run: node tools/bump.js`);
+  // what changed after the commit that last touched the numbers (nothing to say without git)
+  const git = (...a) => { const r = require('child_process').spawnSync('git', a, { cwd: REPO, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
+  const at = git('log', '-1', '--format=%H', '-G', 'game\\.js\\?v=', '--', 'prototype/index.html');
+  const then = at && /game\.js\?v=(\d+)/.exec(git('show', `${at}:prototype/index.html`));
+  if (then && +then[1] === top) {
+    const changed = git('diff', '--name-only', at, '--', ...all.map(x => 'prototype/' + x.file)).split('\n').filter(Boolean).map(f => f.split('/').pop());
+    if (changed.length) notes.push(`changed since the version was last raised: ${changed.join(', ')}. Before this goes live, run: node tools/bump.js`);
+  }
+  return { points: [], notes };
+}
 // (tour.js needs the things above, so it is loaded only when asked for)
 const tour = () => require('./tour.js').tour();
 
 module.exports = { Room, World, Wire, peek, look, state, whole, fields, sane, checkSane, differences, scriptList, missingNames, PHONE, DRAWN, SAVES, SAVE_KEY, saveAndLoad,
-  parts: { newWorlds, long, longAgain, together, tour, saves, again, names, arena, catalog } };
+  parts: { newWorlds, long, longAgain, together, tour, saves, again, names, arena, catalog, version } };

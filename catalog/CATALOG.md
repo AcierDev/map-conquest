@@ -364,7 +364,7 @@ Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 i
 - **Drawing:** drawing.js: `drawDetail`, `drawSiloIcons`
 - **Rules:** weapons.js: `fireCmd`, `fireMissile`, `nukeBlast`
 - **Settings:** `WEAPONS.nuke`, `CFG.spaceShot`
-- **Note:** The code uses "nuke" for both the building and its bomb: the building is ITEMS.nuke, the bomb is WEAPONS.nuke. Its Moon card is this picture recoloured in game.js (SVG.moonNuke).
+- **Note:** The code uses "nuke" for both the building and its bomb: the building is ITEMS.nuke, the bomb is WEAPONS.nuke. Its Moon card is this picture recoloured in pictures.js (SVG.moonNuke).
 
 <a id="dock"></a>
 ## Star dock
@@ -458,7 +458,7 @@ Built at a star dock on the Moon, with a laser that burns whatever it sweeps ove
 - **Drawing:** warship.js: `WARSHIP`, `drawLasers` · flight.js: `drawFlights`
 - **Rules:** warship.js: `stepDocks`, `stepLasers`, `laserBurn`, `shipHit`, `shipDies`
 - **Settings:** `CFG.warship`
-- **Note:** Painted by code, not from a PNG: edit WARSHIP in game.js.
+- **Note:** Painted by code, not from a PNG: edit WARSHIP in warship.js.
 
 <a id="houses"></a>
 ## Houses

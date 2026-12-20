@@ -2,7 +2,7 @@
 
     node tools/check.js
 
-Needs only Node (made with version 26); nothing to install. It takes about a minute and answers **ALL GOOD** or **NOT OK**, with what is wrong. It plays the real files in `prototype/`, in the order `prototype/index.html` lists them, so it keeps working when `game.js` is split up. Nothing goes online: no room is opened and no world is joined.
+Needs only Node (made with version 26); nothing to install. It takes about a minute and answers **ALL GOOD** or **NOT OK**, with what is wrong. It plays the real files in `prototype/`, in the order `prototype/index.html` lists them. Nothing goes online: no room is opened and no world is joined.
 
 ## What it does
 
@@ -16,6 +16,7 @@ Needs only Node (made with version 26); nothing to install. It takes about a min
 | `names` | No script uses a name that nothing defines (a rename that missed `mp.js`), and when each building unlocks |
 | `arena` | The AI test world (`?arena`) runs |
 | `catalog` | `node catalog/build.js --check` |
+| `version` | Every file of the game has the same version number. Says when it is due to be raised (`node tools/bump.js`) |
 
 `node tools/check.js tour saves` runs only those parts.
 
@@ -43,6 +44,7 @@ The check sets its own number of AI players, so changing the game's default does
 ## What it can't see
 
 - How anything looks. Pictures are never really drawn: `browser.js` is a pretend browser that accepts drawing and complains only about broken numbers. Look at the game yourself, on a phone-sized screen too.
+- A file that fails to load. The loading screen then says so and nothing starts (the script in `prototype/index.html`).
 - Real browsers' differences, speed, sound, and the real connection between players.
 - Things the game works out again from the world (the laid roads and pipes, what each building reaches, the AI players' shortlists) are only seen through what they cause.
 - What belongs to one screen alone: the build bar, what is selected, what that player has unlocked, the save's date. Nothing compares these.

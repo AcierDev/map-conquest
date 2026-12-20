@@ -357,8 +357,7 @@ function loadPixelSprites() {
     }))))
     .then(() => {
       if (!PIXEL_ART.size) return;
-      iconFill();
-      try { renderBuildBar(); if (menuOpen) renderBuildMenu(); } catch (e) { /* the HUD isn't built yet; it will use the PNGs when it is */ }
+      try { iconFill(); renderBuildBar(); if (menuOpen) renderBuildMenu(); } catch (e) { /* the HUD isn't built yet; it will use the PNGs when it is */ }
     });
 }
 loadPixelSprites();

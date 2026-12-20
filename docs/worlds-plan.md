@@ -454,7 +454,7 @@ About 15 minutes, on the owner's usual phone, in a big world:
 
 ## Appendix: what is special about the Moon today
 
-All in `prototype/game.js` unless another file is named.
+Written when all of this was in `prototype/game.js`. Since then that file was split: most of it is in `worlds.js`, `ground.js`, `flight.js`, `economy.js` and `transport.js`, and a search for the name finds the rest.
 
 | Area | Where | What must change |
 |---|---|---|

@@ -1,6 +1,6 @@
 'use strict';
 // Names the game's scripts use that don't exist anywhere: what's left behind when something shared is renamed or
-// removed (mp.js uses many of game.js's names). A run only finds these on the lines it happens to reach; this reads
+// removed (mp.js uses many of the other files' names). A run only finds these on the lines it happens to reach; this reads
 // every line. No real parser: it splits the code into words and, where it isn't sure, says nothing.
 const WORDS = new Set(('break case catch class const continue debugger default delete do else export extends false finally for function if import in instanceof new null return static super switch this ' +
   'throw true try typeof var void while with yield let of async await get set undefined arguments NaN Infinity').split(' '));

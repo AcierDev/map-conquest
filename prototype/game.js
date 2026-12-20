@@ -5,6 +5,11 @@
  * that steps and draws. Everything else is in the files named for it: see the list in CLAUDE.md.
  */
 
+// Not all of the files above this one in index.html loaded: the loading screen says so (see there), and nothing starts.
+// (No loadTrouble at all: a page from before the game was split into files, kept by the browser, got this new file.)
+if (typeof loadTrouble === 'undefined') document.getElementById('loading').textContent = 'The game has just been updated. Please reload the page.';
+if (loadTrouble) throw new Error(`The game doesn't start: ${loadTrouble}`);
+
 // ======================================================================
 // simulation tick
 // ======================================================================
@@ -688,12 +693,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=4';
+    sc.src = 'arena.js?v=375';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=3';
+    sc.src = 'bot.js?v=375';
     document.body.appendChild(sc);
   }
   window.addEventListener('beforeunload', saveGame);

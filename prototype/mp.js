@@ -1,7 +1,8 @@
 'use strict';
 /*
  * Shared worlds: play in the same world as your friends, each with an empire of your own, by sending them a link.
- * (Loaded before game.js. Nothing here runs until game.js calls NET.boot(), so it can use everything game.js sets up.)
+ * (Loaded before most of the game. Nothing here runs until game.js calls NET.boot(), so it can use everything the other
+ * files set up.)
  *
  * How it stays in step: every screen runs the same simulation, step for step. The host's screen keeps time: for each
  * sim step it sends out a numbered packet with the commands (clicks, keys) to apply before that step, its own and its
@@ -17,7 +18,8 @@ const NET = (() => {
   const Q = new URLSearchParams(location.search);
   const JOIN = Q.get('join'), HOST = Q.get('host');
   const PROTO = 2;                                 // bumped whenever the packets or the sim change in a way old screens can't follow
-  // The exact build this screen runs: the ?v= numbers of mp.js and game.js, which go up with every change to them. A host
+  // The exact build this screen runs: the ?v= numbers of mp.js and game.js, which go up with every change to any
+  // file of the game: all of them always have the same number (tools/bump.js). A host
   // and a guest on different builds would run different rules and keep falling out of step (say, a city's hit points
   // dropping on one screen and coming back with every fresh copy from the other), so they refuse each other instead.
   // (Read when needed: game.js's tag isn't on the page yet while this file runs.)

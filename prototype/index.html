@@ -19,7 +19,7 @@
   <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@900&display=swap">
-  <link rel="stylesheet" href="style.css?v=101">
+  <link rel="stylesheet" href="style.css?v=375">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -184,23 +184,42 @@
   <div id="mt-topbtns"><button id="mt-expand" aria-label="More resources"><svg viewBox="0 0 14 9" width="14" height="9"><path d="M1.5 1.5l5.5 5.5 5.5-5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="mt-more" aria-label="More options"><span></span><span></span><span></span></button></div>
   <div id="mt-morepanel" class="panel"><button data-act="home">Home</button><button data-act="tech">Tech tree</button><button data-act="tips">Tips</button></div>
 
-  <script src="items.js?v=1"></script>
-  <script src="mp.js?v=45"></script>
-  <script src="aiplayer.js?v=11"></script>
-  <script src="config.js?v=374"></script>
-  <script src="pictures.js?v=374"></script>
-  <script src="worlds.js?v=374"></script>
-  <script src="ground.js?v=374"></script>
-  <script src="sky.js?v=374"></script>
-  <script src="countries.js?v=374"></script>
-  <script src="economy.js?v=374"></script>
-  <script src="transport.js?v=374"></script>
-  <script src="weapons.js?v=374"></script>
-  <script src="flight.js?v=374"></script>
-  <script src="warship.js?v=374"></script>
-  <script src="drawing.js?v=374"></script>
-  <script src="interface.js?v=374"></script>
-  <script src="input.js?v=374"></script>
-  <script src="game.js?v=374"></script>
+  <!-- The game's files, in the order they need each other: each one may use, while it loads, only what is above it.
+       Raise every ?v= at once with: node tools/bump.js -->
+  <script>
+    // An error while the page loads or the world generates would otherwise leave "Generating world…" spinning forever with
+    // nothing said: put it on the loading screen instead. And if one of the files didn't load, or stopped with an error
+    // while loading, the last one (game.js) doesn't start: never half a game.
+    let loadTrouble = '';
+    addEventListener('error', e => {
+      const ld = document.getElementById('loading'), file = e.target !== window && e.target.tagName === 'SCRIPT' && e.target.getAttribute('src');
+      if (!ld || loadTrouble) return;              // (running already; or said already: the files after it miss it too)
+      if (file && !/^(\w+:|\/\/)/.test(file)) {
+        loadTrouble = 'missing ' + file;
+        ld.innerHTML = '<div style="max-width:520px;padding:0 20px;text-align:center;line-height:1.5">Part of the game didn\'t load. Check your connection and try again.<br><button onclick="location.reload()" style="margin:14px 0 10px;padding:12px 22px;border:0;border-radius:8px;background:#f2c14e;color:#222;font:inherit;font-weight:700;cursor:pointer">Try again</button><br><span style="opacity:0.7;font-size:12px">Missing: ' + file.split('?')[0] + '</span></div>';
+      } else if (e.target === window) {
+        if (document.currentScript) loadTrouble = String(e.message);   // (in a file itself, not in a click or a timer)
+        ld.innerHTML = `<div style="max-width:520px;text-align:center;line-height:1.5">The game couldn't start: ${String(e.message || e.error || 'unknown error').replace(/</g, '&lt;')}<br><span style="opacity:0.7;font-size:12px">Reload to try again. If it keeps happening, the details are in the browser console.</span></div>`;
+      }
+    }, true);
+  </script>
+  <script src="items.js?v=375"></script>
+  <script src="mp.js?v=375"></script>
+  <script src="aiplayer.js?v=375"></script>
+  <script src="config.js?v=375"></script>
+  <script src="pictures.js?v=375"></script>
+  <script src="worlds.js?v=375"></script>
+  <script src="ground.js?v=375"></script>
+  <script src="sky.js?v=375"></script>
+  <script src="countries.js?v=375"></script>
+  <script src="economy.js?v=375"></script>
+  <script src="transport.js?v=375"></script>
+  <script src="weapons.js?v=375"></script>
+  <script src="flight.js?v=375"></script>
+  <script src="warship.js?v=375"></script>
+  <script src="drawing.js?v=375"></script>
+  <script src="interface.js?v=375"></script>
+  <script src="input.js?v=375"></script>
+  <script src="game.js?v=375"></script>
 </body>
 </html>

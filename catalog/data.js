@@ -1623,7 +1623,7 @@ window.CATALOG = {
     }
    ],
    "table": null,
-   "note": "The code uses \"nuke\" for both the building and its bomb: the building is ITEMS.nuke, the bomb is WEAPONS.nuke. Its Moon card is this picture recoloured in game.js (SVG.moonNuke)."
+   "note": "The code uses \"nuke\" for both the building and its bomb: the building is ITEMS.nuke, the bomb is WEAPONS.nuke. Its Moon card is this picture recoloured in pictures.js (SVG.moonNuke)."
   },
   {
    "id": "dock",
@@ -2059,7 +2059,7 @@ window.CATALOG = {
     }
    ],
    "table": null,
-   "note": "Painted by code, not from a PNG: edit WARSHIP in game.js."
+   "note": "Painted by code, not from a PNG: edit WARSHIP in warship.js."
   },
   {
    "id": "houses",

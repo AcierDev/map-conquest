@@ -7,7 +7,7 @@
  *
  * Your country is taken off the map at the start (its land goes back to free land), nothing is saved and nobody can
  * join (game.js and mp.js skip both for ?arena). It doesn't change the game's rules: it only steps the world faster
- * and reads what the nations do (aiFeed, filled by aiNote in game.js).
+ * and reads what the nations do (aiFeed, filled by aiNote in countries.js).
  */
 (() => {
   const P = new URLSearchParams(location.search);

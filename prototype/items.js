@@ -13,7 +13,7 @@
  *
  * WHAT AN ENTRY CAN HAVE (leave out what doesn't apply):
  *   name          its full name                        short     its name on a phone's build bar, if the full one is too long
- *   group         which tab of the build menu it is in: see BUILD_TABS in game.js
+ *   group         which tab of the build menu it is in: see BUILD_TABS in interface.js
  *   desc          the text on its card in the build menu
  *   howTo         one line on how to put it down, for the tips. `() => ...` where the words differ on a phone: say(mouse, touch)
  *   unlock        people your whole empire must reach (at its peak) before you can build it
@@ -25,7 +25,8 @@
  *   from          what it can be built on top of, as an upgrade
  *   coast         true: must be on the coast (home only: the Moon has no sea)
  *   people        settlers who move in                 workers   people it employs
- *   gen           MW it makes (each kind of plant also needs its rule in game.js)        use       MW it needs
+ *   gen           MW it makes (each kind of plant also needs its rule in tick(), in game.js)
+ *   use           MW it needs
  *   store         goods it makes room for in its country, by world
  *   on            it is a collector: the deposits it goes on and works. With `use` it runs on power, not workers.
  *                 `wrongSpot` (by world): what to say when it's put elsewhere; `works`: what it works, in a word; `doing`:
@@ -41,12 +42,12 @@
  *                   far      on the map from further away and while placing it, if that differs from `map`
  *                   top      the part that turns            turning  a strip in sprites/angles/, for a vehicle
  *                   ruin     what is left of it when destroyed (cities only)
- *                 With no `map`, game.js paints it itself.
+ *                 With no `map`, code in pictures.js or warship.js paints it.
  *   size          how many tiles across it is drawn (1.25 if left out)
  *   color         its dot on the map from far away
  *   code          its number on the map's grid. Give a new building the next free one, and never change one
- *   find          where the rest of it is, for the catalog (the game doesn't read this): `draw` and `rules` are functions in
- *                 game.js, `settings` are in CFG, `levels` a list in CFG, `painted` painters in catalog/build.js, `note` anything odd
+ *   find          where the rest of it is, for the catalog (the game doesn't read this): `draw` and `rules` are functions of
+ *                 the game (the catalog finds their file), `settings` are in CFG, `levels` a list in CFG, `painted` painters in catalog/build.js, `note` anything odd
  *
  * The order here is the order in the tech tree.
  */
@@ -285,7 +286,7 @@ const ITEMS = {
     pictures: { base: { card: 'nuke', map: 'nuke' }, moon: { card: 'moonNuke' } },
     find: {
       draw: ['drawDetail', 'drawSiloIcons'], rules: ['fireCmd', 'fireMissile', 'nukeBlast'], settings: ['weapons.nuke', 'spaceShot'],
-      note: 'The code uses "nuke" for both the building and its bomb: the building is ITEMS.nuke, the bomb is WEAPONS.nuke. Its Moon card is this picture recoloured in game.js (SVG.moonNuke).',
+      note: 'The code uses "nuke" for both the building and its bomb: the building is ITEMS.nuke, the bomb is WEAPONS.nuke. Its Moon card is this picture recoloured in pictures.js (SVG.moonNuke).',
     },
   },
 
