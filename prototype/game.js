@@ -106,8 +106,10 @@ const CFG = {
   roadMax: 34, roadLinks: 2, truckSpeed: 5,
   // Every resource can only be stockpiled so far, and cities hold the stock: a country stores `base` plus `city` x each
   // of its cities' `store` (Village 1, Town 2, City 4 ...), plus what a launch pad's depot holds. Wood and stone are
-  // generous (enough for a long building spree); iron is tighter, because it is what war runs on.
-  storage: { wood: { base: 100, city: 300 }, stone: { base: 100, city: 300 }, iron: { base: 30, city: 60 }, uranium: { base: 20, city: 20 }, helium: { base: 10, city: 10 } },
+  // generous (enough for a long building spree); iron is tighter, because it is what war runs on, but its base is big, so even a
+  // small country can save the 2,000 iron of a nuclear plant by the time it unlocks (1,500 people: a City, two Towns
+  // and a Village store 1,300 + 100 x 9 = 2,200), while big empires' stores grow little faster than they did.
+  storage: { wood: { base: 100, city: 300 }, stone: { base: 100, city: 300 }, iron: { base: 1300, city: 100 }, uranium: { base: 20, city: 20 }, helium: { base: 10, city: 10 } },
   // AI nations keep iron under the same rule: they mine the iron in their land, plus a small trickle so none is ever unarmed.
   iron: { aiStart: 30, aiTrickle: 0.15 },
   prodPerTile: { forest: 0.1, stone: 0.12, iron: 0.1, uranium: 0.02, helium: 0.005 },   // stone a bit richer: it's in almost everything   // per owned, connected deposit tile, per second
