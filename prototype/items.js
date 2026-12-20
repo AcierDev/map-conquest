@@ -76,7 +76,8 @@ const ITEMS = {
     unlock: 0, people: 20,
     cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } },   // no trees on the Moon, so no wood
     pictures: {
-      base: { card: 'settlement', map: ['settle1', 'settle2', 'settle3', 'settle4'], ruin: ['ruin1', 'ruin2', 'ruin3', 'ruin4'] },
+      base: { card: 'settlement', map: ['settle1', 'settle2', 'settle3', 'settle4'], far: 'settlement',
+              ruin: ['ruin1', 'ruin2', 'ruin3', 'ruin4'] },
       moon: { card: 'moonSettlement', map: ['moonSettle1', 'moonSettle2', 'moonSettle3', 'moonSettle4', 'moonSettle4', 'moonSettle4', 'moonSettle5'],
               ruin: ['moonRuin1', 'moonRuin2', 'moonRuin3', 'moonRuin4', 'moonRuin4', 'moonRuin4', 'moonRuin5'] },   // (the last is the Moonopolis, 64x64)
     },

@@ -521,7 +521,7 @@ const SHAPES = {
     `<circle r="6.4" fill="#4a4034"/><circle r="4.2" fill="#6b6f74" stroke="#2b3038" stroke-width="0.9"/>
     <rect x="-2.2" y="-12" width="4.4" height="13" rx="1.6" fill="#3a4049" stroke="#1d2126" stroke-width="0.8" transform="rotate(38)"/>
     <circle cx="6.6" cy="-8.4" r="1.5" fill="#111417"/>`,
-  // the same three defences split in two: a fixed base, and a top drawn pointing right that turns to aim (see DEFENCE_TOPS)
+  // the same three defences split in two: a fixed base, and a top drawn pointing right that turns to aim (see drawDefence)
   turretBase: `<ellipse cx="1.5" cy="3" rx="12" ry="10" fill="#000" opacity="0.2"/>` + ring(10, 9, 3, '#8f7a52') + ring(10, 9, 2.3, '#bfa674', -0.4, -0.5) +
     `<circle r="6.6" fill="#4a4034"/>`,
   turretGun: `<rect x="1" y="-2.6" width="12" height="1.8" rx="0.6" fill="#22262c"/><rect x="1" y="0.8" width="12" height="1.8" rx="0.6" fill="#22262c"/>
@@ -659,29 +659,37 @@ for (const [name, inner] of Object.entries(SHAPES)) {
   SPR[name] = img;
 }
 
-SHAPES.portHouse = SHAPES.port;                   // the harbour house a port is drawn with on the map (see drawPort)
-SHAPES.stationHouse = SHAPES.station;             // the station hall drawn beside its track on the map (see drawRailStation)
-SHAPES.padDeck = SHAPES.pad;                      // the pad without its rocket (see drawRockets)
-// Moon colonies have their own looks: habitats under heaps of moon dust (tools/moon_town_sprites.py). Until the PNGs
-// load they fall back to the home ones.
-for (const n of [1, 2, 3, 4]) SHAPES['moonSettle' + n] = SHAPES['settle' + n];
-SHAPES.moonSettle5 = SHAPES.settle4;               // the Moonopolis: a great glass arcology dome among smaller ones (64x64)
+// An item's pictures that have no drawing here (its Moon card, the harbour house of a port ...) come as PNGs, and its home
+// card's drawing stands in until they load. Which picture goes where: `pictures` in items.js.
+for (const { pictures: P } of Object.values(ITEMS)) for (const w in P) for (const place in P[w]) {
+  if (place !== 'turning') for (const name of [P[w][place]].flat()) SHAPES[name] = SHAPES[name] || SHAPES[P.base.card];
+}
+// The houses round a city are skins of their own: the Moon's are habitats under heaps of moon dust (tools/moon_town_sprites.py)
 Object.assign(SHAPES, { moonHouse: SHAPES.house, moonHouseB: SHAPES.house, moonHouseC: SHAPES.house, moonHouse2: SHAPES.house2,
-  moonHouse2B: SHAPES.house2, moonHouse3: SHAPES.house3, moonHouse3B: SHAPES.house3, moonRig: SHAPES.rig });
-// On the Moon the station is a crawler hangar, and the build bar and menu show Moon pictures (tools/moon_town_sprites.py):
-// moon<Type> for each building that can go up there. Until their PNGs load, the home pictures stand in.
-const MOON_CARD = { settlement: 'moonSettlement', station: 'moonStation', truck: 'moonTruck', rig: 'moonRig', solar: 'moonSolar',
-  nuclear: 'moonNuclear', fusion: 'moonFusion', mortar: 'moonMortar', turret: 'moonTurret', airdef: 'moonAirdef', silo: 'moonSilo',
-  nuke: 'moonNuke', drill: 'moonDrill' };
-for (const [t, m] of Object.entries(MOON_CARD)) if (!SHAPES[m]) SHAPES[m] = SHAPES[t];
-SHAPES.moonStationHouse = SHAPES.station;
-for (const n of ['ruin1', 'ruin2', 'ruin3', 'ruin4', 'moonRuin1', 'moonRuin2', 'moonRuin3', 'moonRuin4', 'moonRuin5', 'ruinHouse', 'ruinHouse2', 'ruinHouse3', 'moonRuinHouse']) SHAPES[n] = SHAPES.ruin;
+  moonHouse2B: SHAPES.house2, moonHouse3: SHAPES.house3, moonHouse3B: SHAPES.house3 });
+for (const n of ['ruinHouse', 'ruinHouse2', 'ruinHouse3', 'moonRuinHouse']) SHAPES[n] = SHAPES.ruin;
 // the nuclear silo's Moon card: its plate in grey regolith instead of olive (drawn, no PNG)
 SVG.moonNuke = SVG.nuke.replace('#4f5a44', '#8a857c').replace('#1d2318', '#3f3c38');
-const MOON_SKIN = { rig: 'moonRig' };
-const skinOf = (type, i) => onMoon(i) && RAS[MOON_SKIN[type]] ? MOON_SKIN[type] : type;
+// Which picture an item has in a place ('card', 'map' ...) on a world: the world's own, else that of the world it copies,
+// and so on down to home. One that hasn't loaded is passed over (`loaded`: where to look, RAS for the map and SVG for cards).
+// `l`: which one, where there's a picture for each city level (0 = Village); the last one goes for every level above it.
+function pictureFor(type, world, place, loaded = RAS, l = 0) {
+  const P = ITEMS[type].pictures;
+  let name;
+  for (let w = world; w; w = WORLD_COPIES[w]) {
+    const p = P[w] && P[w][place];
+    if (!p) continue;
+    name = Array.isArray(p) ? p[Math.min(l, p.length - 1)] : p;
+    if (loaded[name]) return name;
+  }
+  return name;
+}
+// a building from further away, and while you place it: its whole picture
+const skinOf = (type, i) => pictureFor(type, worldAt(i), 'far') || pictureFor(type, worldAt(i), 'map') || ITEMS[type].pictures.base.card;
+// a vehicle's turning pictures (see ANG): on the Moon a truck is a crawler on tracks
+const turningSkin = (type, world) => pictureFor(type, world, 'turning', ANG) || type;
 // a settlement's centre at level l (0-based): a village to a capital, home or Moon look
-const settleSprite = (b, l) => l >= 6 && onMoon(b.i) && RAS.moonSettle5 ? 'moonSettle5' : (onMoon(b.i) && RAS.moonSettle1 ? 'moonSettle' : 'settle') + (Math.min(l, 3) + 1);
+const settleSprite = (b, l) => pictureFor('settlement', worldAt(b.i), 'map', RAS, l);
 // the Moonopolis (level index 6) is drawn from a 64x64 sprite at the same pixel size as the others: 8.5 tiles across,
 // its centre lifted so its domes stand on the city's tile. Other levels: their 32x32 centre, bigger as they grow.
 const BIG_CITY = 6;
@@ -689,8 +697,8 @@ const citySpriteSize = (b, lvl, z) => lvl >= BIG_CITY && onMoon(b.i) ? z * 8.5 :
 const citySpriteLift = (b, lvl) => lvl >= BIG_CITY && onMoon(b.i) ? 2.4 : 0;
 // a city's ruins look like the city it was, broken: its roofs fallen in, its walls snapped, its colours burnt to ash, a
 // heap of rubble round its feet (sprites ruin1-4 and moonRuin1-4, made from the city sprites by tools/pixel_sprites.py).
-// The old drawn ruins stand in until they load. Its houses lie in ruins round it too (ruinHouse*).
-const ruinSprite = (b, l = settlementLevel(b)) => { const n = l >= BIG_CITY && onMoon(b.i) && RAS.moonRuin5 ? 'moonRuin5' : (onMoon(b.i) ? 'moonRuin' : 'ruin') + (Math.min(l, 3) + 1); return RAS[n] ? n : 'ruin'; };
+// (Until they load the old drawn ruins stand in.) Its houses lie in ruins round it too (ruinHouse*).
+const ruinSprite = (b, l = settlementLevel(b)) => { const n = pictureFor('settlement', worldAt(b.i), 'ruin', RAS, l); return RAS[n] ? n : 'ruin'; };
 const RUIN_HOUSE = { house: 'ruinHouse', house2: 'ruinHouse2', house3: 'ruinHouse3' };
 const ruinHouseLook = h => { const n = h.y >= MOON_Y0 ? 'moonRuinHouse' : RUIN_HOUSE[h.type]; return RAS[n] ? n : null; };
 // Pixel-art skins. Put a PNG named after any SHAPES key in prototype/sprites/ (sprites/boat.png,
@@ -2759,7 +2767,7 @@ function drawRoads(z, ranges = viewRanges()) {
       const [x0, y0] = r.pts[q - 1], [x1, y1] = r.pts[q], f = (d - r.at[q - 1]) / Math.max(1e-6, r.at[q] - r.at[q - 1]);
       const [sx, sy] = toScreen(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5);
       if (sx < -20 || sy < -20 || sx > cw + 20 || sy > ch + 20) continue;
-      const kind = r.moon && ANG.crawler ? 'crawler' : 'truck';   // on the Moon: a crawler on tracks, kicking up dust
+      const kind = turningSkin('truck', r.moon ? 'moon' : 'base');   // on the Moon: a crawler on tracks, kicking up dust
       if (r.moon && dusty) kickDust(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5, Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0), dt);
       if (z >= CFG.detailZoom && ANG[kind]) {
         const a = Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0);
@@ -10090,7 +10098,7 @@ function drawPort(b, z, k) {
   const bx = ex - dx * u * 0.35 + px * u * 0.5, by = ey - dy * u * 0.35 + py * u * 0.5 + bob;
   if (!drawAngled('boat', bx, by, u * 0.95, Math.atan2(dy, dx))) drawTurnedSprite('boat', bx, by, u * 0.95, 0, dx < -0.2);
   // the harbour house, a little inland, its crane toward the sea
-  drawTurnedSprite('portHouse', sx - dx * u * 0.18, sy - dy * u * 0.18 - u * 0.1, u * 1.3, 0, dx < -0.2);
+  drawTurnedSprite(pictureFor('port', worldAt(b.i), 'map'), sx - dx * u * 0.18, sy - dy * u * 0.18 - u * 0.1, u * 1.3, 0, dx < -0.2);
 }
 // A station sits on its real rail line: the track runs through its tile along the way its rail leaves (ending in
 // a buffer stop behind it), the hall stands beside the track, and a truck waits by the hall, ready to launch.
@@ -10138,10 +10146,10 @@ function drawRailStation(b, z, k) {
   // the truck stands beside the hall: toward the track's buffer end, or (by an upright track) on the hall's far side
   const tdir = Math.abs(dx) > 0.35 ? -Math.sign(dx) : Math.sign(px) || 1;
   const tx = hx + tdir * u * 0.95, ty = hy + u * 0.12;
-  const veh = moon && ANG.crawler ? 'crawler' : 'truck';         // (on the Moon a crawler waits there)
+  const veh = turningSkin('truck', worldAt(b.i));                // (on the Moon a crawler waits there)
   const truck = () => drawAngled(veh, tx, ty, u * 0.7, tdir < 0 ? Math.PI : 0) || drawTurnedSprite('truck', tx, ty, u * 0.7, 0, tdir < 0);
   if (ty < hy) truck();
-  drawTurnedSprite(moon && RAS.moonStationHouse ? 'moonStationHouse' : 'stationHouse', hx, hy - u * 0.2, u * 1.3);
+  drawTurnedSprite(pictureFor('station', worldAt(b.i), 'map'), hx, hy - u * 0.2, u * 1.3);
   if (ty >= hy) truck();
 }
 function drawSprite(name, wx, wy, sizePx, alpha = 1) {
@@ -10294,18 +10302,13 @@ function drawTurnedSprite(name, sx, sy, size, ang = 0, mirror = false) {
   ctx.restore();
   ctx.imageSmoothingEnabled = smooth;
 }
-// Defences whose top turns to face what they shoot at. The base stays put; the top (drawn pointing right) turns
-// towards b.aim, which is set each time it fires, at `turn` radians a second, and kicks back `kick` of its size
-// on a shot (a turret rattles for as long as it keeps firing). rest = where a new one points, as its icon shows.
-const DEFENCE_TOPS = {
-  turret: { base: 'turretBase', top: 'turretGun', rest: -Math.PI / 6, turn: 6, kick: 0.05, burst: true },
-  mortar: { base: 'mortarBase', top: 'mortarTube', rest: -0.91, turn: 9, kick: 0.12 },
-  airdef: { base: 'airdefBase', top: 'airdefTop', rest: -0.61, turn: 12, kick: 0.08 },
-};
+// Defences whose top turns to face what they shoot at (an item with a `top`: see items.js). The base stays put; the top
+// (drawn pointing right) turns towards b.aim, which is set each time it fires, and kicks back on a shot (a turret rattles
+// for as long as it keeps firing).
 // the top's angle in the world, turned a little further towards its target since the last frame
 // (picture-only state: it isn't saved, so a loaded game starts every top at rest)
 function defenceAngle(b) {
-  const P = DEFENCE_TOPS[b.type], t = game.time;
+  const P = ITEMS[b.type].top, t = game.time;
   if (b.topA == null) { b.topA = P.rest; b.topT = t; }
   const dt = clamp(t - b.topT, 0, 0.25);
   b.topT = t;
@@ -10341,7 +10344,8 @@ function glowOf(name) {
   return key;
 }
 function drawDefence(b, z) {
-  const P = DEFENCE_TOPS[b.type], [x, y] = tileCenter(b.i), size = z * 1.25, a = defenceAngle(b) + cam.rot;
+  const P = ITEMS[b.type].top, w = worldAt(b.i), base = pictureFor(b.type, w, 'map'), top = pictureFor(b.type, w, 'top');
+  const [x, y] = tileCenter(b.i), size = z * spriteTiles(b.type), a = defenceAngle(b) + cam.rot;
   const fort = b.type === 'turret' && (b.lvl || 0) >= 2;
   if (fort) {                                      // a soft green glow under it that breathes, and flares while it fires
     const [gx, gy] = toScreen(x, y), hot = b.fire != null && game.time - b.fire < 0.6;
@@ -10350,13 +10354,13 @@ function drawDefence(b, z) {
     grd.addColorStop(0, `rgba(90,255,150,${(hot ? 0.75 : 0.45) * pulse})`); grd.addColorStop(1, 'rgba(90,255,150,0)');
     ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(gx, gy, R, 0, Math.PI * 2); ctx.fill();
   }
-  drawSprite(fort ? glowOf(P.base) : P.base, x, y, size);
+  drawSprite(fort ? glowOf(base) : base, x, y, size);
   const since = game.time - (b.fire == null ? -9 : b.fire);
   let kick = 0;
   if (P.burst) { if (since < 0.15) kick = (game.time * 16) % 1 < 0.5 ? 1 : 0.35; }
   else if (since < 0.3) kick = (1 - since / 0.3) ** 2;
   const [sx, sy] = toScreen(x, y), back = kick * P.kick * size;
-  drawTurnedSprite(fort ? glowOf(P.top) : P.top, sx - Math.cos(a) * back, sy - Math.sin(a) * back, size, a);
+  drawTurnedSprite(fort ? glowOf(top) : top, sx - Math.cos(a) * back, sy - Math.sin(a) * back, size, a);
   if (b.type === 'turret' && b.lvl && z >= 6) {    // an upgraded turret: gold chevrons under it, one per level above 1
     const w = Math.max(3, size * 0.16);
     ctx.fillStyle = b.lvl >= 2 ? '#7dffa8' : '#f2c14e'; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1;
@@ -10855,7 +10859,7 @@ function drawDetail(V, z) {
     const x = b.i % W, y = (b.i / W) | 0;
     if (b.type === 'nuclear' || b.type === 'fusion' || x < x0 || x > x1 || y < y0 || y > y1) continue;
     const k = popScale(b);
-    if (DEFENCE_TOPS[b.type]) { drawDefence(b, z * k); continue; }
+    if (ITEMS[b.type].top) { drawDefence(b, z * k); continue; }
     if (b.type === 'port' && RAS.portHouse) { drawPort(b, z, k); continue; }
     if (b.type === 'station' && RAS.stationHouse) { drawRailStation(b, z, k); continue; }
     if (b.type === 'pad' && RAS.padDeck) continue;   // (drawn with its rocket: see drawRockets)
@@ -11187,13 +11191,12 @@ function drawRuinDetail(b, z) {
 // barely needed, nothing when it's idle or out of wood. Puffs rise, swell, darken to grey and drift off.
 // The helium-3 extractor's kiln at work: its coils and hot end pulse with light, heat shimmers up off it, and the
 // radiators behind glow with the waste heat. Dark when it has no power. Drawing only.
-const EXTRACTOR_SIZE = 2.4;                       // tiles across: a big plant (its sprite is 64x64)
 // how many tiles across a building's sprite is drawn on the map (the placing preview uses the same, so you see its real size)
-const spriteTiles = type => type === 'ruin' ? 2.6 : type === 'solar' ? 1.15 : type === 'pad' ? 1.7 : type === 'dock' ? 4 : type === 'extractor' ? EXTRACTOR_SIZE : 1.25;
+const spriteTiles = type => ITEMS[type].size || 1.25;
 function drawKiln(b, z) {
   const e = effortOf(b);
   if (e <= 0.01) return;
-  const S = z * EXTRACTOR_SIZE, p = S / 64, [sx, sy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
+  const S = z * spriteTiles('extractor'), p = S / 64, [sx, sy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
   const ox = sx - S / 2, oy = sy - S / 2, t = game.time, v = hash2(b.i % 9973, 5, 93);
   const pulse = 0.75 + 0.25 * Math.sin(t * 3.1 + v * 6);
   ctx.globalCompositeOperation = 'lighter';
@@ -11911,7 +11914,7 @@ function farSprite(g, b, z) {
     g.save(); g.imageSmoothingEnabled = true; g.translate(G.bx, G.by); g.scale(G.p * f, G.p); g.drawImage(body, -NUKE.ox, -NUKE.oy); g.restore();
     return true;
   }
-  const ruin = b.type === 'ruin', name = ruin ? ruinSprite(b) : b.type === 'pad' && RAS.padDeck ? 'pad' : skinOf(b.type, b.i), ras = RAS[name];
+  const ruin = b.type === 'ruin', name = ruin ? ruinSprite(b) : skinOf(b.type, b.i), ras = RAS[name];
   if (!ras) return SHAPES[name] ? false : null;
   const lvl = ruin && settlementLevel(b), S = b.type === 'pad' ? z * 4 : ruin ? citySpriteSize(b, lvl, z) : Math.max(z * spriteTiles(b.type), 12);   // (never so small it can't be made out)
   const [tx, ty] = tileCenter(b.i), [sx, sy] = toScreen(tx, ty - (ruin ? citySpriteLift(b, lvl) : 0));
@@ -13215,7 +13218,7 @@ function drawVehicle(e, z) {
       const t = idx(Math.floor(ex), Math.floor(ey)), land = biome[t] === OCEAN ? 'grass' : landKey(t);
       drawDust(sx - hdx * size * 0.3, sy - hdy * size * 0.2 + size * 0.15, hdx, hdy, size, clamp(sp / top, 0, 1), DUST[land] || DUST.grass);
     }
-    drawAngled(e.kind === 'truck' && ANG.crawler && onMoon(idx(Math.floor(ex), Math.floor(ey))) ? 'crawler' : e.kind, sx, sy, size, sa);   // (on the Moon a crawler)
+    drawAngled(turningSkin(e.kind, worldAt(idx(Math.floor(ex), Math.floor(ey)))), sx, sy, size, sa);   // (on the Moon a crawler)
   } else {
   ctx.save(); ctx.rotate(e.a);
   ctx.beginPath(); ctx.moveTo(size * 0.82, 0); ctx.lineTo(size * 0.62, -size * 0.13); ctx.lineTo(size * 0.62, size * 0.13); ctx.closePath();
@@ -14632,10 +14635,10 @@ function noteBuilt(type, i = -1) {
   }
   renderBuildBar();
 }
-// a build card's picture: the Moon one while the bar shows Moon prices (see MOON_CARD), and why a card is no use up there
+// a build card's picture: the Moon one while the bar shows Moon prices, and why a card is no use up there
 // phones: the bar's slots are narrow, so each shows a short name under its icon (PC shows the full one)
 const barShort = type => CFG.buildings[type].short || CFG.buildings[type].name;
-const cardIcon = (type, moon) => moon && MOON_CARD[type] && SVG[MOON_CARD[type]] || SVG[type];
+const cardIcon = (type, moon) => SVG[pictureFor(type, moon ? 'moon' : 'base', 'card', SVG)];
 const offMoon = (type, moon) => moon && forWorld(CFG.buildings[type].cantBuild, 'moon');   // the card stays, dimmed, saying why
 function renderBuildBar() {
   const wrap = $('build'), moon = pricesOnMoon();
@@ -14811,7 +14814,7 @@ function scrollTechToNext() {
 const ttSub = () => { const B = Object.keys(CFG.buildings).filter(t => t !== 'ruin'); return `Peak population ${fmtNum(game.peakPop)} · ${B.filter(t => isUnlocked(t, ME)).length} of ${B.length} buildings unlocked`; };
 // city levels that unlock with the empire (the Moonopolis) show in the tree too, beside the buildings of their tier
 const techLevels = () => CFG.settlement.levels.map((L, j) => ({ L, lvl: j + 1 })).filter(o => o.L.peak).map(({ L, lvl }) => ({ key: 'level:' + lvl, lvl, unlock: L.peak, name: L.name,
-  icon: SVG[L.moon ? 'moonSettle5' : 'settle4'] || SVG.settle4,
+  icon: SVG[pictureFor('settlement', L.moon ? 'moon' : 'base', 'map', SVG, lvl - 1)],
   desc: `A city level, not a building: on the Moon, open a Moon Metropolis's card and upgrade it. It houses ${fmtNum(L.housing)} people under glass domes (a Megalopolis: ${fmtNum(levelDef(lvl - 1).housing)}), protects ${L.zone} tiles, stores ${+(L.store / levelDef(lvl - 1).store).toFixed(1)}× as much and takes ${Math.ceil(L.hp / CFG.weapons.missile.hpHit)} missiles to destroy. Its life support runs on ${fmtNum(levelMW(lvl))} MW, a whole fusion plant's worth: short of power, its domes stay partly empty, like any city's. Needs a fusion plant in the same colony.`,
   cost: forWorld(L.cost, L.moon ? 'moon' : 'base') }));
 function renderTechTree() {
@@ -14838,7 +14841,7 @@ function renderTechTree() {
     for (const t of types) {
       const el = document.createElement('button');
       el.className = 'tt-item' + (isUnlocked(t, ME) ? '' : ' locked') + (techSel === t ? ' on' : '');
-      el.innerHTML = `<span class="tile">${SVG[t]}</span>${B[t].name}${isNewTech(t) ? ' <span class="tag-new">NEW</span>' : ''}`;
+      el.innerHTML = `<span class="tile">${cardIcon(t, false)}</span>${B[t].name}${isNewTech(t) ? ' <span class="tag-new">NEW</span>' : ''}`;
       el.addEventListener('click', () => { techSel = techSel === t ? null : t; renderTechTree(); });
       items.appendChild(el);
     }
@@ -15049,29 +15052,9 @@ const EVENT_TIPS = [
 const tipAtWar = () => Object.keys(game.pwar || {}).some(k => game.pwar[k] && k.split('|').includes('p' + ME)) || game.nations.some(n => n.alive && atWar(n, ME));
 // your own building's card is open (one you could demolish)
 const ownCardOpen = () => { const o = inspected; return !!o && kindOf(o) === 'building' && !o.rival && o.type !== 'ruin' && isMine(o.i); };
-// one tip per thing you can place: what it's for and how to put it down
-const BUILD_TIPS = {
-  settlement: () => `Houses more people. Must be 10 tiles from your other cities.`,
-  cabin: () => `Put it in a forest. Cuts wood within 4 tiles.`,
-  camp: () => `Put it on rocks. Mines stone, iron or uranium within 4 tiles.`,
-  extractor: () => `Put it on the Moon's glittering helium-3 dust. Needs 2,400 MW: a whole nuclear plant.`,
-  station: () => `Launch a truck from it. Where the truck settles, rail runs back here.`,
-  port: () => `Goes on the coast. Launch a boat from it. Where it lands, ships run back here.`,
-  bridge: () => `${say('Click', 'Tap')} your coast, then the land across the water.`,
-  burner: () => `Burns wood for power. Bigger cities need power to fill up.`,
-  rig: () => `Put it on stone, iron or uranium, or ${say('click', 'tap')} a camp to upgrade it: 3x output, runs on power.`,
-  solar: () => `Free power, forever.`,
-  nuclear: () => `Huge power from uranium. Goes on the coast, or anywhere on the Moon.`,
-  fusion: () => `Vast power from the Moon's helium-3. Goes anywhere.`,
-  mortar: () => `Shells enemies at war with you, by itself.`,
-  turret: () => `Guns down enemy soldiers pushing into your land, ${CFG.turret.levels[0].kills} a second. Upgrade it on its card.`,
-  airdef: () => `Shoots down shells and missiles near it.`,
-  silo: () => `${say('Press F, then click', 'Tap Fire, then tap')} a target to fire a missile.`,
-  nuke: () => `${say('Press K, then click', 'Tap Nuke, then tap')} a target. Wipes out everything nearby, yours too.`,
-  drill: () => `Goes on polar ice or Moon ice. Makes rocket fuel for a launch pad.`,
-  pad: () => `Builds rockets. Ice drills fuel them.`,
-  dock: () => `The late-game goal: builds fusion warships. Only on the Moon, once you have a fusion plant, on a clear patch of your land ${2 * DOCK_SPAN.w + 1} tiles across and ${2 * DOCK_SPAN.h + 1} deep.`,
-};
+// one tip per thing you can place: what it's for and how to put it down (`howTo` in items.js; some read differently on a phone)
+const howTo = type => { const h = CFG.buildings[type].howTo; return typeof h === 'function' ? h() : h; };
+const BOOK_FIRST = ['settlement', 'cabin', 'camp', 'extractor'];   // in the tip book cities and collectors come first, then the rest as in items.js
 const tipTitle = s => typeof s.title === 'function' ? s.title() : s.title;
 function tipFinish(s, key) {
   if (!s.info && tips.on === key) tips.flash = { title: tips.onTitle, until: performance.now() + 1400 };   // (the title you saw, even if it would read differently now)
@@ -15100,7 +15083,7 @@ function currentTip() {
   if (ev && ev.id === 'store' && fits(ev)) return { key: 'vstore', title: tipTitle(ev), icon: ev.icon, text: ev.text() };
   if (s && (!s.when || s.when()) && fits(s)) return { key: 'e' + s.id, start: true, info: s.info, n: EARLY.filter(tipFits).indexOf(s) + 1, title: tipTitle(s), icon: s.icon, text: s.text(), hl: s.hl && s.hl(), mark: s.mark };
   if (ev && fits(ev)) return { key: 'v' + ev.id, title: tipTitle(ev), icon: ev.icon, text: ev.text(), hl: ev.hl && ev.hl() };
-  if (t && BUILD_TIPS[t] && !tipSeen.has(t)) return { key: 'b' + t, type: t, title: CFG.buildings[t].name, icon: t, text: BUILD_TIPS[t]() };
+  if (t && howTo(t) && !tipSeen.has(t)) return { key: 'b' + t, type: t, title: CFG.buildings[t].name, icon: t, text: howTo(t) };
   return null;
 }
 function updateTips() {
@@ -15361,8 +15344,8 @@ function renderTipBook() {
       html += row(state, { done: '✓ done', now: 'now', later: 'later' }[state], (s.book && s.book.title) || tipTitle(s), ((s.book && s.book.text) || s.text)());
     }
   }
-  const types = Object.keys(BUILD_TIPS).filter(t => CFG.buildings[t] && isUnlocked(t, ME));
-  html += `<div class="tb-sec">How to build</div>` + types.map(t => row('', '', CFG.buildings[t].name, BUILD_TIPS[t]())).join('');
+  const types = [...new Set([...BOOK_FIRST, ...Object.keys(CFG.buildings)])].filter(t => CFG.buildings[t].howTo && isUnlocked(t, ME));
+  html += `<div class="tb-sec">How to build</div>` + types.map(t => row('', '', CFG.buildings[t].name, howTo(t))).join('');
   html += `<div class="tt-note" style="margin:10px 0 8px">More buildings join this list as they unlock: see the Tech tree.</div>`;
   $('tb-list').innerHTML = html;
 }
@@ -16548,7 +16531,7 @@ function drawBuildPreview(z) {
       if (type === 'nuclear' || type === 'fusion') {   // the big plants: drawn as they will stand, towers, sea pipe and all
         if (!PREVIEW_B || PREVIEW_B.i !== t.i || PREVIEW_B.type !== type) PREVIEW_B = { i: t.i, type };
         if (type === 'fusion') drawFusion(PREVIEW_B, z, 1); else drawNuclear(PREVIEW_B, z, 1);
-      } else if (type === 'pad') drawSprite(RAS.padDeck ? 'pad' : skinOf(type, t.i), t.x + 0.5, t.y + 0.5, RAS.padDeck ? rocketSize(z) : z * spriteTiles(type));
+      } else if (type === 'pad') drawSprite(skinOf(type, t.i), t.x + 0.5, t.y + 0.5, RAS.padDeck ? rocketSize(z) : z * spriteTiles(type));
       else drawSprite(skinOf(type, t.i), t.x + 0.5, t.y + 0.5, z * spriteTiles(type));
     } finally { ctx.restore(); }
   }
