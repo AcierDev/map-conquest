@@ -14344,9 +14344,10 @@ function bindTouchButtons() {
     if (!b) return;
     const tab = $('bottom').dataset.tab === b.dataset.tab ? '' : b.dataset.tab;
     $('bottom').dataset.tab = tab;
+    if (tab === 'build') tips.buildOpened = performance.now();
     for (const t of $('mtabs').children) t.classList.toggle('on', t.dataset.tab === tab);
   });
-  $('bottom').dataset.tab = 'build';
+  $('bottom').dataset.tab = '';                    // (the sheet starts folded: Build opens the build bar)
   $('mt-all').addEventListener('click', () => toggleBuildMenu());
   // phones: the top bar is one row of numbers; a tap opens the full details, another closes them
   $('topbar').addEventListener('click', e => {
@@ -15086,12 +15087,14 @@ const tipSeen = new Set(tipStore.seen || []);      // building tips closed
 const tipDone = new Set(tipStore.early || []);     // first-game tips done
 // someone who got through the old starting tips already knows the basics
 if (!tipStore.early && tipStore.prog && tipStore.prog.step >= 4) for (const id of ['land', 'grow', 'regrow', 'goods', 'wood', 'stone', 'house', 'grew']) tipDone.add(id);
+// touch screens: every new game starts the tips over from Tip 1 (× hides them for that game only); a resumed save carries on
+if (TOUCH && !RESUME && !ARENA) { tipDone.clear(); tipSeen.clear(); tipStore.off = false; saveTips(); }
 const newPlayer = !tipDone.has('land') && !tipStore.off;
 function saveTips() {
   tipStore.seen = [...tipSeen]; tipStore.early = [...tipDone]; delete tipStore.prog;
   try { localStorage.setItem(TIP_KEY, JSON.stringify(tipStore)); } catch (e) { /* storage blocked: tips just come back */ }
 }
-const tips = { cur: null, began: 0, pushed: false, pushes: 0, had: 0, levels: null, flash: null, shown: '', on: '', full: null, dragged: false, ev: {}, spot: {} };
+const tips = { cur: null, began: 0, pushed: false, pushes: 0, had: 0, levels: null, flash: null, shown: '', on: '', full: null, dragged: false, ev: {}, spot: {}, mark: -1, markKey: '', flown: '', buildOpened: 0 };
 const myOfType = type => game.buildings.filter(b => b.type === type && owner[b.i] === ME + 1);
 const myCityLevels = () => { const m = {}; for (const b of myOfType('settlement')) m[b.i] = cityLevel(b); return m; };
 const tipSec = () => (performance.now() - tips.began) / 1000;
@@ -15123,12 +15126,13 @@ const tipPhone = () => innerWidth <= 760;
 const tipFits = s => !s.phone || TOUCH;            // phone-only tips (how to drag a building out) don't apply with a mouse
 // the opening, in order. info: just read it (closes by itself after a while, no "done!")
 const EARLY = [
-  { id: 'land', icon: 'settlement', info: true, title: 'This is your land',
-    text: () => `Your town sits inside your territory. It houses your people.`,
+  { id: 'land', icon: 'settlement', info: true, title: () => say('This is your land', 'This is your country'),
+    text: () => say(`Your town sits inside your territory. It houses your people.`, `Everything inside the blue border is yours. Your town in the middle houses your people.`),
     done: () => tipSec() > 10 || tips.pushed },
   { id: 'grow', icon: 'settlement', title: 'Grow your land',
-    text: () => `${say('Click', 'Tap')} just outside your border. Some of your people walk out and take the land.`,
-    done: () => tips.pushed },
+    text: () => say(`Click just outside your border. Some of your people walk out and take the land.`,
+      `Tap the unclaimed land just outside your border (the ring) to expand. Some of your people walk out and take it.`),
+    mark: () => TOUCH && tipGrowSpot(), done: () => tips.pushed },
   { id: 'regrow', icon: 'settlement', info: true, title: 'People grow back',
     text: () => `Pushing uses people. They grow back at home: watch the People bar fill, then push again. (Stop advance calls back the ones still walking.)`,
     done: () => tips.pushes >= 3 },
@@ -15136,13 +15140,20 @@ const EARLY = [
     text: () => tipPhone() ? `Your first cabin and camp already bring them in. See them at the top: “/ 400” is the most you can hold. Tap the bar for more.`
       : `Your first cabin and camp already bring them in. See them at the top: how much you have, how fast it comes in, and “/ 400”, the most you can hold.`,
     done: () => tipSec() > 20 || $('topbar').classList.contains('open') },
-  { id: 'drag', icon: 'cabin', info: true, phone: true, title: 'How to build',
-    text: () => `Press a building in the bar at the bottom, drag it up onto your land, and let go. It floats a little above your finger: line up the building, not your finger. To cancel, drag it back onto the bar.`,
-    done: () => tips.dragged || tipSec() > 25 },
-  { id: 'wood', icon: 'cabin', book: { title: 'Get wood', text: () => `${say(`Click the Logger's cabin at the bottom, then click`, `Drag the Logger's cabin from the bar onto`)} a forest inside your land. No forest in your land yet? Push toward the dark green trees first.` }, hl: () => tipSpot('cabin') && 'cabin', title: () => tipSpot('cabin') ? 'More wood' : 'Grow toward the trees',
+  { id: 'menu', icon: 'cabin', phone: true, title: 'The build menu', hl: () => tipTabs() && 'tab:build',
+    text: () => !tipTabs() ? `Your buildings are in the bar at the bottom. All opens every building you can build.`
+      : buildTabOpen() ? `That's the build menu: your buildings. Tap Build again to close it, and once more to open it.`
+      : `Tap Build at the bottom to open the build menu, where your buildings are. Tap it again to close it.`,
+    start: () => { tips.buildOpened = 0; },         // (done once you've opened it and closed it again, or had it open a few seconds)
+    done: () => !tipTabs() ? tipSec() > 10 || menuOpen : !!tips.buildOpened && (!buildTabOpen() || performance.now() - tips.buildOpened > 5000) },
+  { id: 'wood', icon: 'cabin', book: { title: 'Get wood', text: () => `${say(`Click the Logger's cabin at the bottom, then click`, `Drag the Logger's cabin from the bar onto`)} a forest inside your land. ${say('', 'It floats a little above your finger so you can see it: line up the cabin, not your finger. ')}No forest in your land yet? Push toward the dark green trees first.` },
+    hl: () => tipSpot('cabin') && (tipTabs() && !buildTabOpen() ? 'tab:build' : 'cabin'), title: () => tipSpot('cabin') ? say('More wood', "Build a Logger's cabin") : 'Grow toward the trees',
     text: () => tipSpot('cabin') ? say(`There's a forest in your land. Click the Logger's cabin at the bottom, then click the trees.`,
-        `There's a forest in your land. Drag the Logger's cabin (lit up below) onto the trees and let go.`)
-      : `You can only build on your own land. Push toward a forest (the dark green trees), then build a Logger's cabin there.`,
+        tipTabs() && !buildTabOpen() ? `There's a forest in your land (the ring). Tap Build, then drag the Logger's cabin onto the trees.`
+        : `Drag the Logger's cabin onto the trees in the ring. It floats above your finger so you can see it: line up the cabin, not your finger, then let go.`)
+      : say(`You can only build on your own land. Push toward a forest (the dark green trees), then build a Logger's cabin there.`,
+        `You can only build on your own land. Tap toward the trees in the ring to expand onto them, then build a Logger's cabin there.`),
+    mark: () => TOUCH && tipForestSpot(),
     start: () => { tips.had = myOfType('cabin').length; }, done: () => myOfType('cabin').length > tips.had },
   { id: 'stone', icon: 'camp', book: { title: 'Get stone', text: () => `${say(`Click the Miner's camp at the bottom, then click`, `Drag the Miner's camp from the bar onto`)} grey rocks inside your land. No rocks yet? Push toward them first.` }, hl: () => tipSpot('camp') && 'camp', title: () => tipSpot('camp') ? 'More stone' : 'Grow toward the rocks',
     text: () => tipSpot('camp') ? say(`There are rocks in your land. Click the Miner's camp at the bottom, then click the grey rocks.`,
@@ -15156,6 +15167,9 @@ const EARLY = [
     text: () => `More people, more storage, and a road joins your cities.`,
     done: () => tipSec() > 15 },
 ];
+if (TOUCH) { const by = id => EARLY.find(s => s.id === id), order = ['land', 'grow', 'menu', 'wood', 'regrow', 'goods', 'stone', 'house', 'grew'];
+  EARLY.splice(0, EARLY.length, ...order.map(by)); }
+else EARLY.splice(EARLY.findIndex(s => s.id === 'menu'), 1);   // (computers: the opening as it always was)
 // these come up by themselves when their moment arrives (after: which opening tip must be done first)
 const EVENT_TIPS = [
   { id: 'store', icon: 'camp', info: true, title: 'Your store is full', after: 'grow',
@@ -15174,10 +15188,6 @@ const EVENT_TIPS = [
     start: () => { tips.levels = myCityLevels(); },
     done: () => { const now = myCityLevels(); return Object.keys(now).some(i => tips.levels[i] && now[i] > tips.levels[i]); } },
   // phones (now: shown straight away, ahead of the opening, while it applies)
-  { id: 'lift', icon: 'cabin', info: true, phone: true, now: true, title: 'Line up the building', after: 'land',
-    when: () => !!(barDrag && barDrag.moved),
-    text: () => `The building floats above your finger so you can see it. Line up the building, not your finger, then let go.`,
-    start: () => { tips.liftAt = performance.now(); }, done: () => !barDrag && performance.now() - tips.liftAt > 5000 },
   { id: 'demolish', icon: 'settlement', info: true, phone: true, now: true, title: 'Demolish a building', after: 'land',
     when: () => ownCardOpen(),
     text: () => `Hold your finger on one of your buildings on the map to demolish it: a ring fills, then it goes. Lift or move your finger to cancel.`,
@@ -15234,7 +15244,7 @@ function currentTip() {
   const t = game.tool, fits = x => !t || t === x.icon;
   if (urgent) return { key: 'v' + urgent.id, title: tipTitle(urgent), icon: urgent.icon, text: urgent.text() };
   if (ev && ev.id === 'store' && fits(ev)) return { key: 'vstore', title: tipTitle(ev), icon: ev.icon, text: ev.text() };
-  if (s && (!s.when || s.when()) && fits(s)) return { key: 'e' + s.id, start: true, info: s.info, n: EARLY.filter(tipFits).indexOf(s) + 1, title: tipTitle(s), icon: s.icon, text: s.text(), hl: s.hl && s.hl() };
+  if (s && (!s.when || s.when()) && fits(s)) return { key: 'e' + s.id, start: true, info: s.info, n: EARLY.filter(tipFits).indexOf(s) + 1, title: tipTitle(s), icon: s.icon, text: s.text(), hl: s.hl && s.hl(), mark: s.mark };
   if (ev && fits(ev)) return { key: 'v' + ev.id, title: tipTitle(ev), icon: ev.icon, text: ev.text(), hl: ev.hl && ev.hl() };
   if (t && BUILD_TIPS[t] && !tipSeen.has(t)) return { key: 'b' + t, type: t, title: CFG.buildings[t].name, icon: t, text: BUILD_TIPS[t]() };
   return null;
@@ -15242,6 +15252,8 @@ function currentTip() {
 function updateTips() {
   const tip = currentTip(), box = $('tip');
   for (const el of $('build').children) el.classList.toggle('tipme', !!(tip && tip.hl && el.dataset.type === tip.hl && !game.tool));
+  for (const el of $('mtabs').children) el.classList.toggle('tipme', !!(tip && tip.hl === 'tab:' + el.dataset.tab));
+  tipMark(tip);
   const key = tip ? tip.key + '|' + tip.title + '|' + tip.text : '';   // (a tip's words can change: "grow toward the trees" becomes "more wood")
   tipOverCard(box, tip);
   if (key === tips.shown) return;
@@ -15258,8 +15270,112 @@ function updateTips() {
         <div class="tip-d">${tip.text}</div>
         <div class="tip-btns">${tipButton(tip)}</div>
       </div>
-      <button class="tip-x" title="Hide tips (bring them back under ${say('Build menu', 'Menu')} → Tips)">×</button>`;
+      <button class="tip-x" title="${say('Hide tips (bring them back under Build menu → Tips)', 'Hide tips for this game (bring them back under Menu → Tips)')}">×</button>`;
   box.dataset.key = tip.key;
+}
+// ---------- phones: the opening's "tap here" ring on the map (screen only: it never touches the game) ----------
+const tipTabs = () => innerWidth <= 760;           // phones held upright: the bottom sheet has the Build / Players / Menu tabs
+const buildTabOpen = () => $('bottom').dataset.tab === 'build';
+// the part of the screen a ring may sit in: under the top bar, above the bottom bar, off the edges, and not under the tip box
+// ([top, bottom, the tip's box]; upright phones: the tip spans the width, so that's simply above it)
+function tipClearBand() {
+  const box = $('tip'), r = !box.hidden && box.getBoundingClientRect(), tr = r && r.height ? r : null;
+  let bot = $('bottom').getBoundingClientRect().top - 34;
+  if (tr && tr.left < 40 && tr.right > cw - 40) bot = Math.min(bot, tr.top - 34);
+  return [$('topbar').getBoundingClientRect().bottom + 30, bot, tr];
+}
+const tileXY = i => [i % W + 0.5, ((i / W) | 0) + 0.5];
+function inClearBand(i, band = tipClearBand()) {
+  const [x, y] = toScreen(...tileXY(i)), r = band[2];
+  if (r && x > r.left - 34 && x < r.right + 34 && y > r.top - 34 && y < r.bottom + 34) return false;
+  return x > 34 && x < cw - 34 && y > band[0] && y < band[1];
+}
+const forestTypes = () => CFG.buildings.cabin.on;
+// Tip 2: unclaimed land two tiles outside your border, in sight and clear of the tip, leaning toward the nearest trees
+function tipGrowSpot() {
+  const k = tips.spot.grow, now = performance.now();
+  if (k && now - k.t < 600) return k.v;
+  let v = -1;
+  if (k && k.v >= 0 && !owner[k.v] && inClearBand(k.v)) v = k.v;   // (keep the ring where it is while it still does)
+  else {
+    const band = tipClearBand(), [ax, ay] = toWorld(34, band[0]), [bx, by] = toWorld(cw - 34, band[1]);
+    const near = tipForestNear(), mid = toWorld(cw / 2, (band[0] + band[1]) / 2);
+    let best = Infinity;
+    for (let y = Math.max(1, Math.floor(ay)); y <= Math.min(DISK_H - 2, Math.ceil(by)); y++) for (let x = Math.max(2, Math.floor(ax)); x <= Math.min(W - 3, Math.ceil(bx)); x++) {
+      const i = y * W + x;
+      if (owner[i] || !isLand(i) || building[i]) continue;
+      if (![-2, 2, -2 * W, 2 * W].some(d => owner[i + d] === ME + 1)) continue;
+      if (!inClearBand(i, band)) continue;
+      const g = near >= 0 ? near : null, sc = g != null ? (x - g % W) ** 2 + (y - ((g / W) | 0)) ** 2 : (x - mid[0]) ** 2 + (y - mid[1]) ** 2;
+      if (sc < best) { best = sc; v = i; }
+    }
+  }
+  tips.spot.grow = { t: now, v };
+  return v;
+}
+// the unclaimed forest tile nearest your land where a cabin would work once it's yours (none of your cabins already reaches it)
+function tipForestNear() {
+  const k = tips.spot.fnear, now = performance.now();
+  if (k && now - k.t < 1500) return k.v;
+  const C = activeCountry(), home = C && game.buildings.find(b => b.type === 'settlement' && countryAt(b.i) === C);
+  const hx = home ? home.i % W : cam.x, hy = home ? (home.i / W) | 0 : cam.y, R = CFG.collectorReach, on = forestTypes();
+  const cabins = game.buildings.filter(b => b.type === 'cabin' && owner[b.i] === ME + 1);
+  let v = -1, best = Infinity;
+  for (const d of deposits) {
+    if (!on.includes(d.type)) continue;
+    for (const t of d.tiles) {
+      if (owner[t] || building[t]) continue;
+      const x = t % W, y = (t / W) | 0, sc = (x - hx) ** 2 + (y - hy) ** 2;
+      if (sc >= best || cabins.some(b => (b.i % W - x) ** 2 + (((b.i / W) | 0) - y) ** 2 <= R * R)) continue;
+      best = sc; v = t;
+    }
+  }
+  tips.spot.fnear = { t: now, v };
+  return v;
+}
+// Tip 4: a forest tile in your land where the cabin can go (the one nearest the middle of the screen), or else the nearest trees to expand onto
+function tipForestSpot() {
+  if (!tipSpot('cabin')) return tipForestNear();
+  const k = tips.spot.fown, now = performance.now();
+  if (k && now - k.t < 1000 && k.v >= 0 && !canBuild(k.v, 'cabin')) return k.v;
+  const on = forestTypes(), band = tipClearBand(), mid = toWorld(cw / 2, (band[0] + band[1]) / 2);
+  let v = -1, best = Infinity;
+  for (const d of deposits) {
+    if (!on.includes(d.type)) continue;
+    for (const t of d.tiles) {
+      if (owner[t] !== ME + 1 || canBuild(t, 'cabin')) continue;
+      const sc = (t % W - mid[0]) ** 2 + (((t / W) | 0) - mid[1]) ** 2;
+      if (sc < best) { best = sc; v = t; }
+    }
+  }
+  tips.spot.fown = { t: now, v };
+  return v;
+}
+// where the ring goes for the tip on screen; a spot out of sight or under the tip: the view glides there once
+function tipMark(tip) {
+  const i = tip && tip.mark && !tipStore.off ? tip.mark() : -1;
+  tips.mark = typeof i === 'number' ? i : -1; tips.markKey = tip ? tip.key : '';
+  if (tips.mark < 0 || barDrag || cam.anim) return;
+  const fk = tips.markKey + ':' + tips.mark;
+  if (tips.flown === fk || inClearBand(tips.mark)) return;
+  tips.flown = fk;
+  const band = tipClearBand(), [x, y] = tileXY(tips.mark), z = Math.max(cam.zoom, CFG.cityZoom);   // (no closer than it is: your land stays in view)
+  flyCam(x, y - ((band[0] + band[1]) / 2 - ch / 2) / z, z, 0.6);   // (the spot lands in the middle of the clear part)
+}
+// the ring itself: pulsing, with a word above it
+function drawTipMark() {
+  if (tips.mark < 0 || !TOUCH || $('tip').hidden) return;
+  const [sx, sy] = toScreen(...tileXY(tips.mark)), f = (performance.now() / 1100) % 1, r = Math.max(cam.zoom * 0.7, 13);
+  ctx.save();
+  ctx.lineWidth = 3; ctx.strokeStyle = `rgba(242,193,78,${(1 - f) * 0.9})`;
+  ctx.beginPath(); ctx.arc(sx, sy, r + f * 22, 0, Math.PI * 2); ctx.stroke();
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 4;
+  ctx.lineWidth = 3; ctx.strokeStyle = '#f2c14e';
+  ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#f2c14e'; ctx.beginPath(); ctx.arc(sx, sy, 3.5, 0, Math.PI * 2); ctx.fill();
+  ctx.font = '800 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillStyle = '#fff';
+  ctx.fillText(tips.markKey === 'egrow' ? 'Tap here' : tipSpot('cabin') ? 'Cabin here' : 'Trees', sx, sy - r - 6);
+  ctx.restore();
 }
 // phones: a card covers the tip's place, so tips hide while one is open; the demolish tip is about that card, so it sits just above it
 function tipOverCard(box, tip) {
@@ -15281,7 +15397,7 @@ function closeTip(all) {
   const key = $('tip').dataset.key || '';
   if (all) {
     tipStore.off = true; saveTips();
-    toast(`Tips hidden. Bring them back any time: ${say('Build menu', 'Menu')} → Tips.`, { good: true });
+    toast(say(`Tips hidden. Bring them back any time: Build menu → Tips.`, `Tips hidden for this game: a new game starts them again. Bring them back now: Menu → Tips.`), { good: true });
   } else if (key[0] === 'e' || key[0] === 'v') { tipDone.add(key.slice(1)); saveTips(); }
   else if (key[0] === 'b') { tipSeen.add(key.slice(1)); saveTips(); }
   tips.shown = null; updateTips(); renderTipsButton();
@@ -15300,7 +15416,7 @@ function restartTips() {
 }
 // ---------- the tips book: every tip by topic (done, showing now, or still to come), every building you can build, and the on/off switch ----------
 let bookOpen = false;
-const BOOK = [['First minutes', ['land', 'grow', 'regrow', 'goods', 'drag', 'wood', 'stone']], ['Building on a phone', ['lift', 'demolish']], ['People and storage', ['house', 'grew', 'store', 'upgrade']], ['The sea', ['sea']]];
+const BOOK = [['First minutes', ['land', 'grow', 'menu', 'wood', 'regrow', 'goods', 'stone']], ['Building on a phone', ['demolish']], ['People and storage', ['house', 'grew', 'store', 'upgrade']], ['The sea', ['sea']]];
 function toggleTipBook(force) {
   bookOpen = force === undefined ? !bookOpen : force;
   if (bookOpen) { if (menuOpen) toggleBuildMenu(false); if (techOpen) toggleTechTree(false); $('mt-morepanel')?.classList.remove('show'); renderTipBook(); $('tipbook').scrollTop = 0; }
@@ -16620,6 +16736,7 @@ function start() {
       stepHold();
       render();
       drawHold();
+      drawTipMark();
     } finally { game.time = simTime; drawnTime = simTime + lead; lead = 0; drawing = false; }
     hudT += dt;
     // touch buttons first: they read the layout, which is only clean before the HUD writes into the page

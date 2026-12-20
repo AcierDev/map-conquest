@@ -602,6 +602,8 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
   #mtabs { grid-column: 1 / -1; order: 3; display: flex; margin: 0 -6px; border-top: 1px solid #2a3348; }
   #mtabs button { flex: 1; padding: 8px 0 7px; background: none; border: 0; border-top: 2px solid transparent; margin-top: -1px; color: var(--dim); font-weight: 700; font-size: 13px; }
   #mtabs button.on { color: var(--accent); border-top-color: var(--accent); }
+  #mtabs button.tipme { color: var(--accent); animation: tipme-tab 1.3s ease-in-out infinite; }   /* the tab a tip is talking about (Build) */
+  @keyframes tipme-tab { 50% { background: rgba(242, 193, 78, 0.22); } }
   #mtabs .mt-n { font-weight: 600; opacity: 0.8; }
   .people-top { gap: 6px; }
   .ic.big { width: 22px; height: 22px; }
