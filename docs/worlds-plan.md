@@ -6,7 +6,7 @@ Written 20 December 2026 against `main` at `a826c4f`. This file changes no game 
 
 - Worlds are built one at a time, Aries first. They keep their names: **Aries**, not Mars.
 - **No new resources for now.** Worlds differ by which of today's ores they have: stone, iron, uranium, ice.
-- **Helium-3 is on every world except home,** as common as on the Moon.
+- **Helium-3 is on every world except home,** as common as on the Moon. The Moon itself goes from 7 deposits to 14.
 - The far world is left out for now.
 - Existing games may stop working. An old save must be turned away cleanly.
 
@@ -19,7 +19,7 @@ Numbers marked *proposal* are invented here and should be tuned by playing.
 - **One settings sheet per world.** The Moon was built as a long list of exceptions. Instead, each world gets a sheet: size, ground, ores, prices, gravity, sunlight, pictures. A new world is then mostly a new sheet.
 - **Nine worlds to live on:** home, the Moon, Aries, Vulcan, three moons of Zeus and two moons of Poseidon. Zeus and Poseidon stay as scenery.
 - **Every world is playable with today's ores.** Where one is missing, a single shuttle load covers a lot of building.
-- **The weak spot is the reason to go.** Helium-3 helps Aries and Vulcan most: both have far more of it than the Moon. The Zeus moons still have a case. **Poseidon's moons don't yet**, and I would stop before them.
+- **The weak spot is the reason to go.** Helium-3 helps Aries and Vulcan most: both have far more of it than the Moon, though with 14 deposits there it runs short less often. The Zeus moons still have a case. **Poseidon's moons don't yet**, and I would stop before them.
 - **Forgetting old games makes this simpler.** Land for new worlds can exist from the start, so nothing has to grow in the middle of a game.
 - **Map memory** would go from about 126 MB to 163 MB with Aries and Vulcan, and 188 MB with everything. Phones are the biggest unknown.
 - **The blast bug is fixed** on its own branch, `claude/fix-moon-blast`, waiting to be merged.
@@ -50,21 +50,21 @@ No world except home has wood.
 
 ### The ore table
 
-Home and the Moon are **counted in the game** (map 7). Everything else is a *proposal*. Each cell is the number of ore tiles, then their share of the world's ground.
+Home and the Moon are **counted in the game** (map 7), except the Moon's new helium-3 amount, which is being changed in the game separately. Everything else is a *proposal*. Each cell is the number of ore tiles, then their share of the world's ground.
 
 | World | Iron | Stone | Uranium | Ice | Helium-3 (deposits · tiles) |
 |---|---|---|---|---|---|
 | **Home** (counted) | 3,320 · 0.8% | 2,846 · 0.7% | 71 · 0.02% | The polar ice itself | 0 |
-| **Moon** (counted) | 528 · 1.0% | 416 · 0.8% | 539 · 1.0% | 3,814 · 7.2% | 7 deposits · 48 tiles |
-| **Aries** | 2,600 · 1.3% | 1,560 · 0.8% | 300 · 0.15% | 7,800 · 4% | 26 · 180 |
-| **Vulcan** | 2,470 · 1.7% | 2,230 · 1.5% | 740 · 0.5% | 0 | 20 · 140 |
-| **Hephaestus** | 0 | 740 · 1.2% | 620 · 1.0% | 0 | 8 · 55 |
-| **Athena** | 270 · 0.6% | 270 · 0.6% | 0 | 6,800 · 15% | 6 · 40 |
-| **Hermes** | 1,360 · 1.2% | 1,050 · 0.9% | 0 | 0 | 15 · 105 |
-| **Amphitrite** | 120 · 0.5% | 170 · 0.7% | 0 | 5,100 · 20% | 3 · 20 |
-| **Triton** | 360 · 0.8% | 270 · 0.6% | 0 | 6,800 · 15% | 6 · 40 |
+| **Moon** (counted) | 528 · 1.0% | 416 · 0.8% | 539 · 1.0% | 3,814 · 7.2% | 14 · about 96 (7 · 48 counted today) |
+| **Aries** | 2,600 · 1.3% | 1,560 · 0.8% | 300 · 0.15% | 7,800 · 4% | 51 · 350 |
+| **Vulcan** | 2,470 · 1.7% | 2,230 · 1.5% | 740 · 0.5% | 0 | 39 · 270 |
+| **Hephaestus** | 0 | 740 · 1.2% | 620 · 1.0% | 0 | 16 · 110 |
+| **Athena** | 270 · 0.6% | 270 · 0.6% | 0 | 6,800 · 15% | 12 · 80 |
+| **Hermes** | 1,360 · 1.2% | 1,050 · 0.9% | 0 | 0 | 30 · 205 |
+| **Amphitrite** | 120 · 0.5% | 170 · 0.7% | 0 | 5,100 · 20% | 7 · 50 |
+| **Triton** | 360 · 0.8% | 270 · 0.6% | 0 | 6,800 · 15% | 12 · 80 |
 
-**Helium-3 follows the Moon's rate:** one deposit for about every 7,600 tiles of ground (Vulcan's lava not counted), each about 7 tiles, rounded to whole deposits.
+**Helium-3 follows the Moon's new rate:** one deposit for about every 3,800 tiles of ground (Vulcan's lava not counted), each about 7 tiles, rounded to whole deposits.
 
 Home's uranium is very scarce: 11 deposits on the whole map. That matters later.
 
@@ -100,7 +100,9 @@ Ground shares were measured with the game's own painters (map 7, today's sizes).
 
 Vulcan's "Heavy-metal ridges" should become **Metal ridges**, since there is no heavy metal to find.
 
-Per world, the settings (`per`) would be: Aries iron 900, stone 1,500, uranium 6,500. Vulcan iron 900, stone 1,000, uranium 2,500. Hephaestus stone 1,000, uranium 1,000. Athena iron and stone 2,000. Hermes iron 1,000, stone 1,300. Amphitrite iron 2,500, stone 1,800. Triton iron 1,500, stone 2,000. Deposit sizes are as on the Moon. Helium-3 is scattered over any ground and kept far apart, as on the Moon, where it only avoids the poles. On the icy moons it may lie on the ice too, or there would be no room for it.
+Per world, the settings (`per`) would be: Aries iron 900, stone 1,500, uranium 6,500. Vulcan iron 900, stone 1,000, uranium 2,500. Hephaestus stone 1,000, uranium 1,000. Athena iron and stone 2,000. Hermes iron 1,000, stone 1,300. Amphitrite iron 2,500, stone 1,800. Triton iron 1,500, stone 2,000. Deposit sizes are as on the Moon. Helium-3 is scattered over any ground. On the Moon and Aries it avoids the poles. On the icy moons it may lie on the ice too, or there would be no room for it.
+
+**Helium-3 deposits must sit closer together than now.** On the Moon the first 4 are kept 91 tiles apart and the others 52 (`apart` 0.7 and `apart2` 0.4, as shares of its radius). In 2,000 random layouts worked out outside the game, 52 tiles left room for all 14 only 7% of the time, and sometimes for just 8. At **39 tiles** (`apart2` 0.3) all 14 fitted every time. Use 39 tiles on every world, not a share of its radius, or big worlds would spread them too far and small ones too little. The same test found room for every amount above, except on Vulcan, which I didn't test because of its lava.
 
 ## 2. Is each world playable?
 
@@ -136,7 +138,7 @@ Per world, the settings (`per`) would be: Aries iron 900, stone 1,500, uranium 6
 
 ### The honest answer
 
-The Moon already has plenty of uranium next door, and goods are the same everywhere. What is scarce is helium-3: the Moon has only 7 deposits for everyone. So more of it is a real reason to go further, above all in a shared world. The rest:
+The Moon already has plenty of uranium next door, and goods are the same everywhere. What is scarce is helium-3: the Moon has 14 deposits for everyone. One or two run a colony, so a player alone may never need more. In a shared world, where others may hold them, more of it is a real reason to go further. The rest:
 
 | World | Reason to go without new goods | Strong enough? |
 |---|---|---|
@@ -299,7 +301,7 @@ WORLDS.aries = {
     iron:    { per: 900,  size: [8, 16], on: ['Rust plains', 'Cratered highlands', 'Volcano', 'Canyon'] },
     stone:   { per: 1500, size: [8, 16], on: ['Dark basalt', 'Cratered highlands', 'Volcano', 'Canyon'] },
     uranium: { per: 6500, size: [7, 14], on: ['Dark basalt', 'Rust plains', 'Volcano', 'Canyon'] },
-    helium:  { per: 7600, size: [5, 9], notOn: ['Polar ice'], farApart: true },   // the Moon's rate: 26 deposits
+    helium:  { per: 3800, size: [5, 9], notOn: ['Polar ice'], apart: 39 },   // the Moon's rate: 51 deposits, 39 tiles apart
   },
 
   build: {
