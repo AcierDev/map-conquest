@@ -34,7 +34,7 @@ In `game.js`, the other numbers are in the `CFG` block at the top and the drawn 
 1. In `prototype/items.js`, copy the entry most like the new one and change it. Anything that differs by world is written by world, `cost: { base: {...}, moon: {...} }`; a world that isn't mentioned uses the one it copies. Give it the next free `code`, and never change the code of an item that exists: saved games use it.
 2. Draw its picture (`prototype/sprites/README.md`) and name it under `pictures`, or name one that exists.
 3. If it does something no other item does, write that in `game.js` and name the functions under `find`. A collector (`on`), a store (`store`) or an upgrade (`from`) needs no code. A new kind of power plant, weapon or vehicle does.
-4. Raise `?v=` for `items.js` in `prototype/index.html`, run `node catalog/build.js` (it says what the entry lacks), then `node tools/check.js`. A new item only has to be recorded: `--record`.
+4. Raise `?v=` for `items.js` in `prototype/index.html`, run `node catalog/build.js` (it says what the entry lacks), then `node tools/check.js`. Add a building to the two lists in `tools/check/tour.js` that the test builds (home and Moon). The check then reports the new item as a difference: if that is all it reports, run it with `--record`.
 
 The computer players don't build a new item until `aiplayer.js` is told when to.
 
