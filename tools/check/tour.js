@@ -321,12 +321,13 @@ const aries = () => farTrip('aries', { landed: ['moon'], not: ['dock', 'burner',
 const zeus = () => farTrip('athena', { landed: ['moon', 'aries', 'vulcan'], not: ['dock', 'burner', 'cabin', 'camp', 'port'], city: 'Athena Metropolis',
   sisters: [{ key: 'hermes', city: 'Hermes Metropolis' }, { key: 'hephaestus', city: 'Hephaestus Metropolis' }] });
 // Poseidon's: the same journey, the longest there is. Any one of Zeus's moons opens the way
-const poseidon = () => farTrip('triton', { landed: ['moon', 'aries', 'vulcan', 'hermes'], not: ['dock', 'burner', 'cabin', 'camp', 'port'], city: 'Triton Metropolis' });
+const poseidon = () => farTrip('triton', { landed: ['moon', 'aries', 'vulcan', 'hermes'], not: ['dock', 'burner', 'cabin', 'camp', 'port'], city: 'Triton Metropolis',
+  sisters: [{ key: 'amphitrite', city: 'Amphitrite Metropolis' }] });
 const vulcan = () => farTrip('vulcan', { landed: ['moon', 'aries'], not: ['dock', 'burner', 'cabin', 'camp', 'port', 'drill'], city: 'Vulcanopolis' });
 async function farTrip(key, { landed, not, city, sisters = [] }) {
   const { R, H, G, order, put, until, same, stock, each, fly } = await begin();
   const H1 = { pad: await put(H, 'pad') }, G1 = { pad: await put(G, 'pad') };
-  const out = {}, from = { host: H1.pad, guest: G1.pad }, far = H.call(k => { const w = WORLD[k]; return { name: w.name, num: w.num, x: w.gx, y: w.gy, r: w.r, fuel: makesFuel(w), before: [].concat(w.sheet.needs.landedOn).map(k => WORLD[k].the).join(' or ') }; }, key), there = far.name;
+  const out = {}, main = key, from = { host: H1.pad, guest: G1.pad }, far = H.call(k => { const w = WORLD[k]; return { name: w.name, num: w.num, x: w.gx, y: w.gy, r: w.r, fuel: makesFuel(w), before: [].concat(w.sheet.needs.landedOn).map(k => WORLD[k].the).join(' or ') }; }, key), there = far.name;
   for (const w of [H, G]) {
     const n = out[w.name] = await fly(w, from[w.name]);
     await order(w, 'cruise from the air (refused)', { t: 'cruise', id: n, to: far.num }, n => !game.flights.find(f => f.n === n).trip, [n]);
@@ -418,9 +419,9 @@ async function farTrip(key, { landed, not, city, sisters = [] }) {
     if (w.call(i => levelName(cityLevel(buildingAt(i)), i), town) !== city) throw new Error(`The last level of a city on ${there} is not ${city}`);
   }
   // a moon beside the first: a short hop from its orbit, a colony with all that is allowed there, and a shuttle between the two moons
-  // that takes iron over and brings back what is mined there (nothing can leave by itself: it has no fuel)
+  // that takes iron over and brings back what is mined there (nothing can leave by itself where there is no fuel)
   async function visit({ key, city }) {
-    const w = H.call(k => { const w = WORLD[k]; return { name: w.name, num: w.num }; }, key), built = {}, hop = H.run('CR().near');
+    const w = H.call(k => { const w = WORLD[k]; return { name: w.name, num: w.num, fuel: makesFuel(w) }; }, key), built = {}, hop = H.run('CR().near');
     const n = await arriveIn(H, 100);
     await order(H, `hop to ${w.name}`, { t: 'cruise', id: n, to: w.num }, (n, to, dur) => { const T = game.flights.find(f => f.n === n).trip; return T && T.to === to && T.dur === dur; }, [n, w.num, hop]);
     await until('in orbit round ' + w.name, (n, k) => { const f = game.flights.find(f => f.n === n); return f.hold && f.hold[0] === k; }, [n, w.num], hop + 4);
@@ -434,10 +435,11 @@ async function farTrip(key, { landed, not, city, sisters = [] }) {
       for (const [dx, dy] of [[35, 0], [-35, 0], [0, 35], [0, -35]]) H.act({ t: 'push', x: Math.round(x) + dx, y: Math.round(y) + dy, pct: 15 });
       await R.on(5);
     }
-    await buildAll(H, key, [...not, 'drill'], built);
+    await buildAll(H, key, w.fuel ? not : [...not, 'drill'], built);
     await growCity(H, key, built['far settlement'], city);
-    const pad = H.call((i, k) => shuttleStops(buildingAt(i)).find(s => countryWorld(s.C).key === k).i, farPad, key), goods = H.call((i, k) => ['iron', 'uranium'].find(r => WORLD[k].sheet.ores[r]), pad, key);
-    await order(H, 'a shuttle from a pad with no fuel (refused)', { t: 'shuttle', i: pad, to: farPad }, a => !game.links.some(L => L.kind === 'rocket' && L.a === a), [pad]);
+    const stop = (i, k) => H.call((i, k) => shuttleStops(buildingAt(i)).find(s => countryWorld(s.C).key === k).i, i, k), pad = stop(farPad, key), goods = H.call((i, k) => ['iron', 'uranium'].find(r => WORLD[k].sheet.ores[r]), pad, key);
+    if (w.fuel) await order(H, `a shuttle from ${w.name}`, { t: 'shuttle', i: pad, to: stop(pad, main) }, goes, [pad, stop(pad, main)]);
+    else await order(H, 'a shuttle from a pad with no fuel (refused)', { t: 'shuttle', i: pad, to: farPad }, a => !game.links.some(L => L.kind === 'rocket' && L.a === a), [pad]);
     await order(H, `choose ${w.name} for the shuttle`, { t: 'shuttle', i: farPad, to: pad }, goes, [farPad, pad]);
     // (the first moon is out of what this one mines)
     each((i, a, r) => { countryAt(i).res[r] = 0; const b = buildingAt(i); b.launch = false; b.rocket = { iron: CFG.rocket.iron, fuel: CFG.rocket.tank }; countryAt(a).res[r] = 50000; }, farPad, pad, goods);

@@ -340,6 +340,41 @@ window.CATALOG = {
      "file": "prototype/sprites/moonSettle4.png",
      "size": 32,
      "madeBy": "tools/moon_town_sprites.py"
+    },
+    {
+     "label": "Amphitrite: build menu",
+     "name": "amphitriteSettlement",
+     "file": "prototype/sprites/amphitriteSettlement.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite Village",
+     "name": "amphitriteSettle1",
+     "file": "prototype/sprites/amphitriteSettle1.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite Town",
+     "name": "amphitriteSettle2",
+     "file": "prototype/sprites/amphitriteSettle2.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite City",
+     "name": "amphitriteSettle3",
+     "file": "prototype/sprites/amphitriteSettle3.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite Metropolis and up",
+     "name": "moonSettle4",
+     "file": "prototype/sprites/moonSettle4.png",
+     "size": 32,
+     "madeBy": "tools/moon_town_sprites.py"
     }
    ],
    "angles": [],
@@ -730,6 +765,34 @@ window.CATALOG = {
      "file": "prototype/sprites/tritonRuin4.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite Village",
+     "name": "amphitriteRuin1",
+     "file": "prototype/sprites/amphitriteRuin1.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite Town",
+     "name": "amphitriteRuin2",
+     "file": "prototype/sprites/amphitriteRuin2.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite City",
+     "name": "amphitriteRuin3",
+     "file": "prototype/sprites/amphitriteRuin3.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite Metropolis and up",
+     "name": "amphitriteRuin4",
+     "file": "prototype/sprites/amphitriteRuin4.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -833,6 +896,13 @@ window.CATALOG = {
      "label": "Triton: everywhere",
      "name": "tritonRig",
      "file": "prototype/sprites/tritonRig.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite: everywhere",
+     "name": "amphitriteRig",
+     "file": "prototype/sprites/amphitriteRig.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -1067,6 +1137,13 @@ window.CATALOG = {
      "file": "prototype/sprites/tritonDrill.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite: build menu",
+     "name": "amphitriteDrill",
+     "file": "prototype/sprites/amphitriteDrill.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1172,6 +1249,10 @@ window.CATALOG = {
     {
      "key": "WORLDS.triton.ores.helium",
      "value": "{ count: 12, size: [5, 9], apart: 39, on: { Nitrogen ice: 1, Polar cap: 1, Geyser streaks: 1 } }"
+    },
+    {
+     "key": "WORLDS.amphitrite.ores.helium",
+     "value": "{ count: 7, size: [5, 9], apart: 39, on: { Ice plates: 1, Frozen cracks: 1 } }"
     }
    ],
    "table": null,
@@ -1314,6 +1395,13 @@ window.CATALOG = {
      "file": "prototype/sprites/tritonSolar.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite: build menu",
+     "name": "amphitriteSolar",
+     "file": "prototype/sprites/amphitriteSolar.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1404,6 +1492,13 @@ window.CATALOG = {
      "label": "Triton: build menu",
      "name": "tritonNuclear",
      "file": "prototype/sprites/tritonNuclear.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite: build menu",
+     "name": "amphitriteNuclear",
+     "file": "prototype/sprites/amphitriteNuclear.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -1522,6 +1617,13 @@ window.CATALOG = {
      "label": "Triton: build menu",
      "name": "tritonFusion",
      "file": "prototype/sprites/tritonFusion.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite: build menu",
+     "name": "amphitriteFusion",
+     "file": "prototype/sprites/amphitriteFusion.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -1695,6 +1797,20 @@ window.CATALOG = {
      "label": "Triton: on the map",
      "name": "tritonStationHouse",
      "file": "prototype/sprites/tritonStationHouse.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite: build menu",
+     "name": "amphitriteStation",
+     "file": "prototype/sprites/amphitriteStation.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite: on the map",
+     "name": "amphitriteStationHouse",
+     "file": "prototype/sprites/amphitriteStationHouse.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -2025,6 +2141,13 @@ window.CATALOG = {
      "file": "prototype/sprites/tritonMortar.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite: build menu",
+     "name": "amphitriteMortar",
+     "file": "prototype/sprites/amphitriteMortar.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -2137,6 +2260,13 @@ window.CATALOG = {
      "label": "Triton: build menu",
      "name": "tritonTurret",
      "file": "prototype/sprites/tritonTurret.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite: build menu",
+     "name": "amphitriteTurret",
+     "file": "prototype/sprites/amphitriteTurret.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }
@@ -2282,6 +2412,13 @@ window.CATALOG = {
      "file": "prototype/sprites/tritonAirdef.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite: build menu",
+     "name": "amphitriteAirdef",
+     "file": "prototype/sprites/amphitriteAirdef.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -2406,6 +2543,13 @@ window.CATALOG = {
      "file": "prototype/sprites/tritonSilo.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite: build menu",
+     "name": "amphitriteSilo",
+     "file": "prototype/sprites/amphitriteSilo.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -2515,6 +2659,11 @@ window.CATALOG = {
      "label": "Triton: build menu",
      "name": "tritonNuke",
      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-15 -15 30 30\" width=\"64\" height=\"64\"><rect x=\"-11\" y=\"-10\" width=\"26\" height=\"25\" fill=\"#000\" opacity=\"0.25\"/>\n    <rect x=\"-13\" y=\"-13\" width=\"26\" height=\"26\" rx=\"2\" fill=\"#4a5eb0\" stroke=\"#1d2857\" stroke-width=\"1\"/>\n    <rect x=\"-11.5\" y=\"-11.5\" width=\"23\" height=\"23\" rx=\"1.5\" fill=\"none\" stroke=\"#f2c14e\" stroke-width=\"2\" stroke-dasharray=\"3 2.5\"/>\n    <circle r=\"8.6\" fill=\"#1d2126\" stroke=\"#0e1013\" stroke-width=\"1.2\"/>\n    <circle r=\"6.6\" fill=\"#f2c14e\"/><circle r=\"1.4\" fill=\"#1d2126\"/>\n    <path d=\"M0 -1.8 L-2.9 -6.2 A6.6 6.6 0 0 1 2.9 -6.2 Z M1.6 0.9 L6.6 0.6 A6.6 6.6 0 0 1 3.7 5.6 Z M-1.6 0.9 L-3.7 5.6 A6.6 6.6 0 0 1 -6.6 0.6 Z\" fill=\"#1d2126\"/></svg>"
+    },
+    {
+     "label": "Amphitrite: build menu",
+     "name": "amphitriteNuke",
+     "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-15 -15 30 30\" width=\"64\" height=\"64\"><rect x=\"-11\" y=\"-10\" width=\"26\" height=\"25\" fill=\"#000\" opacity=\"0.25\"/>\n    <rect x=\"-13\" y=\"-13\" width=\"26\" height=\"26\" rx=\"2\" fill=\"#bf6f69\" stroke=\"#55272a\" stroke-width=\"1\"/>\n    <rect x=\"-11.5\" y=\"-11.5\" width=\"23\" height=\"23\" rx=\"1.5\" fill=\"none\" stroke=\"#f2c14e\" stroke-width=\"2\" stroke-dasharray=\"3 2.5\"/>\n    <circle r=\"8.6\" fill=\"#1d2126\" stroke=\"#0e1013\" stroke-width=\"1.2\"/>\n    <circle r=\"6.6\" fill=\"#f2c14e\"/><circle r=\"1.4\" fill=\"#1d2126\"/>\n    <path d=\"M0 -1.8 L-2.9 -6.2 A6.6 6.6 0 0 1 2.9 -6.2 Z M1.6 0.9 L6.6 0.6 A6.6 6.6 0 0 1 3.7 5.6 Z M-1.6 0.9 L-3.7 5.6 A6.6 6.6 0 0 1 -6.6 0.6 Z\" fill=\"#1d2126\"/></svg>"
     }
    ],
    "angles": [],
@@ -2587,6 +2736,10 @@ window.CATALOG = {
     ],
     [
      "On Triton",
+     "can't be built: only on the Moon"
+    ],
+    [
+     "On Amphitrite",
      "can't be built: only on the Moon"
     ],
     [
@@ -3406,6 +3559,48 @@ window.CATALOG = {
      "label": "Ruined Triton home",
      "name": "tritonRuinHouse",
      "file": "prototype/sprites/tritonRuinHouse.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite home 1",
+     "name": "amphitriteHouse",
+     "file": "prototype/sprites/amphitriteHouse.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite home 2",
+     "name": "amphitriteHouseB",
+     "file": "prototype/sprites/amphitriteHouseB.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite home 3",
+     "name": "amphitriteHouseC",
+     "file": "prototype/sprites/amphitriteHouseC.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite townhouse 1",
+     "name": "amphitriteHouse2",
+     "file": "prototype/sprites/amphitriteHouse2.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Amphitrite townhouse 2",
+     "name": "amphitriteHouse2B",
+     "file": "prototype/sprites/amphitriteHouse2B.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Ruined Amphitrite home",
+     "name": "amphitriteRuinHouse",
+     "file": "prototype/sprites/amphitriteRuinHouse.png",
      "size": 32,
      "madeBy": "tools/world_sprites.py"
     }

@@ -257,18 +257,6 @@ function paintGasGiant(b, st) {
   }, 0.45);
 }
 
-// ---------- moons of Poseidon ----------
-function paintAmphitrite(b) {            // blue-white ice plates over a frozen ocean
-  const s = SEED + 1840;
-  paintBody(b, (x, y, u, v, out) => {
-    let col = mix([210, 228, 242], [180, 206, 228], fbm(x / 26, y / 26, s, 4));
-    if (fbm(x / 40, y / 40, s + 1, 3) > 0.6) col = mix(col, [160, 194, 226], 0.5);                 // refrozen smooth areas
-    let bio = 0;
-    if (Math.abs(fbm(x / 14, y / 14, s + 2, 3) - 0.5) < 0.018) { col = [70, 112, 150]; bio = 1; }   // cracks between plates
-    out[0] = col[0]; out[1] = col[1]; out[2] = col[2]; out[3] = bio;
-  });
-}
-
 // ---------- the bodies themselves ----------
 {
   const giant = id => { const G = GIANT[id]; return { id, name: G.name, parent: 'sun', r: G.r, orbit: G.orbitR, period: G.period, spin: G.sky.spin }; };   // (worlds.js)
@@ -279,10 +267,6 @@ function paintAmphitrite(b) {            // blue-white ice plates over a frozen 
     halo: '110,160,240', dot: '#4f86d6', label: '#a9c8ff', ring: '120,170,240', key: 'p', frame: 'translate',
     rings: { inner: 1.3, outer: 2.05, gaps: [[1.55, 1.6], [1.83, 1.87]] },
     biomes: ['Cloud bands', 'Dark Storm'], blurb: 'ringed gas giant', paint: b => paintGasGiant(b, POSEIDON_STYLE) });
-  const Rz = BODY.zeus.r, Rp = BODY.poseidon.r;
-  makeBody({ id: 'amphitrite', name: 'Amphitrite', parent: 'poseidon', r: 90, tex: 1, orbit: Rp * 2.6, period: 80, spin: 'locked', seedOff: 51,
-    halo: '200,225,245', dot: '#c8e0f0', label: '#d8ecfa', ring: '200,225,245', frame: 'rotating',
-    biomes: ['Ice plates', 'Frozen cracks'], blurb: 'frozen-ocean moon of Poseidon', paint: paintAmphitrite });
   // locking onto a gas giant zooms out to show its whole family of moons
   for (const gid of ['zeus', 'poseidon']) {
     const kids = [...Object.values(BODY).filter(m => m.parent === gid).map(m => m.orbit + m.r), ...AWAY.filter(w => w.round === GIANT[gid]).map(w => w.orbitR + w.r)];
@@ -523,7 +507,7 @@ const GEN_MOON_IDS = [];
     world.followZoom = () => Math.min(cw, ch - 200) / (2 * reach);
   }
 }
-const DRAW_ORDER = ['zeus', 'poseidon', 'amphitrite', 'seedworld', ...GEN_MOON_IDS];
+const DRAW_ORDER = ['zeus', 'poseidon', 'seedworld', ...GEN_MOON_IDS];
 
 function drawBodyGeneric(b, z) {
   const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
@@ -602,7 +586,7 @@ const LOCKABLE = [
   ...AWAY.map(w => ({ id: w.key, name: w.the, short: w.name, frame: 'rotating', r: () => w.r, pos: () => { const P = placeAt(w, game.time); return [P.x, P.y, P.a]; },
     visible: z => w.orbitR * z >= 12,
     info: (wx, wy) => { const g = groundUnder(w, wx, wy); return `${Cap(w.the)}${g ? ' · ' + g : ''} · orbits ${w.round ? w.round.the : 'the Sun'} ${w.period < 0 ? 'backwards ' : ''}every ${Math.round(Math.abs(w.period) / 60)} min`; } })),
-  ...['amphitrite', ...GEN_MOON_IDS, 'zeus', 'poseidon', 'seedworld'].map(id => {
+  ...[...GEN_MOON_IDS, 'zeus', 'poseidon', 'seedworld'].map(id => {
     const b = BODY[id];
     return { id, name: b.name, short: b.name, key: b.key, frame: b.frame, r: () => b.r, pos: () => genericPos(b), zoom: b.followZoom,
       visible: z => b.parent === 'sun' || b.orbit * z >= 12,

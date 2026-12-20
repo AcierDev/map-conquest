@@ -29,4 +29,9 @@
  "tritonAirdef", "tritonDrill", "tritonFusion", "tritonHouse", "tritonHouse2", "tritonHouse2B", "tritonHouseB",
  "tritonHouseC", "tritonMortar", "tritonNuclear", "tritonRig", "tritonRuin1", "tritonRuin2", "tritonRuin3", "tritonRuin4",
  "tritonRuinHouse", "tritonSettle1", "tritonSettle2", "tritonSettle3", "tritonSettlement", "tritonSilo", "tritonSolar",
- "tritonStation", "tritonStationHouse", "tritonTurret"]
+ "tritonStation", "tritonStationHouse", "tritonTurret",
+ "amphitriteAirdef", "amphitriteDrill", "amphitriteFusion", "amphitriteHouse", "amphitriteHouse2", "amphitriteHouse2B",
+ "amphitriteHouseB", "amphitriteHouseC", "amphitriteMortar", "amphitriteNuclear", "amphitriteRig", "amphitriteRuin1",
+ "amphitriteRuin2", "amphitriteRuin3", "amphitriteRuin4", "amphitriteRuinHouse", "amphitriteSettle1", "amphitriteSettle2",
+ "amphitriteSettle3", "amphitriteSettlement", "amphitriteSilo", "amphitriteSolar", "amphitriteStation",
+ "amphitriteStationHouse", "amphitriteTurret"]

@@ -366,4 +366,40 @@ const WORLDS = {
       houses: 'triton',
     },
   },
+
+  // ---------- Amphitrite, the small ice moon of Poseidon ----------
+  // The smallest world: plates of ice over a frozen ocean, with a little iron and stone in the cracks.
+  amphitrite: {
+    num: 8, name: 'Amphitrite', icon: '🐬',
+    copies: 'moon',
+    grid: { x: 680, y: 1782, size: 186 },
+    sky: { radius: 90, around: 'poseidon', orbit: 2.6, period: 80, spin: 'locked', start: [51, 7] },
+    needs: { landedOn: ['athena', 'hermes', 'hephaestus'], people: 20000 },
+    ground: {
+      make: 'amphitrite', seed: 1840, sea: false,
+      names: ['Ice plates', 'Frozen cracks'],
+    },
+    ores: {
+      helium: { count: 7, size: [5, 9], apart: 39, on: { 'Ice plates': 1, 'Frozen cracks': 1 } },   // (first, or the ice leaves it no room)
+      iron: { per: 1800, size: [8, 16], on: { 'Frozen cracks': 1 } },
+      stone: { per: 1300, size: [8, 16], on: { 'Frozen cracks': 1 } },
+      ice: { per: 475, size: [40, 160], on: { 'Ice plates': 1 } },
+    },
+    power: { sun: 0.04 },
+    supplies: { trip: 420 },
+    cities: {
+      levels: ['Landing', 'Outpost', 'Base', 'Dome City', 'Arcology', 'Amphitrite Metropolis'],
+      names: ['Nereid', 'Halia', 'Thetis', 'Galatea', 'Doris', 'Naxos', 'Dolphin', 'Proteus', 'Naiad', 'Thalassa', 'Despina', 'Larissa',
+        'Psamathe', 'Halimede', 'Laomedeia', 'Neso', 'Coral', 'Benthos', 'Thoosa', 'Rhode', 'Floe'],
+      titles: [['Camp {}'], ['{} Base'], ['{} Station', '{} Outpost'], ['{} City', 'the {} Domes'], ['the {} Ice Authority', 'Greater {}']],
+    },
+    flight: { cruise: 210 },                             // it pulls like the Moon
+    look: {
+      card: '#86a9c2',                                   // blue-white ice
+      text: '#d8ecfa', dot: '#c8e0f0', glow: [200, 225, 245], orbit: [200, 225, 245],
+      sleepers: '#7f95a3', dust: [195, 225], dustTint: [0.92, 0.98, 1.05],
+      dusty: { house: ['#f2a7a0', '#b5605c', '#c97a74'], plate: ['#bf6f69', '#55272a'] },   // (coral, to show up on the blue)
+      houses: 'amphitrite',
+    },
+  },
 };

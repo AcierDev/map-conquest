@@ -230,7 +230,7 @@ function generateWorld() {
 // world's square: w.biome (which of the sheet's ground names, or 255: nothing there), w.hgt (its height) and w.rgb (its
 // colour, lit). Ground that shines by itself also gets w.light (red, green, blue and
 // how much), drawn over its night side.
-const GROUND_MAKERS = { moon: makeMoonGround, aries: makeAriesGround, vulcan: makeVulcanGround, athena: makeAthenaGround, hermes: makeHermesGround, hephaestus: makeHephaestusGround, triton: makeTritonGround };
+const GROUND_MAKERS = { moon: makeMoonGround, aries: makeAriesGround, vulcan: makeVulcanGround, athena: makeAthenaGround, hermes: makeHermesGround, hephaestus: makeHephaestusGround, triton: makeTritonGround, amphitrite: makeAmphitriteGround };
 // All the ground out there plays like mountains (slow to spread over), but for lava, which is no ground at all. Every world draws its own random numbers, so one
 // never changes another.
 function generateAway(w) {
@@ -588,6 +588,17 @@ function makeTritonGround(w) {
     const dark = fbm(x / 3, y / 16, s + 3, 3);
     col = mix(col, [240, 230, 224], 0.7);
     return dark > 0.66 ? [2, mix(col, [96, 76, 74], 0.75), h * 0.5] : [1, col, h * 0.5];
+  }, 1.6);
+}
+// Blue-white plates of ice over a frozen ocean, with dark cracks between them
+function makeAmphitriteGround(w) {
+  const s = SEED + w.sheet.ground.seed;
+  layMoon(w, (x, y) => {
+    let col = mix([210, 228, 242], [180, 206, 228], fbm(x / 26, y / 26, s, 4)), h = fbm(x / 9, y / 9, s + 4, 3) * 0.3;
+    if (fbm(x / 40, y / 40, s + 1, 3) > 0.6) { col = mix(col, [160, 194, 226], 0.5); h *= 0.3; }     // smooth, where it froze over again
+    const crack = Math.abs(fbm(x / 14, y / 14, s + 2, 3) - 0.5);
+    if (crack < 0.018) return [1, mix([58, 98, 136], [92, 134, 170], crack / 0.018), h - 0.12];
+    return [0, col, h + (crack < 0.03 ? 0.08 : 0)];
   }, 1.6);
 }
 // In a square of S x S, every patch of kind `a` (joined 4 ways) smaller than `least` tiles turns into kind `b`. Returns the size of the biggest patch

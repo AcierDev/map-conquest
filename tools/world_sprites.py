@@ -1,5 +1,5 @@
 """The pictures of the worlds beyond the Moon: the Moon's own, with the grey Moon dust turned to each world's colour (rust, purple
-basalt, blue ice, pale gold, old bronze, deep blue). Nothing is drawn here, so run it again after changing a Moon picture. The game uses them on worlds whose sheet
+basalt, blue ice, pale gold, old bronze, deep blue, coral). Nothing is drawn here, so run it again after changing a Moon picture. The game uses them on worlds whose sheet
 has `dusty` in its look (prototype/world-sheets.js).
 
     python tools/world_sprites.py                # every one: moonRig.png -> ariesRig.png, vulcanRig.png ...
@@ -44,6 +44,10 @@ def navy(light):
     return round(light * 0.44 + 6), round(light * 0.54 + 10), min(255, round(light * 0.96 + 24))
 
 
+def coral(light):
+    return min(255, round(light * 0.92 + 40)), round(light * 0.60 + 6), round(light * 0.58 + 6)
+
+
 def amber(r, g, b):
     return b, round(g * 0.9), r
 
@@ -59,6 +63,7 @@ WORLDS = {  # its dust, the glass of its great city, and the Moon pictures it ha
     'hermes': (gold, None, ['Settle5', 'Ruin5', 'Drill']),
     'hephaestus': (bronze, None, ['Settle5', 'Ruin5', 'Drill']),
     'triton': (navy, None, ['Settle5', 'Ruin5']),
+    'amphitrite': (coral, None, ['Settle5', 'Ruin5']),
 }
 
 

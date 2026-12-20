@@ -53,9 +53,9 @@ A new village: 20 settlers move in and it houses 120. It stores goods, and while
 - **Cost:** 100 wood, 100 stone
 - **Cost on the Moon:** 100 stone, 100 iron
 - **Pictures (tools/pixel_sprites.py):** Build menu `settlement` · Village `settle1` · Town `settle2` · City `settle3` · Metropolis and up `settle4`
-- **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonSettlement` · Moon Village `moonSettle1` · Moon Town `moonSettle2` · Moon City `moonSettle3` · Moon Metropolis and up `moonSettle4` · Aries Metropolis and up `moonSettle4` · Vulcan Metropolis and up `moonSettle4` · Athena Metropolis and up `moonSettle4` · Hermes Metropolis and up `moonSettle4` · Hephaestus Metropolis and up `moonSettle4` · Triton Metropolis and up `moonSettle4`
+- **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonSettlement` · Moon Village `moonSettle1` · Moon Town `moonSettle2` · Moon City `moonSettle3` · Moon Metropolis and up `moonSettle4` · Aries Metropolis and up `moonSettle4` · Vulcan Metropolis and up `moonSettle4` · Athena Metropolis and up `moonSettle4` · Hermes Metropolis and up `moonSettle4` · Hephaestus Metropolis and up `moonSettle4` · Triton Metropolis and up `moonSettle4` · Amphitrite Metropolis and up `moonSettle4`
 - **Pictures (no script makes them):** Moonopolis `moonSettle5`
-- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesSettlement` · Aries Village `ariesSettle1` · Aries Town `ariesSettle2` · Aries City `ariesSettle3` · Ariopolis `ariesSettle5` · Vulcan: build menu `vulcanSettlement` · Vulcan Village `vulcanSettle1` · Vulcan Town `vulcanSettle2` · Vulcan City `vulcanSettle3` · Vulcanopolis `vulcanSettle5` · Athena: build menu `athenaSettlement` · Athena Village `athenaSettle1` · Athena Town `athenaSettle2` · Athena City `athenaSettle3` · Hermes: build menu `hermesSettlement` · Hermes Village `hermesSettle1` · Hermes Town `hermesSettle2` · Hermes City `hermesSettle3` · Hephaestus: build menu `hephaestusSettlement` · Hephaestus Village `hephaestusSettle1` · Hephaestus Town `hephaestusSettle2` · Hephaestus City `hephaestusSettle3` · Triton: build menu `tritonSettlement` · Triton Village `tritonSettle1` · Triton Town `tritonSettle2` · Triton City `tritonSettle3`
+- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesSettlement` · Aries Village `ariesSettle1` · Aries Town `ariesSettle2` · Aries City `ariesSettle3` · Ariopolis `ariesSettle5` · Vulcan: build menu `vulcanSettlement` · Vulcan Village `vulcanSettle1` · Vulcan Town `vulcanSettle2` · Vulcan City `vulcanSettle3` · Vulcanopolis `vulcanSettle5` · Athena: build menu `athenaSettlement` · Athena Village `athenaSettle1` · Athena Town `athenaSettle2` · Athena City `athenaSettle3` · Hermes: build menu `hermesSettlement` · Hermes Village `hermesSettle1` · Hermes Town `hermesSettle2` · Hermes City `hermesSettle3` · Hephaestus: build menu `hephaestusSettlement` · Hephaestus Village `hephaestusSettle1` · Hephaestus Town `hephaestusSettle2` · Hephaestus City `hephaestusSettle3` · Triton: build menu `tritonSettlement` · Triton Village `tritonSettle1` · Triton Town `tritonSettle2` · Triton City `tritonSettle3` · Amphitrite: build menu `amphitriteSettlement` · Amphitrite Village `amphitriteSettle1` · Amphitrite Town `amphitriteSettle2` · Amphitrite City `amphitriteSettle3`
 - **Drawing:** pictures.js: `settleSprite`, `drawSettlementDetail`, `drawMoonopolisLights`
 - **Rules:** economy.js: `upgradeCity`, `upgradeStep`, `settlementCap`
 - **Settings:** `CFG.settlement`, `CFG.cityHp`, `CFG.underFire`, `CFG.storage`
@@ -71,7 +71,7 @@ The ruins of a city shelled to nothing. Nobody lives here and it serves no one. 
 - **Drawn looks:** Everywhere `ruin`
 - **Pictures (tools/pixel_sprites.py):** Village `ruin1` · Town `ruin2` · City `ruin3` · Metropolis and up `ruin4` · Moon Village `moonRuin1` · Moon Town `moonRuin2` · Moon City `moonRuin3` · Moon Metropolis and up `moonRuin4`
 - **Pictures (no script makes them):** Moonopolis `moonRuin5`
-- **Pictures (tools/world_sprites.py):** Aries Village `ariesRuin1` · Aries Town `ariesRuin2` · Aries City `ariesRuin3` · Aries Metropolis and up `ariesRuin4` · Ariopolis `ariesRuin5` · Vulcan Village `vulcanRuin1` · Vulcan Town `vulcanRuin2` · Vulcan City `vulcanRuin3` · Vulcan Metropolis and up `vulcanRuin4` · Vulcanopolis `vulcanRuin5` · Athena Village `athenaRuin1` · Athena Town `athenaRuin2` · Athena City `athenaRuin3` · Athena Metropolis and up `athenaRuin4` · Hermes Village `hermesRuin1` · Hermes Town `hermesRuin2` · Hermes City `hermesRuin3` · Hermes Metropolis and up `hermesRuin4` · Hephaestus Village `hephaestusRuin1` · Hephaestus Town `hephaestusRuin2` · Hephaestus City `hephaestusRuin3` · Hephaestus Metropolis and up `hephaestusRuin4` · Triton Village `tritonRuin1` · Triton Town `tritonRuin2` · Triton City `tritonRuin3` · Triton Metropolis and up `tritonRuin4`
+- **Pictures (tools/world_sprites.py):** Aries Village `ariesRuin1` · Aries Town `ariesRuin2` · Aries City `ariesRuin3` · Aries Metropolis and up `ariesRuin4` · Ariopolis `ariesRuin5` · Vulcan Village `vulcanRuin1` · Vulcan Town `vulcanRuin2` · Vulcan City `vulcanRuin3` · Vulcan Metropolis and up `vulcanRuin4` · Vulcanopolis `vulcanRuin5` · Athena Village `athenaRuin1` · Athena Town `athenaRuin2` · Athena City `athenaRuin3` · Athena Metropolis and up `athenaRuin4` · Hermes Village `hermesRuin1` · Hermes Town `hermesRuin2` · Hermes City `hermesRuin3` · Hermes Metropolis and up `hermesRuin4` · Hephaestus Village `hephaestusRuin1` · Hephaestus Town `hephaestusRuin2` · Hephaestus City `hephaestusRuin3` · Hephaestus Metropolis and up `hephaestusRuin4` · Triton Village `tritonRuin1` · Triton Town `tritonRuin2` · Triton City `tritonRuin3` · Triton Metropolis and up `tritonRuin4` · Amphitrite Village `amphitriteRuin1` · Amphitrite Town `amphitriteRuin2` · Amphitrite City `amphitriteRuin3` · Amphitrite Metropolis and up `amphitriteRuin4`
 - **Drawing:** pictures.js: `ruinSprite`, `drawRuinDetail`
 - **Rules:** economy.js: `ruinCity`, `stepRuins`, `takeSpoils`
 - **Note:** Never built: it is what a city shelled to nothing leaves. Its pictures are the settlement's `ruin` ones, made from the city pictures, so redo them after changing a city. This one stands in until they load.
@@ -89,7 +89,7 @@ Build it straight on stone, iron or uranium, or click a miner's camp to upgrade 
 - **Upgrades from:** Miner's camp
 - **Pictures (tools/pixel_sprites.py):** Everywhere `rig`
 - **Pictures (tools/moon_town_sprites.py):** Moon: everywhere `moonRig`
-- **Pictures (tools/world_sprites.py):** Aries: everywhere `ariesRig` · Vulcan: everywhere `vulcanRig` · Athena: everywhere `athenaRig` · Hermes: everywhere `hermesRig` · Hephaestus: everywhere `hephaestusRig` · Triton: everywhere `tritonRig`
+- **Pictures (tools/world_sprites.py):** Aries: everywhere `ariesRig` · Vulcan: everywhere `vulcanRig` · Athena: everywhere `athenaRig` · Hermes: everywhere `hermesRig` · Hephaestus: everywhere `hephaestusRig` · Triton: everywhere `tritonRig` · Amphitrite: everywhere `amphitriteRig`
 - **Drawing:** pictures.js: `skinOf`, `drawDrill`
 - **Rules:** economy.js: `recomputeHarvest`, `effortOf`
 - **Settings:** `CFG.power.rigMult`, `CFG.prodPerTile`, `CFG.collectorReach`
@@ -141,7 +141,7 @@ Only on polar ice, or the ice of another world (the Moon, Aries and Athena have 
 - **Fuel made:** 0.5 a second
 - **Pictures (tools/pixel_sprites.py):** Everywhere `drill`
 - **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonDrill`
-- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesDrill` · Athena: build menu `athenaDrill` · Triton: build menu `tritonDrill`
+- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesDrill` · Athena: build menu `athenaDrill` · Triton: build menu `tritonDrill` · Amphitrite: build menu `amphitriteDrill`
 - **Drawing:** pictures.js: `drawDrill` · transport.js: `drawPipes`
 - **Rules:** transport.js: `buildPipes`, `drillRate`
 
@@ -160,7 +160,7 @@ Build it on a helium-3 deposit (on the Moon and other worlds, not at home): it b
 - **Pictures (tools/moon_town_sprites.py):** Everywhere `extractor`
 - **Drawing:** pictures.js: `drawKiln`
 - **Rules:** economy.js: `recomputeHarvest`, `effortOf`
-- **Settings:** `CFG.prodPerTile`, `WORLDS.moon.ores.helium`, `WORLDS.aries.ores.helium`, `WORLDS.vulcan.ores.helium`, `WORLDS.athena.ores.helium`, `WORLDS.hermes.ores.helium`, `WORLDS.hephaestus.ores.helium`, `WORLDS.triton.ores.helium`
+- **Settings:** `CFG.prodPerTile`, `WORLDS.moon.ores.helium`, `WORLDS.aries.ores.helium`, `WORLDS.vulcan.ores.helium`, `WORLDS.athena.ores.helium`, `WORLDS.hermes.ores.helium`, `WORLDS.hephaestus.ores.helium`, `WORLDS.triton.ores.helium`, `WORLDS.amphitrite.ores.helium`
 
 <a id="burner"></a>
 ## Wood burner
@@ -189,7 +189,7 @@ Burns wood for 8 MW of power, up to 0.25 wood/s. It only burns what your country
 - **Makes:** 1.5 MW
 - **Pictures (tools/pixel_sprites.py):** Everywhere `solar`
 - **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonSolar`
-- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesSolar` · Vulcan: build menu `vulcanSolar` · Athena: build menu `athenaSolar` · Hermes: build menu `hermesSolar` · Hephaestus: build menu `hephaestusSolar` · Triton: build menu `tritonSolar`
+- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesSolar` · Vulcan: build menu `vulcanSolar` · Athena: build menu `athenaSolar` · Hermes: build menu `hermesSolar` · Hephaestus: build menu `hephaestusSolar` · Triton: build menu `tritonSolar` · Amphitrite: build menu `amphitriteSolar`
 - **Drawing:** drawing.js: `drawDetail`
 - **Rules:** countries.js: `newPower`
 
@@ -204,7 +204,7 @@ Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/
 - **Makes:** 2,400 MW
 - **Drawn looks:** Build menu `nuclear`
 - **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonNuclear`
-- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesNuclear` · Vulcan: build menu `vulcanNuclear` · Athena: build menu `athenaNuclear` · Hermes: build menu `hermesNuclear` · Hephaestus: build menu `hephaestusNuclear` · Triton: build menu `tritonNuclear`
+- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesNuclear` · Vulcan: build menu `vulcanNuclear` · Athena: build menu `athenaNuclear` · Hermes: build menu `hermesNuclear` · Hephaestus: build menu `hephaestusNuclear` · Triton: build menu `tritonNuclear` · Amphitrite: build menu `amphitriteNuclear`
 - **Painted by code:** On the map · Moon: on the map
 - **Drawing:** pictures.js: `drawNuclear`, `paintNukeBody`, `drawMoonNuclear`, `paintMoonNukeBody`
 - **Rules:** pictures.js: `nukeLoad` · weapons.js: `meltdown`
@@ -222,7 +222,7 @@ Makes 24,000 MW from helium-3, ten nuclear plants' worth, up to 0.04 helium-3/s,
 - **Makes:** 24,000 MW
 - **Drawn looks:** Build menu `fusion`
 - **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonFusion`
-- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesFusion` · Vulcan: build menu `vulcanFusion` · Athena: build menu `athenaFusion` · Hermes: build menu `hermesFusion` · Hephaestus: build menu `hephaestusFusion` · Triton: build menu `tritonFusion`
+- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesFusion` · Vulcan: build menu `vulcanFusion` · Athena: build menu `athenaFusion` · Hermes: build menu `hermesFusion` · Hephaestus: build menu `hephaestusFusion` · Triton: build menu `tritonFusion` · Amphitrite: build menu `amphitriteFusion`
 - **Painted by code:** On the map
 - **Drawing:** pictures.js: `drawFusion`, `paintFusionBody`
 - **Rules:** pictures.js: `fusionLoad` · weapons.js: `fusionBlast`
@@ -240,7 +240,7 @@ Launch trucks from its card. Where a truck settles, the colony gets its own stat
 - **Cost on the Moon:** 50 stone, 50 iron
 - **Pictures (tools/pixel_sprites.py):** Build menu `station` · On the map `stationHouse`
 - **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonStation` · Moon: on the map `moonStationHouse`
-- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesStation` · Aries: on the map `ariesStationHouse` · Vulcan: build menu `vulcanStation` · Vulcan: on the map `vulcanStationHouse` · Athena: build menu `athenaStation` · Athena: on the map `athenaStationHouse` · Hermes: build menu `hermesStation` · Hermes: on the map `hermesStationHouse` · Hephaestus: build menu `hephaestusStation` · Hephaestus: on the map `hephaestusStationHouse` · Triton: build menu `tritonStation` · Triton: on the map `tritonStationHouse`
+- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesStation` · Aries: on the map `ariesStationHouse` · Vulcan: build menu `vulcanStation` · Vulcan: on the map `vulcanStationHouse` · Athena: build menu `athenaStation` · Athena: on the map `athenaStationHouse` · Hermes: build menu `hermesStation` · Hermes: on the map `hermesStationHouse` · Hephaestus: build menu `hephaestusStation` · Hephaestus: on the map `hephaestusStationHouse` · Triton: build menu `tritonStation` · Triton: on the map `tritonStationHouse` · Amphitrite: build menu `amphitriteStation` · Amphitrite: on the map `amphitriteStationHouse`
 - **Drawing:** pictures.js: `drawRailStation`
 - **Rules:** transport.js: `launchVehicle`, `railHome`
 - **Settings:** `CFG.joinReach`, `CFG.routeReach`, `CFG.railReach`, `CFG.railPerTile`
@@ -304,7 +304,7 @@ Fires by itself at the weapons and defenses of any nation you are at war with, u
 - **Each shot:** 5 iron
 - **Pictures (tools/moon_town_sprites.py):** Build menu `mortar` · Moon: build menu `moonMortar`
 - **Pictures (tools/pixel_sprites.py):** On the map `mortarBase` · On the map: turning top `mortarTube`
-- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesMortar` · Vulcan: build menu `vulcanMortar` · Athena: build menu `athenaMortar` · Hermes: build menu `hermesMortar` · Hephaestus: build menu `hephaestusMortar` · Triton: build menu `tritonMortar`
+- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesMortar` · Vulcan: build menu `vulcanMortar` · Athena: build menu `athenaMortar` · Hermes: build menu `hermesMortar` · Hephaestus: build menu `hephaestusMortar` · Triton: build menu `tritonMortar` · Amphitrite: build menu `amphitriteMortar`
 - **Drawing:** pictures.js: `drawDefence`
 - **Rules:** weapons.js: `yourMortars`, `launchShot`
 - **Settings:** `WEAPONS.shell`, `CFG.mortarReserve`
@@ -319,7 +319,7 @@ Guns down enemy soldiers pushing into your land within 10 tiles of it, by itself
 - **Cost:** 20 stone, 50 iron
 - **Pictures (tools/moon_town_sprites.py):** Build menu `turret` · Moon: build menu `moonTurret`
 - **Pictures (tools/pixel_sprites.py):** On the map `turretBase` · On the map: turning top `turretGun`
-- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesTurret` · Vulcan: build menu `vulcanTurret` · Athena: build menu `athenaTurret` · Hermes: build menu `hermesTurret` · Hephaestus: build menu `hephaestusTurret` · Triton: build menu `tritonTurret`
+- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesTurret` · Vulcan: build menu `vulcanTurret` · Athena: build menu `athenaTurret` · Hermes: build menu `hermesTurret` · Hephaestus: build menu `hephaestusTurret` · Triton: build menu `tritonTurret` · Amphitrite: build menu `amphitriteTurret`
 - **Drawing:** pictures.js: `drawDefence`
 - **Rules:** weapons.js: `upgradeTurret`, `turretsNow`, `turretRange`
 - **Settings:** `CFG.turret`
@@ -337,7 +337,7 @@ Shoots down shells and missiles aimed at anything within 14 tiles of it. Each in
 - **Uses:** 2 MW
 - **Pictures (tools/pixel_sprites.py):** Build menu `airdef` · On the map `airdefBase` · On the map: turning top `airdefTop`
 - **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonAirdef`
-- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesAirdef` · Vulcan: build menu `vulcanAirdef` · Athena: build menu `athenaAirdef` · Hermes: build menu `hermesAirdef` · Hephaestus: build menu `hephaestusAirdef` · Triton: build menu `tritonAirdef`
+- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesAirdef` · Vulcan: build menu `vulcanAirdef` · Athena: build menu `athenaAirdef` · Hermes: build menu `hermesAirdef` · Hephaestus: build menu `hephaestusAirdef` · Triton: build menu `tritonAirdef` · Amphitrite: build menu `amphitriteAirdef`
 - **Drawing:** pictures.js: `drawDefence`
 - **Rules:** weapons.js: `tryIntercept`
 - **Settings:** `CFG.airDefense`
@@ -358,7 +358,7 @@ Press F, then click a target up to 110 tiles away. Each missile costs 10 wood an
 - **Each shot on the Moon:** 70 iron
 - **Pictures (tools/pixel_sprites.py):** Everywhere `silo`
 - **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonSilo`
-- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesSilo` · Vulcan: build menu `vulcanSilo` · Athena: build menu `athenaSilo` · Hermes: build menu `hermesSilo` · Hephaestus: build menu `hephaestusSilo` · Triton: build menu `tritonSilo`
+- **Pictures (tools/world_sprites.py):** Aries: build menu `ariesSilo` · Vulcan: build menu `vulcanSilo` · Athena: build menu `athenaSilo` · Hermes: build menu `hermesSilo` · Hephaestus: build menu `hephaestusSilo` · Triton: build menu `tritonSilo` · Amphitrite: build menu `amphitriteSilo`
 - **Drawing:** drawing.js: `drawDetail`, `drawSiloIcons`
 - **Rules:** weapons.js: `fireCmd`, `fireMissile`, `fireIntoSpace`
 - **Settings:** `WEAPONS.missile`, `CFG.spaceShot`
@@ -376,7 +376,7 @@ Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 i
 - **Reload:** 45 seconds
 - **Blast:** 16 tiles
 - **Each shot:** 200 iron, 50 uranium
-- **Drawn looks:** Everywhere `nuke` · Moon: build menu `moonNuke` · Aries: build menu `ariesNuke` · Vulcan: build menu `vulcanNuke` · Athena: build menu `athenaNuke` · Hermes: build menu `hermesNuke` · Hephaestus: build menu `hephaestusNuke` · Triton: build menu `tritonNuke`
+- **Drawn looks:** Everywhere `nuke` · Moon: build menu `moonNuke` · Aries: build menu `ariesNuke` · Vulcan: build menu `vulcanNuke` · Athena: build menu `athenaNuke` · Hermes: build menu `hermesNuke` · Hephaestus: build menu `hephaestusNuke` · Triton: build menu `tritonNuke` · Amphitrite: build menu `amphitriteNuke`
 - **Drawing:** drawing.js: `drawDetail`, `drawSiloIcons`
 - **Rules:** weapons.js: `fireCmd`, `fireMissile`, `nukeBlast`
 - **Settings:** `WEAPONS.nuke`, `CFG.spaceShot`
@@ -397,6 +397,7 @@ The late-game goal. Only on the Moon, with nothing else built close by, and only
 - **On Hermes:** can't be built: only on the Moon
 - **On Hephaestus:** can't be built: only on the Moon
 - **On Triton:** can't be built: only on the Moon
+- **On Amphitrite:** can't be built: only on the Moon
 - **Uses:** 4,000 MW
 - **Stores:** 3000 stone, 6000 iron, 300 uranium, 300 helium
 - **Drawn looks:** Build menu `dock`
@@ -489,7 +490,7 @@ The homes that spread around a city as it fills. The game picks one look for eac
 
 - **Pictures (tools/pixel_sprites.py):** Cottage 1 `house` · Cottage 2 `houseB` · Cottage 3 `houseC` · Cottage 4 `houseD` · Townhouse 1 `house2` · Townhouse 2 `house2B` · Townhouse 3 `house2C` · City block 1 `house3` · City block 2 `house3B` · City block 3 `house3C` · Ruined cottage `ruinHouse` · Ruined townhouse `ruinHouse2` · Ruined city block `ruinHouse3` · Ruined Moon home `moonRuinHouse`
 - **Pictures (tools/moon_town_sprites.py):** Moon home 1 `moonHouse` · Moon home 2 `moonHouseB` · Moon home 3 `moonHouseC` · Moon townhouse 1 `moonHouse2` · Moon townhouse 2 `moonHouse2B` · Moon city block 1 `moonHouse3` · Moon city block 2 `moonHouse3B`
-- **Pictures (tools/world_sprites.py):** Aries home 1 `ariesHouse` · Aries home 2 `ariesHouseB` · Aries home 3 `ariesHouseC` · Aries townhouse 1 `ariesHouse2` · Aries townhouse 2 `ariesHouse2B` · Ruined Aries home `ariesRuinHouse` · Vulcan home 1 `vulcanHouse` · Vulcan home 2 `vulcanHouseB` · Vulcan home 3 `vulcanHouseC` · Vulcan townhouse 1 `vulcanHouse2` · Vulcan townhouse 2 `vulcanHouse2B` · Ruined Vulcan home `vulcanRuinHouse` · Athena home 1 `athenaHouse` · Athena home 2 `athenaHouseB` · Athena home 3 `athenaHouseC` · Athena townhouse 1 `athenaHouse2` · Athena townhouse 2 `athenaHouse2B` · Ruined Athena home `athenaRuinHouse` · Hermes home 1 `hermesHouse` · Hermes home 2 `hermesHouseB` · Hermes home 3 `hermesHouseC` · Hermes townhouse 1 `hermesHouse2` · Hermes townhouse 2 `hermesHouse2B` · Ruined Hermes home `hermesRuinHouse` · Hephaestus home 1 `hephaestusHouse` · Hephaestus home 2 `hephaestusHouseB` · Hephaestus home 3 `hephaestusHouseC` · Hephaestus townhouse 1 `hephaestusHouse2` · Hephaestus townhouse 2 `hephaestusHouse2B` · Ruined Hephaestus home `hephaestusRuinHouse` · Triton home 1 `tritonHouse` · Triton home 2 `tritonHouseB` · Triton home 3 `tritonHouseC` · Triton townhouse 1 `tritonHouse2` · Triton townhouse 2 `tritonHouse2B` · Ruined Triton home `tritonRuinHouse`
+- **Pictures (tools/world_sprites.py):** Aries home 1 `ariesHouse` · Aries home 2 `ariesHouseB` · Aries home 3 `ariesHouseC` · Aries townhouse 1 `ariesHouse2` · Aries townhouse 2 `ariesHouse2B` · Ruined Aries home `ariesRuinHouse` · Vulcan home 1 `vulcanHouse` · Vulcan home 2 `vulcanHouseB` · Vulcan home 3 `vulcanHouseC` · Vulcan townhouse 1 `vulcanHouse2` · Vulcan townhouse 2 `vulcanHouse2B` · Ruined Vulcan home `vulcanRuinHouse` · Athena home 1 `athenaHouse` · Athena home 2 `athenaHouseB` · Athena home 3 `athenaHouseC` · Athena townhouse 1 `athenaHouse2` · Athena townhouse 2 `athenaHouse2B` · Ruined Athena home `athenaRuinHouse` · Hermes home 1 `hermesHouse` · Hermes home 2 `hermesHouseB` · Hermes home 3 `hermesHouseC` · Hermes townhouse 1 `hermesHouse2` · Hermes townhouse 2 `hermesHouse2B` · Ruined Hermes home `hermesRuinHouse` · Hephaestus home 1 `hephaestusHouse` · Hephaestus home 2 `hephaestusHouseB` · Hephaestus home 3 `hephaestusHouseC` · Hephaestus townhouse 1 `hephaestusHouse2` · Hephaestus townhouse 2 `hephaestusHouse2B` · Ruined Hephaestus home `hephaestusRuinHouse` · Triton home 1 `tritonHouse` · Triton home 2 `tritonHouseB` · Triton home 3 `tritonHouseC` · Triton townhouse 1 `tritonHouse2` · Triton townhouse 2 `tritonHouse2B` · Ruined Triton home `tritonRuinHouse` · Amphitrite home 1 `amphitriteHouse` · Amphitrite home 2 `amphitriteHouseB` · Amphitrite home 3 `amphitriteHouseC` · Amphitrite townhouse 1 `amphitriteHouse2` · Amphitrite townhouse 2 `amphitriteHouse2B` · Ruined Amphitrite home `amphitriteRuinHouse`
 - **Drawing:** pictures.js: `lookOf`, `ruinHouseLook`, `drawSettlementDetail`
 - **Note:** To add another look: the PNG, a SHAPES entry, its name in sprites.json, and its name in HOUSE_SETS. Those of worlds beyond the Moon are recoloured from the Moon ones by tools/world_sprites.py.
 
