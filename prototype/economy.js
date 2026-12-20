@@ -160,14 +160,14 @@ function landTotals(list, n, dx, dy) {
 // ---------- city levels ----------
 // level 1 = Village ... level 6 = Megalopolis (CFG.settlement.levels). The level is the name.
 const CITY_MAX = () => CFG.settlement.levels.length;
-// the top level a city on tile i can reach: the Moon-only levels (the Moonopolis) only on the Moon
-const topLevelAt = i => { const L = CFG.settlement.levels; let n = L.length; if (!(i >= 0 && onMoon(i))) while (n > 1 && L[n - 1].moon) n--; return n; };
+// the top level a city on tile i can reach: the great city (`top`) only on a world whose sheet has a name for it
+const topLevelAt = i => { const L = CFG.settlement.levels; let n = L.length; while (n > 1 && L[n - 1].top && !worldOf(i).topCity) n--; return n; };
 const cityLevel = b => clamp(b.up || 1, 1, CITY_MAX());
 const levelDef = lvl => CFG.settlement.levels[clamp(lvl, 1, CITY_MAX()) - 1];
 const settlementLevel = b => cityLevel(b) - 1;     // index into CFG.settlement.levels
-// on the Moon a settlement's size has its own names: Landing, Outpost, Base, Dome City, Arcology, Moon Metropolis
-const MOON_LEVELS = ['Landing', 'Outpost', 'Base', 'Dome City', 'Arcology', 'Moon Metropolis', 'Moonopolis'];
-const levelName = (lvl, i) => (i != null && onMoon(i) && MOON_LEVELS[clamp(lvl, 1, CITY_MAX()) - 1]) || levelDef(lvl).name;
+// what a level is called: each world can have names of its own (on the Moon: Landing, Outpost, Base ... Moonopolis)
+const levelNameOn = (lvl, w) => { const D = levelDef(lvl); return D.top && w.topCity || w.cities.levels && w.cities.levels[clamp(lvl, 1, CITY_MAX()) - 1] || D.name; };
+const levelName = (lvl, i = -1) => levelNameOn(lvl, worldOf(i));
 const cityName = b => levelName(cityLevel(b), b.i);
 const unpoweredHousing = lvl => Math.min(levelDef(lvl).housing, CFG.settlement.unpowered);
 const poweredHousing = lvl => Math.max(0, levelDef(lvl).housing - CFG.settlement.unpowered);   // only fills with power
@@ -194,8 +194,8 @@ function levelLock(lvl, i) {
   if (!D.peak || i < 0 || !owner[i]) return null;
   // (its fusion plant must stand in the same country: power is shared within a country, and a colony on the Moon is a country of its own)
   const pid = owner[i] - 1, fus = game.buildings.some(b => b.type === 'fusion' && countryOf[b.i] === countryOf[i]);
-  if (!isCheater(pid) && peakOf(pid) < D.peak) return `A ${D.name} unlocks once your empire has reached ${fmtNum(D.peak)} people`;
-  if (!isCheater(pid) && !fus) return `A ${D.name} runs on a fusion plant's power: build a fusion plant in this colony first`;
+  if (!isCheater(pid) && peakOf(pid) < D.peak) return `A ${levelName(lvl, i)} unlocks once your empire has reached ${fmtNum(D.peak)} people`;
+  if (!isCheater(pid) && !fus) return `A ${levelName(lvl, i)} runs on a fusion plant's power: build a fusion plant in this colony first`;
   return null;
 }
 // how much of its powered housing a country can fill right now (0..1): its cities share the spare power evenly
@@ -601,7 +601,7 @@ function recomputeBuildings(landOnly) {      // (landOnly: only land changed han
     if (dep) for (const r in dep) c.pw.depot[r] = (c.pw.depot[r] || 0) + dep[r];
     if (def.use) c.pw.need += def.use;
     if (b.type === 'burner') c.pw.burners++;
-    if (b.type === 'solar') c.pw.solar++;
+    if (b.type === 'solar') c.pw.solar += worldOf(b.i).power.sun;   // (counted in panels of home's sunlight)
     if (b.type === 'nuclear') c.pw.nukes++;
     if (b.type === 'fusion') c.pw.fusions++;
     if (def.aimed) for (const [r, n] of Object.entries(shotCost(CFG.weapons[def.weapon], b.i)))   // a silo: keep a shot's worth in stock
@@ -629,8 +629,9 @@ function recomputeBuildings(landOnly) {      // (landOnly: only land changed han
 // colony two links away gets fed through the one in between. Ice colonies (rocket country) wish for a lot of stone
 // and iron, so the rest of the empire keeps them supplied. People move too: toward the country with more room.
 const CARGO_RES = ['wood', 'stone', 'iron', 'uranium', 'helium'];
-// how fast a link's vehicle runs, in route steps a second (a shuttle's route is a single step: pad to pad)
-const linkSpeed = L => L.kind === 'rail' ? CFG.trainSpeed : L.kind === 'sea' ? CFG.shipSpeed : 1 / CFG.rocket.shuttleTrip;
+// how fast a link's vehicle runs, in route steps a second (a shuttle's route is a single step, pad to pad: between two
+// worlds it takes the longer of their trips)
+const linkSpeed = L => L.kind === 'rail' ? CFG.trainSpeed : L.kind === 'sea' ? CFG.shipSpeed : 1 / Math.max(worldOf(L.a).supplies.trip, worldOf(L.b).supplies.trip);
 const cargoSum = o => CARGO_RES.reduce((a, r) => a + (o[r] || 0), 0);   // goods in a load (not people)
 function unloadAt(L, C) {
   if (L.cargo && C) {
@@ -663,9 +664,9 @@ const crewOf = C => C.pw.workers + (isRocketCountry(C) ? CFG.supply.iceCrew : CF
 // its launch pads still need for the rockets they're assembling.
 function supplyWish(C) {
   const S = CFG.supply, w = { people: crewOf(C) };
-  const moon = moonCountry(C);
+  const never = countryWorld(C).supplies.never;
   for (const r of CARGO_RES) {
-    if (moon && r === 'wood') { w[r] = Math.min(roomFor(C, r), demandOf(C, r)); continue; }   // nothing up there needs wood: only what it asks for
+    if (never.includes(r)) { w[r] = Math.min(roomFor(C, r), demandOf(C, r)); continue; }   // (on the Moon, wood) only what it asks for
     const store = storeOf(C, r);
     w[r] = Math.min(roomFor(C, r), Math.max(S.base[r], store * S.keep) + (isRocketCountry(C) ? S.ice[r] : 0) + (r === 'uranium' && C.pw.nukes ? S.nuke : 0) + (r === 'helium' && C.pw.fusions ? S.fusion : 0) + (C.pw.ammo[r] || 0) + demandOf(C, r));
   }
@@ -923,12 +924,20 @@ function nearestCountryTo(tx, ty) {
 // ---------- unlocks: your empire's peak population opens up new buildings ----------
 // (in a shared world every player's peak is kept in game.peaks; game.peakPop is this screen's player's)
 const peakOf = pid => (game.peaks ? game.peaks[pid] || 0 : game.peakPop);
-// landing: true = unlocked by landing on the Moon (holding land there, once), not by people. game.landed[pid].moon = 1
+// landing: 'moon' = unlocked by landing on that world (holding land there, once), not by people. game.landed[pid].moon = 1
 // once a player has had land on the Moon; set in the step from the countries, so every screen agrees
-const landedMoon = pid => !!(game.landed[pid] && game.landed[pid].moon);
-const isUnlocked = (type, pid = PID) => { const b = CFG.buildings[type]; return isCheater(pid) || (b.landing ? landedMoon(pid) && peakOf(pid) >= (b.peak || 0) : peakOf(pid) >= (b.unlock || 0)); };
+const landedOn = (world, pid) => !!(game.landed[pid] && game.landed[pid][world]);
+// why player pid can't settle world w yet (null: they can): `needs` in its sheet
+function worldLocked(w, pid) {
+  const N = w.needs;
+  if (isCheater(pid)) return null;
+  if (N.landedOn && !landedOn(N.landedOn, pid)) return `Settle ${WORLD[N.landedOn].the} first: then you can settle ${w.the}`;
+  if (N.people && peakOf(pid) < N.people) return `You can settle ${w.the} once your empire has reached ${fmtNum(N.people)} people`;
+  return null;
+}
+const isUnlocked = (type, pid = PID) => { const b = CFG.buildings[type]; return isCheater(pid) || (b.landing ? landedOn(b.landing, pid) && peakOf(pid) >= (b.peak || 0) : peakOf(pid) >= (b.unlock || 0)); };
 // (the menus and the tech tree ask for this screen's player, ME: they are also redrawn from inside the step, where PID is the world)
-const lockedWhy = b => b.peak ? `${b.name}: land on the Moon and grow your empire to ${fmtNum(b.peak)} people to unlock it` : b.landing ? `${b.name}: land on the Moon to unlock it` : `${b.name} unlocks when your empire reaches ${fmtNum(b.unlock)} people`;
+const lockedWhy = b => b.peak ? `${b.name}: land on ${WORLD[b.landing].the} and grow your empire to ${fmtNum(b.peak)} people to unlock it` : b.landing ? `${b.name}: land on ${WORLD[b.landing].the} to unlock it` : `${b.name} unlocks when your empire reaches ${fmtNum(b.unlock)} people`;
 // No pop-up: what's new shows in the build menu (a NEW tag on the card, a count on its tab and on Build / All)
 function checkUnlocks(quiet = false) {
   let changed = quiet;                             // quiet = the first check at start: always draw the bar
@@ -957,6 +966,7 @@ function isCoastal(i) {
   }
   return false;
 }
+const hasCamps = i => !forWorld(CFG.buildings.camp.cantBuild, worldAt(i));   // (where there are none, a rig goes straight on the rock)
 function canBuild(i, type) {
   if (!isLand(i)) return biome[i] === OCEAN ? "Can't build on water" : biome[i] === WALL ? "Can't build on the ice wall" : "That's outer space";
   if (!isMine(i)) return 'Must be inside your territory';
@@ -972,7 +982,7 @@ function canBuild(i, type) {
   const def = CFG.buildings[type];
   const world = worldAt(i), refusal = forWorld(def.refusal, world);
   if (refusal) return refusal;
-  if (type === 'rig' && !onMoon(i) && building[i]) {   // on a camp: upgrade it
+  if (type === 'rig' && hasCamps(i) && building[i]) {   // on a camp: upgrade it
     const have = buildingAt(i).type;
     if (have === 'rig') return 'Already a mining rig';
     if (have === 'cabin') return "Mining rigs mine rock, not trees: a logger's cabin can't become one";
@@ -992,17 +1002,17 @@ function canBuild(i, type) {
     if (!steps) return 'Something is already built here';
     if (!steps.length) return `This is already a ${CFG.buildings[have].name.toLowerCase()}`;
   }
-  if (type === 'dock') {                          // the Moon only, on open ground (the warship lies across it), with fusion
-    if (!onMoon(i)) return 'Star docks only go on the Moon';
+  if (type === 'dock') {                          // on open ground (the warship lies across it), with fusion
+    if (forWorld(def.cantBuild, world)) return 'Star docks only go on the Moon';
     const x = i % W, y = (i / W) | 0, D = DOCK_SPAN;
     const near = game.buildings.find(b => Math.abs(b.i % W - x) <= D.w && Math.abs(((b.i / W) | 0) - y) <= D.h);
     if (near) return `Needs open ground: the warship lies across the dock, so nothing else can stand in the ${2 * D.w + 1} x ${2 * D.h + 1} tiles round it`;
     for (let dy = -D.h; dy <= D.h; dy++) for (let dx = -D.w; dx <= D.w; dx++)
-      if (!inb(x + dx, y + dy) || owner[idx(x + dx, y + dy)] !== owner[i]) return `Needs a clear patch of your own land ${2 * D.w + 1} tiles across and ${2 * D.h + 1} deep: grow your Moon land first`;
+      if (!inb(x + dx, y + dy) || owner[idx(x + dx, y + dy)] !== owner[i]) return `Needs a clear patch of your own land ${2 * D.w + 1} tiles across and ${2 * D.h + 1} deep: grow your ${WORLD[world].name} land first`;
     if (!game.buildings.some(b => b.type === 'fusion' && owner[b.i] === owner[i])) return 'Build a fusion plant first: a star dock runs on fusion';
   }
   if (type === 'port' && !isCoastal(i)) return 'Ports must be on the coast';
-  if (def.coast && !isCoastal(i) && !onMoon(i)) return `${def.name}s must be on the coast: sea water cools them`;
+  if (def.coast && !isCoastal(i) && worldOf(i).sheet.ground.sea) return `${def.name}s must be on the coast: sea water cools them`;
   const cant = forWorld(def.cantBuild, world);      // (most have said so more exactly by now)
   return cant ? `${def.name}s can't be built here: ${cant}` : null;
 }
@@ -1011,19 +1021,15 @@ function planFor(i, type) {
 }
 // the price of one `type` on tile i: some have their own recipe on the Moon
 const costAt = (type, i) => forWorld(CFG.buildings[type].cost, worldAt(i));
-// the prices the build bar and menu show (looks only, never the sim): the Moon's while you point at the Moon; with no
-// tile under the pointer, the Moon's when the country you're running is up there
-function pricesOnMoon() {
+// the world whose prices the build bar and menu show (looks only, never the sim): the one you point at; with no tile under
+// the pointer, the one the view is locked onto, else the one the country you're running is on
+function shownWorld() {
   const t = mouse.in ? hoverTile() : null;
-  if (t) return onMoon(t.i);
-  if (cam.follow === 'moon') return true;          // locked onto the Moon: its prices (and its build bar)
-  return moonCountry(activeCountry());
+  if (t) return worldAt(t.i);
+  return (WORLD[cam.follow] || countryWorld(activeCountry())).key;
 }
-const shownWorld = () => (pricesOnMoon() ? 'moon' : 'base');
 // a weapon's price per shot fired from tile i (the Moon has its own for some: no wood up there)
 const shotCost = (Wp, i) => forWorld(Wp.cost, worldAt(i));
-// is this country on the Moon? (a country is all on one world)
-const moonCountry = C => !!C && C.tiles > 0 && C.box[1] >= MOON_Y0;
 // a building's description as this screen should read it: touch names for the weapon keys, and a weapon's Moon price
 // on the Moon (no wood up there)
 function descOf(type) {
@@ -1032,9 +1038,11 @@ function descOf(type) {
   if (TOUCH) d = d.replace('Press F, then click', 'Tap Fire, then tap').replace('Press K, then click', 'Tap Nuke, then tap');
   const Wp = b.weapon && CFG.weapons[b.weapon], list = c => Object.entries(c).map(([r, n]) => `${n} ${r}`).join(' and ');
   const price = Wp && forWorld(Wp.cost, shownWorld());
-  if (price && price !== Wp.cost.base) d = d.replace(list(Wp.cost.base), `${list(price)} (its price on the Moon)`);
+  if (price && price !== Wp.cost.base) d = d.replace(list(Wp.cost.base), `${list(price)} (its price on ${WORLD[shownWorld()].the})`);
   return d;
 }
+// the MW a building of this type makes on world w (a solar panel's: by its sunlight)
+const genOn = (type, w) => +(CFG.buildings[type].gen * (type === 'solar' ? w.power.sun : 1)).toFixed(1);
 const shownCost = type => forWorld(CFG.buildings[type].cost, shownWorld());
 // cost to put `type` on tile i: the ladder steps from whatever is there now, plus any track
 function totalCost(type, plan, i = -1) {

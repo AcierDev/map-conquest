@@ -59,11 +59,11 @@ const CFG = {
                          { name: 'Metropolis', hp: 240, housing: 1600, zone: 10, store: 8, cost: { base: { stone: 900, iron: 300 } } },
                          { name: 'Megacity', hp: 340, housing: 4000, zone: 12, store: 16, cost: { base: { stone: 2500, iron: 1000 } } },
                          { name: 'Megalopolis', hp: 480, housing: 10000, zone: 14, store: 32, cost: { base: { stone: 6000, iron: 2500 } } },
-                         // the Moonopolis: only on the Moon, the step up from a Moon Metropolis, once the empire has reached `peak`
+                         // the great city: only on a world whose sheet names one (`topCity`: the Moonopolis), once the empire has reached `peak`
                          // people and owns a fusion plant. Its life support runs on a whole fusion plant: its powered housing
                          // fills at its own `perMW` (39,700 people on 24,000 MW), not the 12.5 a city on Earth gets. Its cost
                          // fits what a Moon Metropolis and one launch pad can store (see storeOf).
-                         { name: 'Moonopolis', moon: true, peak: 20000, hp: 800, housing: 40000, zone: 18, store: 64, perMW: 39700 / 24000, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] },
+                         { name: 'Great city', top: true, peak: 20000, hp: 800, housing: 40000, zone: 18, store: 64, perMW: 39700 / 24000, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] },
   startResources: { wood: 100, stone: 100, iron: 0 },   // enough for one more settlement
   // An expedition takes the same share of its country's stockpile as of its people (the send %),
   // and at least this much if home has it: enough for a cabin and a camp.
@@ -121,7 +121,6 @@ const CFG = {
   // `tank`: drill.fuel a second each on full power, shared by the network's pads filling at once. Fuel is never a country
   // stock: it's only ever in a rocket. With no rocket to fill on its network, a drill waits.
   rocket: { iron: 100, ironReserve: 20, tank: 400,
-    shuttleTrip: 75,   // seconds a supply shuttle takes between two linked pads (it flies itself, there and back)
     // Flight, in tiles and seconds. Gravity pulls toward the middle of the disk: mu / r^2 beyond the rim, and weaker
     // toward the middle inside it (as inside a solid ball). A circular orbit just above the air takes about 100 s.
     // The air: full thickness over the disk, thinning out over `atm` tiles past the rim (scale height `scaleH`), none beyond.

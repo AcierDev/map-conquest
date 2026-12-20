@@ -17,7 +17,7 @@
  *   desc          the text on its card in the build menu
  *   howTo         one line on how to put it down, for the tips. `() => ...` where the words differ on a phone: say(mouse, touch)
  *   unlock        people your whole empire must reach (at its peak) before you can build it
- *   landing       true: you must have landed on the Moon first, instead of reaching `unlock` (which only places it in the tech
+ *   landing       'moon': you must have landed on the Moon first, instead of reaching `unlock` (which only places it in the tech
  *                 tree then). `peak`: and reach this many people too
  *   cost          its price, by world
  *   cantBuild     by world: why it can't go there, in a few words for its card. `false`: it can
@@ -203,7 +203,7 @@ const ITEMS = {
     name: 'Fusion plant', short: 'Fusion', group: 'Energy', code: 20, color: '#ffb347',
     desc: 'Makes 24,000 MW from helium-3, ten nuclear plants\' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Takes 100 helium-3 to light it: mine it first with a helium-3 extractor on a nuclear plant\'s power. Helium-3 comes from the Moon: shuttles bring it down.',
     howTo: 'Vast power from the Moon\'s helium-3. Goes anywhere.',
-    unlock: 2000, landing: true, cost: { base: { iron: 2000, helium: 100 } }, gen: 24000,
+    unlock: 2000, landing: 'moon', cost: { base: { iron: 2000, helium: 100 } }, gen: 24000,
     pictures: { base: { card: 'fusion', far: 'fusion' }, moon: { card: 'moonFusion' } },
     find: {
       painted: { base: 'fusion' }, draw: ['drawFusion', 'paintFusionBody'], rules: ['fusionLoad', 'fusionBlast'],
@@ -304,7 +304,7 @@ const ITEMS = {
     name: 'Helium-3 extractor', short: 'Helium-3', group: 'Resources', code: 19, color: '#d6dcea',
     desc: 'Build it on a helium-3 deposit (only on the Moon): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant\'s worth. No power, no output. Its tanks hold 150 helium-3.',
     howTo: 'Put it on the Moon\'s glittering helium-3 dust. Needs 2,400 MW: a whole nuclear plant.',
-    unlock: 1500, landing: true, cost: { base: { stone: 200, iron: 150 } }, use: 2400,
+    unlock: 1500, landing: 'moon', cost: { base: { stone: 200, iron: 150 } }, use: 2400,
     on: ['helium'], works: 'helium-3',
     wrongSpot: { base: 'Helium-3 extractors go on the glittering helium-3 dust (on the Moon)' },
     cantBuild: { base: 'Only on the Moon', moon: false },
@@ -331,7 +331,7 @@ const ITEMS = {
     name: 'Star dock', group: 'Military', code: 21, color: '#ff8a2a',
     desc: 'The late-game goal. Only on the Moon, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (short of any of it, it goes on more slowly, using what comes in). As soon as it\'s built the dock fills the warship\'s tank with helium-3: the only place a warship can refuel. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.',
     howTo: () => `The late-game goal: builds fusion warships. Only on the Moon, once you have a fusion plant, on a clear patch of your land ${2 * DOCK_SPAN.w + 1} tiles across and ${2 * DOCK_SPAN.h + 1} deep.`,
-    unlock: 5000, landing: true, peak: 5000, cost: { base: { stone: 2500, iron: 2400, uranium: 100, helium: 100 } }, use: 4000,
+    unlock: 5000, landing: 'moon', peak: 5000, cost: { base: { stone: 2500, iron: 2400, uranium: 100, helium: 100 } }, use: 4000,
     cantBuild: { base: 'Only on the Moon', moon: false },
     store: { base: { stone: 3000, iron: 6000, uranium: 300, helium: 300 } },
     pictures: { base: { card: 'dock', far: 'dock' } }, size: 4,

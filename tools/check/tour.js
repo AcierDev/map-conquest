@@ -203,7 +203,7 @@ async function tour() {
   for (const [w, pad, [dx, dy]] of [[H, H1.pad, helium[0]], [G, G1.pad, helium[helium.length - 1]]]) {
     const n = await fly(w, pad);
     overMoon(n, dx + 3, dy); await R.on(0.5);
-    await order(w, 'settle the Moon', { t: 'moonsettle', id: n }, pid => landedMoon(pid) && myCountries(pid).some(c => onMoon(idx(Math.floor(c.lx), Math.floor(c.ly)))), [w.run('ME')], 1);
+    await order(w, 'settle the Moon', { t: 'moonsettle', id: n }, pid => landedOn('moon', pid) && myCountries(pid).some(c => onMoon(idx(Math.floor(c.lx), Math.floor(c.ly)))), [w.run('ME')], 1);
   }
   // people for the colony, then land on the Moon for the star dock's big clear patch
   for (const s of R.all) s.call(() => { for (const pid of [0, 1]) for (const c of myCountries(pid)) if (onMoon(idx(Math.floor(c.lx), Math.floor(c.ly)))) c.people += 3000; });

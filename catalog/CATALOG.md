@@ -58,7 +58,7 @@ A new village: 20 settlers move in and it houses 120. It stores goods, and while
 - **Drawing:** pictures.js: `settleSprite`, `drawSettlementDetail`, `drawMoonopolisLights`
 - **Rules:** economy.js: `upgradeCity`, `upgradeStep`, `settlementCap`
 - **Settings:** `CFG.settlement`, `CFG.cityHp`, `CFG.underFire`, `CFG.storage`
-- **Levels (`CFG.settlement.levels`):** Village → Town → City → Metropolis → Megacity → Megalopolis → Moonopolis
+- **Levels (`CFG.settlement.levels`):** Village → Town → City → Metropolis → Megacity → Megalopolis → Great city
 - **Note:** Metropolis, Megacity and Megalopolis share one picture, drawn bigger at each level. The houses around a city are separate skins: see Houses.
 
 <a id="ruin"></a>

@@ -37,7 +37,7 @@ function buildingCard(b) {
       line('d', `Running at ${Math.round(load * 100)}%`);
     } else if (c.res.wood < 1 && c.mw.need > c.mw.gen) { line('r', 'Out of wood: the fire is out'); bad = true; }
     else line('d', 'Idle: nothing needs its power right now');
-  } else if (b.type === 'solar') line('g', `Making ${def.gen} MW from the sun, for free`);
+  } else if (b.type === 'solar') line('g', `Making ${genOn('solar', worldOf(b.i))} MW from the sun, for free`);
   else if (def.desc) line('d', descOf(b.type).split('. ')[0] + '.');
   return [rows.join(''), bad];
 }
@@ -343,7 +343,7 @@ function cardBuilding(b, ui) {
       }
       break;
     }
-    case 'solar': hero('Makes', `${def.gen} MW`, 'p'); break;
+    case 'solar': hero('Makes', `${genOn('solar', worldOf(b.i))} MW`, 'p'); break;
     case 'station': case 'port': {
       const veh = b.type === 'station' ? 'truck' : 'boat', links = game.links.filter(L => L.a === b.i || L.b === b.i);
       if (isMine(b.i)) raw(launchPanel(b, c));
@@ -609,7 +609,7 @@ function compactCard(o) {
         }
         break;
       }
-      case 'solar': stat('bolt', `${def.gen} MW`, 'p'); break;
+      case 'solar': stat('bolt', `${genOn('solar', worldOf(b.i))} MW`, 'p'); break;
       case 'station': case 'port': {
         const veh = b.type === 'station' ? 'truck' : 'boat', L = game.links.find(L => L.a === b.i || L.b === b.i);
         if (L) {
@@ -758,32 +758,33 @@ function noteBuilt(type, i = -1) {
   }
   renderBuildBar();
 }
-// a build card's picture: the Moon one while the bar shows Moon prices, and why a card is no use up there
 // phones: the bar's slots are narrow, so each shows a short name under its icon (PC shows the full one)
 const barShort = type => CFG.buildings[type].short || CFG.buildings[type].name;
-const cardIcon = (type, moon) => SVG[pictureFor(type, moon ? 'moon' : 'base', 'card', SVG)];
-const offMoon = (type, moon) => moon && forWorld(CFG.buildings[type].cantBuild, 'moon');   // the card stays, dimmed, saying why
+const cardIcon = (type, world = 'base') => SVG[pictureFor(type, world, 'card', SVG)];
+const offHere = (type, w) => w !== HOME && forWorld(CFG.buildings[type].cantBuild, w.key);   // another world: the card stays, dimmed, saying why
+// the bar and the menu look like the world whose prices they show: its pictures, on its colour
+const dressCards = (el, w) => { el.classList.toggle('away', w !== HOME); el.style.setProperty('--card', w.look.card || ''); };
 function renderBuildBar() {
-  const wrap = $('build'), moon = pricesOnMoon();
+  const wrap = $('build'), w = WORLD[shownWorld()];
   wrap.innerHTML = '';
-  wrap.classList.toggle('moon', moon);
+  dressCards(wrap, w);
   shownBar().slots.forEach((type, k) => {
     const el = document.createElement('div');
     if (!type || !CFG.buildings[type]) {           // nothing built here yet: a slot that opens the build menu
       el.className = 'bbtn empty';
       el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">+</div><div class="name">Build</div><div class="sname">Build</div>`;
-      el.title = moon ? 'Your latest Moon builds go here' : 'Your latest builds go here';
+      el.title = w !== HOME ? `Your latest ${w.name} builds go here` : 'Your latest builds go here';
       el.addEventListener('click', () => toggleBuildMenu(true));
       return wrap.appendChild(el);
     }
     const b = CFG.buildings[type];
-    const off = offMoon(type, moon);
-    el.className = 'bbtn' + (game.tool === type ? ' sel' : '') + (k >= 3 ? ' recent' : '') + (off ? ' nomoon' : ''); el.dataset.type = type;
-    if (off) el.title = `Not on the Moon: ${off}`;
+    const off = offHere(type, w);
+    el.className = 'bbtn' + (game.tool === type ? ' sel' : '') + (k >= 3 ? ' recent' : '') + (off ? ' nothere' : ''); el.dataset.type = type;
+    if (off) el.title = `Not on ${w.the}: ${off}`;
     const cost = Object.entries(shownCost(type)).map(([r, n]) =>
       `<span data-r="${r}" data-n="${n}">${SVG[RES_ICON[r]]}${n}</span>`).join('');
-    el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">${cardIcon(type, moon)}</div>
-      <div class="name">${b.name}</div><div class="sname">${barShort(type)}</div>${off ? '<div class="cost off">Not on Moon</div>' : `<div class="cost">${cost}</div>`}`;
+    el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">${cardIcon(type, w.key)}</div>
+      <div class="name">${b.name}</div><div class="sname">${barShort(type)}</div>${off ? `<div class="cost off">Not on ${w.name}</div>` : `<div class="cost">${cost}</div>`}`;
     el.addEventListener('click', e => { if (!touchPick(e) || !isUnlocked(type, ME)) setTool(game.tool === type ? null : type); });
     wrap.appendChild(el);
   });
@@ -867,7 +868,7 @@ function renderNewBadges() {
   for (const el of document.querySelectorAll('.newn')) el.textContent = !n ? '' : el.closest('#tbar, #mt-all') ? String(n) : `${n} new`;   // the phone's buttons are tight
 }
 const bmSub = C => `Your empire: ${fmtNum(game.population)} people (peak ${fmtNum(game.peakPop)}) · building in ${C ? C.short : '-'}`;
-const bmToGo = b => b.landing ? (landedMoon(ME) ? `🔒 at ${fmtNum(b.peak || 0)} people · ${fmtNum(Math.max(1, Math.ceil((b.peak || 0) - game.peakPop)))} to go` : '🔒 Land on the Moon to unlock') : `🔒 at ${fmtNum(b.unlock)} people · ${fmtNum(Math.max(1, Math.ceil((b.unlock || 0) - game.peakPop)))} to go`;
+const bmToGo = b => b.landing ? (landedOn(b.landing, ME) ? `🔒 at ${fmtNum(b.peak || 0)} people · ${fmtNum(Math.max(1, Math.ceil((b.peak || 0) - game.peakPop)))} to go` : `🔒 Land on ${WORLD[b.landing].the} to unlock`) : `🔒 at ${fmtNum(b.unlock)} people · ${fmtNum(Math.max(1, Math.ceil((b.unlock || 0) - game.peakPop)))} to go`;
 // the open menu's live numbers, changed in place (no rebuild, so hover and clicks aren't disturbed)
 function updateBuildMenu() {
   const C = activeCountry(), sub = $('bm-sub'), t = bmSub(C);
@@ -875,7 +876,7 @@ function updateBuildMenu() {
   for (const el of document.querySelectorAll('#bm-grid .bm-card')) {
     const b = CFG.buildings[el.dataset.type];
     for (const c of el.querySelectorAll('.cost span[data-r]')) c.classList.toggle('no', !!C && C.res[c.dataset.r] < +c.dataset.n);
-    if (el.classList.contains('locked') && !el.classList.contains('nomoon')) { const st = el.querySelector('.bm-status'), tt = bmToGo(b); if (st.textContent !== tt) st.textContent = tt; }
+    if (el.classList.contains('locked') && !el.classList.contains('nothere')) { const st = el.querySelector('.bm-status'), tt = bmToGo(b); if (st.textContent !== tt) st.textContent = tt; }
   }
 }
 function renderBuildMenu() {
@@ -894,25 +895,25 @@ function renderBuildMenu() {
     });
     tabs.appendChild(el);
   }
-  const grid = $('bm-grid'), moon = pricesOnMoon();
+  const grid = $('bm-grid'), w = WORLD[shownWorld()];
   grid.innerHTML = '';
-  grid.classList.toggle('moon', moon);
+  dressCards(grid, w);
   const sub = document.createElement('div');
   sub.className = 'bm-catgrid';
   grid.appendChild(sub);
   for (const type of tabTypes(BUILD_TABS.find(t => t.id === menuTab) || BUILD_TABS[0])) {
     const b = CFG.buildings[type], open = isUnlocked(type, ME), slot = shownBar().slots.indexOf(type);
     const el = document.createElement('div');
-    const off = offMoon(type, moon);
-    el.className = 'bm-card' + (open ? '' : ' locked') + (off ? ' nomoon' : '') + (game.tool === type ? ' sel' : '') + (isNewTech(type) ? ' new' : '');
+    const off = offHere(type, w);
+    el.className = 'bm-card' + (open ? '' : ' locked') + (off ? ' nothere' : '') + (game.tool === type ? ' sel' : '') + (isNewTech(type) ? ' new' : '');
     el.dataset.type = type;
     const cost = Object.entries(shownCost(type)).map(([r, n]) =>
       `<span data-r="${r}" data-n="${n}" class="${C && C.res[r] < n ? 'no' : ''}">${SVG[RES_ICON[r]]}${n}</span>`).join('');
-    el.innerHTML = `<div class="tile">${cardIcon(type, moon)}</div>
+    el.innerHTML = `<div class="tile">${cardIcon(type, w.key)}</div>
       <div class="bm-body"><div class="bm-name">${b.name}${isNewTech(type) ? ' <span class="tag-new">NEW</span>' : ''}${slot >= 0 ? ` <span class="bm-key" title="on your bar">${SLOT_KEYS[slot]}</span>` : ''}</div>
       <div class="bm-desc">${descOf(type)}</div>
       <div class="bm-foot"><div class="cost">${cost}</div>
-      <div class="bm-status">${off ? `Not on the Moon · ${off}` : open ? (type === 'settlement' ? `houses ${CFG.settlement.levels[0].housing} · ${b.people} settlers` : b.gen ? `+${b.gen} MW` : b.workers ? `${b.workers} workers` : 'Unlocked') : bmToGo(b)}</div></div></div>`;
+      <div class="bm-status">${off ? `Not on ${w.the} · ${off}` : open ? (type === 'settlement' ? `houses ${CFG.settlement.levels[0].housing} · ${b.people} settlers` : b.gen ? `+${genOn(type, w)} MW` : b.workers ? `${b.workers} workers` : 'Unlocked') : bmToGo(b)}</div></div></div>`;
     if (open) el.addEventListener('click', e => { if (touchPick(e)) toBar(type); else setTool(type); toggleBuildMenu(false); });
     sub.appendChild(el);
   }
@@ -935,11 +936,11 @@ function scrollTechToNext() {
   if (next) box.scrollTop = Math.max(0, next.offsetTop - box.clientHeight / 2);
 }
 const ttSub = () => { const B = Object.keys(CFG.buildings).filter(t => t !== 'ruin'); return `Peak population ${fmtNum(game.peakPop)} · ${B.filter(t => isUnlocked(t, ME)).length} of ${B.length} buildings unlocked`; };
-// city levels that unlock with the empire (the Moonopolis) show in the tree too, beside the buildings of their tier
-const techLevels = () => CFG.settlement.levels.map((L, j) => ({ L, lvl: j + 1 })).filter(o => o.L.peak).map(({ L, lvl }) => ({ key: 'level:' + lvl, lvl, unlock: L.peak, name: L.name,
-  icon: SVG[pictureFor('settlement', L.moon ? 'moon' : 'base', 'map', SVG, lvl - 1)],
-  desc: `A city level, not a building: on the Moon, open a Moon Metropolis's card and upgrade it. It houses ${fmtNum(L.housing)} people under glass domes (a Megalopolis: ${fmtNum(levelDef(lvl - 1).housing)}), protects ${L.zone} tiles, stores ${+(L.store / levelDef(lvl - 1).store).toFixed(1)}× as much and takes ${Math.ceil(L.hp / CFG.weapons.missile.hpHit)} missiles to destroy. Its life support runs on ${fmtNum(levelMW(lvl))} MW, a whole fusion plant's worth: short of power, its domes stay partly empty, like any city's. Needs a fusion plant in the same colony.`,
-  cost: forWorld(L.cost, L.moon ? 'moon' : 'base') }));
+// city levels that unlock with the empire (each world's great city: the Moonopolis) show in the tree too, beside the buildings of their tier
+const techLevels = () => CFG.settlement.levels.map((L, j) => ({ L, lvl: j + 1 })).filter(o => o.L.peak).flatMap(({ L, lvl }) => AWAY.filter(w => w.topCity).map(w => ({ key: `level:${w.key}`, lvl, unlock: L.peak, name: w.topCity, on: w.name,
+  icon: SVG[pictureFor('settlement', w.key, 'map', SVG, lvl - 1)],
+  desc: `A city level, not a building: on ${w.the}, open a ${levelNameOn(lvl - 1, w)}'s card and upgrade it. It houses ${fmtNum(L.housing)} people under glass domes (a Megalopolis: ${fmtNum(levelDef(lvl - 1).housing)}), protects ${L.zone} tiles, stores ${+(L.store / levelDef(lvl - 1).store).toFixed(1)}× as much and takes ${Math.ceil(L.hp / CFG.weapons.missile.hpHit)} missiles to destroy. Its life support runs on ${fmtNum(levelMW(lvl))} MW, a whole fusion plant's worth: short of power, its domes stay partly empty, like any city's. Needs a fusion plant in the same colony.`,
+  cost: forWorld(L.cost, w.key) })));
 function renderTechTree() {
   const peak = game.peakPop, B = CFG.buildings, LV = techLevels();
   const tiers = [...new Set([...Object.values(B).filter(b => b !== B.ruin).map(b => b.unlock || 0), ...LV.map(o => o.unlock)])].sort((a, b) => a - b);
@@ -964,7 +965,7 @@ function renderTechTree() {
     for (const t of types) {
       const el = document.createElement('button');
       el.className = 'tt-item' + (isUnlocked(t, ME) ? '' : ' locked') + (techSel === t ? ' on' : '');
-      el.innerHTML = `<span class="tile">${cardIcon(t, false)}</span>${B[t].name}${isNewTech(t) ? ' <span class="tag-new">NEW</span>' : ''}`;
+      el.innerHTML = `<span class="tile">${cardIcon(t)}</span>${B[t].name}${isNewTech(t) ? ' <span class="tag-new">NEW</span>' : ''}`;
       el.addEventListener('click', () => { techSel = techSel === t ? null : t; renderTechTree(); });
       items.appendChild(el);
     }
@@ -978,7 +979,7 @@ function renderTechTree() {
         const d = document.createElement('div');
         d.className = 'tt-detail';
         const cost = Object.entries(o.cost).map(([r, n]) => `<span>${SVG[RES_ICON[r]]}${fmtNum(n)}</span>`).join('');
-        d.innerHTML = `<div class="tt-dhead"><b>${o.name}</b><span class="tt-tab">Moon city level</span></div><div>${o.desc}</div><div class="tt-dfoot"><div class="cost">${cost}</div></div>`;
+        d.innerHTML = `<div class="tt-dhead"><b>${o.name}</b><span class="tt-tab">${o.on} city level</span></div><div>${o.desc}</div><div class="tt-dfoot"><div class="cost">${cost}</div></div>`;
         row.querySelector('.tt-main').appendChild(d);
       }
     }
@@ -1617,12 +1618,12 @@ function setHudHTML(el, html, patch = true) {
 }
 const setHudText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 const setHudTitle = (el, v) => { if (el.title !== v) el.title = v; };
-let shownMoon = false;
+let barWorld = 'base';
 function updateHud() {
   const C = activeCountry();
   if (!C) return;                                  // game over: nothing left to show
-  const moonPrices = pricesOnMoon();               // Earth or Moon prices: redraw the bar (and menu) when that flips
-  if (moonPrices !== shownMoon) { shownMoon = moonPrices; renderBuildBar(); if (menuOpen) renderBuildMenu(); }
+  const now = shownWorld();                        // another world's prices: redraw the bar (and menu) when that changes
+  if (now !== barWorld) { barWorld = now; renderBuildBar(); if (menuOpen) renderBuildMenu(); }
   if (menuOpen) updateBuildMenu();
   if (techOpen) {
     const t = ttSub(); if ($('tt-sub').textContent !== t) $('tt-sub').textContent = t;
@@ -1932,13 +1933,13 @@ function updateHoverTip() {
       ? `<div class="g">Rail along the road your truck took: ${plan.tiles} tiles to ${plan.homeName}</div>`
       : `<div class="g">Shipping lane along your boat's course: ${plan.tiles} tiles to ${plan.homeName}</div>`;
   } else if (bdef.gen) {
-    html += `<div class="g">+${bdef.gen} MW power${TC ? ' for ' + TC.short : ''}</div>`;
+    html += `<div class="g">+${genOn(type, worldOf(t.i))} MW power${TC ? ' for ' + TC.short : ''}</div>`;
     if (type === 'burner') html += `<div class="d">Burns up to ${CFG.power.burnerWood} wood/s, only as much as is needed</div>`;
     if (type === 'fusion') html += `<div class="d">Burns up to ${CFG.power.fusionHelium} helium-3/s, only as much as is needed${TC ? ` · ${TC.short} has ${fmtNum(TC.res.helium || 0)} helium-3` : ''}</div>`;
-    if (type === 'nuclear') html += `<div class="d">Burns up to ${CFG.power.nukeUranium} uranium/s, only as much as is needed${TC ? ` · ${TC.short} has ${fmtNum(TC.res.uranium || 0)} uranium` : ''}.${onMoon(t.i) ? '' : ' Must be on the coast.'}</div>`;
+    if (type === 'nuclear') html += `<div class="d">Burns up to ${CFG.power.nukeUranium} uranium/s, only as much as is needed${TC ? ` · ${TC.short} has ${fmtNum(TC.res.uranium || 0)} uranium` : ''}.${worldOf(t.i).sheet.ground.sea ? ' Must be on the coast.' : ''}</div>`;
   } else if (bdef.on) {
     const R = CFG.collectorReach, rate = w => DEP_TYPES.filter(k => w[k]).map(k => `${(w[k] * CFG.prodPerTile[k] * (POWERED(type) ? CFG.power.rigMult : 1)).toFixed(type === 'extractor' ? 2 : 1)} ${DEP_RES[k]}/s`).join(' · ');
-    if (type === 'rig' && !onMoon(t.i) && building[t.i]) {
+    if (type === 'rig' && hasCamps(t.i) && building[t.i]) {
       const old = buildingAt(t.i);
       if (old && old.work) html += `<div class="g">${rate(old.work) || 'nothing in reach'} from the ${tilesWorked(old.work)} tiles it works</div>`;
       html += `<div class="d">Uses ${bdef.use} MW and frees the workers; no power, no output</div>`;

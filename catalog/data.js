@@ -134,7 +134,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "settlement",
-     "value": "{ reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, unpowered: 300, shellFloor: 0.1, levels: [{ name: 'Village', hp: 60, housing: 120, zone: 5, store: 1 }, { name: 'Town', hp: 100, housing: 300, zone: 6, store: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } }, { name: 'City', hp: 160, housing: 700, zone: 8, store: 4, cost: { base: { stone: 300, iron: 80 } } }, { name: 'Metropolis', hp: 240, housing: 1600, zone: 10, store: 8, cost: { base: { stone: 900, iron: 300 } } }, { name: 'Megacity', hp: 340, housing: 4000, zone: 12, store: 16, cost: { base: { stone: 2500, iron: 1000 } } }, { name: 'Megalopolis', hp: 480, housing: 10000, zone: 14, store: 32, cost: { base: { stone: 6000, iron: 2500 } } }, { name: 'Moonopolis', moon: true, peak: 20000, hp: 800, housing: 40000, zone: 18, store: 64, perMW: 1.6541666666666666, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] }"
+     "value": "{ reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, unpowered: 300, shellFloor: 0.1, levels: [{ name: 'Village', hp: 60, housing: 120, zone: 5, store: 1 }, { name: 'Town', hp: 100, housing: 300, zone: 6, store: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } }, { name: 'City', hp: 160, housing: 700, zone: 8, store: 4, cost: { base: { stone: 300, iron: 80 } } }, { name: 'Metropolis', hp: 240, housing: 1600, zone: 10, store: 8, cost: { base: { stone: 900, iron: 300 } } }, { name: 'Megacity', hp: 340, housing: 4000, zone: 12, store: 16, cost: { base: { stone: 2500, iron: 1000 } } }, { name: 'Megalopolis', hp: 480, housing: 10000, zone: 14, store: 32, cost: { base: { stone: 6000, iron: 2500 } } }, { name: 'Great city', top: true, peak: 20000, hp: 800, housing: 40000, zone: 18, store: 64, perMW: 1.6541666666666666, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] }"
     },
     {
      "key": "cityHp",
@@ -229,8 +229,8 @@ window.CATALOG = {
       }
      },
      {
-      "name": "Moonopolis",
-      "moon": true,
+      "name": "Great city",
+      "top": true,
       "peak": 20000,
       "hp": 800,
       "housing": 40000,
@@ -2010,7 +2010,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "rocket",
-     "value": "{ iron: 100, ironReserve: 20, tank: 400, shuttleTrip: 75, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40, homeG: 1.5, moonSettleV: 4, moonG: 0.5, moonHold: 0.9, holdH: 20, moonLift: 4, moonPush: 0.15, moonTop: 150, moonBurn: 0.35, moonDrag: 0.15, moonSink: 0.2, moonLand: 1.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } }"
+     "value": "{ iron: 100, ironReserve: 20, tank: 400, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40, homeG: 1.5, moonSettleV: 4, moonG: 0.5, moonHold: 0.9, holdH: 20, moonLift: 4, moonPush: 0.15, moonTop: 150, moonBurn: 0.35, moonDrag: 0.15, moonSink: 0.2, moonLand: 1.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } }"
     },
     {
      "key": "vehicles.rocket",
@@ -2728,7 +2728,7 @@ window.CATALOG = {
   },
   {
    "key": "settlement",
-   "value": "{ reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, unpowered: 300, shellFloor: 0.1, levels: [{ name: 'Village', hp: 60, housing: 120, zone: 5, store: 1 }, { name: 'Town', hp: 100, housing: 300, zone: 6, store: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } }, { name: 'City', hp: 160, housing: 700, zone: 8, store: 4, cost: { base: { stone: 300, iron: 80 } } }, { name: 'Metropolis', hp: 240, housing: 1600, zone: 10, store: 8, cost: { base: { stone: 900, iron: 300 } } }, { name: 'Megacity', hp: 340, housing: 4000, zone: 12, store: 16, cost: { base: { stone: 2500, iron: 1000 } } }, { name: 'Megalopolis', hp: 480, housing: 10000, zone: 14, store: 32, cost: { base: { stone: 6000, iron: 2500 } } }, { name: 'Moonopolis', moon: true, peak: 20000, hp: 800, housing: 40000, zone: 18, store: 64, perMW: 1.6541666666666666, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] }",
+   "value": "{ reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, unpowered: 300, shellFloor: 0.1, levels: [{ name: 'Village', hp: 60, housing: 120, zone: 5, store: 1 }, { name: 'Town', hp: 100, housing: 300, zone: 6, store: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } }, { name: 'City', hp: 160, housing: 700, zone: 8, store: 4, cost: { base: { stone: 300, iron: 80 } } }, { name: 'Metropolis', hp: 240, housing: 1600, zone: 10, store: 8, cost: { base: { stone: 900, iron: 300 } } }, { name: 'Megacity', hp: 340, housing: 4000, zone: 12, store: 16, cost: { base: { stone: 2500, iron: 1000 } } }, { name: 'Megalopolis', hp: 480, housing: 10000, zone: 14, store: 32, cost: { base: { stone: 6000, iron: 2500 } } }, { name: 'Great city', top: true, peak: 20000, hp: 800, housing: 40000, zone: 18, store: 64, perMW: 1.6541666666666666, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] }",
    "about": "Cities. Every person lives in a city: a country's people are the sum of its cities' people (each settlement keeps its own count, b.pop). A city's level sets how many it houses. Villages and Towns need no power; from City up, the housing past `unpowered` only fills with power: `perMW` people per MW, shared out evenly between the country's cities. Losing power never downgrades a city: it just holds no more than a Town until power comes back. Press Upgrade on a city's card to raise its level. A new city must be at least `spacing` tiles from every other city. Each city protects the land in its `zone`: while it has people, enemies can't claim that land, and pushing into it fights the city's people one for one until none are left. Shells and missiles knock down a city's hit points, which shrinks its housing (down to at least `shellFloor` of it while it stands); at 0% it is destroyed, with everyone in it: see CFG.cityHp. Each city also stores goods: `store` x the per-city amounts in CFG.storage. `cost`: to upgrade to it, by world (see items.js). People above a country's housing die off slowly (`shrink` = share of the excess per second). `hp`: a city's hit points at that level when healthy (a shell knocks off 5, a missile 20: see weapons' hpHit). So a Village falls to 3 missiles or 12 shells, a Town 5 / 20, a City 8 / 32, a Metropolis 12 / 48, a Megacity 17 / 68, a Megalopolis 24 / 96."
   },
   {
@@ -2813,7 +2813,7 @@ window.CATALOG = {
   },
   {
    "key": "rocket",
-   "value": "{ iron: 100, ironReserve: 20, tank: 400, shuttleTrip: 75, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40, homeG: 1.5, moonSettleV: 4, moonG: 0.5, moonHold: 0.9, holdH: 20, moonLift: 4, moonPush: 0.15, moonTop: 150, moonBurn: 0.35, moonDrag: 0.15, moonSink: 0.2, moonLand: 1.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } }",
+   "value": "{ iron: 100, ironReserve: 20, tank: 400, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40, homeG: 1.5, moonSettleV: 4, moonG: 0.5, moonHold: 0.9, holdH: 20, moonLift: 4, moonPush: 0.15, moonTop: 150, moonBurn: 0.35, moonDrag: 0.15, moonSink: 0.2, moonLand: 1.5, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } } }",
    "about": "Rockets: a launch pad with no rocket builds one at once for `iron`, as soon as the country has that much on top of `ironReserve` (kept back so your mortars keep firing). Then the ice drills on the pad's pipe network pump fuel into its `tank`: drill.fuel a second each on full power, shared by the network's pads filling at once. Fuel is never a country stock: it's only ever in a rocket. With no rocket to fill on its network, a drill waits."
   },
   {

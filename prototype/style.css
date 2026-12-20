@@ -190,13 +190,13 @@ body:has(#dpad.show) #tip { display: none; }   /* touch: no tip while you steer 
 .bm-foot .cost .no { color: var(--bad); }
 .bm-status { font-size: 11px; font-weight: 700; color: var(--good); }
 .bm-card.locked .bm-status { color: var(--accent); }
-/* on the Moon: the cards' tiles are grey regolith, and what can't be built up there is dimmed and says why */
-#build.moon .bbtn .tile, #bm-grid.moon .bm-card .tile { background: #8f8b84; }
-.bbtn.nomoon .tile svg, .bm-card.nomoon .tile svg { opacity: 0.4; filter: grayscale(1); }
-.bbtn.nomoon .name { color: var(--dim); }
+/* on another world: the cards' tiles are its colour (`card` in its sheet), and what can't be built there is dimmed and says why */
+#build.away .bbtn .tile, #bm-grid.away .bm-card .tile { background: var(--card); }
+.bbtn.nothere .tile svg, .bm-card.nothere .tile svg { opacity: 0.4; filter: grayscale(1); }
+.bbtn.nothere .name { color: var(--dim); }
 .bbtn .cost.off { color: #e07a54; font-size: 10px; }
-.bm-card.nomoon .bm-name, .bm-card.nomoon .bm-desc { opacity: 0.6; }
-.bm-card.nomoon .bm-status { color: #e07a54; }
+.bm-card.nothere .bm-name, .bm-card.nothere .bm-desc { opacity: 0.6; }
+.bm-card.nothere .bm-status { color: #e07a54; }
 .bm-card.new { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(242, 193, 78, 0.35), 0 0 18px rgba(242, 193, 78, 0.12); }
 
 /* the menu's tabs: they stay at the top while the cards scroll */
@@ -637,7 +637,7 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
   .bbtn .name { display: none; }
   /* its short name under the icon, one line, small (Logger, Miner, Solar...) */
   .bbtn .sname { display: block; max-width: 100%; margin-top: 1px; font-size: 9.5px; font-weight: 700; line-height: 11px; letter-spacing: -0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #c9d2e3; }
-  .bbtn.nomoon .sname { color: var(--dim); }
+  .bbtn.nothere .sname { color: var(--dim); }
   /* the price under the icon, small; a resource you're short of is red */
   .bbtn .cost { flex-wrap: wrap; justify-content: center; gap: 0 3px; margin-top: 1px; font-size: 9.5px; line-height: 12px; letter-spacing: -0.2px; }
   .bbtn .cost span { gap: 1px; }

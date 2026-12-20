@@ -412,27 +412,24 @@ const TITLE_TIERS = [
   { cap: 1000, forms: ['the Federation of {}', 'the {} Commonwealth', 'the Dominion of {}', 'the Union of {}'] },
   { cap: 5000, forms: ['the United States of {}', 'the {} Empire', 'the Grand Union of {}'] },
 ];
-// A colony on the Moon is named after a real crater or sea there, and grows Camp Tycho -> Tycho Base -> Tycho Station
-// -> Tycho City -> the Tycho Lunar Authority. Picked once, when it first has land (seeded: the same on every screen).
-const MOON_NAMES = ['Copernicus', 'Tycho', 'Kepler', 'Clavius', 'Plato', 'Aristarchus', 'Grimaldi', 'Archimedes', 'Shackleton',
-  'Eratosthenes', 'Tranquility', 'Serenity', 'Imbrium', 'Apollo', 'Hadley', 'Langrenus', 'Ptolemaeus', 'Gassendi', 'Petavius', 'Endymion'];
-const MOON_TIERS = [['Camp {}'], ['{} Base'], ['{} Station', '{} Outpost'], ['{} City', 'the {} Domes'], ['the {} Lunar Authority', 'Greater {}']];
-function moonName(c) {
-  const used = new Set(game.countries.filter(o => o !== c && o.world === 'moon').map(o => o.short));
-  const k = Math.floor(hash2(SEED, c.id + 1, 4343) * MOON_NAMES.length);
-  for (let j = 0; j < MOON_NAMES.length; j++) { const nm = MOON_NAMES[(k + j) % MOON_NAMES.length]; if (!used.has(nm)) return nm; }
-  return `${MOON_NAMES[k]} ${c.id}`;
+// A colony on another world takes one of its sheet's names, and grows by its titles: Camp Tycho -> Tycho Base -> ... Picked
+// once, when it first has land (seeded: the same on every screen).
+function colonyName(c) {
+  const names = WORLD[c.world].cities.names, used = new Set(game.countries.filter(o => o !== c && o.world === c.world).map(o => o.short));
+  const k = Math.floor(hash2(SEED, c.id + 1, 4343) * names.length);
+  for (let j = 0; j < names.length; j++) { const nm = names[(k + j) % names.length]; if (!used.has(nm)) return nm; }
+  return `${names[k]} ${c.id}`;
 }
 function titleFor(c) {
-  const T = TITLE_TIERS[c.tier], n = Math.max(1, c.tiles), g = c.geo;
-  if (c.world === 'moon') { const o = MOON_TIERS[c.tier]; return o[Math.floor(hash2(SEED, c.id * 7 + c.tier, 5151) * o.length)].replace('{}', c.short); }
+  const T = TITLE_TIERS[c.tier], n = Math.max(1, c.tiles), g = c.geo, own = c.world && WORLD[c.world].cities.titles;
+  if (own) { const o = own[c.tier]; return o[Math.floor(hash2(SEED, c.id * 7 + c.tier, 5151) * o.length)].replace('{}', c.short); }
   if (c.tier === 0) return `the Colony of ${c.short}`;
   const env = g.port || g.coast / n > 0.06 ? 'coast' : g.mtn / n > 0.4 ? 'mtn' : g.desert / n > 0.4 ? 'desert' : 'land';
   const opts = T.forms ? (env === 'coast' && T.coast ? [...T.forms, ...T.coast] : T.forms) : T[env];
   return opts[Math.floor(hash2(SEED, c.id * 7 + c.tier, 5151) * opts.length)].replace('{}', c.short);
 }
 function retitle(c, quiet) {
-  if (!c.world && c.tiles) { c.world = c.ly >= MOON_Y0 ? 'moon' : 'base'; if (c.world === 'moon') c.short = moonName(c); }   // (decided once, saved)
+  if (!c.world && c.tiles) { const w = countryWorld(c); c.world = w.key; if (w.cities.names) c.short = colonyName(c); }   // (decided once, saved)
   const full = c.cap ?? c.capBase;                     // housing right now, powered part included
   let tier = c.tier;
   while (tier + 1 < TITLE_TIERS.length && full >= TITLE_TIERS[tier + 1].cap) tier++;
@@ -1001,7 +998,7 @@ function aiThink(n) {
     : count('silo') < Math.min(A.maxSilos, 1 + Math.floor(n.tiles / A.tilesPerSilo)) ? 'silo'
     : count('turret') < Math.min(A.maxTurrets, Math.floor(n.tiles / A.tilesPerTurret)) ? 'turret'
     : count('airdef') < Math.min(A.maxAirDefs, Math.floor(n.tiles / A.tilesPerAirDef)) ? 'airdef' : null;
-  const price = want ? CFG.buildings[want].cost.base.iron || 0 : 0;      // nations only keep iron, so that's the part they pay (the home price, on the Moon too)
+  const price = want ? CFG.buildings[want].cost.base.iron || 0 : 0;      // nations only keep iron, so that's the part they pay (the home price, wherever it is)
   if (want && (n.iron || 0) >= price) { const sp = aiSpot(n, base % W, (base / W) | 0, 6); if (sp >= 0) { placeBuilding(sp, want); n.iron -= price; game.bldDirty = true; } }
   // fully armed: upgrade a turret (iron only, as with its cities), up to CFG.turret.aiMaxLevel, once big enough
   else if (!want) {
@@ -1012,7 +1009,7 @@ function aiThink(n) {
   for (const d of deposits) {
     if (d.type !== 'iron' || !d.tiles.length || aiOf[d.tiles[0]] !== n.id + 1) continue;
     const t = d.tiles.find(q => aiOf[q] === n.id + 1 && !isHarvested(q) && !building[q]);
-    if (t !== undefined) { placeBuilding(t, onMoon(t) ? 'rig' : 'camp'); game.bldDirty = true; break; }
+    if (t !== undefined) { placeBuilding(t, hasCamps(t) ? 'camp' : 'rig'); game.bldDirty = true; break; }
   }
   // grow up: a nearly full nation upgrades its smallest city (paying the iron part of the cost)
   if (n.people >= n.cap * A.upgradeAt && towns.length) {

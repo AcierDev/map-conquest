@@ -109,6 +109,7 @@ const WORLDS = {
       land: 1.5,                                         // it forgives a touchdown this many times faster than at home
     },
     look: {
+      card: '#8f8b84',                                   // behind the pictures on its build bar: grey regolith
       text: '#dfe4ee', dot: '#c9ccd4', glow: [225, 230, 240], orbit: [200, 215, 255],
       houses: 'moon', roads: false, sleepers: '#77736c', dust: [150, 180], uraniumGlows: false,   // (no wood: sleepers of grey regolith concrete)
     },

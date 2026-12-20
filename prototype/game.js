@@ -104,8 +104,10 @@ function tick(dt) {
     } else c.growth = 0;
     pop += c.people;
   }
-  for (const c of game.countries) if (c.alive && c.box[1] >= MOON_Y0 && !landedMoon(c.player)) {   // first land on the Moon
-    (game.landed[c.player] || (game.landed[c.player] = {})).moon = 1;
+  for (const c of game.countries) {                // first land on another world
+    const w = c.alive ? countryWorld(c) : HOME;
+    if (w === HOME || landedOn(w.key, c.player)) continue;
+    (game.landed[c.player] || (game.landed[c.player] = {}))[w.key] = 1;
     if (c.player === ME) checkUnlocks();
   }
   // every player's people and peak, each on their own (AI players too: a solo world has them, and their people are

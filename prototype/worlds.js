@@ -96,6 +96,8 @@ const sameWorld = (i, j) => worldOf(i) === worldOf(j);
 const onMoon = i => worldOf(i) === MOON;
 // tile i's world as items.js names them. What an item has there: forWorld(item.cost, worldAt(i))
 const worldAt = i => worldOf(i).key;
+// the world a country is on (all its land is on one)
+const countryWorld = C => (C && C.tiles > 0 ? worldOf(C.box[1] * W + C.box[0]) : HOME);
 // (the Moon's place by its old names, used where the Moon itself is meant)
 const MOON_S = MOON.size, MOON_X0 = MOON.x0, MOON_Y0 = MOON.y0;
 const rng = mulberry32(SEED);

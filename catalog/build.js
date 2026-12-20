@@ -97,11 +97,11 @@ const worldName = w => WORLDS[w].the || WORLDS[w].name;
 const onWorld = w => w === 'base' ? '' : worldName(w).replace('the ', '') + ': ';
 // a city's pictures, one for each level: [[label, picture] ...], a run of the same picture as one
 function levelLooks(names, w) {
-  const out = [], levels = CFG.settlement.levels.filter(L => w !== 'base' || !L.moon);
+  const out = [], levels = CFG.settlement.levels.filter(L => !L.top || WORLDS[w].topCity);
   levels.forEach((L, i) => {
     const name = names[Math.min(i, names.length - 1)], last = out[out.length - 1];
     if (last && last[1] === name) last[0] = last[0].replace(/( and up)?$/, ' and up');
-    else out.push([L.moon || w === 'base' ? L.name : onWorld(w).replace(':', '') + L.name, name]);
+    else out.push([L.top ? WORLDS[w].topCity : w === 'base' ? L.name : onWorld(w).replace(':', '') + L.name, name]);
   });
   return out;
 }
@@ -161,7 +161,7 @@ function facts(id, b) {
   const out = [], add = (k, v) => { if (v !== undefined && v !== null && v !== false) out.push([k, v]); };
   if (id === 'ruin') return out;
   const num = n => n.toLocaleString('en-US');
-  add('Unlocks at', b.landing ? `a landing on the Moon${b.peak ? `, and ${num(b.peak)} people` : ''}` : b.unlock ? `${num(b.unlock)} people` : 'the start');
+  add('Unlocks at', b.landing ? `a landing on ${worldName(b.landing)}${b.peak ? `, and ${num(b.peak)} people` : ''}` : b.unlock ? `${num(b.unlock)} people` : 'the start');
   const byWorld = (k, v) => { for (const w in v) add(w === 'base' ? k : `${k} on ${worldName(w)}`, v[w]); };
   byWorld('Cost', b.cost);
   for (const w in b.cantBuild) if (b.cantBuild[w]) add(w === 'base' ? 'At home' : `On ${worldName(w)}`, `can't be built: ${b.cantBuild[w].replace(/^./, c => c.toLowerCase())}`);
