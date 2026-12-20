@@ -682,7 +682,7 @@ Everything is in `prototype/game.js` unless another file is named. "Sheet" means
 
 ### Drawing and camera (code and sheet)
 
-- `drawMoon`, `drawMoonImage` and `clipMoon` cut the Moon's square out of the shared terrain, border and fill pictures. `viewRanges` returns a home part and a Moon part. `drawBorders`, `paintFar` and the front glow each have a second Moon pass.
+- `drawMoon`, `drawMoonImage` and `clipMoon` cut the Moon's square out of the shared terrain, border and fill pictures. `viewRanges` returns a home part and a Moon part. `drawBorderLines`, `paintFar` and the front glow each have a second Moon pass.
 - `toScreen` and `toWorld` have Moon branches. Following uses `cam.follow === 'moon'`, `followBody`, `LOCKABLE` and the L key.
 - `MOON_DUST`, `MOON_SLEEPER`, `drawMoonTracks`, `moonStationHouse` and the crawler replace roads, rails and trucks.
 
