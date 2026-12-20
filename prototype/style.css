@@ -569,6 +569,7 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
   body:has(#tooltip[style*="block"]) #toast { top: calc(var(--top-h, 40px) + 76px); }   /* (aiming or placing: its help sits beside the bubble, the messages under it) */
   .tmsg { font-size: 11px; padding: 3px 8px; }
   #toast .tmsg.alert, #toast .tmsg.good { pointer-events: none; }
+  #toast #truce-ask { pointer-events: auto; }     /* (but a truce offer's Accept / Decline must take the tap) */
   #toast .tgo { display: none; }
   /* the list of alerts (menu > Alerts), and the menu button's dot while some are unread */
   #loglist { left: 6px; right: 6px; width: auto; max-width: none; top: calc(var(--top-h, 40px) + 58px); max-height: calc(100% - var(--top-h, 40px) - var(--bottom-h, 150px) - 70px); z-index: 12; }
@@ -805,6 +806,8 @@ body.dead #topbar,body.dead #bottom,body.dead #tbar,body.dead #inspect,body.dead
 #inspect .upg-go { font-size: 13.5px; padding: 9px 8px; }
 #inspect .ibtn { font-size: 13px; padding: 8px; }
 #truce-ask .ibtn { font-size: 14.5px; }
+@media (pointer: coarse) { #truce-ask .ibtn { min-height: 44px; } }   /* (a finger-sized target) */
+#truce-ask.done { transition: opacity 0.3s; }
 .tt-go { font-size: 12.5px; padding: 7px 16px; }
 #launchbtn { border-radius: 14px; font-size: 21px; box-shadow: 0 6px 0 var(--sh), 0 9px 16px rgba(0, 0, 0, 0.4); }
 #launchbtn.off { font-size: 14px; }

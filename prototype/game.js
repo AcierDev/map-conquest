@@ -12872,6 +12872,7 @@ let truceAsked = '', truceDone = '';
 function truceAskUI() {
   const o = game.offers.find(q => q.to === ME);
   let el = $('truce-ask');
+  if (el && el.classList.contains('done')) return;  // (answered: it stays a moment to say so, and to catch a second tap)
   if (!o || truceDone === o.from + '@' + o.until) { if (el) el.remove(); return; }
   if (!el) {
     el = document.createElement('div'); el.id = 'truce-ask'; el.className = 'tmsg alert urgent show';
@@ -12879,9 +12880,25 @@ function truceAskUI() {
     $('toast').prepend(el);
     const k = o.from + '@' + o.until;
     if (truceAsked !== k) { truceAsked = k; logMsg(`${playerName(o.from)} offers you a truce`, 'alert', { cat: 'war', offer: o.from }); }
-    const answer = yes => e => { e.preventDefault(); const q = game.offers.find(x => x.to === ME); if (q) { act({ t: 'truceAns', from: q.from, yes }); truceDone = q.from + '@' + q.until; } el.remove(); };
-    el.querySelector('.ta-yes').addEventListener('pointerdown', answer(true));
-    el.querySelector('.ta-no').addEventListener('pointerdown', answer(false));
+    // answered once, on the press (or Enter): the buttons go, it says what you chose, and it fades out a moment later.
+    // Until then it still covers its spot, so a quick second tap lands on it, never on the map underneath.
+    const answer = yes => e => {
+      e.preventDefault(); e.stopPropagation();
+      if (el.classList.contains('done')) return;
+      const q = game.offers.find(x => x.to === ME);
+      if (q) { act({ t: 'truceAns', from: q.from, yes }); truceDone = q.from + '@' + q.until; }
+      el.style.minHeight = el.offsetHeight + 'px';  // (same size: the spot the buttons were on stays covered)
+      el.classList.add('done'); el.classList.remove('urgent');
+      el.querySelector('.ta-t').textContent = !q ? 'That truce offer has ended' : yes ? `Truce accepted with ${playerName(q.from)}` : `You turned down ${playerName(q.from)}'s truce`;
+      el.querySelector('.ta-b').remove(); el.querySelector('.ta-bar').remove();
+      setTimeout(() => { el.style.opacity = '0'; }, 700);
+      setTimeout(() => el.remove(), 1000);
+    };
+    for (const [b, yes] of [['.ta-yes', true], ['.ta-no', false]]) {
+      el.querySelector(b).addEventListener('pointerdown', answer(yes));
+      el.querySelector(b).addEventListener('click', answer(yes));   // (keyboard; after a press it's already gone)
+    }
+    el.addEventListener('pointerdown', e => e.stopPropagation());   // (a tap on the card itself is the card's, not the map's)
   }
   const left = Math.max(0, o.until - game.time), t = `${playerName(o.from)} offers you a truce (${Math.ceil(left)} s)`;
   const tt = el.querySelector('.ta-t');
