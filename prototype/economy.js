@@ -985,13 +985,9 @@ function checkUnlocks(quiet = false) {
 // ======================================================================
 // buildings
 // ======================================================================
-function isCoastal(i) {
-  const x = i % W, y = (i / W) | 0;
-  for (const [dx, dy] of DIRS4) {
-    const nx = x + dx, ny = y + dy;
-    if (inb(nx, ny) && biome[idx(nx, ny)] === OCEAN) return true;
-  }
-  return false;
+function isCoastal(i) {                            // (written out: every recount of the land asks it of every tile)
+  const x = i % W;
+  return x < W - 1 && biome[i + 1] === OCEAN || x > 0 && biome[i - 1] === OCEAN || i < N - W && biome[i + W] === OCEAN || i >= W && biome[i - W] === OCEAN;
 }
 const hasCamps = i => !forWorld(CFG.buildings.camp.cantBuild, worldAt(i));   // (where there are none, a rig goes straight on the rock)
 function canBuild(i, type) {
@@ -1124,7 +1120,7 @@ function tryBuild(i, type) {
   noteBuilt(type, i);
   popIn(i);
   if (plan && plan.path) layLink(i, type, plan);
-  recomputeBuildings();
+  recomputeBuildings(!CFG.buildings[type].on && !game.bldDirty);   // (a building that collects nothing leaves the collectors' tiles as they were)
   const gained = empireCap() - before;
   if (gained >= 1) floatText(i % W + 0.5, ((i / W) | 0) - 1, `+${Math.round(gained)} capacity in ${C.short}`, '#7bd389');
 }

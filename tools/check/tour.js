@@ -66,7 +66,19 @@ async function begin() {
   // ------------------------------------------------ the two players, with people and goods enough for anything
   await R.to(40);
   const G = await R.join('guest', PHONE);
-  await order(G, 'spawn', { t: 'spawn' }, () => myCountries(1).length === 1);
+  // (the guest taps a start well away from the host, or the host's people, sent out first, would close it in)
+  const start = R.host.call(() => {
+    const c = myCountries(0)[0], others = game.countries.filter(o => o.alive && o.tiles);
+    let best = null, bs = -1;
+    for (let d = 130; d <= 190; d += 10) for (let a = 0; a < 24; a++) {
+      const x = Math.round(c.lx + Math.cos(a * Math.PI / 12) * d), y = Math.round(c.ly + Math.sin(a * Math.PI / 12) * d);
+      if (!inb(x, y) || spawnFree(x, y, null) || landmass[idx(x, y)] !== landmass[idx(Math.round(c.lx), Math.round(c.ly))]) continue;
+      const room = Math.min(...others.map(o => Math.hypot(o.lx - x, o.ly - y)));
+      if (room > bs) { bs = room; best = { x, y }; }
+    }
+    return best;
+  });
+  await order(G, 'spawn', { t: 'spawn', ...start }, () => myCountries(1).length === 1);
   for (const w of [H, G]) {
     await order(w, 'cheat', { t: 'cheat', god: true, n: 60000 }, pid => isCheater(pid) && myCountries(pid).some(c => c.people > 30000), [w.run('ME')]);
     await order(w, 'name', { t: 'name', name: w.name + ' the first' }, (pid, n) => game.players[pid].name === n, [w.run('ME'), w.name + ' the first']);
@@ -126,7 +138,7 @@ async function tour() {
     const [x1, y1] = where();
     if (Math.hypot(x1 - x0, y1 - y0) < 1) throw new Error(`${w.name}'s ${type} did not move when driven`);
     said.push('drive ' + type);
-    if (!onIce) w.act({ t: 'settle', id });
+    if (type === 'boat') w.act({ t: 'settle', id });     // (not the truck: so near home, the two lands would soon be one, with no supply line between them)
     await R.on(1);            // (lands if it can from here; a boat out at sea says no)
     if (onIce && !R.host.call(id => game.expeditions.some(e => e.id === id && !e.done), id)) throw new Error('The truck meant for the ice settled on the way: pick another seed in tools/check/tour.js');
     if (R.host.call(id => game.expeditions.some(e => e.id === id && !e.done), id)) {
@@ -136,6 +148,9 @@ async function tour() {
           const c = myCountries(pid)[0], x = Math.round(c.lx + r * Math.cos(a / 6.4)), y = Math.round(c.ly + r * Math.sin(a / 6.4));
           if (x < 9 || y < 9 || x >= W - 9 || y >= DISK_H - 9) continue;
           if (onIce && biome[idx(x, y)] !== ICE) continue;
+          let near = false;                                 // (well clear of home, for the same reason)
+          for (let b = 0; b < 16 && !near; b++) for (const q of [15, 30, 45]) { const X = Math.round(x + q * Math.cos(b * Math.PI / 8)), Y = Math.round(y + q * Math.sin(b * Math.PI / 8)); if (inb(X, Y) && owner[idx(X, Y)] === pid + 1) near = true; }
+          if (near) continue;
           const i = idx(x, y), free = j => isLand(j) && !owner[j] && !aiOf[j];
           if (kind === 'boat' ? biome[i] === OCEAN && free(i + 1) && free(i + 3) : free(i)) return [x + 0.5, y + 0.5];
         }
@@ -187,9 +202,14 @@ async function tour() {
     for (const b of game.buildings) {
       if (owner[b.i] < 3 || onMoon(b.i)) continue;
       const x = b.i % W, y = (b.i / W) | 0, d = Math.hypot(x - fx, y - fy);
-      if (d < bd && d > 30) { bd = d; best = [x, y]; }
+      if (d < bd && d > 30 && !truceInBlast(x, y, kind, 'p' + ME)) { bd = d; best = [x, y]; }
     }
-    return best && bd <= range ? best : [fx, Math.min(DISK_H - 5, fy + Math.floor(range * 0.6))];
+    if (best && bd <= range) return best;
+    for (const f of [0.6, 0.95, 0.8, 0.4]) for (let a = 0; a < 16; a++) {   // (nothing there: any spot that isn't the other player's, whom a truce protects, or its own)
+      const x = Math.round(fx + Math.cos(Math.PI / 2 + a * Math.PI / 8) * range * f), y = Math.round(fy + Math.sin(Math.PI / 2 + a * Math.PI / 8) * range * f);
+      if (inb(x, y) && y < DISK_H - 5 && !truceInBlast(x, y, kind, 'p' + ME) && owner[idx(x, y)] !== ME + 1) return [x, y];
+    }
+    return [fx, Math.min(DISK_H - 5, fy + Math.floor(range * 0.6))];
   }, from, kind);
   for (const [w, i, kind] of [[H, H1.silo, 'missile'], [G, G1.silo, 'missile'], [H, H1.nuke, 'nuke']]) {
     const [x, y] = target(w, i, kind), n = R.host.run('game.buildings.reduce((a, b) => a + (b.shots || 0), 0)');
@@ -242,9 +262,19 @@ async function tour() {
   await order(H, 'warship engine', { t: 'engine', id: ship, on: true }, n => !game.flights.find(f => f.n === n).landed, [ship], 1.5);
   // into low orbit, and burn the guest's land
   await order(G, 'break a truce', { t: 'untruce', to: 'p0' }, () => !inTruce('p0', 'p1') && !!game.pwar[tkey("p0", "p1")]);
-  const prey = H.call(i => [i % W + 0.5, ((i / W) | 0) + 0.5], G1.solar);
+  // (at the guest's land, but clear of their buildings: the silo is needed below)
+  const prey = H.call(() => {
+    const at = game.buildings.filter(b => owner[b.i] === 2);
+    let best = null, bd = -1;
+    for (let i = 0; i < W * DISK_H; i++) {
+      if (owner[i] !== 2) continue;
+      const x = i % W, y = (i / W) | 0, d = Math.min(...at.map(b => Math.hypot(b.i % W - x - 10, ((b.i / W) | 0) - y)));
+      if (d > bd) { bd = d; best = [x + 0.5, y + 0.5]; }
+    }
+    return best;
+  });
   for (const s of R.all) s.call((n, x, y) => { const f = game.flights.find(f => f.n === n); Object.assign(f, { over: 0, x: DISK.cx + DISK.R + 60, y: DISK.cy, vx: 0, vy: 0, engine: false, left: true, h: 0, vh: 0 }); }, ship, ...prey);
-  const there = G1.solar, fuel = H.call(n => game.flights.find(f => f.n === n).fuel, ship);
+  const fuel = H.call(n => game.flights.find(f => f.n === n).fuel, ship);
   await order(H, 'laser', { t: 'laser', id: ship, on: true, x: prey[0], y: prey[1] }, (n, fuel) => { const f = game.flights.find(f => f.n === n); return f.las && f.las.on && f.fuel < fuel; }, [ship, fuel], 1.5);
   H.act({ t: 'laser', id: ship, on: true, x: prey[0] + 20, y: prey[1] }); await R.on(2);
   await order(H, 'laser off', { t: 'laser', id: ship, on: false }, n => !game.flights.find(f => f.n === n).las.on, [ship]);

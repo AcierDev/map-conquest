@@ -772,7 +772,7 @@ function playerLose(i, toNation = false) {
     if (biome[i] === MOUNTAIN) c.geo.mtn--; else if (biome[i] === DESERT) c.geo.desert--; else if (biome[i] === ICE) c.geo.ice--;
     if (isCoastal(i)) c.geo.coast--;
   }
-  if (!c || !c.tiles || parts > 1 || bridgeEnd[i]) game.netDirty = true;   // (a bridge's end: what it joined may part)
+  if (!c || !c.tiles || parts > 1 || bridgeEnd[i]) game.netDirty = game.netDirty || 2;   // (a bridge's end: what it joined may part)
   owner[i] = 0; countryOf[i] = -1; game.ownedCount--;
   if (game.started && !toNation && !quietTake && who - 1 === ME && performance.now() - lostAlertAt > 20000) {   // (this screen only, and not every tile)
     lostAlertAt = performance.now();
@@ -1369,14 +1369,22 @@ function recomputeNetwork() {
   }
   // 2) each piece is one country: whichever owns most of it. Countries that now share a piece merge.
   const tally = Array.from({ length: nc }, () => new Map()), live = new Map();
+  // (neighbours along a row are nearly always of one piece and one country: they are counted together, a run at a time)
+  let runP = -1, runId = 0, runN = 0;
+  const endRun = () => {
+    if (!runN) return;
+    let k = live.get(runId);
+    if (k === undefined) { const c = liveCountry(runId); k = c && c.player === pieceOwner[runP] - 1 ? c.id : -1; live.set(runId, k); }
+    const t = tally[runP];
+    t.set(k, (t.get(k) || 0) + runN);
+  };
   for (const [a, b] of LIVED) for (let i = a; i < b; i++) {
     if (!owner[i]) continue;
-    const id = countryOf[i];
-    let k = live.get(id);
-    if (k === undefined) { const c = liveCountry(id); k = c && c.player === owner[i] - 1 ? c.id : -1; live.set(id, k); }
-    const t = tally[comp[i]];
-    t.set(k, (t.get(k) || 0) + 1);
+    if (comp[i] === runP && countryOf[i] === runId) { runN++; continue; }
+    endRun();
+    runP = comp[i]; runId = countryOf[i]; runN = 1;
   }
+  endRun();
   const pieceCountry = new Int32Array(nc);
   for (let pc = 0; pc < nc; pc++) {
     let best = -1, bestN = -1;
@@ -1387,11 +1395,24 @@ function recomputeNetwork() {
   }
   // 3) relabel tiles and recount every country
   for (const c of game.countries) resetTileStats(c);
+  // (what addTileStats does, the whole country at once)
+  const sums = new Map(), sumOf = id => { let t = sums.get(id); if (!t) sums.set(id, t = { n: 0, sx: 0, sy: 0, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, coast: 0, mtn: 0, desert: 0, ice: 0 }); return t; };
+  let lastP = -1, id = -1, t = null;
   for (const [a, b] of LIVED) for (let i = a; i < b; i++) {
     if (!owner[i]) continue;
-    const c = game.countries[pieceCountry[comp[i]]];
-    countryOf[i] = c.id;
-    addTileStats(c, i);
+    if (comp[i] !== lastP) { lastP = comp[i]; id = pieceCountry[lastP]; t = sumOf(id); }
+    countryOf[i] = id;
+    const x = i % W, y = (i / W) | 0, g = biome[i];
+    t.n++; t.sx += x; t.sy += y;
+    if (x < t.x0) t.x0 = x; if (y < t.y0) t.y0 = y; if (x > t.x1) t.x1 = x; if (y > t.y1) t.y1 = y;
+    if (g === MOUNTAIN) t.mtn++; else if (g === DESERT) t.desert++; else if (g === ICE) t.ice++;
+    if (isCoastal(i)) t.coast++;
+  }
+  for (const [id, t] of sums) {
+    const c = game.countries[id], g = c.geo;
+    c.tiles = t.n; c.sx = t.sx; c.sy = t.sy; c.lx = t.sx / t.n + 0.5; c.ly = t.sy / t.n + 0.5;
+    c.box = [t.x0, t.y0, t.x1, t.y1];
+    g.coast = t.coast; g.mtn = t.mtn; g.desert = t.desert; g.ice = t.ice;
   }
   landFull = true;                                 // tiles may have changed country: the land recompute starts over
   game.netDirty = false;
@@ -1463,6 +1484,9 @@ function stepPush(p, dt) {
   p.work += CFG.pushWorkPerSec(p.budget) * dt;
   const grassCost = CFG.tileCost.grass;
   if (p.work < 1) return;
+  // (an AI player's push moves five times a second, by as much as it has worked: dozens go on at once, and looking for
+  // the front is most of the cost. Yours moves on every step)
+  if ((game.bots || []).some(B => B.pid === owner0.player) && (p.beat = ((p.beat || 0) + 1) % 4)) return;
   // The front: this country's frontier tiles within a band of the closest one to the target.
   // Inside the band, pick randomly (preferring tiles already hugged by territory),
   // so the border advances as a wide, slightly ragged front instead of a spike.
@@ -1477,11 +1501,12 @@ function stepPush(p, dt) {
     const x = i % W, y = (i / W) | 0;
     if (Math.abs(x - p.tx) > minD + band || Math.abs(y - p.ty) > minD + band) return;
     let on = 0, ours = false;
-    for (const [dx, dy] of DIRS4) {
-      const nx = x + dx, ny = y + dy;
-      if (!inb(nx, ny)) continue;
-      const n = idx(nx, ny);
-      if (owner[n]) { on++; const c = liveCountry(countryOf[n]); if (c && c.id === cid) ours = true; }
+    for (let k = 0; k < 4; k++) {                  // (its four neighbours, written out: this runs for every border tile near the target)
+      if (k === 0 ? x >= W - 1 : k === 1 ? x < 1 : k === 2 ? i >= N - W : i < W) continue;
+      const n = k === 0 ? i + 1 : k === 1 ? i - 1 : k === 2 ? i + W : i - W;
+      if (!owner[n]) continue;
+      on++;
+      if (!ours && owner[n] === me1) { const c = liveCountry(countryOf[n]); if (c && c.id === cid) ours = true; }
     }
     // a bridge from our land lands here: the troops cross it, onto free land or into another player's
     if (bridgeEnd[i]) for (const n of bridgeEndsOf(i)) if (owner[n]) { const c = liveCountry(countryOf[n]); if (c && c.id === cid) { ours = true; on++; } }

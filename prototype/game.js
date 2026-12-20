@@ -18,8 +18,10 @@ function tick(dt) {
   game.time += dt;
   netTimer += dt;
   landTimer += dt;
-  if (game.netDirty && netTimer > 0.25) { recomputeNetwork(); netTimer = 0; landTimer = 0; }   // only when countries merge
-  else if (game.bldDirty || (game.landDirty && landTimer > 0.3)) { recomputeBuildings(!game.bldDirty); landTimer = 0; }   // the border moved: settlements hold more (or less)
+  // (Both recounts look at the whole world, so a stream of changes is counted together, the first of them at once: a war
+  // can cut a tile loose on every step. Pieces cut off in a fight, netDirty 2, wait up to a second: see playerLose.)
+  if (game.netDirty && netTimer > (game.netDirty === 2 ? 1 : 0.25)) { recomputeNetwork(); netTimer = 0; landTimer = 0; }   // only when countries merge
+  else if ((game.bldDirty && landTimer > 0.25) || (game.landDirty && landTimer > 0.3)) { recomputeBuildings(!game.bldDirty); landTimer = 0; }   // the border moved: settlements hold more (or less)
   regrowCities(dt);                                // damaged cities mend (if CFG.cityHp.regrow says so)
   stepRuins();                                     // ruins someone took come back as their city; plunder changes hands
   releaseCutLand(dt);                              // land cut off from all its owner's cities is let go
@@ -679,12 +681,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=387';
+    sc.src = 'arena.js?v=388';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=387';
+    sc.src = 'bot.js?v=388';
     document.body.appendChild(sc);
   }
   window.addEventListener('beforeunload', saveGame);

@@ -7,6 +7,9 @@
  * Each has a skill from 1 (a slow beginner) to 5 (quick and sharp): how often it decides, how hard it looks for the
  * best spot, how much it sends, and which tricks it knows (iron first, trucks and boats to far iron, rigs, weapons).
  *
+ * How they expand, look for stone and iron, pick fights and make peace follows how the game's owner plays (from the
+ * recording of a game of theirs, recorder.js): push early and often, while the cities are about half full.
+ *
  * Part of the world, like the nations: every screen runs them in the same order with the shared dice (simRand), so a
  * shared world stays in step. Their state lives in game.bots (saved and shared with the rest of game).
  * Added with addBot(skill) (the AI test world, arena.js, does this).
@@ -15,10 +18,10 @@ const BOT = {
   // by skill 1..5
   think: [6, 4, 3, 2, 1.5],           // seconds between decisions
   look: [8, 16, 30, 50, 80],          // spots it tries when choosing where to build
-  send: [25, 35, 45, 55, 60],         // send-% of free people on a push
-  pushAt: [0.95, 0.9, 0.85, 0.75, 0.7],   // how full its cities must be before it pushes
-  ironFirst: [0, 1, 1, 1, 1],         // heads for iron before anything else
-  vehicles: [0, 0, 1, 1, 1],          // sends trucks and boats to iron it can't walk to
+  send: [25, 35, 45, 45, 45],         // send-% of free people on a push
+  pushAt: [0.75, 0.6, 0.5, 0.45, 0.4],    // how full its cities must be before it pushes (people grow back fastest at half full)
+  ironWant: [0.6, 1.5, 2.5, 3.5, 4],  // how much it wants iron, once wood and stone come in (another deposit: about 0.6 to 3.5)
+  vehicles: [0, 1, 1, 1, 1],          // sends trucks and boats to stone, iron or wood it can't walk to
   arms: [0, 1, 1, 1, 1],              // turns iron into weapons
   upgrade: [0, 0, 1, 1, 1],           // rigs, power, city levels
   reach: 60,                          // how far past its border a push may aim
@@ -174,27 +177,31 @@ function botThink(B) {
 
   // war and peace: truces asked and answered, a war it warned of, a push at a foe (see botWar)
   const foes = botWar(B, mine);
-  // a push of its heading for someone else's land now (a nation grew that way since): call it back, as you would
-  // (unless it's a foe's: that one is meant)
-  if (game.pushes.some(p => { const C = liveCountry(p.country); return C && C.player === pid && !p.done && foreignNear(C, p.tx, p.ty, pushBand(p.start), foes); }))
-    botCmd(pid, { t: 'halt' });
+  // (a push into free land stops at anyone's border by itself: startPush's `calm`. One at a foe is checked in botWar)
   // at war with a nation (skill 2+): ask it for a truce now and then, as you would. (It says yes when the war hurts
   // it, or it isn't winning: see nationAnswer.) A refusal makes it wait before asking again.
   if (S >= 1) for (const n of game.nations)
     if (n.alive && atWar(n, pid) && !((game.truceCool['p' + pid + '>n' + n.id] || 0) > game.time))
       botCmd(pid, { t: 'truce', to: 'n' + n.id });
+  const rich = mine.reduce((a, C) => (!a || (C.res.stone || 0) + (C.res.wood || 0) > (a.res.stone || 0) + (a.res.wood || 0) ? C : a), null);
+  // (while a colony has nothing to work with yet, home saves up: it ships only what it has above its own reserve, floorOf)
+  const idleCol = mine.some(C => C !== rich && botLinked(C) && !((C.prod || {}).stone > 0 || (C.prod || {}).iron > 0)), save = idleCol ? CFG.supply.base.stone + 100 : 0;
   for (const C of mine) {
+    // (a colony has its own country's supply line: it needn't save up for its first cabin, and what it's short of for a
+    // camp or a cabin it orders from home, as you would by tapping the spot)
+    const colony = C !== rich && botLinked(C);
+    const canWork = cost => colony ? botHas(C, cost) || (!C.orders && botHas(rich, cost)) : afford(C, cost);
     // 1) work every deposit it owns part of: a cabin on trees, a camp on rock (iron first)
-    const order = deposits.map((d, k) => k).filter(k => deposits[k].type !== 'ice');
-    if (BOT.ironFirst[S]) order.sort((a, b) => (deposits[b].type === 'iron') - (deposits[a].type === 'iron'));
+    const order = [];                              // (only those that could lie in this country)
+    for (let k = 0; k < deposits.length; k++) if (deposits[k].type !== 'ice' && deposits[k].type !== 'helium' && botMeets(deposits[k], C)) order.push(k);
+    if (S >= 1) order.sort((a, b) => (deposits[b].type === 'iron') - (deposits[a].type === 'iron'));
     for (const k of order) {
       const d = deposits[k];
-      const type = d.type === 'forest' ? 'cabin' : d.type === 'helium' ? null : 'camp';
-      if (!type || !afford(C, CFG.buildings[type].cost.base)) continue;
+      const type = d.type === 'forest' ? 'cabin' : 'camp';
+      if (!canWork(CFG.buildings[type].cost.base)) continue;
       const r = d.type === 'forest' ? 'wood' : d.type;
       if ((C.res[r] || 0) >= storeOf(C, r) * 0.9) continue;      // its store of that is full: more would go to waste
-      if (S >= 1 && r === 'wood' && ((C.prod || {}).wood || 0) >= 3 && ((C.prod || {}).stone || 0) <= 0) continue;   // (cabins cost stone: keep it for a camp)
-      if (!botMeets(d, C)) continue;               // (none of it inside this country's box: skip walking its tiles)
+      if (S >= 1 && !colony && r === 'wood' && ((C.prod || {}).wood || 0) >= 3 && ((C.prod || {}).stone || 0) <= 0) continue;   // (cabins cost stone: keep it for a camp)
       const free = d.tiles.filter(t => countryAt(t) === C && !isHarvested(t) && !building[t]);
       if (free.length < 3) continue;
       const mid = t => (t % W - d.cx) ** 2 + (((t / W) | 0) - d.cy) ** 2;
@@ -216,7 +223,7 @@ function botThink(B) {
       if (unlocked('solar') && mw.need > mw.max * 0.6 && built(C, 'solar').length < 2 + Math.floor(C.tiles / 1500) && afford(C, CFG.buildings.solar.cost.base, 40)) {
         const s = botSpot(C, pid, 'solar', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'solar' });
       }
-      if (step && !step.lock && (unlocked('burner') || worldOf(big.i) !== HOME) && (poweredShare(C) >= 0.95 || !C.pw.capPow) && mw.max - mw.need >= stepMW * 0.5 && afford(C, step.cost, 20))
+      if (step && !step.lock && (unlocked('burner') || worldOf(big.i) !== HOME) && (poweredShare(C) >= 0.95 || !C.pw.capPow) && mw.max - mw.need >= stepMW * 0.5 && afford(C, step.cost, 20 + save))
         cmd({ t: 'upgrade', i: big.i });
       if (unlocked('rig') && mw.max - mw.need >= 4 && afford(C, CFG.buildings.rig.cost.base, 30)) {
         const camps = built(C, 'camp');
@@ -228,7 +235,7 @@ function botThink(B) {
     // (at war: two more of each, on the side facing the foe)
     if (BOT.arms[S] && ironIn > 0) {
       const extra = foes.size ? 2 : 0, face = botFoeAt(C, foes);
-      const want = ['turret', 'mortar', 'silo', 'airdef'].find(t => unlocked(t) && built(C, t).length < Math.min(4, 1 + Math.floor(C.tiles / 600)) + extra && afford(C, CFG.buildings[t].cost.base, foes.size ? 20 : 50));
+      const want = ['turret', 'mortar', 'silo', 'airdef'].find(t => unlocked(t) && built(C, t).length < Math.min(4, 1 + Math.floor(C.tiles / 600)) + extra && afford(C, CFG.buildings[t].cost.base, (foes.size ? 20 : 50) + save));
       if (want) { const s = botEdgeSpot(C, pid, want, BOT.look[S], face); if (s >= 0) cmd({ t: 'build', i: s, type: want }); }
     }
     // 4) homes. A new settlement wherever a good patch of its land has none in reach. And when it needs homes (its
@@ -237,27 +244,30 @@ function botThink(B) {
     // Every skill does this; better ones look harder for the spot. (With none of that, it's boxed in: step 5 pushes.)
     const nearFull = r => (C.res[r] || 0) >= storeOf(C, r) * 0.8;
     const need = C.people >= C.cap * 0.85 || nearFull('wood') || nearFull('stone');
-    const canSettle = afford(C, CFG.buildings.settlement.cost.base) && freePeople(C) >= CFG.buildings.settlement.people + 10;
+    const canSettle = afford(C, CFG.buildings.settlement.cost.base, save) && freePeople(C) >= CFG.buildings.settlement.people + 10;
     let s = canSettle ? botSettleSite(C, pid, BOT.look[S], false) : -1;
     if (s < 0 && need) {
       const v = built(C, 'settlement').find(b => cityLevel(b) === 1 && worldOf(b.i) === HOME), up = v && upgradeStep(1, v.i);
-      if (up && afford(C, up.cost)) { cmd({ t: 'upgrade', i: v.i }); s = -2; }
+      if (up && afford(C, up.cost, save)) { cmd({ t: 'upgrade', i: v.i }); s = -2; }
       else if (canSettle) s = botSettleSite(C, pid, Math.max(30, BOT.look[S] * 2), true);
     }
     if (s >= 0) cmd({ t: 'build', i: s, type: 'settlement' });
     // 5) grow: a push toward the best free deposit in reach (iron first), or just outward
-    const starved = S >= 1 && (!((C.prod || {}).wood > 0) || !((C.prod || {}).stone > 0));
-    if (freePeople(C) >= 30 && C.people >= Math.max(60, C.cap * (starved ? 0.5 : BOT.pushAt[S])) && !game.pushes.some(p => liveCountry(p.country) === C)) {
-      // (none: a small push, its front narrow enough to fit between neighbours, into the free land close by)
-      const t = botPushTarget(C, B), t2 = t || botPushTarget(C, B, true);
+    // (at war, its people are kept for the fight unless its cities are nearly full)
+    const full = foes.size && B.fight != null ? Math.max(0.8, BOT.pushAt[S]) : BOT.pushAt[S];
+    if (freePeople(C) >= 20 && C.people >= C.cap * full && !game.pushes.some(p => liveCountry(p.country) === C)) {
+      const t = botPushTarget(C, B);
       if (t) { B.stuck = 0; cmd({ t: 'push', x: t.x, y: t.y }); }
-      else if (t2) { B.stuck = 0; cmd({ t: 'push', x: t2.x, y: t2.y, pct: 10 }); }
-      else B.stuck = (B.stuck || 0) + 1;            // (no free land in reach: boxed in, see botWar)
+      else B.stuck = (B.stuck || 0) + 1;            // (no free land on its border: boxed in, see botWar)
     }
   }
-  // 6) iron it can't walk to (skill 3+): a truck from a station, or a boat from a port, to the nearest free iron
-  const basics = rate('wood') >= 2 && rate('stone') >= 1;
-  if (BOT.vehicles[S] && ironIn <= 0 && basics && game.time > 120 && game.time - (B.walkIron ?? -1e9) > 60 && !B.trip && game.time - (B.voyageAt ?? -1e9) > 150 && !game.expeditions.some(e => e.player === pid && !e.done)) botVoyage(B, mine);
+  // 6) what it has none of and can't walk to (skill 2+): a truck from a station, or a boat from a port, to the nearest
+  // free deposit of it. Iron once wood and stone come in; stone, or wood, as soon as it's clear there is none near
+  if (BOT.vehicles[S] && game.time - B.born > 75 && !B.trip && game.time - (B.voyageAt ?? -1e9) > 100 && !game.expeditions.some(e => e.player === pid && !e.done)) {
+    const lacks = r => rate(r) <= 0 && game.time - ((B.walk || {})[r] ?? -1e9) > 30;
+    const r = lacks('stone') ? 'stone' : lacks('wood') ? 'wood' : lacks('iron') && rate('wood') >= 2 && rate('stone') >= 1 ? 'iron' : null;
+    if (r) botVoyage(B, mine, r);
+  }
 }
 
 // could any tile of deposit d be country C's? (the deposit's box, kept here and not on the deposit, against the
@@ -276,48 +286,60 @@ function botMeets(d, C) {
 
 // what it can pay for. Until wood (or stone) comes in it keeps enough back for a woodcutter's cabin (or a miner's
 // camp), or it could spend its last on everything else and never afford the one building that brings more in
+const botLinked = C => game.links.some(L => countryAt(L.a) === C || countryAt(L.b) === C);   // (has it a supply line?)
+const botHas = (C, cost, keep = 0) => { for (const r in cost) if ((C.res[r] || 0) - keep < cost[r]) return false; return true; };
 function botAfford(C, cost, keep, S) {
+  if (!botHas(C, cost, keep)) return false;
   const flow = r => ((C.prod || {})[r] || 0) > 0;
   const hold = { wood: cost === CFG.buildings.cabin.cost.base || flow('wood') ? 0 : CFG.buildings.cabin.cost.base.wood + CFG.buildings.camp.cost.base.wood,
                  stone: cost === CFG.buildings.camp.cost.base || flow('stone') || S < 1 ? 0 : CFG.buildings.camp.cost.base.stone + CFG.buildings.cabin.cost.base.stone };
   return Object.entries(cost).every(([r, n]) => (C.res[r] || 0) - keep - (hold[r] || 0) >= n);
 }
 
-// the free iron (or other deposit) nearest this country, scored: iron counts double for a player who goes for it
-function botPushTarget(C, B, small) {
-  const S = B.skill - 1, rad = Math.sqrt(C.tiles / Math.PI);
-  if (small) {                                     // a tenth of its people, just past the border
-    for (let k = 0; k < 16; k++) {
-      const a = simRand() * Math.PI * 2, x = Math.round(C.lx + Math.cos(a) * (rad + 6)), y = Math.round(C.ly + Math.sin(a) * (rad + 6));
-      if (!inb(x, y)) continue;
-      const i = idx(x, y);
-      if (isLand(i) && !owner[i] && !aiOf[i] && landPath(C, x, y, 0.1)) return { x, y };
-    }
-    return null;
-  }
+// where to push next: the free deposit in reach it wants most for how far it is, else the most open free land on its border
+function botPushTarget(C, B) {
+  const rad = Math.sqrt(C.tiles / Math.PI), walk = B.walk || (B.walk = {}), want = {};
   let best = null, bs = Infinity;
   for (const d of deposits) {
     if (d.type === 'ice' || d.type === 'helium' || !d.tiles.length) continue;
-    const i = d.tiles[0];
-    if (owner[i] || aiOf[i] || worldOf(i) !== HOME) continue;
     const dd = Math.hypot(d.cx - C.lx, d.cy - C.ly);
-    if (dd > rad + BOT.reach) continue;
-    if (!landPath(C, d.cx, d.cy)) continue;
-    if (d.type === 'iron') B.walkIron = game.time;   // (iron it can walk to: no need for a truck yet)
-    const s = dd / botWant(B, d.type);
-    if (s < bs) { bs = s; best = { x: Math.round(d.cx), y: Math.round(d.cy) }; }
+    if (dd > rad + BOT.reach || worldOf(d.tiles[0]) !== HOME) continue;
+    const i = d.tiles.find(freeLand);              // (some of it may be someone's, or its own already)
+    if (i === undefined) continue;
+    const x = i % W, y = (i / W) | 0;
+    if (!landPath(C, x, y)) continue;
+    walk[d.type === 'forest' ? 'wood' : d.type] = game.time;   // (some it can walk to: no need for a truck yet)
+    const s = Math.max(4, dd - rad * 0.7) / (want[d.type] ?? (want[d.type] = botWant(B, d.type)));
+    if (s < bs) { bs = s; best = { x, y }; }
   }
-  if (best) return best;
-  for (let k = 0; k < 16; k++) {                   // no deposit in reach: free land just past the border
-    const a = simRand() * Math.PI * 2, x = Math.round(C.lx + Math.cos(a) * (rad + 12)), y = Math.round(C.ly + Math.sin(a) * (rad + 12));
-    if (!inb(x, y)) continue;
-    const i = idx(x, y);
-    if (isLand(i) && !owner[i] && !aiOf[i] && landPath(C, x, y)) return { x, y };
-  }
-  return null;
+  return best || botOpenLand(C, B);
 }
-// how much it wants more of a deposit type right now: what it has least coming in of, iron above all for a player
-// who goes for it (and only once wood and stone come in at all)
+// free land on this country's border, the side with the most room (a few of its border tiles tried, by skill)
+function botOpenLand(C, B) {
+  const b = C.box || [C.lx - 10, C.ly - 10, C.lx + 10, C.ly + 10], L = [];
+  for (let by = (b[1] - 1) >> 5; by <= (b[3] + 1) >> 5; by++) for (let bx = (b[0] - 1) >> 5; bx <= (b[2] + 1) >> 5; bx++) {
+    const f = frontier.blk.get(by * BLK_W + bx);
+    if (f) for (const i of f) if (freeLand(i) && DIRS4.some(([dx, dy]) => { const x = i % W + dx, y = ((i / W) | 0) + dy; return inb(x, y) && countryAt(idx(x, y)) === C; })) L.push(i);
+  }
+  if (!L.length) return null;
+  L.sort((p, q) => p - q);                         // (a fixed order for the dice: the sets hold them in any order)
+  let best = null, bs = -1;
+  for (let k = Math.min(L.length, 4 + B.skill * 3); k > 0; k--) {
+    const i = L[(simRand() * L.length) | 0], x = i % W, y = (i / W) | 0;
+    let room = 0, to = i, far = 0;
+    for (let a = 0; a < 8; a++) for (const r of [4, 9, 15]) {
+      const px = Math.round(x + Math.cos(a * Math.PI / 4) * r), py = Math.round(y + Math.sin(a * Math.PI / 4) * r);
+      if (!inb(px, py) || !freeLand(idx(px, py))) break;
+      room++;
+      const d = Math.hypot(px - C.lx, py - C.ly);
+      if (r < 15 && d > far) { far = d; to = idx(px, py); }
+    }
+    if (room > bs) { bs = room; best = { x: to % W, y: (to / W) | 0 }; }
+  }
+  return best;
+}
+// how much it wants more of a deposit type right now: what it has least coming in of, and iron above all for a
+// skilled player (once wood and stone come in at all)
 function botWant(B, type) {
   const S = B.skill - 1, mine = myCountries(B.pid);
   const rate = r => mine.reduce((a, C) => a + ((C.prod || {})[r] || 0), 0);
@@ -325,20 +347,20 @@ function botWant(B, type) {
   if (!['wood', 'stone', 'iron'].includes(r)) return 0.3;
   const have = rate(r), basics = rate('wood') > 0 && rate('stone') > 0;
   let w = have <= 0 ? 3 : have < 2 ? 1.5 : 0.6;
-  if (r === 'iron') w = BOT.ironFirst[S] ? (basics ? 4 : 2) : w;
+  if (r === 'iron') w = basics ? BOT.ironWant[S] : Math.min(2, BOT.ironWant[S]);
   else if (have <= 0) w = S >= 1 ? 5 : 3.5;       // no stone (or wood) at all: nothing gets built without it
   else if (r === 'stone' && have < rate('wood') * 0.6) w = Math.max(w, 3.5);   // short of stone while wood piles up: homes cost both
   return w;
 }
-// is the straight way from this country's centre to (x, y) over its own or free land? (a push can't cross the sea,
-// and one through a neighbour's land takes it: an attack)
-function landPath(C, x, y, share = 0.6) {         // (share: of its free people the push takes, with room to spare)
-  const n = Math.ceil(Math.hypot(x - C.lx, y - C.ly) / 2), rad = Math.sqrt(C.tiles / Math.PI), band = pushBand(freePeople(C) * share);
+// is the straight way from this country's centre to (x, y) over its own or free land? (a push can't cross the sea, and
+// one into free land stops at anyone's border)
+function landPath(C, x, y) {
+  const n = Math.ceil(Math.hypot(x - C.lx, y - C.ly) / 2);
   for (let k = 1; k <= n; k++) {
     const px = Math.floor(C.lx + (x - C.lx) * k / n), py = Math.floor(C.ly + (y - C.ly) * k / n);
-    if (!inb(px, py) || biome[idx(px, py)] === OCEAN) return false;
-    // (past its own border the front is as wide as the push's band)
-    if ((k % 3 === 0 || k === n) && k * 2 >= rad - 4 && foreignNear(C, px, py, band)) return false;
+    if (!inb(px, py)) return false;
+    const i = idx(px, py);
+    if (!isLand(i) || aiOf[i] || (owner[i] && owner[i] !== C.player + 1)) return false;
   }
   return true;
 }
@@ -405,19 +427,26 @@ function botEdgeSpot(C, pid, type, look, face) {
 // ---------- war and peace ----------
 // How keen AI players are on war is the world's setting (game.botMood, the host's to change in the AI players card):
 //  peaceful: they never start a war, take any truce offered and ask for one when attacked; only their weapons fire back
-//  easy: they fight back when attacked, and start a war only when boxed in, against a neighbour no stronger than them
-//  hard: they also pick on a neighbour much weaker than them, push harder, and turn truces down while they're winning
-// Skill decides too: a Novice never pushes into anyone, a Learner only fights back, a Player and up may start a war.
+//  easy: they fight back when attacked, and start a war when it looks worth it: boxed in, or a neighbour well weaker
+//    than them holds something they lack, or is so weak that its land is there for the taking
+//  hard: the same against neighbours closer to their own strength, and they push harder and make peace later
+// They ask for a truce when a war isn't worth it: they're losing, the foe is far stronger, they have two wars at once,
+// or they got nothing out of it for two minutes. While they're winning they mostly turn truces down.
+// Skill decides too: a Novice never pushes into anyone, a Learner only fights back, a Player and up may start a war,
+// and the more skilled look for one more often.
 // Before a war it warns its target (WAR.warnSec ahead), so you can offer a truce or get ready, and it leaves alone a
 // player who started less than WAR.newSec ago (a person: WAR.personSec, ten minutes), or one it made peace with less than WAR.peaceSec ago.
 // Its truce answers follow the nations' rule (nationAnswer), with its own losses in the war as the pain.
 const MOODS = { peaceful: 'Peaceful', easy: 'Easy', hard: 'Hard' };
 const MOOD_TXT = { peaceful: 'they never start a war, and only their weapons fire back',
-  easy: 'they fight back, and attack only when boxed in', hard: 'they also pick on weaker neighbours, and push harder' };
+  easy: 'they fight back, and attack weaker neighbours when it looks worth it', hard: 'they attack sooner, push harder and make peace later' };
 const WAR = { warnSec: 60, newSec: 240, personSec: 600, peaceSec: 300, settleSec: 300, boxedThinks: 6, near: 12, reach: 70,
   send: [0, 40, 50, 60, 70],                        // send-% on a push at a foe, by skill (hard: 10 more)
-  weakRatio: [99, 99, 2.5, 2, 1.5],                 // hard: how much stronger than a neighbour it must be to pick on it
-  weakChance: 0.05, boxedRatio: { easy: 1, hard: 0.6 } };
+  weakRatio: { easy: 4, hard: 2.5 },                // how much stronger than a neighbour it must be to take its land for its own sake
+  gainRatio: { easy: 2, hard: 1.4 },                // and to take a deposit it lacks from it
+  keen: [0, 0, 0.5, 1, 1.5],                        // how often it looks for a war, by skill (a share of the chance a think below)
+  chance: { easy: 0.06, hard: 0.15 }, boxedRatio: { easy: 1, hard: 0.6 },
+  idle: 120 };                                      // a war that took nothing new for this long isn't worth going on with
 const botMood = () => MOODS[game.botMood] ? game.botMood : 'easy';
 function setBotMood(m) {
   if (!MOODS[m] || botMood() === m) return;
@@ -443,9 +472,12 @@ function botWar(B, mine) {
   for (const k in wars) if (!game.pwar[tkey(me, 'p' + k)] || !sideAlive('p' + k)) { delete wars[k]; peace[k] = game.time; if (B.fight === +k) B.fight = null; }
   const foes = new Set(Object.keys(wars).map(Number));
   const score = k => { const w = wars[k]; return { lost: Math.max(0, w.t0 - myLand), took: Math.max(0, w.e0 - botLandOf(k)) }; };
+  for (const k of foes) { const w = wars[k], took = score(k).took; if (took > (w.best || 0) + 5) { w.best = took; w.bestAt = game.time; } }
+  const idle = k => game.time - Math.max(wars[k].since, wars[k].bestAt || 0) > WAR.idle;
   const hard = k => score(k).lost >= Math.max(T.hardMin, 0.05 * wars[k].t0);
   const ratio = k => strengthOf('p' + k) / Math.max(1, strengthOf(me));   // (theirs over its own)
 
+  const send = Math.min(85, WAR.send[S] + (mood === 'hard' ? 10 : 0));
   // 1) truce offers to it: its answer, as a nation would give it
   for (const o of game.offers.filter(q => q.to === pid)) {
     const k = o.from, r = ratio(k);
@@ -454,9 +486,9 @@ function botWar(B, mine) {
       if (!wars[k]) yes = !(B.warn && B.warn.k === k && mood === 'hard' && r < T.fear) && !(mood === 'hard' && r <= 1 / T.crush);
       else {
         const s = score(k), age = game.time - wars[k].since;
-        if (hard(k) || r >= T.fear) yes = true;
-        // it's winning: easy, it settles once it has taken a good bite (or after 3 minutes); hard, after 6 minutes
-        else if (r <= 1 / T.winRatio && s.took > s.lost + 3) yes = mood === 'easy' ? s.took >= 0.15 * wars[k].e0 || age > 180 : age > 360;
+        if (hard(k) || r >= T.fear || idle(k)) yes = true;
+        // it's winning: easy, it settles once it has taken a good bite (or after 5 minutes); hard, after 10 minutes
+        else if (r <= 1 / T.winRatio && s.took > s.lost + 3) yes = mood === 'easy' ? s.took >= 0.4 * wars[k].e0 || age > 300 : age > 600;
         else if (mood === 'hard' && wars[k].ours && game.time - wars[k].since < 90) yes = false;   // it only just started this
       }
     }
@@ -469,7 +501,7 @@ function botWar(B, mine) {
     if ((game.truceCool[me + '>p' + k] || 0) > game.time || game.offers.some(o => o.from === pid && o.to === k)) continue;
     const w = wars[k], ours = w.ours && mood !== 'peaceful';
     if (ours && game.time - w.since < 60) continue;
-    if (mood === 'peaceful' || (ours ? score(k).lost >= Math.max(30, 0.1 * w.t0) : hard(k) || ratio(k) >= T.winRatio)) botCmd(pid, { t: 'truce', to: 'p' + k });
+    if (mood === 'peaceful' || (ours ? score(k).lost >= Math.max(30, 0.1 * w.t0) : hard(k) || ratio(k) >= T.winRatio) || idle(k) || (foes.size > 1 && k !== B.fight && ratio(k) >= 0.5)) botCmd(pid, { t: 'truce', to: 'p' + k });
   }
   // 3) a war it warned of: it starts now (or is called off: a truce, the foe gone, peaceful now)
   if (B.warn) {
@@ -481,7 +513,11 @@ function botWar(B, mine) {
       if (game.pwar[tkey(me, s)]) { wars[k] = { since: game.time, t0: myLand, e0: botLandOf(k), ours: 1 }; foes.add(k); B.fight = k; }
     }
   } else if (!foes.size && S >= 2 && mood !== 'peaceful' && game.time - (B.born ?? -1e9) > WAR.settleSec) {
-    // 4) pick a war: boxed in (no free land left in reach), or (hard) a neighbour far weaker than it
+    // 4) pick a war that looks worth it: boxed in (no free land left on its border), a weaker neighbour with a deposit of
+    // something it has none of, or one so weak that its land is easy to take
+    const none = ['stone', 'iron', 'wood'].filter(r => !mine.some(C => ((C.prod || {})[r] || 0) > 0));
+    const has = k => none.length && deposits.some(d => none.includes(d.type === 'forest' ? 'wood' : d.type) && d.tiles.some(t => owner[t] === k + 1));
+    const roll = simRand() < WAR.chance[mood] * WAR.keen[S];
     const boxed = (B.stuck || 0) >= WAR.boxedThinks, myS = strengthOf(me);
     let pick = null;
     for (const [k, C] of botNeighbours(mine, pid)) {
@@ -492,30 +528,24 @@ function botWar(B, mine) {
       const r = myS / Math.max(1, strengthOf('p' + k));
       let why = null;
       if (boxed && r >= WAR.boxedRatio[mood]) why = 'boxed';
-      else if (mood === 'hard' && r >= WAR.weakRatio[S] && simRand() < WAR.weakChance) why = 'weak';
-      if (why && (!pick || r > pick.r)) pick = { k, r, why, C };
+      else if (roll && r >= WAR.weakRatio[mood]) why = 'weak';
+      else if (roll && r >= WAR.gainRatio[mood] && has(k)) why = 'gain';
+      if (why && (!pick || r > pick.r) && botStrike(mine, k, send, new Set([k]))) pick = { k, r, why, C };
     }
     if (pick) {
       const k = pick.k, at = [mine[0].lx, mine[0].ly];
       B.warn = { k, at: game.time, why: pick.why };
-      const why = pick.why === 'boxed' ? 'it has no room left to grow' : 'it thinks you are weak';
+      const why = pick.why === 'boxed' ? 'it has no room left to grow' : pick.why === 'gain' ? 'it wants your deposits' : 'it thinks you are weak';
       tell(k, `${playerName(pid)} is massing troops on your border: ${why}. Offer it a truce, or get ready (war in ${WAR.warnSec} s).`, { alert: true, at });
-      aiNote(`${playerName(pid)} is massing troops on the border of ${playerName(k)} (${pick.why === 'boxed' ? 'boxed in' : 'a weaker neighbour'})`, at);
+      aiNote(`${playerName(pid)} is massing troops on the border of ${playerName(k)} (${pick.why === 'boxed' ? 'boxed in' : pick.why === 'gain' ? 'after its deposits' : 'a weaker neighbour'})`, at);
     }
   }
   // 5) push at a foe: the one it attacks, else the nearest; at its nearest city (a Learner and up, not when peaceful)
   if (foes.size && mood !== 'peaceful' && S >= 1 && !game.pushes.some(p => !p.done && liveCountry(p.country)?.player === pid)) {
     let k = B.fight != null && foes.has(B.fight) ? B.fight : null;
     if (k == null) { let bd = Infinity; for (const f of foes) for (const C of mine) for (const o of myCountries(f)) if (onOneWorld(o, C)) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < bd) { bd = d; k = f; } } }
-    const t = k != null && botWarTarget(mine, pid, k);
-    if (t) {
-      const src = mine.filter(C => countryWorld(C) === worldOf(idx(t.x, t.y))).reduce((a, C) => (!a || Math.hypot(C.lx - t.x, C.ly - t.y) < Math.hypot(a.lx - t.x, a.ly - t.y) ? C : a), null);
-      const pct = Math.min(85, WAR.send[S] + (mood === 'hard' ? 10 : 0));
-      // (not where its front would touch a third player's or a nation's land: the halt rule in botThink would call it
-      // straight back, a push and a halt every think)
-      if (src && freePeople(src) >= 40 && src.people >= src.cap * 0.5 && !foreignNear(src, t.x, t.y, pushBand(freePeople(src) * pct / 100), foes))
-        botCmd(pid, { t: 'push', x: t.x, y: t.y, pct });
-    }
+    const t = k != null && botStrike(mine, k, send, foes);
+    if (t && freePeople(t.C) >= 40 && t.C.people >= t.C.cap * 0.45) botCmd(pid, { t: 'push', x: t.x, y: t.y, pct: t.pct });
   }
   return foes;
 }
@@ -541,34 +571,32 @@ function botFoeAt(C, foes) {
   for (const k of foes) for (const o of myCountries(k)) if (onOneWorld(o, C)) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < bd) { bd = d; best = [o.lx, o.ly]; } }
   return best;
 }
-// where to push at foe k: its city nearest to one of its own countries (in reach, over land that is its own, the
-// foe's or free: a push through a third side's land would start another war), else the foe's land on the way there
-function botWarTarget(mine, pid, k) {
-  let best = null, bd = Infinity;
-  for (const b of game.buildings) {
-    if (b.type !== 'settlement' || owner[b.i] !== k + 1) continue;
-    const x = b.i % W, y = (b.i / W) | 0;
-    for (const C of mine) {
-      if (countryWorld(C) !== worldOf(b.i)) continue;
-      const d = Math.hypot(x - C.lx, y - C.ly);
-      if (d < bd && d < Math.sqrt(C.tiles / Math.PI) + WAR.reach && warPath(C, x, y, k)) { bd = d; best = { x, y }; }
-    }
-  }
-  if (best) return best;
-  for (const C of mine) for (const o of myCountries(k)) {    // no city in reach: the near edge of its land
-    if (!onOneWorld(o, C)) continue;
-    const n = Math.ceil(Math.hypot(o.lx - C.lx, o.ly - C.ly));
-    for (let s = 1; s <= n; s++) {
-      const x = Math.round(C.lx + (o.lx - C.lx) * s / n), y = Math.round(C.ly + (o.ly - C.ly) * s / n);
-      if (!inb(x, y)) break;
-      if (owner[idx(x, y)] === k + 1) {
-        const d = Math.hypot(x - C.lx, y - C.ly);
-        if (d < bd && d < Math.sqrt(C.tiles / Math.PI) + WAR.reach && warPath(C, x, y, k)) { bd = d; best = { x, y }; }
-        break;
+// where to push at foe k, from which of its countries and with how much: its nearest city, or else the foe's border, that
+// is in reach over land that is its own, the foe's or free, and where the front wouldn't touch a third side's land (that
+// would be war with them too: fewer people make a narrower front). null: nowhere
+function botStrike(mine, k, pct, foes) {
+  const L = [];
+  for (const C of mine) {
+    const far = Math.sqrt(C.tiles / Math.PI) + WAR.reach;
+    const add = (x, y, more) => { const d = Math.hypot(x - C.lx, y - C.ly); if (d < far) L.push({ C, x, y, d: d + more }); };
+    for (const b of game.buildings) if (b.type === 'settlement' && owner[b.i] === k + 1 && worldOf(b.i) === countryWorld(C)) add(b.i % W, (b.i / W) | 0, 0);
+    for (const o of myCountries(k)) {              // (the border: where lines from its middle to a few spots of theirs cross into their land)
+      if (!onOneWorld(o, C)) continue;
+      const r = Math.sqrt(o.tiles / Math.PI) * 0.7;
+      for (let a = 0; a < 7; a++) {
+        const tx = o.lx + (a ? Math.cos(a * Math.PI / 3) * r : 0), ty = o.ly + (a ? Math.sin(a * Math.PI / 3) * r : 0), n = Math.ceil(Math.hypot(tx - C.lx, ty - C.ly));
+        for (let s = 1; s <= n; s++) {
+          const x = Math.round(C.lx + (tx - C.lx) * s / n), y = Math.round(C.ly + (ty - C.ly) * s / n);
+          if (!inb(x, y)) break;
+          if (owner[idx(x, y)] === k + 1) { add(x, y, 25); break; }
+        }
       }
     }
   }
-  return best;
+  L.sort((a, b) => a.d - b.d || a.y - b.y || a.x - b.x);
+  for (const t of L.slice(0, 16)) if (warPath(t.C, t.x, t.y, k))
+    for (const q of [1, 0.5, 0.25]) if (!foreignNear(t.C, t.x, t.y, pushBand(freePeople(t.C) * pct * q / 100), foes)) return { C: t.C, x: t.x, y: t.y, pct: pct * q };
+  return null;
 }
 function warPath(C, x, y, k) {
   const on = countryWorld(C), n = Math.ceil(Math.hypot(x - C.lx, y - C.ly) / 2);
@@ -582,21 +610,26 @@ function warPath(C, x, y, k) {
 }
 
 // ---------- trucks and boats ----------
-// send a truck (over land) or a boat (over the sea) to the nearest free iron; build the station or port first
-function botVoyage(B, mine) {
+// send a truck (over land) or a boat (over the sea) to the nearest free deposit of r (iron, stone or wood); build the
+// station or port first
+function botVoyage(B, mine, r) {
+  const type = r === 'wood' ? 'forest' : r;
   const pid = B.pid, S = B.skill - 1;
   const C = mine.reduce((a, c) => (!a || c.people > a.people ? c : a), null);
   if (!C || freePeople(C) < 20) return;
   let best = null, bd = Infinity;
-  for (const d of deposits) {
-    if (d.type !== 'iron' || !d.tiles.length) continue;
-    const i = d.tiles[0];
-    if (owner[i] || aiOf[i] || worldOf(i) !== HOME) continue;
-    const dd = Math.hypot(d.cx - C.lx, d.cy - C.ly);
-    if (dd < bd && dd < 160) { bd = dd; best = d; }
+  for (const d of deposits) {                      // by land: the nearest it can drive straight to
+    if (d.type !== type || !d.tiles.length || worldOf(d.tiles[0]) !== HOME) continue;
+    const dd = Math.hypot(d.cx - C.lx, d.cy - C.ly), i = dd < bd && dd < 160 ? d.tiles.find(freeLand) : undefined;
+    if (i !== undefined && landPath(C, i % W, (i / W) | 0)) { bd = dd; best = i; }
   }
-  if (!best) return;
-  const byLand = landPath(C, best.cx, best.cy), kind = byLand ? 'truck' : 'boat', depot = byLand ? 'station' : 'port';
+  const byLand = best != null, kind = byLand ? 'truck' : 'boat', depot = byLand ? 'station' : 'port';
+  let sea = null;
+  if (!byLand) {                                   // by sea: from its port, or from where it would build one
+    const port = botBuilt(C, 'port')[0], from = port ? port.i : botCoast(C, pid);
+    sea = from >= 0 ? botSeaRoute(from, type) : null;
+    if (!sea) { B.voyageAt = game.time; return; }  // (none in reach: look again in a while)
+  }
   const afford = (cost, keep = 0) => botAfford(C, cost, keep, S);
   let home = botBuilt(C, depot)[0];
   if (!home) {
@@ -610,9 +643,47 @@ function botVoyage(B, mine) {
   botCmd(pid, { t: 'build', i: home.i, type: kind, pct: 40 });
   const e = game.expeditions[game.expeditions.length - 1];
   if (game.expeditions.length > before && e.player === pid) {
-    B.trip = { id: e.id, tx: best.cx, ty: best.cy, since: game.time, still: 0 }; B.voyageAt = game.time;
-    aiNote(`${playerName(pid)} sends a ${kind} to iron ${Math.round(bd)} tiles away`, [best.cx, best.cy]);
+    const to = byLand ? best : sea[sea.length - 1], tx = to % W + 0.5, ty = ((to / W) | 0) + 0.5;
+    B.trip = { id: e.id, tx, ty, since: game.time, still: 0, ...(sea && { path: sea, leg: 0 }) }; B.voyageAt = game.time;
+    aiNote(`${playerName(pid)} sends a ${kind} to ${r} ${Math.round(Math.hypot(tx - C.lx, ty - C.ly))} tiles away`, [tx, ty]);
   }
+}
+// the shortest way by water from the port at tile `from` to a shore with free land within 9 tiles of a free deposit of this
+// type: the tiles to steer by, every few tiles, or null. It keeps a tile off the coast except at either end.
+function botSeaRoute(from, type) {
+  const goal = new Set(), sea = i => biome[i] === OCEAN;
+  for (const d of deposits) if (d.type === type && d.tiles.length && worldOf(d.tiles[0]) === HOME) {
+    const i = d.tiles.find(freeLand);
+    if (i === undefined) continue;
+    const x = i % W, y = (i / W) | 0;
+    for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++) if (dx * dx + dy * dy <= 81 && inb(x + dx, y + dy) && sea(idx(x + dx, y + dy))) goal.add(idx(x + dx, y + dy));
+  }
+  if (!goal.size) return null;
+  const R = CFG.drive.landReach, back = new Map();
+  const shore = i => { for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const x = i % W + dx, y = ((i / W) | 0) + dy; if (inb(x, y) && freeLand(idx(x, y))) return true; } return false; };
+  const open = i => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = i % W + dx, y = ((i / W) | 0) + dy; if (!inb(x, y) || !sea(idx(x, y))) return false; } return true; };
+  let edge = [];
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = from % W + dx, y = ((from / W) | 0) + dy; if (inb(x, y) && sea(idx(x, y))) { back.set(idx(x, y), -1); edge.push(idx(x, y)); } }
+  for (let n = 0; n < 300 && edge.length; n++) {
+    const next = [];
+    for (const i of edge) {
+      if (n > 12 && goal.has(i) && shore(i)) {
+        const way = [];
+        for (let k = i; k !== -1; k = back.get(k)) way.push(k);
+        way.reverse();
+        return way.filter((t, k) => k === way.length - 1 || (k % 5 === 4 && k < way.length - 3));
+      }
+      for (const [dx, dy] of DIRS4) {
+        const x = i % W + dx, y = ((i / W) | 0) + dy;
+        if (!inb(x, y)) continue;
+        const j = idx(x, y);
+        if (back.has(j) || !sea(j) || !(n < 6 || goal.has(j) || open(j))) continue;
+        back.set(j, i); next.push(j);
+      }
+    }
+    edge = next;
+  }
+  return null;
 }
 // a free coastal tile of its land for a port
 function botCoast(C, pid) {
@@ -632,16 +703,21 @@ function botDrive(B) {
   if (!T) return;
   const e = game.expeditions.find(x => x.id === T.id && !x.done);
   if (!e) { B.trip = null; return; }
-  const dx = T.tx - e.x, dy = T.ty - e.y, d = Math.hypot(dx, dy);
-  const reach = e.kind === 'boat' ? CFG.drive.landReach : 1.5;
+  let gx = T.tx, gy = T.ty;                        // (a boat goes from mark to mark along its route)
+  if (T.path) {
+    while (T.leg < T.path.length - 1 && Math.hypot(T.path[T.leg] % W + 0.5 - e.x, ((T.path[T.leg] / W) | 0) + 0.5 - e.y) < 4) T.leg++;
+    gx = T.path[T.leg] % W + 0.5; gy = ((T.path[T.leg] / W) | 0) + 0.5;
+  }
+  const last = !T.path || T.leg >= T.path.length - 1, dx = gx - e.x, dy = gy - e.y, d = last ? Math.hypot(dx, dy) : Infinity;
+  const reach = e.kind === 'boat' ? 1 : 1.5;
   const sp = Math.hypot(e.vx || 0, e.vy || 0);
   T.still = sp < 0.2 ? T.still + 1 / CFG.tickHz : 0;
-  const nearLand = e.kind === 'boat' && d < 25 && settleSite(e);
+  const nearLand = e.kind === 'boat' && d < 8 && (settleSite(e) || {}).how === 'found';
   // stuck on a coast or a mountain far from the iron: back off and go round it, a few times, before giving up there
   if (T.still > 3 && d > 30 && (T.tries || 0) < 5) { T.tries = (T.tries || 0) + 1; T.round = { until: game.time + 5, side: T.tries % 2 ? 1 : -1 }; T.still = 0; }
   if (d <= reach || nearLand || T.still > 3 || game.time - T.since > 300) {
     botCmd(B.pid, { t: 'settle', id: e.id });
-    if (!e.done) { T.still = 0; T.since = game.time - 200; }   // (nowhere to settle here: drive on a little)
+    if (!e.done) { T.still = 0; T.since = Math.min(T.since, game.time - 290); }   // (nowhere to settle here: drive on a little)
     else B.trip = null;
     return;
   }
