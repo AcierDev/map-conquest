@@ -59,7 +59,7 @@ module.exports = {
       draw: ['drawDepositsDetail', 'drawUraniumGlow'], settings: ['prodPerTile', 'WORLDS.moon.ores.uranium'], note: 'The green glow on the map is drawn by code.',
     },
     helium: {
-      name: 'Helium-3', group: 'Deposits', about: 'Glittering dust on the Moon. Fuel for fusion plants and the warship.', looks: [['Icon', 'helium']],
+      name: 'Helium-3', group: 'Deposits', about: 'Glittering dust on the Moon and every other world but home. Fuel for fusion plants and the warship.', looks: [['Icon', 'helium']],
       draw: ['drawDepositsDetail', 'heliumGlitter'], settings: ['prodPerTile', 'WORLDS.moon.ores.helium'], note: 'The glitter on the map is drawn by code.',
     },
     icons: {

@@ -1067,7 +1067,7 @@ window.CATALOG = {
    "id": "drill",
    "name": "Ice drill",
    "group": "Mining",
-   "about": "Only on polar ice, or the ice of another world (the Moon, Aries and Athena have it). Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.",
+   "about": "Only on polar ice, or the ice of another world (the Moon, Aries, Athena, Triton and Amphitrite have it). Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.",
    "facts": [
     [
      "Unlocks at",
@@ -3831,7 +3831,7 @@ window.CATALOG = {
    "id": "helium",
    "name": "Helium-3",
    "group": "Deposits",
-   "about": "Glittering dust on the Moon. Fuel for fusion plants and the warship.",
+   "about": "Glittering dust on the Moon and every other world but home. Fuel for fusion plants and the warship.",
    "facts": [],
    "define": "",
    "looks": [

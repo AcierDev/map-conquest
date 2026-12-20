@@ -129,7 +129,7 @@ Build it on stone, iron or uranium: it mines the rock within 4 tiles of it. Empl
 <a id="drill"></a>
 ## Ice drill
 
-Only on polar ice, or the ice of another world (the Moon, Aries and Athena have it). Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.
+Only on polar ice, or the ice of another world (the Moon, Aries, Athena, Triton and Amphitrite have it). Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.
 
 - **Defined in:** `ITEMS.drill` in `prototype/items.js`
 - **Unlocks at:** 800 people
@@ -535,7 +535,7 @@ Green crystals in dark rock. Fuel for nuclear plants and bombs.
 <a id="helium"></a>
 ## Helium-3
 
-Glittering dust on the Moon. Fuel for fusion plants and the warship.
+Glittering dust on the Moon and every other world but home. Fuel for fusion plants and the warship.
 
 - **Drawn looks:** Icon `helium`
 - **Drawing:** ground.js: `drawDepositsDetail`, `heliumGlitter`

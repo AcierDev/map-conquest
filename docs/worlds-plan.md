@@ -490,14 +490,11 @@ Everything else asks the world's sheet. These were left as they are, because cha
 
 | What | Where | For the next world |
 |---|---|---|
-| **Star docks** | `cantBuild` of `dock` in `items.js` | A world that copies the Moon may build them too, unless its name is added there with a reason |
-| **Hand-written texts** | Helium-3 "comes from the Moon" in `items.js` and `interface.js` | Reword when a second world has it |
-| **Unlocking** | Extractor, fusion plant and dock need a landing on the Moon (`items.js`) | Decide whether Aries counts |
-| **Rockets get lost** | `CFG.rocket.flight.lost` is 40 times home's radius: 19,920 tiles. The Sun is 53,784 away | Raise it, with `predictPath`'s reach and number of steps, for any world round the Sun |
+| **Star docks** | `cantBuild` of `dock` in `items.js` | Only the Moon: `forWorlds` refuses them on every other world, a new one too |
+| **Unlocking** | Extractor, fusion plant and dock need a landing on the Moon (`items.js`) | It stays the first stop: no other world counts |
+| **Rockets get lost** | `CFG.rocket.flight.lost` is 40 times home's radius: 19,920 tiles | Nothing: farther worlds are reached by cruising, which has no such limit |
 | **Air** | Full at home, none anywhere else (`airAround`) | Thin air is new code |
-| **Planets that are scenery** | `BODY`, `LOCKABLE` and the drawing order in `sky.js` | Take one out there when it becomes a world |
-| **A launch from a Moon pad** starts at home | `launchRocket` | It looks wrong. It was so before |
-| **AI players** | `aiplayer.js`, `bot.js` | They stay at home, and pay home prices if they hold Moon land |
+| **AI players** | `aiplayer.js`, `bot.js` | They stay at home, pay home prices if they hold land elsewhere, and only see neighbours on their own world |
 
 ### The blast bug
 
