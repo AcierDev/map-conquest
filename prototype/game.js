@@ -646,7 +646,6 @@ function start() {
   generateWorld();
   groundPic(HOME);
   paintSun();
-  paintVulcan();
   for (const b of Object.values(BODY)) b.paint(b);
   makeStars();
   iconFill();
@@ -738,7 +737,7 @@ function start() {
 }
 
 // handy for debugging/testing in the browser console
-window.__game = { RFX, shuttleAt, padWorld, launchRocket, predictPath, placeAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, moonColony: (x = MOON.gx, y = MOON.gy, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, sunPos, vulcanPos, followVulcan, vulcanBiomeAt, vulcanBiome, followSun, lockWorld, groundUnder, WORLD, HOME, AWAY, worldOf, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing, feedLaser, toggleLaser, fusionBlast, laserState: () => ({ laserMode, laserHeld }) };
+window.__game = { RFX, shuttleAt, padWorld, launchRocket, predictPath, placeAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, moonColony: (x = MOON.gx, y = MOON.gy, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, sunPos, followSun, lockWorld, groundUnder, WORLD, HOME, AWAY, worldOf, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing, feedLaser, toggleLaser, fusionBlast, laserState: () => ({ laserMode, laserHeld }) };
 init();
 
 // ?perf (remembered on this device until ?perf=0): a speed meter in the corner, to find out what makes a phone lag.
@@ -752,7 +751,7 @@ function startPerfMeter() {
   const parts = ['simTick', 'render', 'updateHud', 'updateInspect', 'updateTouchButtons', 'drawSpace', 'drawAtmosphere', 'drawWorldImage',
     'flushLayer', 'drawFar', 'paintFar', 'drawTownCentres', 'drawRoads', 'drawPipes', 'drawBridges', 'drawUraniumGlow', 'strokeRoute',
     'drawDepositsDetail', 'drawVehicles', 'drawFlights', 'drawPops', 'drawCityLevels', 'drawRingFx', 'drawRings',
-    'drawCountryLabels', 'drawMissiles', 'drawClaimFlash', 'drawSun', 'drawAway', 'drawOuterBodies', 'drawVulcan'];
+    'drawCountryLabels', 'drawMissiles', 'drawClaimFlash', 'drawSun', 'drawAway', 'drawOuterBodies'];
   const T = {};
   const wrap = (obj, k, label) => {
     const f = obj[k];

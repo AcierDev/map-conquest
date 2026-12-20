@@ -283,6 +283,13 @@ function launchPanel(b, c) {
     <button class="upg-go" data-act="launch">${label}</button>
   </div>`;
 }
+// the shuttles that fly between pad b and another world, and where each is now
+function padShuttles(b, row) {
+  for (const L of game.links.filter(L => L.kind === 'rocket' && (L.a === b.i || L.b === b.i))) {
+    const other = countryAt(L.a === b.i ? L.b : L.a), here = L.a === b.i ? 0 : 1, toHere = (L.dir > 0 ? 1 : 0) === here;
+    row(`Shuttle to ${other ? other.short : '?'}`, L.wait && L.t <= 0 ? (here === 0 ? (b.paused ? 'waiting here: this pad is paused' : !ferrying(b) ? 'waiting here: this pad launches rockets' : 'waiting here for fuel') : 'waiting for fuel there') : `${toHere ? 'here in' : 'there in'} ${secs(Math.abs((toHere ? here : 1 - here) - L.t) / linkSpeed(L))}`);
+  }
+}
 // The card of one of your buildings: what it is, the one number that matters, and a warning only when it's stuck.
 function cardBuilding(b, ui) {
   const { row, bar, note, button, hero, warn, raw } = ui;
@@ -338,7 +345,7 @@ function cardBuilding(b, ui) {
       hero('Makes', `${fmtNum(load * def.gen)} / ${fmtNum(def.gen)} MW`, 'p');
       bar(load, 'power');
       if (per <= (nuke ? 0.0001 : 0.001)) {
-        if ((c.res[fuel] || 0) < (fus ? 0.01 : nuke ? 0.05 : 1)) warn(fus ? `Out of helium-3: ${worldOf(b.i) === HOME ? 'shuttles bring it from the Moon or Aries' : 'mine it with a helium-3 extractor, or have a shuttle bring some'}` : `Out of ${fuel}: ${nuke ? 'mine some, or ship it in' : 'the fire is out'}`);
+        if ((c.res[fuel] || 0) < (fus ? 0.01 : nuke ? 0.05 : 1)) warn(fus ? `Out of helium-3: ${worldOf(b.i) === HOME ? 'shuttles bring it from the Moon or another world' : 'mine it with a helium-3 extractor, or have a shuttle bring some'}` : `Out of ${fuel}: ${nuke ? 'mine some, or ship it in' : 'the fire is out'}`);
         else note('Idle: nothing needs its power right now');
       }
       break;
@@ -439,6 +446,14 @@ function cardBuilding(b, ui) {
     }
     case 'pad': {
       const R = CFG.rocket, st = rocketState(b), k = b.rocket, net = pipeNetOf(b.i), drills = net ? net.drills.length : 0, fuel = k ? k.fuel : 0, on = !b.paused;
+      if (!makesFuel(worldOf(b.i))) {              // it can only take shuttles in: say so, and who flies here
+        const from = game.links.filter(L => L.kind === 'rocket' && L.b === b.i);
+        hero('Landing pad', from.length ? 'Takes in shuttles' : 'No shuttle comes here', from.length ? 'g' : 'r');
+        note(NO_FUEL(worldOf(b.i)));
+        if (!from.length) warn('Open one of your pads on another world and send its shuttle here');
+        padShuttles(b, row);
+        break;
+      }
       hero('Rocket', !on ? 'Paused' : { none: 'Waiting for iron', building: 'Fuelling', fuelling: `Fuelling · ${Math.floor(fuel / R.tank * 100)}%`, ready: 'Ready to launch' }[st],
         st === 'ready' ? 'g' : !on || st === 'none' ? 'r' : 'p');
       bar(fuel / R.tank, st === 'ready' ? '' : 'power');
@@ -455,10 +470,7 @@ function cardBuilding(b, ui) {
         else { warn(`Not supplying ${shuttleNames(b)}: the shuttle waits here while this pad launches rockets`); button(`Supply ${shuttleNames(b)} instead`, 'ferryon', true); }
       }
       if (isMine(b.i)) shuttleButtons(b, button);
-      for (const L of game.links.filter(L => L.kind === 'rocket' && (L.a === b.i || L.b === b.i))) {   // its shuttle to a colony
-        const other = countryAt(L.a === b.i ? L.b : L.a), here = L.a === b.i ? 0 : 1, toHere = (L.dir > 0 ? 1 : 0) === here;
-        row(`Shuttle to ${other ? other.short : '?'}`, L.wait && L.t <= 0 ? (here === 0 ? (b.paused ? 'waiting here: this pad is paused' : !ferrying(b) ? 'waiting here: this pad launches rockets' : 'waiting here for fuel') : 'waiting for fuel there') : `${toHere ? 'here in' : 'there in'} ${secs(Math.abs((toHere ? here : 1 - here) - L.t) / linkSpeed(L))}`);
-      }
+      padShuttles(b, row);
       break;
     }
     default: break;
@@ -694,6 +706,12 @@ function compactCard(o) {
       }
       case 'pad': {
         const R = CFG.rocket, st = rocketState(b), k = b.rocket, fuel = k ? k.fuel : 0, on = !b.paused;
+        if (!makesFuel(worldOf(b.i))) {
+          const L = game.links.find(L => L.kind === 'rocket' && L.b === b.i), from = L && countryAt(L.a);
+          stat('rocket', from ? `Shuttle from ${from.short}` : 'No shuttle comes here', from ? 'g' : 'r');
+          stat('fuel', 'No ice, so no fuel here');
+          break;
+        }
         if (!on) stat('warn', 'Paused', 'r');
         else if (st === 'none') { stat('rocket', 'Needs iron', 'r'); stat('iron', `${fmtNum(c.res.iron || 0)} / ${R.iron + R.ironReserve}`, 'r'); }
         else if (st === 'ready') stat('rocket', ferrying(b) ? 'Loading the shuttle' : 'Rocket ready', 'g');
@@ -1025,7 +1043,7 @@ function msgCat(msg) {
   const m = msg.toLowerCase();
   if (/truce|at war|declared war|massing troops/.test(m)) return 'war';
   if (/nuclear|fusion|nuke|bomb|missile|laser|meltdown|blast/.test(m)) return 'weapons';
-  if (/rocket|station|warship|moon|aries|orbit|expedition|shuttle|space/.test(m)) return 'space';
+  if (/rocket|station|warship|moon|aries|vulcan|orbit|expedition|shuttle|space/.test(m)) return 'space';
   if (/attack|raid|pushing into|fallen|destroyed|ruins|wiped out|eliminated|defenders|took a |lost its|gone/.test(m)) return 'attack';
   if (/joined the world|left the world|welcome|is back/.test(m)) return 'players';
   if (/order|goods|supply|shipping|shipped|rail|on its way|lane/.test(m)) return 'trade';
@@ -1668,7 +1686,7 @@ function updateHud() {
       const cap = storeOf(C, 'helium'), f = cap ? clamp(u / cap, 0, 1) : 0;
       $('val-helium').style.whiteSpace = 'nowrap';
       setHudHTML($('val-helium'), `${u < 10 ? u.toFixed(2) : fmtNum(u)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(cap)}</span>
-        <div title="Helium-3: from glittering deposits on the Moon and Aries" style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
+        <div title="Helium-3: from glittering deposits on the Moon and other worlds" style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
         <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : '#dfe6f5'};border-radius:2px"></div></div>`);
       const el = $('rate-helium');
       setHudText(el, `${rate < 0 ? '' : '+'}${rate.toFixed(3)}/s`);
@@ -1834,7 +1852,7 @@ function updateHoverTip() {
       }
       if (hb.type === 'pad' && hc) {
         const R = CFG.rocket, st = rocketState(hb), k = hb.rocket;
-        info += st === 'none' ? ` · waiting for iron: a rocket costs ${R.iron} (it keeps ${R.ironReserve} back)`
+        info += !makesFuel(worldOf(t.i)) ? ' · takes in shuttles, which fuel at their other pad: no rocket fuel can be made here' : st === 'none' ? ` · waiting for iron: a rocket costs ${R.iron} (it keeps ${R.ironReserve} back)`
           : st === 'fuelling' || st === 'building' ? ` · fuelling: ${Math.floor(k.fuel / R.tank * 100)}% (${Math.floor(k.fuel)} / ${R.tank}) at ${(hb.useFuel || 0).toFixed(2)} fuel/s from its pipe network`
           : st === 'ready' ? ` · rocket ready: ${say('click', 'tap')} the pad, then Fly the rocket` : '';
         if (hb.paused) info += ' · paused';
@@ -1967,6 +1985,8 @@ function updateHoverTip() {
   } else if (type === 'drill') {
     html += `<div class="g">+${bdef.fuel} fuel/s on full power · uses ${bdef.use} MW</div>`;
     html += `<div class="d">${TC && TC.pw.pads ? `Joins the nearest pipe or launch pad within ${bdef.reach} tiles by itself` : 'No launch pad in this country yet: the fuel needs one to go to'}</div>`;
+  } else if (type === 'pad' && !makesFuel(worldOf(t.i))) {
+    html += `<div class="g">A depot, and a place for shuttles to land</div><div class="d">${NO_FUEL(worldOf(t.i))}.</div>`;
   } else if (type === 'pad') {
     html += `<div class="g">Holds ${CFG.rocket.tank} rocket fuel and builds rockets</div>`;
     html += `<div class="d">Ice drills within ${CFG.buildings.drill.reach} tiles of its pipes join its network and pump fuel here. Each rocket takes ${CFG.rocket.iron} iron, then ${CFG.rocket.tank} fuel.</div>`;

@@ -10,9 +10,10 @@ function stepRockets(c, dt) {
   const R = CFG.rocket;
   let ironUse = 0;
   const ready = b => floatText(b.i % W + 0.5, ((b.i / W) | 0) - 1.5, ferrying(b) ? 'Supply rocket ready' : 'Rocket ready', '#f2c14e', false, c.player);
+  const fuel = makesFuel(countryWorld(c));
   for (const b of c.pw.padList) {
     b.useIron = 0; b.useFuel = 0;                  // what it's taking right now, for its card
-    if (b.paused) continue;
+    if (b.paused || !fuel) continue;               // (where no fuel can be made, a rocket would stand there empty for ever)
     if (!b.rocket) {                               // no rocket: build one at once, as soon as the country can pay for it
       if (c.res.iron - R.iron < R.ironReserve) continue;
       c.res.iron -= R.iron; ironUse += R.iron;
@@ -213,19 +214,21 @@ function flyStep(s, h, t, tx, ty, tl) {
   }
   return null;
 }
-// how a touchdown goes: 'ok', 'fast' (too quick across the ground or down onto it) or 'water'
+// how a touchdown goes: 'ok', 'fast' (too quick across the ground or down onto it), 'water' or 'lava'
 // the safe touchdown speeds for a vehicle on world w (the Moon is forgiving; none: at home)
 function landOf(f, w) { const L = flightCfg(f).land, k = w && w.flight.land || 1; return { v: L.v * k, vh: L.vh * k, close: L.close }; }
+const overLava = f => !!awayOver(f) && biome[idx(Math.floor(f.gx), Math.floor(f.gy))] === LAVA;
 function touchKind(s) {
   const L = landOf(s, awayOver(s));
+  if (overLava(s)) return 'lava';
   if (acrossOf(s) > L.v || -s.vh > L.vh) return 'fast';
   if (s.over === FLY_HOME && !s.ship && biome[idx(clamp(Math.floor(s.x), 0, W - 1), clamp(Math.floor(s.y), 0, DISK_H - 1))] === OCEAN) return 'water';
   return 'ok';
 }
-// Over another world and slow enough across (any height), a rocket can just settle where it is: Space, like a truck
+// Over another world's solid ground and slow enough across (any height), a rocket can just settle where it is: Space, like a truck
 function canSettleHere(f) {
   const w = f && !f.ship && !f.done && !f.landed && awayOver(f);
-  return !!w && Math.hypot(f.gvx, f.gvy) <= w.flight.settleV;
+  return !!w && Math.hypot(f.gvx, f.gvy) <= w.flight.settleV && !overLava(f);
 }
 // A warship over another world: the nearest empty star dock of its player's ({ b, d: tiles away }), or null
 function shipDockAt(f) {
@@ -257,7 +260,7 @@ function touchDown(f) {
   if (f.ship) return shipTouch(f, w, kind, at);
   if (kind !== 'ok') {
     floatAt(f, 0, 'Rocket lost', '#ff7a6b');
-    tell(f.player ?? 0, kind === 'water' ? `Rocket ${f.n} came down in the ocean and sank.` : `Rocket ${f.n} hit the ground too fast${w ? ` on ${w.the}` : ''} and was lost.`);
+    tell(f.player ?? 0, kind === 'water' ? `Rocket ${f.n} came down in the ocean and sank.` : kind === 'lava' ? `Rocket ${f.n} came down in the lava on ${w.the} and was lost.` : `Rocket ${f.n} hit the ground too fast${w ? ` on ${w.the}` : ''} and was lost.`);
     game.blasts.push({ x: at[0], y: at[1], t: 0, R: 2.5, life: 1.1, big: false, seed: (at[0] * 31 + at[1] * 17) | 0 });
     return endFlight(f);
   }
@@ -710,10 +713,10 @@ function drawFlights(z) {
         ctx.strokeStyle = xCol; ctx.lineWidth = 2.5; ctx.stroke(); ctx.lineCap = 'butt';
         if (mine) {
           const speeds = `across ${P.across.toFixed(1)} · falling ${P.down.toFixed(1)} (safe under ${L.v})`;
-          const head = P.kind === 'water' ? 'Ocean: it would sink' : good ? `Lands gently in ${Math.ceil(P.t)} s`
+          const head = P.kind === 'water' ? 'Ocean: it would sink' : P.kind === 'lava' ? 'Lava: it would be lost' : good ? `Lands gently in ${Math.ceil(P.t)} s`
             : `${close ? 'Still too fast' : 'Way too fast'}: ${Math.max(P.across, P.down).toFixed(1)}`;
           const hud = document.getElementById('flight-hud'), edge = hud && hud.style.display !== 'none' ? hud.getBoundingClientRect().left : cw, right = cx + q + 220 < edge;
-          label([[head, P.kind === 'water' ? '#ff9a8a' : good ? '#7be08a' : close ? '#f2c14e' : '#ff9a8a'], [speeds, '#cfd6e0', true]],
+          label([[head, P.kind === 'water' || P.kind === 'lava' ? '#ff9a8a' : good ? '#7be08a' : close ? '#f2c14e' : '#ff9a8a'], [speeds, '#cfd6e0', true]],
             right ? cx + q + 6 : cx - q - 6, cy, right ? 'left' : 'right');
         }
       }
@@ -959,6 +962,7 @@ function settleNote(f) {
   const w = awayOver(f);
   if (f.landed || !w) return '';
   const v = Math.hypot(f.gvx, f.gvy), V = w.flight.settleV;
+  if (overLava(f)) return `<div style="margin-top:4px;padding:4px 6px;border-radius:6px;background:rgba(255,110,60,0.2);color:#ffb08a">Over lava: it would be lost here. ${f.fuel > 0 ? `Steer to solid ground${f.engine ? '' : say(' (<b>Space</b>: engine)', ' (tap the engine on)')}` : 'No fuel to steer with'}</div>`;
   return v <= V
     ? `<div style="margin-top:4px;padding:4px 6px;border-radius:6px;background:rgba(123,224,138,0.14);color:#7be08a">Slow enough! ${say('Press <b>Space</b>', `Tap <b>${f.crew >= 2 ? 'Settle here' : 'Land here'}</b>`)} to ${f.crew >= 2 ? 'start a colony' : 'set down'} right here</div>`
     : `<div style="margin-top:4px;opacity:0.75">To settle here: slow to under <b>${V}</b> across (now <b style="color:#ff9a8a">${v.toFixed(1)}</b>)</div>`;
@@ -996,8 +1000,11 @@ function shuttleStops(b) {
   const away = i => worldOf(i) !== worldOf(b.i);
   return [...by].map(([C, i]) => ({ C, i })).sort((p, q) => away(q.i) - away(p.i) || p.i - q.i);
 }
+// what to say at a pad where no fuel can be made
+const NO_FUEL = w => `No ice on ${w.the}, so no rocket fuel: shuttles to it fuel at the pad they come from`;
 // point pad b's shuttle at pad `to` (a new shuttle, if it has none). One that is out flying turns to it once it is back.
 function shuttleCmd(b, to) {
+  if (!makesFuel(worldOf(b.i))) return toast(NO_FUEL(worldOf(b.i)));
   const s = shuttleStops(b).find(s => s.i === to) || null, L = shuttleOf(b);
   if (!s) return;
   b.launch = false;
@@ -1015,6 +1022,7 @@ function turnShuttle(L) {                          // (on its home pad)
 // (screen only) the card's list of where its shuttle could go, opened by a button
 let stopsOf = null;
 function shuttleButtons(b, button) {
+  if (!makesFuel(worldOf(b.i))) return;
   const list = shuttleStops(b), L = shuttleOf(b), open = stopsOf === b, now = L && (L.next ?? L.b);
   if (!list.length || list.length === 1 && now === list[0].i) return;
   button(open ? 'Close the list' : L ? 'Supply another country…' : 'Send a supply shuttle to…', 'stops');

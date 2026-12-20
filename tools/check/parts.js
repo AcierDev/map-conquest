@@ -151,12 +151,13 @@ function ground() {
     for (const k in part) out['part: ' + k] = part[k];
     return out;
   };
-  const M = WORLD.moon, A = WORLD.aries;
+  const M = WORLD.moon, A = WORLD.aries, V = WORLD.vulcan;
   return { home: world(0, 0, W, M.y0, 0, M.dep0, [['coasts', oceanDist], ['landmasses', landmass], ['sea and mountain levels', [seaLevel, mtnLevel, maxElev]], ['starting place', [spawn.x, spawn.y]]]),
     Moon: world(M.x0, M.y0, M.size, M.size, M.dep0, M.dep1, [['plains and highlands', M.biome], ['craters', M.hgt]]),
-    Aries: world(A.x0, A.y0, A.size, A.size, A.dep0, A.dep1, [['kinds of ground', A.biome], ['heights', A.hgt]]) };
+    Aries: world(A.x0, A.y0, A.size, A.size, A.dep0, A.dep1, [['kinds of ground', A.biome], ['heights', A.hgt]]),
+    Vulcan: world(V.x0, V.y0, V.size, V.size, V.dep0, V.dep1, [['kinds of ground', V.biome], ['heights', V.hgt]]) };
 }
-const PLACE = { home: 'home', Moon: 'Moon', Aries: 'Aries' };
+const PLACE = { home: 'home', Moon: 'Moon', Aries: 'Aries', Vulcan: 'Vulcan' };
 const groundOf = w => {                                  // {'Moon helium-3 deposits': 7, 'part: Moon terrain': 123...}
   const out = {}, g = w.call(ground);
   for (const p in PLACE) for (const k in g[p]) out[k.startsWith('part: ') ? `part: ${PLACE[p]} ${k.slice(6)}` : `${PLACE[p]} ${k}`] = g[p][k];
@@ -289,7 +290,6 @@ const longAgain = async () => ({ ...await long(PHONE, true), same: 'long' });
 function planets() {
   const out = {}, was = game.time, print = A => { let h = 2166136261; for (const v of A) h = Math.imul(h ^ v, 16777619); return h >>> 0; };
   for (const id in BODY) if (BODY[id].biome) out[`part: ${id} surface`] = print(BODY[id].biome);
-  out['part: vulcan surface'] = print(vulcanBiome);
   for (const t of [0, 1000]) {
     game.time = t;
     for (const id in BODY) if (BODY[id].parent && BODY[id].orbit) out[`${id} at ${t} s`] = genericPos(BODY[id]).map(v => v.toFixed(3)).join(' ');
@@ -308,6 +308,7 @@ async function newWorlds() {
       points.push({ after: 'finding the planets', ground: w.call(planets) });
       w.run('falloutLand(MOON.gx, MOON.gy, 12)'); points.push({ after: 'a bomb on the Moon', ground: groundOf(w) });
       w.run('falloutLand(WORLD.aries.gx, WORLD.aries.gy, 12)'); points.push({ after: 'a bomb on Aries', ground: groundOf(w) });
+      w.run('falloutLand(WORLD.vulcan.gx, WORLD.vulcan.gy, 12)'); points.push({ after: 'a bomb on Vulcan', ground: groundOf(w) });
       w.run('falloutLand(spawn.x, spawn.y, 12)'); points.push({ after: 'a bomb at home', ground: groundOf(w) });
       const sea = w.call(() => { for (let k = 0; k < ND; k++) { const i = (k * 7919) % ND; if (biome[i] === OCEAN && oceanDist[i] > 12) return i; } });   // (open sea)
       w.run(`fusionBlast(${sea} % W, Math.floor(${sea} / W), 'The check set off a')`);
@@ -453,7 +454,7 @@ async function version() {
   return { points: [], notes };
 }
 // (tour.js needs the things above, so it is loaded only when asked for)
-const tour = () => require('./tour.js').tour(), aries = () => require('./tour.js').aries();
+const tour = () => require('./tour.js').tour(), aries = () => require('./tour.js').aries(), vulcan = () => require('./tour.js').vulcan();
 
 module.exports = { Room, World, Wire, peek, look, state, whole, fields, sane, checkSane, differences, scriptList, missingNames, PHONE, DRAWN, SAVES, SAVE_KEY, saveAndLoad,
-  parts: { newWorlds, long, longAgain, together, tour, aries, saves, again, names, arena, catalog, version } };
+  parts: { newWorlds, long, longAgain, together, tour, aries, vulcan, saves, again, names, arena, catalog, version } };

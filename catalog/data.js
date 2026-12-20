@@ -17,7 +17,7 @@ window.CATALOG = {
    "id": "settlement",
    "name": "Settlement",
    "group": "Cities",
-   "about": "A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (on Aries, an Aries Metropolis an Ariopolis): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.",
+   "about": "A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.",
    "facts": [
     [
      "Unlocks at",
@@ -122,28 +122,28 @@ window.CATALOG = {
      "name": "ariesSettlement",
      "file": "prototype/sprites/ariesSettlement.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
     },
     {
      "label": "Aries Village",
      "name": "ariesSettle1",
      "file": "prototype/sprites/ariesSettle1.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
     },
     {
      "label": "Aries Town",
      "name": "ariesSettle2",
      "file": "prototype/sprites/ariesSettle2.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
     },
     {
      "label": "Aries City",
      "name": "ariesSettle3",
      "file": "prototype/sprites/ariesSettle3.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
     },
     {
      "label": "Aries Metropolis and up",
@@ -157,7 +157,49 @@ window.CATALOG = {
      "name": "ariesSettle5",
      "file": "prototype/sprites/ariesSettle5.png",
      "size": 64,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan: build menu",
+     "name": "vulcanSettlement",
+     "file": "prototype/sprites/vulcanSettlement.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan Village",
+     "name": "vulcanSettle1",
+     "file": "prototype/sprites/vulcanSettle1.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan Town",
+     "name": "vulcanSettle2",
+     "file": "prototype/sprites/vulcanSettle2.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan City",
+     "name": "vulcanSettle3",
+     "file": "prototype/sprites/vulcanSettle3.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan Metropolis and up",
+     "name": "moonSettle4",
+     "file": "prototype/sprites/moonSettle4.png",
+     "size": 32,
+     "madeBy": "tools/moon_town_sprites.py"
+    },
+    {
+     "label": "Vulcanopolis",
+     "name": "vulcanSettle5",
+     "file": "prototype/sprites/vulcanSettle5.png",
+     "size": 64,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -372,35 +414,70 @@ window.CATALOG = {
      "name": "ariesRuin1",
      "file": "prototype/sprites/ariesRuin1.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
     },
     {
      "label": "Aries Town",
      "name": "ariesRuin2",
      "file": "prototype/sprites/ariesRuin2.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
     },
     {
      "label": "Aries City",
      "name": "ariesRuin3",
      "file": "prototype/sprites/ariesRuin3.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
     },
     {
      "label": "Aries Metropolis and up",
      "name": "ariesRuin4",
      "file": "prototype/sprites/ariesRuin4.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
     },
     {
      "label": "Ariopolis",
      "name": "ariesRuin5",
      "file": "prototype/sprites/ariesRuin5.png",
      "size": 64,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan Village",
+     "name": "vulcanRuin1",
+     "file": "prototype/sprites/vulcanRuin1.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan Town",
+     "name": "vulcanRuin2",
+     "file": "prototype/sprites/vulcanRuin2.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan City",
+     "name": "vulcanRuin3",
+     "file": "prototype/sprites/vulcanRuin3.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan Metropolis and up",
+     "name": "vulcanRuin4",
+     "file": "prototype/sprites/vulcanRuin4.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcanopolis",
+     "name": "vulcanRuin5",
+     "file": "prototype/sprites/vulcanRuin5.png",
+     "size": 64,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -470,7 +547,14 @@ window.CATALOG = {
      "name": "ariesRig",
      "file": "prototype/sprites/ariesRig.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan: everywhere",
+     "name": "vulcanRig",
+     "file": "prototype/sprites/vulcanRig.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -633,7 +717,7 @@ window.CATALOG = {
    "id": "drill",
    "name": "Ice drill",
    "group": "Mining",
-   "about": "Only on polar ice, or the ice of the Moon or Aries. Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.",
+   "about": "Only on polar ice, or the ice of the Moon or Aries (Vulcan has none). Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.",
    "facts": [
     [
      "Unlocks at",
@@ -645,6 +729,10 @@ window.CATALOG = {
       "stone": 20,
       "iron": 25
      }
+    ],
+    [
+     "On Vulcan",
+     "can't be built: no ice"
     ],
     [
      "Uses",
@@ -676,7 +764,7 @@ window.CATALOG = {
      "name": "ariesDrill",
      "file": "prototype/sprites/ariesDrill.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -698,7 +786,7 @@ window.CATALOG = {
    "id": "extractor",
    "name": "Helium-3 extractor",
    "group": "Mining",
-   "about": "Build it on a helium-3 deposit (only on the Moon and Aries): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant's worth. No power, no output. Its tanks hold 150 helium-3.",
+   "about": "Build it on a helium-3 deposit (on the Moon and other worlds, not at home): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant's worth. No power, no output. Its tanks hold 150 helium-3.",
    "facts": [
     [
      "Unlocks at",
@@ -713,7 +801,7 @@ window.CATALOG = {
     ],
     [
      "At home",
-     "can't be built: only on the Moon and Aries"
+     "can't be built: only on other worlds"
     ],
     [
      "Uses",
@@ -762,6 +850,10 @@ window.CATALOG = {
     {
      "key": "WORLDS.aries.ores.helium",
      "value": "{ count: 51, size: [5, 9], apart: 39, on: { Rust plains: 1, Dark basalt: 1, Cratered highlands: 1, Volcano: 1, Canyon: 1 } }"
+    },
+    {
+     "key": "WORLDS.vulcan.ores.helium",
+     "value": "{ count: 39, size: [5, 9], apart: 39, on: { Obsidian plains: 1, Ash wastes: 1, Sulfur flats: 1, Metal ridges: 1, Volcano: 1 } }"
     }
    ],
    "table": null,
@@ -868,7 +960,14 @@ window.CATALOG = {
      "name": "ariesSolar",
      "file": "prototype/sprites/ariesSolar.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan: build menu",
+     "name": "vulcanSolar",
+     "file": "prototype/sprites/vulcanSolar.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -888,7 +987,7 @@ window.CATALOG = {
    "id": "nuclear",
    "name": "Nuclear plant",
    "group": "Power",
-   "about": "Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on the Moon and Aries it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.",
+   "about": "Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.",
    "facts": [
     [
      "Unlocks at",
@@ -925,7 +1024,14 @@ window.CATALOG = {
      "name": "ariesNuclear",
      "file": "prototype/sprites/ariesNuclear.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan: build menu",
+     "name": "vulcanNuclear",
+     "file": "prototype/sprites/vulcanNuclear.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -971,7 +1077,7 @@ window.CATALOG = {
    "id": "fusion",
    "name": "Fusion plant",
    "group": "Power",
-   "about": "Makes 24,000 MW from helium-3, ten nuclear plants' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Takes 100 helium-3 to light it: mine it first with a helium-3 extractor on a nuclear plant's power. Helium-3 comes from the Moon and Aries: shuttles bring it home.",
+   "about": "Makes 24,000 MW from helium-3, ten nuclear plants' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Takes 100 helium-3 to light it: mine it first with a helium-3 extractor on a nuclear plant's power. Helium-3 comes from the Moon and other worlds: shuttles bring it home.",
    "facts": [
     [
      "Unlocks at",
@@ -1008,7 +1114,14 @@ window.CATALOG = {
      "name": "ariesFusion",
      "file": "prototype/sprites/ariesFusion.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan: build menu",
+     "name": "vulcanFusion",
+     "file": "prototype/sprites/vulcanFusion.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1104,14 +1217,28 @@ window.CATALOG = {
      "name": "ariesStation",
      "file": "prototype/sprites/ariesStation.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
     },
     {
      "label": "Aries: on the map",
      "name": "ariesStationHouse",
      "file": "prototype/sprites/ariesStationHouse.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan: build menu",
+     "name": "vulcanStation",
+     "file": "prototype/sprites/vulcanStation.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan: on the map",
+     "name": "vulcanStationHouse",
+     "file": "prototype/sprites/vulcanStationHouse.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1260,7 +1387,7 @@ window.CATALOG = {
    "id": "pad",
    "name": "Launch pad",
    "group": "Transport",
-   "about": "Has its own depot (100 stone, 150 iron; on the Moon or Aries 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Click a pad for its card: Fly the rocket, or pause the pad.",
+   "about": "Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Click a pad for its card: Fly the rocket, or pause the pad.",
    "facts": [
     [
      "Unlocks at",
@@ -1404,7 +1531,14 @@ window.CATALOG = {
      "name": "ariesMortar",
      "file": "prototype/sprites/ariesMortar.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan: build menu",
+     "name": "vulcanMortar",
+     "file": "prototype/sprites/vulcanMortar.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1483,7 +1617,14 @@ window.CATALOG = {
      "name": "ariesTurret",
      "file": "prototype/sprites/ariesTurret.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan: build menu",
+     "name": "vulcanTurret",
+     "file": "prototype/sprites/vulcanTurret.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1591,7 +1732,14 @@ window.CATALOG = {
      "name": "ariesAirdef",
      "file": "prototype/sprites/ariesAirdef.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan: build menu",
+     "name": "vulcanAirdef",
+     "file": "prototype/sprites/vulcanAirdef.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1680,7 +1828,14 @@ window.CATALOG = {
      "name": "ariesSilo",
      "file": "prototype/sprites/ariesSilo.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan: build menu",
+     "name": "vulcanSilo",
+     "file": "prototype/sprites/vulcanSilo.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -1765,6 +1920,11 @@ window.CATALOG = {
      "label": "Aries: build menu",
      "name": "ariesNuke",
      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-15 -15 30 30\" width=\"64\" height=\"64\"><rect x=\"-11\" y=\"-10\" width=\"26\" height=\"25\" fill=\"#000\" opacity=\"0.25\"/>\n    <rect x=\"-13\" y=\"-13\" width=\"26\" height=\"26\" rx=\"2\" fill=\"#a5684a\" stroke=\"#4a2a1e\" stroke-width=\"1\"/>\n    <rect x=\"-11.5\" y=\"-11.5\" width=\"23\" height=\"23\" rx=\"1.5\" fill=\"none\" stroke=\"#f2c14e\" stroke-width=\"2\" stroke-dasharray=\"3 2.5\"/>\n    <circle r=\"8.6\" fill=\"#1d2126\" stroke=\"#0e1013\" stroke-width=\"1.2\"/>\n    <circle r=\"6.6\" fill=\"#f2c14e\"/><circle r=\"1.4\" fill=\"#1d2126\"/>\n    <path d=\"M0 -1.8 L-2.9 -6.2 A6.6 6.6 0 0 1 2.9 -6.2 Z M1.6 0.9 L6.6 0.6 A6.6 6.6 0 0 1 3.7 5.6 Z M-1.6 0.9 L-3.7 5.6 A6.6 6.6 0 0 1 -6.6 0.6 Z\" fill=\"#1d2126\"/></svg>"
+    },
+    {
+     "label": "Vulcan: build menu",
+     "name": "vulcanNuke",
+     "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-15 -15 30 30\" width=\"64\" height=\"64\"><rect x=\"-11\" y=\"-10\" width=\"26\" height=\"25\" fill=\"#000\" opacity=\"0.25\"/>\n    <rect x=\"-13\" y=\"-13\" width=\"26\" height=\"26\" rx=\"2\" fill=\"#72627f\" stroke=\"#2e2636\" stroke-width=\"1\"/>\n    <rect x=\"-11.5\" y=\"-11.5\" width=\"23\" height=\"23\" rx=\"1.5\" fill=\"none\" stroke=\"#f2c14e\" stroke-width=\"2\" stroke-dasharray=\"3 2.5\"/>\n    <circle r=\"8.6\" fill=\"#1d2126\" stroke=\"#0e1013\" stroke-width=\"1.2\"/>\n    <circle r=\"6.6\" fill=\"#f2c14e\"/><circle r=\"1.4\" fill=\"#1d2126\"/>\n    <path d=\"M0 -1.8 L-2.9 -6.2 A6.6 6.6 0 0 1 2.9 -6.2 Z M1.6 0.9 L6.6 0.6 A6.6 6.6 0 0 1 3.7 5.6 Z M-1.6 0.9 L-3.7 5.6 A6.6 6.6 0 0 1 -6.6 0.6 Z\" fill=\"#1d2126\"/></svg>"
     }
    ],
    "angles": [],
@@ -1817,6 +1977,10 @@ window.CATALOG = {
     ],
     [
      "On Aries",
+     "can't be built: only on the Moon"
+    ],
+    [
+     "On Vulcan",
      "can't be built: only on the Moon"
     ],
     [
@@ -1959,7 +2123,7 @@ window.CATALOG = {
     }
    ],
    "table": null,
-   "note": "On the Moon and Aries it is the crawler. Not in the build menu: it is launched from a station's card."
+   "note": "On other worlds it is the crawler. Not in the build menu: it is launched from a station's card."
   },
   {
    "id": "boat",
@@ -2181,7 +2345,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "rocket",
-     "value": "{ iron: 100, ironReserve: 20, tank: 400, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } }, cruise: { near: 30, up: 4, down: 5, above: 40, out: 1.25, glide: 45, brake: 10 } }"
+     "value": "{ iron: 100, ironReserve: 20, tank: 400, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } }, cruise: { near: 30, up: 4, down: 5, above: 40, out: 1.25, glide: 45, brake: 10, leave: 50 } }"
     },
     {
      "key": "vehicles.rocket",
@@ -2392,42 +2556,84 @@ window.CATALOG = {
      "name": "ariesHouse",
      "file": "prototype/sprites/ariesHouse.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
     },
     {
      "label": "Aries home 2",
      "name": "ariesHouseB",
      "file": "prototype/sprites/ariesHouseB.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
     },
     {
      "label": "Aries home 3",
      "name": "ariesHouseC",
      "file": "prototype/sprites/ariesHouseC.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
     },
     {
      "label": "Aries townhouse 1",
      "name": "ariesHouse2",
      "file": "prototype/sprites/ariesHouse2.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
     },
     {
      "label": "Aries townhouse 2",
      "name": "ariesHouse2B",
      "file": "prototype/sprites/ariesHouse2B.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
     },
     {
      "label": "Ruined Aries home",
      "name": "ariesRuinHouse",
      "file": "prototype/sprites/ariesRuinHouse.png",
      "size": 32,
-     "madeBy": "tools/aries_sprites.py"
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan home 1",
+     "name": "vulcanHouse",
+     "file": "prototype/sprites/vulcanHouse.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan home 2",
+     "name": "vulcanHouseB",
+     "file": "prototype/sprites/vulcanHouseB.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan home 3",
+     "name": "vulcanHouseC",
+     "file": "prototype/sprites/vulcanHouseC.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan townhouse 1",
+     "name": "vulcanHouse2",
+     "file": "prototype/sprites/vulcanHouse2.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Vulcan townhouse 2",
+     "name": "vulcanHouse2B",
+     "file": "prototype/sprites/vulcanHouse2B.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
+    },
+    {
+     "label": "Ruined Vulcan home",
+     "name": "vulcanRuinHouse",
+     "file": "prototype/sprites/vulcanRuinHouse.png",
+     "size": 32,
+     "madeBy": "tools/world_sprites.py"
     }
    ],
    "angles": [],
@@ -2441,7 +2647,7 @@ window.CATALOG = {
    "code": [],
    "settings": [],
    "table": null,
-   "note": "To add another look: the PNG, a SHAPES entry, its name in sprites.json, and its name in HOUSE_SETS. The Aries ones are recoloured from the Moon ones by tools/aries_sprites.py."
+   "note": "To add another look: the PNG, a SHAPES entry, its name in sprites.json, and its name in HOUSE_SETS. The Aries and Vulcan ones are recoloured from the Moon ones by tools/world_sprites.py."
   },
   {
    "id": "trees",
@@ -3026,7 +3232,7 @@ window.CATALOG = {
   },
   {
    "key": "rocket",
-   "value": "{ iron: 100, ironReserve: 20, tank: 400, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } }, cruise: { near: 30, up: 4, down: 5, above: 40, out: 1.25, glide: 45, brake: 10 } }",
+   "value": "{ iron: 100, ironReserve: 20, tank: 400, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } }, cruise: { near: 30, up: 4, down: 5, above: 40, out: 1.25, glide: 45, brake: 10, leave: 50 } }",
    "about": "Rockets: a launch pad with no rocket builds one at once for `iron`, as soon as the country has that much on top of `ironReserve` (kept back so your mortars keep firing). Then the ice drills on the pad's pipe network pump fuel into its `tank`: drill.fuel a second each on full power, shared by the network's pads filling at once. Fuel is never a country stock: it's only ever in a rocket. With no rocket to fill on its network, a drill waits."
   },
   {
@@ -3143,11 +3349,6 @@ window.CATALOG = {
    "key": "sun",
    "value": "{ radius: 12, distance: 18, year: 720 }",
    "about": "(the Moon's settings are its sheet, in world-sheets.js) the sun: the disk circles it once a \"year\". The game stays centred on the disk, so normally the sun appears to circle you; lock onto the sun to see your world going around it instead."
-  },
-  {
-   "key": "vulcan",
-   "value": "{ size: 0.7, orbit: 0.45, year: 217, spin: 90, lavaShare: 0.2 }",
-   "about": "Vulcan: a lava world orbiting the sun, inside your world's orbit"
   },
   {
    "key": "planets",

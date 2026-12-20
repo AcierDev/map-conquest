@@ -312,7 +312,6 @@ function render() {
   drawSpace(z);
   canvas.style.cursor = '';
   drawSun(z);
-  drawVulcan(z);
   drawOuterBodies(z);
   for (const w of AWAY) drawAway(w, z);
   drawLockHover(z);

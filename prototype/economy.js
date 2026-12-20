@@ -695,6 +695,7 @@ const askOf = (C, r) => (C.ask ? Math.max(C.ask[r] || 0, (C.ask[r] > 0 && C.askC
 const usedOf = (C, r) => (C.used ? C.used[r] || 0 : 0);
 function padIronNeed(C) {
   let n = 0;
+  if (!makesFuel(countryWorld(C))) return 0;
   for (const b of C.pw.padList || []) if (!b.paused) n += Math.max(0, CFG.rocket.iron - (b.rocket ? b.rocket.iron : 0));
   return n;
 }
@@ -976,7 +977,7 @@ function isCoastal(i) {
 }
 const hasCamps = i => !forWorld(CFG.buildings.camp.cantBuild, worldAt(i));   // (where there are none, a rig goes straight on the rock)
 function canBuild(i, type) {
-  if (!isLand(i)) return biome[i] === OCEAN ? "Can't build on water" : biome[i] === WALL ? "Can't build on the ice wall" : "That's outer space";
+  if (!isLand(i)) return biome[i] === OCEAN ? "Can't build on water" : biome[i] === WALL ? "Can't build on the ice wall" : biome[i] === LAVA ? "Can't build on lava" : "That's outer space";
   if (!isMine(i)) return 'Must be inside your territory';
   const want = CFG.buildings[type].vehicle;
   if (want) return building[i] === BLD_CODE[want] ? null

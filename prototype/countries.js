@@ -1421,6 +1421,7 @@ function startPush(tx, ty, pct = pctNow()) {
   if (!Number.isInteger(tx) || !Number.isInteger(ty) || !inb(tx, ty)) return;
   const target = idx(tx, ty), b = biome[target];
   if (b === OCEAN) return toast(`Can't expand into water. Build a port and launch a boat from it.`);
+  if (b === LAVA) return toast('That is lava: nobody can hold it. Your land grows round it.');
   if (b === WALL || b === VOID) return toast('Nothing to claim there: that is the edge of the world.');
   if (truceAt(target, PID)) return toast(`You have a truce with ${sideName(rivalAt(target, PID))}: break it first to attack`);
   const { country: src, tile } = nearestCountryTo(tx, ty);

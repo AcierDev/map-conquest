@@ -19,9 +19,10 @@ module.exports = {
       looks: [...numbered(['house', 'houseB', 'houseC', 'houseD'], 'Cottage'), ...numbered(['house2', 'house2B', 'house2C'], 'Townhouse'), ...numbered(['house3', 'house3B', 'house3C'], 'City block'),
         ...numbered(['moonHouse', 'moonHouseB', 'moonHouseC'], 'Moon home'), ...numbered(['moonHouse2', 'moonHouse2B'], 'Moon townhouse'), ...numbered(['moonHouse3', 'moonHouse3B'], 'Moon city block'),
         ['Ruined cottage', 'ruinHouse'], ['Ruined townhouse', 'ruinHouse2'], ['Ruined city block', 'ruinHouse3'], ['Ruined Moon home', 'moonRuinHouse'],
-        ...numbered(['ariesHouse', 'ariesHouseB', 'ariesHouseC'], 'Aries home'), ...numbered(['ariesHouse2', 'ariesHouse2B'], 'Aries townhouse'), ['Ruined Aries home', 'ariesRuinHouse']],
+        ...numbered(['ariesHouse', 'ariesHouseB', 'ariesHouseC'], 'Aries home'), ...numbered(['ariesHouse2', 'ariesHouse2B'], 'Aries townhouse'), ['Ruined Aries home', 'ariesRuinHouse'],
+        ...numbered(['vulcanHouse', 'vulcanHouseB', 'vulcanHouseC'], 'Vulcan home'), ...numbered(['vulcanHouse2', 'vulcanHouse2B'], 'Vulcan townhouse'), ['Ruined Vulcan home', 'vulcanRuinHouse']],
       draw: ['lookOf', 'ruinHouseLook', 'drawSettlementDetail'],
-      note: 'To add another look: the PNG, a SHAPES entry, its name in sprites.json, and its name in HOUSE_SETS. The Aries ones are recoloured from the Moon ones by tools/aries_sprites.py.',
+      note: 'To add another look: the PNG, a SHAPES entry, its name in sprites.json, and its name in HOUSE_SETS. The Aries and Vulcan ones are recoloured from the Moon ones by tools/world_sprites.py.',
     },
     train: {
       name: 'Train', group: 'Vehicles', about: 'Runs along a rail supply line by itself, carrying people and goods.', looks: [['Engine', 'engine'], ['Wagon', 'wagon']], angles: ['engine', 'wagon', 'wagonFull'],

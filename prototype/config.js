@@ -139,7 +139,8 @@ const CFG = {
     // world-sheets.js). Seconds: `near` between worlds of one planet, `up` from the ground to orbit, `down` from orbit to
     // the ground. It waits `above` tiles over the air at home, `out` x the radius of any other world, and goes down `glide` tiles from its spot.
     // brake: with less fuel than this it can't slow down enough to land at home (a warning).
-    cruise: { near: 30, up: 4, down: 5, above: 40, out: 1.25, glide: 45, brake: 10 } },
+    // leave: about the fuel it takes to climb from the ground of another planet back up to orbit.
+    cruise: { near: 30, up: 4, down: 5, above: 40, out: 1.25, glide: 45, brake: 10, leave: 50 } },
   // The fusion warship, built at a star dock (see stepDocks). `build`: seconds it takes on full power; `cost`: what it
   // takes in all, paid a slice at a time as it goes up (it waits while the dock's country is short of any of it).
   // `tank`: helium-3 it holds, filled from the country's stock at `refuel` a second, only while it sits on its dock
@@ -272,14 +273,6 @@ const CFG = {
     radius: 12,                            // x disk radius (the real Sun is ~109x Earth; scaled down to fit)
     distance: 18,                          // x the Earth-Moon distance (real: ~390x)
     year: 720,                             // seconds per orbit
-  },
-  // Vulcan: a lava world orbiting the sun, inside your world's orbit
-  vulcan: {
-    size: 0.7,                             // x your world's radius
-    orbit: 0.45,                           // x your world's distance from the sun
-    year: 217,                             // seconds per orbit (closer to the sun = faster)
-    spin: 90,                              // seconds per turn on its own axis
-    lavaShare: 0.2,                        // share of the surface that is open lava sea
   },
   // the outer planets (size = x your world's radius, orbit = x your world's distance from the sun,
   // spin = seconds per turn). Years follow Kepler's law: farther out = slower.

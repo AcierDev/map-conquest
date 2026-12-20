@@ -187,7 +187,6 @@ function spaceHit(m, ax, ay, len, dt = 0) {
   const to = m.goal && worldXY(m.goal[0], m.goal[1]);
   for (const w of AWAY) if (w !== to) { const M = placeAt(w, game.time); near(M.x, M.y, w.r, (x, y) => farWorld(w) ? shotHitsBody(m, x, y, w.the) : shotHitsWorld(m, x, y, w, M)); }
   for (const b of Object.values(BODY)) { const [bx, by] = genericPos(b); near(bx, by, b.r, (x, y) => shotHitsBody(m, x, y, b.name)); }
-  { const [vx, vy] = vulcanPos(); near(vx, vy, VULCAN.r, (x, y) => shotHitsBody(m, x, y, 'Vulcan')); }
   { const [sx, sy] = sunPos(); near(sx, sy, SUN.r, (x, y) => shotHitsBody(m, x, y, 'the Sun', true)); }
   return best;
 }

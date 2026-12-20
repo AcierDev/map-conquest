@@ -8,4 +8,8 @@
  "ruin1", "ruin2", "ruin3", "ruin4", "moonRuin1", "moonRuin2", "moonRuin3", "moonRuin4", "moonRuin5", "moonSettle5", "ruinHouse", "ruinHouse2", "ruinHouse3", "moonRuinHouse",
  "ariesAirdef", "ariesDrill", "ariesFusion", "ariesHouse", "ariesHouse2", "ariesHouse2B", "ariesHouseB", "ariesHouseC", "ariesMortar",
  "ariesNuclear", "ariesRig", "ariesRuin1", "ariesRuin2", "ariesRuin3", "ariesRuin4", "ariesRuin5", "ariesRuinHouse", "ariesSettle1",
- "ariesSettle2", "ariesSettle3", "ariesSettle5", "ariesSettlement", "ariesSilo", "ariesSolar", "ariesStation", "ariesStationHouse", "ariesTurret"]
+ "ariesSettle2", "ariesSettle3", "ariesSettle5", "ariesSettlement", "ariesSilo", "ariesSolar", "ariesStation", "ariesStationHouse", "ariesTurret",
+ "vulcanAirdef", "vulcanFusion", "vulcanHouse", "vulcanHouse2", "vulcanHouse2B", "vulcanHouseB", "vulcanHouseC", "vulcanMortar",
+ "vulcanNuclear", "vulcanRig", "vulcanRuin1", "vulcanRuin2", "vulcanRuin3", "vulcanRuin4", "vulcanRuin5", "vulcanRuinHouse", "vulcanSettle1",
+ "vulcanSettle2", "vulcanSettle3", "vulcanSettle5", "vulcanSettlement", "vulcanSilo", "vulcanSolar", "vulcanStation", "vulcanStationHouse",
+ "vulcanTurret"]

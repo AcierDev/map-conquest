@@ -228,18 +228,21 @@ function generateWorld() {
 // ---------- the other worlds ----------
 // Each maker lays one kind of ground, for any world whose sheet names it (`make`). It fills in, for every spot of the
 // world's square: w.biome (which of the sheet's ground names, or 255: nothing there), w.hgt (its height) and w.rgb (its
-// colour, lit).
-const GROUND_MAKERS = { moon: makeMoonGround, aries: makeAriesGround };
-// All the ground out there plays like mountains (slow to spread over). Every world draws its own random numbers, so one
+// colour, lit). Ground that shines by itself also gets w.light (red, green, blue and
+// how much), drawn over its night side.
+const GROUND_MAKERS = { moon: makeMoonGround, aries: makeAriesGround, vulcan: makeVulcanGround };
+// All the ground out there plays like mountains (slow to spread over), but for lava, which is no ground at all. Every world draws its own random numbers, so one
 // never changes another.
 function generateAway(w) {
   const S = w.size;
   w.biome = new Uint8Array(S * S).fill(255); w.hgt = new Float32Array(S * S); w.rgb = new Uint8ClampedArray(S * S * 4);
   GROUND_MAKERS[w.sheet.ground.make](w);
+  const lava = w.sheet.ground.names.indexOf(w.sheet.ground.lava);
   w.tiles = [];
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     if (w.biome[y * S + x] === 255) continue;
     const i = idx(w.x0 + x, w.y0 + y);
+    if (w.biome[y * S + x] === lava) { biome[i] = LAVA; continue; }
     biome[i] = MOUNTAIN; w.tiles.push(i);
   }
   w.land = w.tiles.length;
@@ -427,6 +430,100 @@ function makeAriesGround(w) {
     const k = cap ? 1 : shade, j = (hash2(x, y, s + 3) - 0.5) * 5;
     w.biome[i] = kind; d[o] = col[0] * k + j; d[o + 1] = col[1] * k + j; d[o + 2] = col[2] * k + j; d[o + 3] = 255;
   }
+}
+// The lava world's: black glass plains and ash wastes cut up by lakes of lava, with volcanoes, sulfur flats round them and ridges
+// of metal. All of its solid ground hangs together (4 ways, as land spreads), so a colony can get anywhere on it.
+function makeVulcanGround(w) {
+  const G = w.sheet.ground, S = w.size, c0 = S / 2, R = w.r, N2 = S * S, u = R / 174, rnd = mulberry32(SEED + G.seed), s = SEED + 1300;   // (u: its shapes were drawn for a radius of 174)
+  const kind = w.biome, hgt = w.hgt, d = w.rgb, light = w.light = new Uint8ClampedArray(N2 * 4), OFF = 255, SEA = 0, OBSIDIAN = 1, ASH = 2, SULFUR = 3, METAL = 4, VOLCANO = 5;
+  const volc = [];
+  for (let k = 0; k < G.volcanoes; k++) {
+    const a = rnd() * Math.PI * 2, dist = Math.sqrt(rnd()) * R * 0.85;
+    volc.push({ x: c0 + Math.cos(a) * dist, y: c0 + Math.sin(a) * dist, r: R * (0.06 + rnd() * 0.09) });
+  }
+  // 1) height, with the volcanoes, and which one is nearest (in its own sizes)
+  const near = new Float32Array(N2).fill(99), nearK = new Uint8Array(N2), vals = [];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const i = y * S + x;
+    if (Math.hypot(x + 0.5 - c0, y + 0.5 - c0) > R) continue;
+    const X = x / u, Y = y / u, wx = X + (fbm(X / 30, Y / 30, s + 1, 3) - 0.5) * 24, wy = Y + (fbm(X / 30, Y / 30, s + 2, 3) - 0.5) * 24;
+    let cone = 0;
+    for (let k = 0; k < volc.length; k++) {
+      const v = volc[k], dd = Math.hypot(x - v.x, y - v.y) / v.r;
+      if (dd < near[i]) { near[i] = dd; nearK[i] = k; }
+      if (dd < 2.2) cone = Math.max(cone, Math.pow(1 - dd / 2.2, 1.6));
+    }
+    hgt[i] = fbm(wx / 45, wy / 45, s, 5) + cone * 0.45;
+    kind[i] = OBSIDIAN; vals.push(hgt[i]);
+  }
+  vals.sort((a, b) => a - b);
+  const level = vals[Math.floor(vals.length * G.share)];
+  // 2) the lava: the low ground, and a lake in each volcano's mouth. Specks of it are filled in, and islands in it drowned
+  for (let i = 0; i < N2; i++) if (kind[i] !== OFF && (hgt[i] < level || near[i] < 0.2)) kind[i] = SEA;
+  dropSpecks(kind, S, SEA, OBSIDIAN, 12);
+  dropSpecks(kind, S, OBSIDIAN, SEA, dropSpecks(kind, S, OBSIDIAN, SEA, 0));   // (all but the biggest)
+  // 3) what the rest is
+  for (let i = 0; i < N2; i++) {
+    if (kind[i] !== OBSIDIAN) continue;
+    const X = i % S / u, Y = ((i / S) | 0) / u, nd = near[i], sulf = fbm(X / 22, Y / 22, s + 6, 3);
+    if (nd < 1.1) kind[i] = VOLCANO;
+    else if (sulf > 0.7 || nd < 2.4 && sulf > 0.57) kind[i] = SULFUR;
+    else if (hgt[i] > level + 0.06 && 1 - Math.abs(2 * fbm(X / 12, Y / 12, s + 5, 4) - 1) > 0.86) kind[i] = METAL;
+    else if (fbm(X / 40, Y / 40, s + 7, 3) > 0.5) kind[i] = ASH;
+  }
+  // 4) its colour, lit from the upper left, and the light of what is molten
+  const at = (x, y, h) => (x >= 0 && y >= 0 && x < S && y < S && kind[y * S + x] !== OFF ? hgt[y * S + x] : h);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const i = y * S + x, o = i * 4, b = kind[i];
+    if (b === OFF) continue;
+    const X = x / u, Y = y / u, h = hgt[i], nd = near[i], fine = fbm(x / 3, y / 3, s + 3, 2);
+    const shade = clamp(1 + (at(x - 1, y - 1, h) - at(x + 1, y + 1, h)) * 5 * u, 0.55, 1.45), lit = c => [c[0] * shade, c[1] * shade, c[2] * shade];
+    let col, glow = 0;
+    if (b === SEA) {
+      const plate = fbm(X / 10, Y / 10, s + 8, 3), molten = nd < 0.3 ? 1 : clamp((level - h) * 12, 0, 1);   // the deeper, the more open melt
+      if (Math.abs(fbm(X / 7, Y / 7, s + 9, 3) - 0.5) < 0.03) { col = [255, 196, 84]; glow = 1; }           // a crack between two plates
+      else if (plate > 0.56 - molten * 0.1) { col = mix([112, 34, 18], [140, 46, 22], fine * 0.6); glow = 0.2; }   // a plate of cooler crust
+      else { col = mix([248, 118, 30], [196, 50, 16], plate); glow = 0.72; }
+    } else if (b === VOLCANO) {
+      col = nd < 0.3 ? lit([92, 70, 60]) : lit(mix([48, 38, 36], [72, 56, 50], fine * 0.7));
+      const v = volc[nearK[i]], ang = Math.atan2(y - v.y, x - v.x) + (fbm(X / 9, Y / 9, s + 21, 2) - 0.5) * 1.4 * nd;   // dark red streaks running down from its mouth
+      const t = clamp((vnoise(Math.cos(ang) * 9 + nearK[i] * 17, Math.sin(ang) * 9, s + 20) - 0.72 - nd * 0.14) * 9, 0, 1);
+      if (t > 0) { col = mix(col, [150, 52, 26], t); glow = t * (1 - nd * 0.7) * 0.4; }
+    } else if (b === SULFUR) {
+      const sv = fbm(X / 9, Y / 9, s + 15, 3);
+      col = sv > 0.5 ? mix([230, 206, 70], [242, 232, 150], (sv - 0.5) * 2) : mix([206, 150, 46], [230, 206, 70], sv * 2);
+      if (nd < 2.4) col = mix(col, [172, 192, 72], clamp((2.4 - nd) * 0.2, 0, 0.4));                        // greener near a volcano
+      col = lit(hash2(x, y, s + 11) > 0.985 ? [252, 248, 214] : col);
+    } else if (b === METAL) col = lit(hash2(x, y, s + 12) > 0.93 ? [214, 216, 226] : mix([132, 68, 44], [80, 58, 52], fine * 0.7));
+    else if (b === ASH) col = lit(mix([124, 116, 110], [98, 92, 88], fine * 0.7));
+    else if (Math.abs(fbm(X / 18, Y / 18, s + 13, 3) - 0.5) < 0.008) { col = [120, 48, 28]; glow = 0.35; }  // a crack in the glass, with a glow deep down
+    else {
+      col = lit(mix([34, 30, 36], [50, 44, 52], fine * 0.7));
+      if (shade > 1.25 && hash2(x, y, s + 14) > 0.8) col = mix(col, [150, 150, 172], 0.5);
+    }
+    d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+    if (glow > 0.05) { light[o] = 255; light[o + 1] = 110 + 70 * glow; light[o + 2] = 30; light[o + 3] = glow * 200; }
+  }
+}
+// In a square of S x S, every patch of kind `a` (joined 4 ways) smaller than `least` tiles turns into kind `b`. Returns the size of the biggest patch
+function dropSpecks(kind, S, a, b, least) {
+  const seen = new Uint8Array(S * S), q = [];
+  let most = 0;
+  for (let k = 0; k < S * S; k++) {
+    if (kind[k] !== a || seen[k]) continue;
+    q.length = 0; q.push(k); seen[k] = 1;
+    for (let h = 0; h < q.length; h++) {
+      const x = q[h] % S, y = (q[h] / S) | 0;
+      for (const [dx, dy] of DIRS4) {
+        const n = (y + dy) * S + x + dx;
+        if (x + dx < 0 || y + dy < 0 || x + dx >= S || y + dy >= S || kind[n] !== a || seen[n]) continue;
+        seen[n] = 1; q.push(n);
+      }
+    }
+    most = Math.max(most, q.length);
+    if (q.length < least) for (const i of q) kind[i] = b;
+  }
+  return most;
 }
 const seabedCol = (x, y) => (hash2(x, y, SEED + 31) < 0.08 ? [196, 200, 188]       // salt
   : mix([92, 70, 52], [128, 104, 78], hash2(x, y, SEED + 32)));

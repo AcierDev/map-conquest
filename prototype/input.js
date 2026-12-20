@@ -1196,7 +1196,6 @@ function followBody(id, { zoom, quiet, keepView } = {}) {
   applyFollow();
   if (!quiet) toast(TOUCH ? `Locked onto ${e.name}. Tap Cancel to let go.` : (key ? `Locked onto ${e.name}. Press ${key.toUpperCase()} to let go.` : `Locked onto ${e.name}. Double-click empty space to let go.`));
 }
-const followVulcan = () => followBody('vulcan');
 const followSun = () => followBody('sun');
 
 // lock onto your world: back to the normal frame (the game is centred on your world), showing the whole disk

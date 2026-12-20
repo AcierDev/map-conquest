@@ -10,9 +10,9 @@
 // ======================================================================
 // world state
 // ======================================================================
-const OCEAN = 0, GRASS = 1, DESERT = 2, MOUNTAIN = 3, ICE = 4, WALL = 5, VOID = 6;   // ICE: the polar ice caps (land); WALL: the rim
-const BIOME_NAME = ['Ocean', 'Grassland', 'Desert', 'Mountains', 'Ice', 'Ice wall', 'Space'];
-const BIOME_KEY = [null, 'grass', 'desert', 'mountain', 'ice', null, null];
+const OCEAN = 0, GRASS = 1, DESERT = 2, MOUNTAIN = 3, ICE = 4, WALL = 5, VOID = 6, LAVA = 7;   // ICE: the polar ice caps (land); WALL: the rim; LAVA: on another world (land to no one)
+const BIOME_NAME = ['Ocean', 'Grassland', 'Desert', 'Mountains', 'Ice', 'Ice wall', 'Space', 'Lava'];
+const BIOME_KEY = [null, 'grass', 'desert', 'mountain', 'ice', null, null, null];
 
 const params = new URLSearchParams(location.search);
 // autosave lives in this browser (localStorage). Opening the game without ?seed= resumes it.
@@ -84,6 +84,9 @@ function pullOf(w) { return w.sheet.sky.around ? w.flight.g * w.r * w.r : CFG.ro
 // neighbours: they pull on a rocket in space, and it can fly onto them.
 const planetOf = w => w.round || w, nearby = (a, b) => planetOf(a) === planetOf(b), farWorld = w => !nearby(w, HOME);
 const NEAR = AWAY.filter(w => !farWorld(w));
+// Can rocket fuel be made on world w? Only from ice. Where there is none, a rocket pad has nothing to fill a rocket with: it only
+// takes in shuttles, fuelled at their other end.
+const makesFuel = w => w === HOME || !!w.sheet.ores.ice;
 
 // Which world is tile i on? (No tile, i = -1: home.) The squares leave gaps between them, where there is nothing: `GAP`,
 // which is like home but is no world's. (The few empty rows just under your world count as its own.)
@@ -336,6 +339,11 @@ function drawAway(w, z) {
   const nk = clamp(1.15 - z * 0.25, 0.35, 1);       // up close the night side is lighter, so the ground stays readable
   lg.addColorStop(0, 'rgba(0,0,12,0)'); lg.addColorStop(0.45, `rgba(0,0,12,${0.12 * nk})`); lg.addColorStop(0.75, `rgba(0,0,12,${0.5 * nk})`); lg.addColorStop(1, `rgba(0,0,12,${0.82 * nk})`);
   ctx.fillStyle = lg; ctx.fillRect(sx - rr, sy - rr, rr * 2, rr * 2);
+  if (w.light) {                                   // molten ground shines by itself, so it lies over the night
+    ctx.translate(sx, sy); ctx.rotate(Math.atan2(F.s, F.c) + cam.rot);
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6;
+    image(lightPic(w));
+  }
   ctx.restore();
   ctx.imageSmoothingEnabled = true;
   if (z < 2.5) pill(sx, sy + Math.max(rr, 4) + 18, Cap(w.the), { fg: w.look.text, size: 12 });
@@ -351,6 +359,15 @@ function heldPic(w, borders) {
   g.clearRect(a, b, c - a + 1, d - b + 1);
   for (const q of borders ? [ground, fill.c, border.c] : [ground, fill.c]) g.drawImage(q, a, b, c - a + 1, d - b + 1, a, b, c - a + 1, d - b + 1);
   return P;
+}
+// the light of its own that some ground has (w.light, from its maker), as a picture
+function lightPic(w) {
+  if (!w.lit) {
+    w.lit = Object.assign(document.createElement('canvas'), { width: w.size, height: w.size });
+    const g = w.lit.getContext('2d'), img = g.createImageData(w.size, w.size);
+    img.data.set(w.light); g.putImageData(img, 0, 0);
+  }
+  return w.lit;
 }
 // Cut what's drawn next to a world's round edge (the same circle its ground is cut to), so its square tiles'
 // borders and glows don't stick out into space. Undo with ctx.restore().

@@ -2,7 +2,7 @@
 // One of everything, through the game's own commands, in a shared world: the host (a computer) and a friend (a phone)
 // build every building, upgrade, demolish, fire every weapon, drive, sail, fly, settle the Moon, build a warship, trade
 // truces and wars. Most refusals in the game are only a message on the screen, so each order is judged by what it did.
-// After every chapter both screens must hold the same world. Aries has a run of its own at the end of this file.
+// After every chapter both screens must hold the same world. Each far world has a run of its own at the end of this file.
 const { Room, peek, fields, checkSane, PHONE, saveAndLoad } = require('./parts.js');
 const { screens, farScreens } = require('./screens.js');
 
@@ -313,78 +313,114 @@ async function tour() {
   const never = H.run('Object.keys(CFG.buildings).join()').split(',').filter(t => !made.has(t) && t !== 'ruin');
   return { points: R.points, save, notes: never.length ? [`the tour never builds: ${never.join(', ')} (add to tools/check/tour.js)`] : [] };
 }
-// Aries, a world too far to fly to by hand: both players send a rocket there at the same time, settle and build everything
-// that goes there. A part of its own, beside the tour, so that the check takes no longer. The next far world: see CLAUDE.md
-async function aries() {
+// A world too far to fly to by hand: both players send a rocket there at the same time, settle and build everything that goes
+// there. Each such world is a part of its own, beside the tour, so that the check takes no longer. `landed`: where they must have
+// landed on first; `not`: what can't be built there; `city`: what its city becomes in the end.
+const aries = () => farTrip('aries', { landed: ['moon'], not: ['dock', 'burner', 'cabin', 'camp', 'port'], city: 'Ariopolis' });
+const vulcan = () => farTrip('vulcan', { landed: ['moon', 'aries'], not: ['dock', 'burner', 'cabin', 'camp', 'port', 'drill'], city: 'Vulcanopolis' });
+async function farTrip(key, { landed, not, city }) {
   const { R, H, G, order, put, until, same, stock, each, fly } = await begin();
   const H1 = { pad: await put(H, 'pad') }, G1 = { pad: await put(G, 'pad') };
-  const out = {}, from = { host: H1.pad, guest: G1.pad }, far = H.run('({ num: WORLD.aries.num, x: WORLD.aries.gx, y: WORLD.aries.gy, r: WORLD.aries.r })');
+  const out = {}, from = { host: H1.pad, guest: G1.pad }, far = H.call(k => { const w = WORLD[k]; return { name: w.name, num: w.num, x: w.gx, y: w.gy, r: w.r, fuel: makesFuel(w), before: WORLD[w.sheet.needs.landedOn].the }; }, key), there = far.name;
   for (const w of [H, G]) {
     const n = out[w.name] = await fly(w, from[w.name]);
     await order(w, 'cruise from the air (refused)', { t: 'cruise', id: n, to: far.num }, n => !game.flights.find(f => f.n === n).trip, [n]);
     each((n, k) => { Object.assign(game.flights.find(f => f.n === n), { over: 0, x: DISK.cx - DISK.R - 300 - 60 * k, y: DISK.cy, vx: -20, vy: 0, engine: false, left: true, h: 0, vh: 0, fuel: 0 }); }, n, w === H ? 0 : 1);
   }
-  await order(H, 'cruise to Aries before the Moon (refused)', { t: 'cruise', id: out.host, to: far.num }, n => !game.flights.find(f => f.n === n).trip, [out.host]);
-  each(() => { for (const pid of [0, 1]) (game.landed[pid] = game.landed[pid] || {}).moon = 1; });
-  for (const w of [H, G]) await order(w, 'cruise to Aries', { t: 'cruise', id: out[w.name], to: far.num }, (n, to) => { const f = game.flights.find(f => f.n === n); return f.trip && f.trip.to === to; }, [out[w.name], far.num]);
+  await order(H, `cruise to ${there} before ${far.before} (refused)`, { t: 'cruise', id: out.host, to: far.num }, n => !game.flights.find(f => f.n === n).trip, [out.host]);
+  each(ks => { for (const pid of [0, 1]) for (const k of ks) (game.landed[pid] = game.landed[pid] || {})[k] = 1; }, landed);
+  for (const w of [H, G]) await order(w, 'cruise to ' + there, { t: 'cruise', id: out[w.name], to: far.num }, (n, to) => { const f = game.flights.find(f => f.n === n); return f.trip && f.trip.to === to; }, [out[w.name], far.num]);
   await R.on(45);
-  same('halfway to Aries');
+  same('halfway to ' + there);
   const { points: midway } = await saveAndLoad(H);                // (saved and loaded out there, and the rest of the way flown)
   R.points.push(...midway);
-  await until('in orbit round Aries', (a, b) => [a, b].every(n => game.flights.find(f => f.n === n).hold), [out.host, out.guest], 60);
+  await until('in orbit round ' + there, (a, b) => [a, b].every(n => game.flights.find(f => f.n === n).hold), [out.host, out.guest], 60);
   // the host goes where the game suggests; the guest to the helium-3 farthest from there
   const first = H.call(n => { const f = game.flights.find(f => f.n === n); return firstSpot(f, holdWorld(f)); }, out.host);
-  const gas = H.call((x, y) => { const w = WORLD.aries; return deposits.slice(w.dep0, w.dep1).filter(d => d.type === 'helium' && d.tiles.length > 4).map(d => [d.cx + 0.5, d.cy + 0.5]).sort((a, b) => Math.hypot(b[0] - x, b[1] - y) - Math.hypot(a[0] - x, a[1] - y))[0]; }, ...first);
+  const gas = H.call((k, x, y) => { const w = WORLD[k]; return deposits.slice(w.dep0, w.dep1).filter(d => d.type === 'helium' && d.tiles.length > 4).map(d => [d.cx + 0.5, d.cy + 0.5]).sort((a, b) => Math.hypot(b[0] - x, b[1] - y) - Math.hypot(a[0] - x, a[1] - y))[0]; }, key, ...first);
   await order(G, 'go down with the other\'s rocket (refused)', { t: 'descend', id: out.host, x: gas[0], y: gas[1] }, n => !!game.flights.find(f => f.n === n).hold, [out.host]);
-  for (const [w, [x, y]] of [[H, first], [G, gas]]) await order(w, 'go down to Aries', { t: 'descend', id: out[w.name], x, y }, n => !!game.flights.find(f => f.n === n).trip, [out[w.name]]);
+  for (const [w, [x, y]] of [[H, first], [G, gas]]) await order(w, 'go down to ' + there, { t: 'descend', id: out[w.name], x, y }, n => !!game.flights.find(f => f.n === n).trip, [out[w.name]]);
   await until('slow enough to settle', (a, b) => [a, b].every(n => canSettleHere(game.flights.find(f => f.n === n))), [out.host, out.guest], 30);
-  for (const w of [H, G]) await order(w, 'settle Aries', { t: 'settlehere', id: out[w.name] }, pid => landedOn('aries', pid) && myCountries(pid).some(c => countryWorld(c) === WORLD.aries), [w.run('ME')], 1);
-  each(() => { for (const c of game.countries) if (c.alive && c.tiles && countryWorld(c) === WORLD.aries) c.people += 20000; });
+  for (const w of [H, G]) await order(w, 'settle ' + there, { t: 'settlehere', id: out[w.name] }, (pid, k) => landedOn(k, pid) && myCountries(pid).some(c => countryWorld(c).key === k), [w.run('ME'), key], 1);
+  each(k => { for (const c of game.countries) if (c.alive && c.tiles && countryWorld(c).key === k) c.people += 20000; }, key);
   stock();
   for (let k = 0; k < 3; k++) {
-    const [x, y] = H.call(() => { const c = myCountries(ME).find(c => countryWorld(c) === WORLD.aries); return [Math.round(c.lx), Math.round(c.ly)]; });
+    const [x, y] = H.call(k => { const c = myCountries(ME).find(c => countryWorld(c).key === k); return [Math.round(c.lx), Math.round(c.ly)]; }, key);
     for (const [dx, dy] of [[35, 0], [-35, 0], [0, 35], [0, -35]]) H.act({ t: 'push', x: x + dx, y: y + dy, pct: 15 });
     G.act({ t: 'push', x: Math.round(gas[0]), y: Math.round(gas[1]), pct: 20 });
     await R.on(5);
   }
-  for (const type of ['dock', 'burner', 'cabin', 'camp', 'port']) if (H.call(spotFor, type, 'aries') >= 0) throw new Error(`The game allows a ${type} on Aries`);
-  for (const type of ['settlement', 'solar', 'nuclear', 'fusion', 'rig', 'drill', 'station', 'turret', 'mortar', 'airdef', 'silo', 'nuke', 'pad']) { stock(); H1['aries ' + type] = await put(H, type, 'aries'); }
-  G1['aries extractor'] = await put(G, 'extractor', 'aries');
+  for (const type of not) if (H.call(spotFor, type, key) >= 0) throw new Error(`The game allows a ${type} on ${there}`);
+  for (const type of ['settlement', 'solar', 'nuclear', 'fusion', 'rig', 'drill', 'station', 'turret', 'mortar', 'airdef', 'silo', 'nuke', 'pad'].filter(t => !not.includes(t))) { stock(); H1['far ' + type] = await put(H, type, key); }
+  await put(G, 'extractor', key);
   // its city, all the way up
-  const town = H1['aries settlement'], top = H.call(i => topLevelAt(i), town);
+  const town = H1['far settlement'], top = H.call(i => topLevelAt(i), town);
   for (let lvl = H.call(i => cityLevel(buildingAt(i)), town) + 1; lvl <= top; lvl++) {
     stock(); await R.on(1);
-    await order(H, `upgrade Aries city to level ${lvl}`, { t: 'upgrade', i: town }, (i, l) => cityLevel(buildingAt(i)) === l, [town, lvl]);
+    await order(H, `upgrade ${there} city to level ${lvl}`, { t: 'upgrade', i: town }, (i, l) => cityLevel(buildingAt(i)) === l, [town, lvl]);
   }
-  if (H.call(i => levelName(cityLevel(buildingAt(i)), i), town) !== 'Ariopolis') throw new Error('The last level of a city on Aries is not Ariopolis');
+  if (H.call(i => levelName(cityLevel(buildingAt(i)), i), town) !== city) throw new Error(`The last level of a city on ${there} is not ${city}`);
   // supplies: the shuttle from the pad the rocket left, and one sent back the other way by choice
-  const ariesPad = H1['aries pad'];
-  await order(H, 'choose where a pad\'s shuttle goes', { t: 'shuttle', i: ariesPad, to: H1.pad }, (a, b) => game.links.some(L => L.kind === 'rocket' && L.a === a && L.b === b), [ariesPad, H1.pad]);
-  // (Aries has run out of iron)
-  const hungry = H1['aries settlement'];
+  const farPad = H1['far pad'], goes = (a, b) => game.links.some(L => L.kind === 'rocket' && L.a === a && L.b === b);
+  if (far.fuel) await order(H, 'choose where a pad\'s shuttle goes', { t: 'shuttle', i: farPad, to: H1.pad }, goes, [farPad, H1.pad]);
+  else await order(H, 'a shuttle from a pad with no fuel (refused)', { t: 'shuttle', i: farPad, to: H1.pad }, (a, b) => !game.links.some(L => L.kind === 'rocket' && L.a === a), [farPad, H1.pad]);
+  // (it has run out of iron there)
+  const hungry = H1['far settlement'];
   each(i => { countryAt(i).res.iron = 0; }, hungry);
-  each(ps => { for (const i of ps) { const b = buildingAt(i); b.launch = false; b.rocket = { iron: CFG.rocket.iron, fuel: CFG.rocket.tank }; } }, [ariesPad, H1.pad]);
-  const pads = [ariesPad, H1.pad];
-  await until('both shuttles on their way', ps => ps.every(i => game.links.some(L => L.a === i && worldOf(L.a) !== worldOf(L.b) && [L.a, L.b].some(i => worldOf(i) === WORLD.aries) && L.t > 0)), [pads], 10);
-  if (!H.call(i => game.links.some(L => L.a === i && worldOf(L.a) !== worldOf(L.b) && [L.a, L.b].some(i => worldOf(i) === WORLD.aries) && L.cargo && L.cargo.iron > 0), H1.pad)) throw new Error('The shuttle to Aries carries no iron, though it has run out there');
-  each(ps => { for (const L of game.links) if (ps.includes(L.a) && worldOf(L.a) !== worldOf(L.b) && [L.a, L.b].some(i => worldOf(i) === WORLD.aries)) L.t = 0.99; }, pads);   // (the rest of their three minutes)
-  await until('both shuttles arriving', ps => ps.every(i => game.links.some(L => L.a === i && worldOf(L.a) !== worldOf(L.b) && [L.a, L.b].some(i => worldOf(i) === WORLD.aries) && L.dir < 0)), [pads], 10);
-  if (!(H.call(i => countryAt(i).res.iron, hungry) > 0)) throw new Error('The shuttle brought Aries no iron');
+  each(ps => { for (const i of ps) { const b = buildingAt(i); b.launch = false; b.rocket = { iron: CFG.rocket.iron, fuel: CFG.rocket.tank }; } }, far.fuel ? [farPad, H1.pad] : [H1.pad]);
+  const pads = far.fuel ? [farPad, H1.pad] : [H1.pad];
+  await until('the shuttles on their way', (ps, k) => ps.every(i => game.links.some(L => L.a === i && worldOf(L.a) !== worldOf(L.b) && [L.a, L.b].some(i => worldOf(i).key === k) && L.t > 0)), [pads, key], 10);
+  if (!H.call((i, k) => game.links.some(L => L.a === i && worldOf(L.a) !== worldOf(L.b) && [L.a, L.b].some(i => worldOf(i).key === k) && L.cargo && L.cargo.iron > 0), H1.pad, key)) throw new Error(`The shuttle to ${there} carries no iron, though it has run out there`);
+  each((ps, k) => { for (const L of game.links) if (ps.includes(L.a) && worldOf(L.a) !== worldOf(L.b) && [L.a, L.b].some(i => worldOf(i).key === k)) L.t = 0.99; }, pads, key);   // (the rest of their three minutes)
+  await until('the shuttles arriving', (ps, k) => ps.every(i => game.links.some(L => L.a === i && worldOf(L.a) !== worldOf(L.b) && [L.a, L.b].some(i => worldOf(i).key === k) && L.dir < 0)), [pads, key], 10);
+  if (!(H.call(i => countryAt(i).res.iron, hungry) > 0)) throw new Error(`The shuttle brought ${there} no iron`);
   // no shot from home gets there, and a shot fired there stays there
   const shots = H.run('game.spaceShots.length');
-  await order(H, 'fire at Aries (refused)', { t: 'fire', sp: 1, w: 'missile', x: far.x, y: far.y }, n => game.spaceShots.length === n, [shots], 0.1);
+  await order(H, `fire at ${there} (refused)`, { t: 'fire', sp: 1, w: 'missile', x: far.x, y: far.y }, n => game.spaceShots.length === n, [shots], 0.1);
   // up again: from the ground to its orbit, and home
-  each(i => { buildingAt(i).launch = true; game.links = game.links.filter(L => L.a !== i); buildingAt(i).rocket = { iron: CFG.rocket.iron, fuel: CFG.rocket.tank }; }, ariesPad);
-  await order(H, 'launch from Aries', { t: 'pad', i: ariesPad }, (pid, k) => game.flights.some(f => f.player === pid && f.over === k), [0, far.num]);
-  const up = H.call(k => game.flights.find(f => f.player === 0 && f.over === k && !f.done).n, far.num);
-  await order(H, 'engine on Aries', { t: 'engine', id: up, on: true }, n => !game.flights.find(f => f.n === n).landed, [up], 2);
-  await until('a rocket from Aries in its orbit', n => !!game.flights.find(f => f.n === n).hold, [up], 60);
+  let up;
+  if (far.fuel) {
+    each(i => { buildingAt(i).launch = true; game.links = game.links.filter(L => L.a !== i); buildingAt(i).rocket = { iron: CFG.rocket.iron, fuel: CFG.rocket.tank }; }, farPad);
+    await order(H, 'launch from ' + there, { t: 'pad', i: farPad }, (pid, k) => game.flights.some(f => f.player === pid && f.over === k), [0, far.num]);
+    up = H.call(k => game.flights.find(f => f.player === 0 && f.over === k && !f.done).n, far.num);
+  } else {                                         // (no rocket is built there: one that came from home, with the fuel it has left)
+    if (H.call(i => !!buildingAt(i).rocket, farPad)) throw new Error(`A pad on ${there} builds a rocket, though no fuel can be made there`);
+    await onLava();
+    up = await arriveIn(H, H.run('CR().leave') + 10);
+    const [x, y] = H.call(k => { const c = myCountries(ME).find(c => countryWorld(c).key === k); return [c.lx + 2, c.ly + 2]; }, key);
+    await order(H, 'go down to your own colony', { t: 'descend', id: up, x, y }, n => !!game.flights.find(f => f.n === n).trip, [up]);
+    await until('slow enough to land', n => canSettleHere(game.flights.find(f => f.n === n)), [up], 30);
+    await order(H, 'land at your own colony', { t: 'settlehere', id: up }, n => { const f = game.flights.find(f => f.n === n); return !!f && f.landed && !f.done; }, [up], 1);
+  }
+  await order(H, 'engine on ' + there, { t: 'engine', id: up, on: true }, n => !game.flights.find(f => f.n === n).landed, [up], 2);
+  await until(`a rocket from ${there} in its orbit`, n => !!game.flights.find(f => f.n === n).hold, [up], 60);
   await order(H, 'cruise home', { t: 'cruise', id: up, to: 1 }, n => !!game.flights.find(f => f.n === n).trip, [up]);
-  for (const w of R.all) await farScreens(w, () => R.pass(), 'aries');
+  for (const w of R.all) await farScreens(w, () => R.pass(), key);
   const { points: settled } = await saveAndLoad(H);
   R.points.push(...settled);
   await R.on(5);
-  same('Aries', true);
+  same(there, true);
   return { points: R.points };
+
+  // a rocket of player w's from home, put in orbit there with `fuel` left
+  async function arriveIn(w, fuel) {
+    each(i => { buildingAt(i).launch = true; game.links = game.links.filter(L => L.a !== i); }, from[w.name]);
+    const n = await fly(w, from[w.name]);
+    each((n, k, fuel) => { Object.assign(game.flights.find(f => f.n === n), { hold: [k, 0], over: 0, landed: false, left: true, engine: false, h: 0, vh: 0, vx: 0, vy: 0, fuel }); }, n, far.num, fuel);
+    await R.on(1);
+    return n;
+  }
+  // lava: nobody can hold it, build on it or be sent down onto it, and a rocket that comes down on it is lost
+  async function onLava() {
+    const hot = H.call(k => { const w = WORLD[k]; for (const t of w.tiles) for (const d of [1, -1, W, -W]) if (Math.hypot(t % W - w.gx, ((t / W) | 0) - w.gy) < w.r - 20 && biome[t + d] === LAVA && [1, 2, 3, 4, 5, 6].every(n => biome[t + d * n] === LAVA)) return t + d * 3; }, key);
+    const [x, y] = H.call(i => tileCenter(i), hot);
+    for (const s of R.all) if (s.call(() => owner.some((o, i) => o && biome[i] === LAVA) || game.buildings.some(b => biome[b.i] === LAVA))) throw new Error('Somebody holds lava');
+    await order(G, 'push onto lava (refused)', { t: 'push', x: Math.floor(x), y: Math.floor(y), pct: 15 }, i => !owner[i], [hot], 2);
+    const n = await arriveIn(G, 100);
+    await order(G, 'go down onto lava (refused)', { t: 'descend', id: n, x, y }, n => !!game.flights.find(f => f.n === n).hold, [n]);
+    each((n, k, x, y) => { const w = AWAY.find(w => w.num === k), f = game.flights.find(f => f.n === n); Object.assign(f, { hold: null, over: k, gx: x, gy: y, gvx: 0, gvy: 0, h: 2, vh: 0, fuel: 0 }); [f.x, f.y] = gridToWorldAt(w, x, y, placeAt(w, game.time)); }, n, far.num, x, y);
+    await order(G, 'settle on lava (refused)', { t: 'settlehere', id: n }, (n, i) => !owner[i], [n, hot], 0.1);
+    await until('a rocket lost in the lava', n => !game.flights.some(f => f.n === n && !f.done), [n], 20);
+  }
 }
-module.exports = { tour, aries };
+module.exports = { tour, aries, vulcan };

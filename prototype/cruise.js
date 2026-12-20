@@ -58,6 +58,11 @@ function cruiseCmd(f, num) {
   flightView(f);
   toast(`${vName(f)} is on its way to ${theName(w)}: ${Math.round(dur)} s. It flies itself.`);
 }
+// why a rocket can't be sent down to spot (x, y) of world w (null: it can)
+function noLanding(w, x, y) {
+  const b = biome[idx(Math.floor(x), Math.floor(y))];
+  return w === HOME && b === OCEAN ? 'That is the ocean: pick a spot on land' : b === LAVA ? 'That is lava: pick a spot on solid ground' : null;
+}
 // from its orbit down to tile (x, y): it glides in from `glide` tiles away and, left alone, comes down about there
 function descendCmd(f, x, y) {
   const w = holdWorld(f);
@@ -65,7 +70,8 @@ function descendCmd(f, x, y) {
   let dx = x - w.gx, dy = y - w.gy, d = Math.hypot(dx, dy), far = w.r - 6;   // (off its edge: the nearest spot on it)
   if (d > far) { dx *= far / d; dy *= far / d; }
   x = w.gx + dx; y = w.gy + dy;
-  if (w === HOME && biome[idx(Math.floor(x), Math.floor(y))] === OCEAN) return toast('That is the ocean: pick a spot on land');
+  const no = noLanding(w, x, y);
+  if (no) return toast(no);
   const M = placeAt(w, game.time), rx = f.x - M.x, ry = f.y - M.y;
   let ux = rx * M.c + ry * M.s - dx, uy = -rx * M.s + ry * M.c - dy, L = Math.hypot(ux, uy) || 1;
   ux /= L; uy /= L;
@@ -147,7 +153,7 @@ function rideOver(f, dt) {
   return true;
 }
 // The spot the rocket you fly will go down to: the one you picked, or to begin with your own land there, else free ground by
-// an ice deposit with iron and stone near it
+// an ice deposit (or helium-3, where there is no ice) with iron and stone near it
 let downAt = null;
 function downSpot(f) {
   const w = holdWorld(f);
@@ -161,21 +167,21 @@ function firstSpot(f, w) {
     return tileCenter(from);
   }
   if (w === HOME) return [spawn.x + 0.5, spawn.y + 0.5];
-  const there = { ice: [], iron: [], stone: [] };
+  const there = { [makesFuel(w) ? 'ice' : 'helium']: [], iron: [], stone: [] };
   for (let k = w.dep0; k < w.dep1; k++) { const d = deposits[k]; if (there[d.type] && d.tiles.length > 5 && !rivalAt(d.tiles[0], ME)) there[d.type].push(d); }
   const nearest = (d, list) => list.reduce((b, o) => { const e = Math.hypot(o.cx - d.cx, o.cy - d.cy); return e < b[0] ? [e, o] : b; }, [Infinity, null]);
   let best = null, bd = Infinity;
-  for (const d of there.ice) {
+  for (const d of there.ice || there.helium) {
     const [a, o] = nearest(d, there.iron), [b] = nearest(d, there.stone), score = Math.max(a, b) + Math.abs(d.cy - w.gy) * 0.1;
     if (score < bd) { bd = score; best = [d, o]; }
   }
-  if (!best) return [w.gx + 0.5, w.gy + 0.5];
+  if (!best) { const i = w.tiles[w.tiles.length >> 1]; return tileCenter(i); }
   const [d, o] = best, L = Math.hypot(o.cx - d.cx, o.cy - d.cy) || 1;
-  for (let k = 3; k < L; k++) {                    // from the ice toward the iron, the first free ground
+  for (let k = 3; k < L; k++) {                    // from it toward the iron, the first free ground
     const x = Math.floor(d.cx + (o.cx - d.cx) * k / L), y = Math.floor(d.cy + (o.cy - d.cy) * k / L), i = idx(x, y);
     if (isLand(i) && depositOf[i] < 0 && !rivalAt(i, ME)) return [x + 0.5, y + 0.5];
   }
-  return [d.cx + 0.5, d.cy + 0.5];
+  return tileCenter(d.tiles[0]);
 }
 // a click or tap while the rocket you fly waits in orbit: on that world's ground, it picks the spot to go down to
 function pickDown(x, y) {
@@ -183,7 +189,8 @@ function pickDown(x, y) {
   if (!w) return false;
   const A = aimAt(x, y);
   if (!A || A.sp || (A.w || HOME) !== w) return false;
-  if (w === HOME && biome[idx(A.x, A.y)] === OCEAN) { toast('That is the ocean: pick a spot on land'); return true; }
+  const no = noLanding(w, A.x, A.y);
+  if (no) { toast(no); return true; }
   downAt = { n: f.n, w, x: A.x + 0.5, y: A.y + 0.5 };
   return true;
 }
@@ -229,9 +236,10 @@ function tripNote(f, btn) {
   const list = f.over ? [] : destinations(f);
   if (f.over) return f.over === FLY_HOME && !f.left && landedOn('moon', ME) ? '<div style="margin-top:4px;opacity:0.7">Once it is out in space you can send it to another planet</div>' : '';
   const go = list.map(d => {
-    const why = cruiseWhy(f, d), name = d === HOME ? 'Earth' : d.name;
+    const why = cruiseWhy(f, d), name = d === HOME ? 'Earth' : d.name, dry = !why && !makesFuel(d);
     return why ? `<div style="display:flex;gap:6px;flex:1 1 100%;padding:6px 8px;border-radius:7px;border:1px dashed rgba(255,255,255,0.18);opacity:0.65"><span>${d.icon}</span><span><b>${name}</b>: ${why}</span></div>`
-      : `<div style="display:flex;flex:1 1 ${TOUCH ? '40%' : '100%'}">${btn('go:' + d.num, `${d.icon} ${name} <span style="opacity:0.7;font-weight:600">· ${Math.round(cruiseTime(w || HOME, d))} s</span>`)}</div>`;
+      : `<div style="display:flex;flex:1 1 ${TOUCH ? '40%' : '100%'}">${btn('go:' + d.num, `${d.icon} ${name} <span style="opacity:0.7;font-weight:600">· ${Math.round(cruiseTime(w || HOME, d))} s</span>`)}</div>`
+        + (dry ? `<div style="flex:1 1 100%;font-size:11px;opacity:0.8">No ice on ${d.the}, so no rocket fuel: shuttles fuel at the pad they come from. ${f.fuel < CR().leave ? '<b style="color:#ffb0a0">This rocket has too little fuel left to take off from there again</b>' : 'Keep some to take off again'}</div>` : '');
   }).join('');
   const goTo = go && `<div style="margin-top:7px;opacity:0.75;font-size:11px;letter-spacing:0.05em">SEND IT TO</div><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${go}</div>`;
   if (!w) return goTo;

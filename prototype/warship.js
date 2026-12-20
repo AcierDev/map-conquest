@@ -373,7 +373,6 @@ function laserTrace(f, x, y, m) {
   if (ground !== 'earth' && f.over !== FLY_HOME) near(DISK.cx, DISK.cy, DISK.R - 1, { kind: 'earth' });
   for (const w of AWAY) if (w !== on && f.over !== w.num) { const M = frameOf(w); near(M.x, M.y, w.r - 1, { kind: w.key }); }
   for (const b of Object.values(BODY)) { const [bx, by] = genericPos(b); near(bx, by, b.r, { kind: 'body', name: b.name }); }
-  { const [vx, vy] = vulcanPos(); near(vx, vy, VULCAN.r, { kind: 'body', name: 'Vulcan' }); }
   { const [ux, uy] = sunPos(); near(ux, uy, SUN.r, { kind: 'body', name: 'the Sun' }); }
   if (best) {
     const T = { ...best, x: sx + dx * best.u, y: sy + dy * best.u, d: best.u };

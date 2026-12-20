@@ -27,7 +27,9 @@
  *             names    the kinds of ground it has, in the maker's order
  *             poles    from this share of the way from its middle to its top and bottom, the ground counts as 'Poles'
  *             sea      false: it has no sea
- *   ores      what lies in the ground, laid in this order:
+ *             lava     the kind of ground that is lava: no one's, and nothing can stand on it, cross it or come down on it
+ *   ores      what lies in the ground, laid in this order (no `ice`: no rocket fuel can be made there, so a pad on it only takes
+ *             in shuttles, which fuel at their other end: makesFuel in worlds.js):
  *             on       which ground it starts on and spreads over, and how readily: 1 always, 0.25 one try in four
  *             per      one deposit for so many tiles of ground, or `count`: so many in all
  *             size     how many tiles a deposit has, from and to
@@ -58,7 +60,7 @@
  */
 
 // the one big map every world has its square on: how many tiles wide, and how many rows
-// (the right half of rows 1274 to 1777 is empty, kept for Vulcan. Rows may be added at the end: saves still open)
+// (Rows may be added at the end: saves still open)
 const MAP = { wide: 1000, rows: 1778 };
 
 const WORLDS = {
@@ -168,6 +170,47 @@ const WORLDS = {
       sleepers: '#8a6a58', dust: [170, 205], dustTint: [1, 0.66, 0.5],
       houses: 'aries', topCity: { tiles: 8.5, lift: 2.4, lights: 'ariesSettle5' },
       ore: { iron: [[92, 34, 38], [70, 26, 34]] },       // dark red, to show up on rust
+    },
+  },
+
+  // ---------- Vulcan, the lava world ----------
+  // Near the sun: five times home's sunlight, so solar panels alone can run anything there. But a fifth of it is lava, and it
+  // has no ice, so no rocket fuel: the pad a shuttle comes from fuels it both ways.
+  vulcan: {
+    num: 4, name: 'Vulcan', icon: '🌋',
+    copies: 'moon',
+    grid: { x: 508, y: 1274, size: 492 },
+    sky: { radius: 243, around: 'sun', orbit: 0.45, period: 0, spin: 90, start: [11, 111] },
+    needs: { landedOn: 'aries', people: 5000 },
+    ground: {
+      make: 'vulcan', seed: 5151, sea: false, lava: 'Lava sea',
+      names: ['Lava sea', 'Obsidian plains', 'Ash wastes', 'Sulfur flats', 'Metal ridges', 'Volcano'],
+      share: 0.2,                                        // how much of it is lava
+      volcanoes: 9,
+    },
+    ores: {                                              // (so many for its solid ground: the lava doesn't count)
+      iron: { per: 720, size: [8, 16], on: { 'Metal ridges': 1, 'Obsidian plains': 0.08, 'Ash wastes': 0.08, Volcano: 0.3 } },
+      stone: { per: 800, size: [8, 16], on: { 'Obsidian plains': 1, 'Ash wastes': 1, 'Metal ridges': 0.4, Volcano: 0.4 } },
+      uranium: { per: 2000, size: [7, 14], on: { 'Sulfur flats': 1, 'Metal ridges': 0.25 } },
+      helium: { count: 39, size: [5, 9], apart: 39,      // as many for its size as the Moon
+                on: { 'Obsidian plains': 1, 'Ash wastes': 1, 'Sulfur flats': 1, 'Metal ridges': 1, Volcano: 1 } },
+    },
+    power: { sun: 4.9 },                                 // less than half as far from the sun
+    supplies: { trip: 180 },
+    cities: {
+      levels: ['Landing', 'Outpost', 'Base', 'Dome City', 'Arcology', 'Vulcan Metropolis'],
+      names: ['Etna', 'Hekla', 'Stromboli', 'Krakatoa', 'Vesuvius', 'Katla', 'Erebus', 'Pele', 'Kilauea', 'Surtsey', 'Tambora',
+        'Cinder', 'Ember', 'Obsidian', 'Basalt', 'Pumice', 'Forge', 'Anvil', 'Santorini', 'Izalco', 'Colima', 'Sangay', 'Merapi'],
+      titles: [['Camp {}'], ['{} Base'], ['{} Station', '{} Outpost'], ['{} City', 'the {} Domes'], ['the {} Forge Authority', 'Greater {}']],
+    },
+    topCity: 'Vulcanopolis',
+    flight: { g: 0.8, settleV: 5, cruise: 90 },          // it pulls as hard as Aries, with no air to slow you
+    look: {
+      card: '#4a4058',                                   // purple basalt
+      text: '#ffb08a', dot: '#d9653a', glow: [255, 110, 50], orbit: [255, 120, 80],
+      sleepers: '#5a5068', dust: [70, 110], dustTint: [1, 0.9, 1.08],
+      houses: 'vulcan', topCity: { tiles: 8.5, lift: 2.4, lights: 'vulcanSettle5' },
+      ore: { iron: [[176, 92, 62], [140, 66, 46]] },     // rusty, to show up on black glass
     },
   },
 };
