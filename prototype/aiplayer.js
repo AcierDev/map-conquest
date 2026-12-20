@@ -498,6 +498,7 @@ function botWar(B, mine) {
   // 2) at war: it asks for a truce once the war hurts, or the foe is much stronger (peaceful: at once). A war it
   // started it gives a minute at least, and only losing land ends it early (land it loses counts whoever takes it)
   for (const k of foes) {
+    if (k < BOT_FIRST) continue;                   // (never a person: the owner found it pestering. A person offers, and it answers)
     if ((game.truceCool[me + '>p' + k] || 0) > game.time || game.offers.some(o => o.from === pid && o.to === k)) continue;
     const w = wars[k], ours = w.ours && mood !== 'peaceful';
     if (ours && game.time - w.since < 60) continue;
