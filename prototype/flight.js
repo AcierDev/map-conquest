@@ -881,8 +881,23 @@ function landMeters(f) {
   return `<div style="display:flex;justify-content:space-between;opacity:0.75;margin-top:2px"><span>HEIGHT</span><span>${Math.max(0, Math.round(f.h))}</span></div>` +
     row('FALLING', down, L.vh) + row('ACROSS', across, L.v) + `<div style="opacity:0.55;font-size:10px;margin:-2px 0 3px">white mark: safe landing speed (${L.v}): slow almost to a stop</div>`;
 }
+// the Back to ship button: shown while you fly and have dragged the view away from your ship
+function shipBackBtn() {
+  let b = document.getElementById('ship-back');
+  const on = !!game.flying && flyFree === game.flying;
+  if (!b) {
+    if (!on) return;
+    b = document.createElement('button'); b.id = 'ship-back';
+    b.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); backToShip(); });
+    document.body.appendChild(b);
+  }
+  if (!on) { b.style.display = 'none'; return; }
+  const small = TOUCH || innerWidth < 700, html = `<svg width="13" height="13" viewBox="0 0 14 14" style="vertical-align:-2px;margin-right:6px" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7" cy="7" r="2" fill="currentColor"/><path d="M7 0v3M7 11v3M0 7h3M11 7h3" stroke="currentColor" stroke-width="1.5"/></svg>Back to ship${say(' (C)', '')}`;
+  if (b.dataset.html !== html) { b.dataset.html = html; b.innerHTML = html; }
+  b.style.cssText = hudBtnStyle('gold', small, 12) + `;position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--top-h, 56px) + ${small ? 10 : 14}px);flex:none;z-index:31;padding:${small ? '9px 16px' : '8px 18px'};font-size:${small ? 12 : 13}px;display:block`;
+}
 function flightHud() {
-  rocketAlarms(); updateDriveAlarm();
+  rocketAlarms(); updateDriveAlarm(); shipBackBtn();
   let el = document.getElementById('flight-hud');
   const small = TOUCH || innerWidth < 700;
   if (!el) {

@@ -400,12 +400,12 @@ window.addEventListener('mousemove', e => {
       mouse.bridge = game.bridgeStart != null;
       return;
     }
-    if (mouse.down === 0 && !centreAim()) mouse.selecting = true;   // (aiming a missile: a left drag moves the map)
+    if (mouse.down === 0 && !centreAim() && !game.flying) mouse.selecting = true;   // (flying: a left drag looks around)   // (aiming a missile: a left drag moves the map)
     else canvas.classList.add('dragging');
   }
   if (mouse.dragged && !mouse.selecting && !mouse.bridge) {
     if (cam.follow) { cam.offX = mouse.offX - dx / cam.zoom; cam.offY = mouse.offY - dy / cam.zoom; }
-    else { if (camRide && !game.flying) camRide = null; cam.x = mouse.camX - dx / cam.zoom; cam.y = mouse.camY - dy / cam.zoom; clampCam(); }
+    else { if (game.flying) { flyFree = game.flying; camRide = null; } else if (camRide) camRide = null; cam.x = mouse.camX - dx / cam.zoom; cam.y = mouse.camY - dy / cam.zoom; clampCam(); }
   }
 });
 window.addEventListener('mouseup', e => {
@@ -571,7 +571,8 @@ window.addEventListener('keydown', e => {
   if (k === 'k' && !e.repeat) toggleAim('nuke');
   if (k === 'e' && !e.repeat && !game.flying) toggleBuildMenu();   // flying, E is throttle up
   if (k === 't' && !e.repeat) toggleTechTree();
-  if (k === 'c' && !e.repeat) pasteHere();
+  if (k === 'c' && !e.repeat && game.flying) backToShip();
+  else if (k === 'c' && !e.repeat) pasteHere();
   if (k === 'm') toggleMapView();
   // lock-on key: L for the Moon (press again to let go). The others have none (R, V, Z, P, G, U sent players flying off
   // to far planets by accident): click one in space to follow it.
@@ -722,7 +723,7 @@ canvas.addEventListener('pointermove', e => {
   if (cdrag && cdrag.id === e.pointerId && fingers.size === 1) { copyMove(e); f.x = e.clientX; f.y = e.clientY; return; }
   if (laserMode && fingers.size === 1 && game.flying && game.flying.ship) { nudgeLaser(e.clientX - f.x, e.clientY - f.y); f.x = e.clientX; f.y = e.clientY; return; }
   if (!tch.drag && Math.hypot(e.clientX - tch.sx, e.clientY - tch.sy) > 10) { tch.drag = true; clearTimeout(tch.timer); cancelHold(); nameHold = null; }
-  if (tch.drag && !tch.long) { if (camRide && !game.flying && fingers.size < 2) camRide = null; nudgeScreen(-(e.clientX - f.x) / cam.zoom, -(e.clientY - f.y) / cam.zoom); }
+  if (tch.drag && !tch.long) { if (game.flying && fingers.size < 2) { flyFree = game.flying; camRide = null; } else if (camRide && !game.flying && fingers.size < 2) camRide = null; nudgeScreen(-(e.clientX - f.x) / cam.zoom, -(e.clientY - f.y) / cam.zoom); }
   f.x = e.clientX; f.y = e.clientY;
 });
 function liftFinger(e, cancelled) {
@@ -1266,6 +1267,13 @@ function toggleMapView() {
 // where it's drawn, so it holds still in the middle of the view the way a planet does when you lock onto it.
 // `ox, oy` is the gap when the ride starts; it closes smoothly instead of jumping.
 let camRide = null;
+// (screen only) flying, you dragged the view away: the ship you fly, and the camera no longer rides along with it
+// until you press Back to ship (or C)
+let flyFree = null;
+function backToShip() {
+  flyFree = null;
+  if (game.flying && !cam.follow) rideWith(game.flying);   // (the gap closes smoothly: the camera glides back)
+}
 let driveCam = null;                               // (a Moon truck driven with the view not locked on: where the camera is, in Moon grid)
 const rideOn = o => o === game.flying || (o.d1 != null && !o.done && (game.spaceShots || []).includes(o));
 function rideWith(o) {
@@ -1292,7 +1300,7 @@ function fitLanding(dt) {
 function panKeys(dt) {
   if (earthView()) { camRide = null; return; }      // laser on, view held on Earth: the camera stays put (wheel and pinch still zoom)
   if (rideOver(game.flying, dt)) return;
-  if (game.flying && !game.flying.hold && !cam.follow && (!camRide || camRide.o !== game.flying)) rideWith(game.flying);
+  if (game.flying && !game.flying.hold && !cam.follow && flyFree !== game.flying && (!camRide || camRide.o !== game.flying)) rideWith(game.flying);
   if (camRide && !cam.follow) {
     if (!rideOn(camRide.o)) camRide = null;
     else {
