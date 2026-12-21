@@ -894,7 +894,7 @@ function flightHud() {
   const f = game.flying;
   if (!f) { el.style.display = 'none'; return; }
   el.style.display = 'block';
-  el.style.width = TOUCH ? (hudFold ? 'auto' : 'min(420px, calc(100vw - 16px))') : small ? '180px' : hudMore ? '260px' : '244px';   // touch: a slim strip (the pad has the engine, throttle and fuel)
+  el.style.width = TOUCH ? (hudFold ? 'auto' : 'min(420px, calc(100vw - 66px))') : small ? '180px' : hudMore ? '260px' : '244px';   // touch: a slim strip (the pad has the engine, throttle and fuel)
   const F = flightCfg(f), r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy);
   const bar = (v, col) => `<div style="height:6px;background:rgba(255,255,255,0.12);border-radius:3px;margin:2px 0 5px"><div style="height:100%;width:${(clamp(v, 0, 1) * 100).toFixed(0)}%;background:${col};border-radius:3px"></div></div>`;
   const alt = d => `${Math.round(d - DISK.R)}`;
@@ -927,6 +927,8 @@ ${landBtn(f, small)}${f.ship ? laserHud(f, bar, btn) : ''}${dockNote(f)}${tripNo
     <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Stop flying (Esc)', 'Stop flying'), true)}</div>${more}`;
   const back = flyFree === f ? `<div style="display:flex;gap:6px;margin-top:6px">${btn('back', `<svg width="12" height="12" viewBox="0 0 14 14" style="vertical-align:-2px;margin-right:5px" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7" cy="7" r="2" fill="currentColor"/><path d="M7 0v3M7 11v3M0 7h3M11 7h3" stroke="currentColor" stroke-width="1.5"/></svg>${say('Back to ship (C)', 'Back to ship')}`, true)}</div>` : '';
   setHudHTML(el, TOUCH && hudFold ? html : html + back);   // (unchanged: leave the buttons alone, so a press lands)
+  // a phone: the card sits beside the messages bubble, so the messages themselves go under the card (style.css: --fly-b)
+  if (TOUCH) document.body.style.setProperty('--fly-b', Math.round(el.getBoundingClientRect().bottom) + 'px');
 }
 // the flight card's buttons: bevelled, lit from above, capitals; kind 'gold' (Stop flying), 'steel', or [border, glow, text, fill] for the laser
 function hudBtnStyle(kind, small, glow) {

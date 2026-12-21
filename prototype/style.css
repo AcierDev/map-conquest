@@ -574,6 +574,7 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
   #msgbtn { left: 6px; top: calc(var(--top-h, 40px) + 8px); width: 44px; height: 44px; }
   #toast { left: 58px; top: calc(var(--top-h, 40px) + 8px); width: min(220px, calc(100vw - 166px)); }
   body:has(#tooltip[style*="block"]) #toast { top: calc(var(--top-h, 40px) + 76px); }   /* (aiming or placing: its help sits beside the bubble, the messages under it) */
+  body:has(#flight-hud[style*="display: block"]) #toast { top: calc(var(--fly-b, 120px) + 8px); }   /* (flying: the card is up there, beside the bubble: the messages under it) */
   .tmsg { font-size: 11px; padding: 3px 8px; }
   #toast .tmsg.alert, #toast .tmsg.good { pointer-events: none; }
   #toast #truce-ask { pointer-events: auto; }     /* (but a truce offer's Accept / Decline must take the tap) */

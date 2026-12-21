@@ -198,8 +198,18 @@
         loadTrouble = 'missing ' + file;
         ld.innerHTML = '<div style="max-width:520px;padding:0 20px;text-align:center;line-height:1.5">Part of the game didn\'t load. Check your connection and try again.<br><button onclick="location.reload()" style="margin:14px 0 10px;padding:12px 22px;border:0;border-radius:8px;background:#f2c14e;color:#222;font:inherit;font-weight:700;cursor:pointer">Try again</button><br><span style="opacity:0.7;font-size:12px">Missing: ' + file.split('?')[0] + '</span></div>';
       } else if (e.target === window) {
+        // An error from outside the game's own files (a browser extension, something the browser or an app adds to the page)
+        // comes as a bare "Script error." with no file (Safari, often on iPhones): it isn't ours, so it must never stop the
+        // game. Say it under the spinner, and carry on: once the world is made the loading screen goes away.
+        const here = location.origin, foreign = e.filename ? new URL(e.filename, location.href).origin !== here : /^script error\.?$/i.test(String(e.message || '').trim());
+        if (foreign) {
+          console.warn('An error from outside the game while it loads (carrying on):', e.message, e.filename || '(no file)');
+          if (!ld.querySelector('.ld-note')) ld.insertAdjacentHTML('beforeend', '<div class="ld-note" style="margin-top:10px;opacity:0.6;font-size:12px;text-align:center">(something outside the game reported an error: still starting)</div>');
+          return;
+        }
         if (document.currentScript) loadTrouble = String(e.message);   // (in a file itself, not in a click or a timer)
-        ld.innerHTML = `<div style="max-width:520px;text-align:center;line-height:1.5">The game couldn't start: ${String(e.message || e.error || 'unknown error').replace(/</g, '&lt;')}<br><span style="opacity:0.7;font-size:12px">Reload to try again. If it keeps happening, the details are in the browser console.</span></div>`;
+        const where = e.filename ? ` (${e.filename.split('/').pop().split('?')[0]}:${e.lineno || 0}${e.colno ? ':' + e.colno : ''})` : '';
+        ld.innerHTML = `<div style="max-width:520px;text-align:center;line-height:1.5">The game couldn't start: ${(String(e.message || e.error || 'unknown error') + where).replace(/</g, '&lt;')}<br><span style="opacity:0.7;font-size:12px">Reload to try again. If it keeps happening, the details are in the browser console.</span></div>`;
       }
     }, true);
   </script>
