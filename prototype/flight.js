@@ -890,7 +890,7 @@ function flightHud() {
     el.id = 'flight-hud';
     // a phone: a narrower panel tucked under the top bar, clear of the steering pad at the bottom
     el.style.cssText = (small ? 'position:fixed;right:8px;top:calc(var(--top-h, 56px) + 8px);width:164px;padding:7px 9px;font:600 11px "Segoe UI",Arial,sans-serif;line-height:1.45;'
-      : 'position:fixed;right:14px;top:calc(var(--top-h, 56px) + 64px);width:200px;padding:9px 11px;font:600 12px "Segoe UI",Arial,sans-serif;line-height:1.5;') +
+      : 'position:fixed;right:14px;top:calc(var(--top-h, 56px) + 64px);width:244px;padding:9px 11px;font:600 12px "Segoe UI",Arial,sans-serif;line-height:1.5;') +
       'background:rgba(14,18,26,0.9);border:1px solid rgba(255,255,255,0.14);border-radius:10px;color:#e8edf2;z-index:30;display:none;' +
       (TOUCH ? 'pointer-events:auto' : 'pointer-events:none');   // (touch: it takes the presses on it, so holding its text never moves the laser target or pans the map)
     document.body.appendChild(el);
@@ -912,13 +912,13 @@ function flightHud() {
   const f = game.flying;
   if (!f) { el.style.display = 'none'; return; }
   el.style.display = 'block';
-  el.style.width = TOUCH ? (hudFold ? 'auto' : 'min(420px, calc(100vw - 16px))') : small ? '164px' : hudMore ? '232px' : '200px';   // touch: a slim strip (the pad has the engine, throttle and fuel)
+  el.style.width = TOUCH ? (hudFold ? 'auto' : 'min(420px, calc(100vw - 16px))') : small ? '180px' : hudMore ? '260px' : '244px';   // touch: a slim strip (the pad has the engine, throttle and fuel)
   const F = flightCfg(f), LL = landOf(f, awayOver(f)), r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy);
   const bar = (v, col) => `<div style="height:6px;background:rgba(255,255,255,0.12);border-radius:3px;margin:2px 0 5px"><div style="height:100%;width:${(clamp(v, 0, 1) * 100).toFixed(0)}%;background:${col};border-radius:3px"></div></div>`;
   const alt = d => `${Math.round(d - DISK.R)}`;
   const st = flightStatus(f), stCol = f.orbit || f.hold ? '#7be08a' : st === 'Falling back' ? '#ff7a6b' : '#f2c14e';
   const air = airAt(r);
-  const btn = (a, txt, gold) => `<button data-act="${a}" style="${hudBtnStyle(gold ? 'gold' : 'steel', small)}">${gold && a === 'park' ? '<span style="font-size:0.8em;margin-right:5px">&#9632;</span>' : ''}${txt}</button>`;
+  const btn = (a, txt, gold) => `<button data-act="${a}" style="${hudBtnStyle(gold ? 'gold' : 'steel', small)}${a === 'more' ? ';flex:none' : ''}">${gold && a === 'park' ? '<span style="font-size:0.8em;margin-right:5px">&#9632;</span>' : ''}${txt}</button>`;
   const more = !hudMore || f.trip || f.hold ? '' : `<div style="border-top:1px solid rgba(255,255,255,0.1);margin-top:6px;padding-top:5px">
     ${f.over ? '' : `<div>Speed <b>${Math.hypot(f.vx, f.vy).toFixed(1)}</b> tiles/s</div>`}${nearNote(f)}
     ${f.over ? `<div>Height <b>${Math.round(f.h)}</b> over ${awayOver(f) ? awayOver(f).the : 'the ground'}</div>
@@ -949,10 +949,10 @@ ${f.ship ? laserHud(f, bar, btn) : ''}${settleNote(f)}${tripNote(f, btn)}
 // the flight card's buttons: bevelled, lit from above, capitals; kind 'gold' (Stop flying), 'steel', or [border, glow, text, fill] for the laser
 function hudBtnStyle(kind, small, glow) {
   const [bd, gl, fg, fill] = kind === 'gold' ? ['#f2c14e', 'rgba(242,193,78,0.3)', '#ffd97a', 'rgba(242,193,78,'] : kind === 'steel' ? ['rgba(160,190,230,0.45)', 'rgba(95,196,240,0.18)', '#d8e4f2', 'rgba(150,180,220,'] : kind;
-  return `pointer-events:auto;flex:1;padding:${TOUCH ? '8px 11px' : '6px 6px'};white-space:nowrap;border:1px solid ${bd};border-radius:6px;` +
+  return `pointer-events:auto;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;padding:${TOUCH ? '8px 11px' : '6px 6px'};white-space:nowrap;border:1px solid ${bd};border-radius:6px;` +
     `background:linear-gradient(180deg, ${fill}0.32) 0%, ${fill}0.10) 55%, ${fill}0.05) 100%);color:${fg};` +
     `box-shadow:inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -2px 0 rgba(0,0,0,0.35), 0 0 ${glow || 8}px ${gl};` +
-    `text-shadow:0 0 5px ${gl};font:800 ${small ? 10 : 11}px 'Segoe UI',Arial,sans-serif;letter-spacing:0.1em;text-transform:uppercase;cursor:pointer`;
+    `text-shadow:0 0 5px ${gl};font:800 ${small ? 10 : 11}px 'Segoe UI',Arial,sans-serif;letter-spacing:0.06em;text-transform:uppercase;cursor:pointer`;
 }
 // touch, a warship: its hull strength as a small chip beside the name (red and pulsing under half)
 function hullChip(f) {
