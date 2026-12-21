@@ -264,7 +264,7 @@ function popBar(pop, unp, powered, maxPow) {
   return `<div class="ibar pop boost"><b style="left:${pc(unp)}"></b><i style="width:${pc(pop)};--split:${split}"></i>` +
     (maxPow - powered > 0.5 ? `<s style="left:${pc(unp + powered)}"></s>` : '') + `<u style="left:${pc(unp)}"></u></div>`;
 }
-// A city's Upgrade panel: this level → the next, what it adds, the cost as chips (green: you have it, red: short)
+// A city's Upgrade panel: this level → the next, the cost as chips (green: you have it, red: short)
 // and the button. Short of something, the button still works: it asks your other countries to ship it.
 function upgradePanel(b, c) {
   const lvl = cityLevel(b), step = upgradeStep(lvl, b.i), S = CFG.settlement;
@@ -273,19 +273,15 @@ function upgradePanel(b, c) {
   const A = levelDef(lvl), B = levelDef(lvl + 1), miss = missingFor(step.cost, c);
   const chips = Object.entries(step.cost).filter(([, n]) => n > 0).map(([r, n]) => {
     const have = Math.floor(c.res[r] || 0);
-    return `<span class="uc ${have >= n ? 'ok' : 'no'}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(Math.min(have, n))}</b><i>/ ${fmtNum(n)}</i></span>`;
+    return `<span class="uc ${have >= n ? 'ok' : 'no'}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(n)}</b><i>${r === 'helium' ? 'helium-3' : r}</i></span>`;   // just the price (red: you haven't got it)
   }).join('');
-  const gains = [`+${fmtNum(step.base)} homes`, `Zone ${A.zone} → ${B.zone} tiles`, `${+(B.store / A.store).toFixed(1)}× storage`, `${A.hp} → ${B.hp} hit points`];
-  if (step.boost > 0) gains.push(`⚡ +${fmtNum(step.boost)} more on ${fmtMW(step.boostMW)} MW`);   // the power boost: optional
   if (step.lock) return `<div class="upg">
     <div class="upg-h"><div class="upg-lv">${ic(lvl)}<span>${levelName(lvl, b.i)}</span></div><div class="upg-ar">➜</div><div class="upg-lv to">${ic(lvl + 1)}<span>${levelName(lvl + 1, b.i)}</span></div></div>
-    <div class="upg-gain">${gains.map(g => `<span>${g}</span>`).join('')}</div>
     <div class="upg-maxt">🔒 ${step.lock}</div>
   </div>`;
   const label = miss ? `Need ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} more ${miss} · ask your empire` : `Upgrade to ${levelName(lvl + 1, b.i)}`;
   return `<div class="upg${miss ? '' : ' ready'}">
     <div class="upg-h"><div class="upg-lv">${ic(lvl)}<span>${levelName(lvl, b.i)}</span></div><div class="upg-ar">➜</div><div class="upg-lv to">${ic(lvl + 1)}<span>${levelName(lvl + 1, b.i)}</span></div></div>
-    <div class="upg-gain">${gains.map(g => `<span>${g}</span>`).join('')}</div>
     <div class="upg-cost">${chips}</div>
     <button class="upg-go" data-act="upgrade">${label}</button>
   </div>`;
@@ -309,7 +305,7 @@ function launchPanel(b, c) {
   const veh = b.type === 'station' ? 'truck' : 'boat', V = { ...CFG.buildings[veh], cost: costAt(veh, b.i) }, miss = missingFor(V.cost, c), crew = crewFor(c, veh);
   const chips = Object.entries(V.cost).filter(([, n]) => n > 0).map(([r, n]) => {
     const have = Math.floor(c.res[r] || 0);
-    return `<span class="uc ${have >= n ? 'ok' : 'no'}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(Math.min(have, n))}</b><i>/ ${fmtNum(n)}</i></span>`;
+    return `<span class="uc ${have >= n ? 'ok' : 'no'}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(n)}</b><i>${r === 'helium' ? 'helium-3' : r}</i></span>`;   // just the price (red: you haven't got it)
   }).join('');
   const load = listRes(kitFor(c, V.cost), ['wood', 'stone', 'iron']), gains = crew >= 2 ? [`${crew} settlers`, ...(load ? [load] : [])] : [];
   const ready = !miss && crew >= 2;
