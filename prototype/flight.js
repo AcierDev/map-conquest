@@ -605,7 +605,10 @@ function predictPath(f) {
       if (sw !== ref) {
         put();                                     // (its last point round the body it leaves)
         const out = sw === parentOf(ref);          // out to what it goes round (the Moon to Earth, Earth or Aries to the Sun)
-        if (out) { exits.push({ first: pts.length - 1, t: t - now, from: ref }); if (encs[0] && encs[0].to === ref) closing = false; }
+        // (a path that runs along the edge of a pull slips in and out of it again and again: each world gets one mark for
+        // coming into its pull and one for leaving it, and slipping back in soon after leaving isn't an encounter)
+        const slip = !out && exits.some(e => e.from === sw && t - now - e.t < 60);
+        if (out && !exits.some(e => e.from === ref)) { exits.push({ first: pts.length - 1, t: t - now, from: ref }); if (encs[0] && encs[0].to === ref) closing = false; }
         if (sw === SUN_B && !sunRoot) {            // from here on, drawn round the Sun as it is now
           sunRoot = true;
           ghosts.push({ ...drawnAt(ref, t), t: t - now, leave: true });   // (the world it leaves, where that will be then)
@@ -613,7 +616,7 @@ function predictPath(f) {
         }
         ref = sw; anchor = drawnAt(sw, t);
         put();                                     // (its first point round the body it comes to)
-        if (!out) {
+        if (!out && !slip && !encs.some(e => e.to === sw)) {
           encs.push({ first: pts.length - 1, t: t - now, to: sw });
           ghosts.push({ ...anchor, t: t - now });
           if (encs.length === 1) ghost = anchor;
@@ -923,7 +926,7 @@ function drawFlights(z) {
         const [gx, gy] = toScreen(G.x, G.y), gr = Math.max(G.of.r * z, 3);
         ctx.setLineDash([6, 6]); ctx.strokeStyle = 'rgba(207,214,224,0.55)'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-        const sr = !G.leave && sphereOfB(G.of) ? sphereOfB(G.of).reach * z : 0;   // (and how far its pull reaches, then)
+        const sr = !G.leave && G.of !== HOME && sphereOfB(G.of) ? sphereOfB(G.of).reach * z : 0;   // (and how far its pull reaches, then: not your world's)
         if (sr >= 25) orbitRing(gx, gy, sr, 'rgba(159,227,255,0.18)', 6);
         if (G.leave && gr < 60) {                   // (so the jump to where the path goes on round the Sun makes sense)
           ctx.font = "600 10px 'Segoe UI', Arial, sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineWidth = 3;

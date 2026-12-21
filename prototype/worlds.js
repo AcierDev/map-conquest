@@ -322,7 +322,7 @@ function drawAway(w, z) {
     gd.addColorStop(0, `rgba(${glow},0.5)`); gd.addColorStop(1, `rgba(${glow},0)`);
     ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(sx, sy, 12, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = w.look.dot; ctx.beginPath(); ctx.arc(sx, sy, Math.max(rr, 3.5), 0, Math.PI * 2); ctx.fill();
-    if (z > 0.006) pill(sx, sy + 22, Cap(w.the), { fg: w.look.text, size: 12 });
+    if (z > 0.006 && !(w.round && w.orbitR * z < 40)) pill(sx, sy + 22, Cap(w.the), { fg: w.look.text, size: 12 });   // (a moon right by its world: its name would sit on that one's)
     return;
   }
   // soft glow
