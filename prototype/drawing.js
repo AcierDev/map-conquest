@@ -604,7 +604,14 @@ function paintFar(g, z, m, tier, on = HOME) {
     for (const t in sq) { g.fillStyle = ITEMS[t].color; g.fill(sq[t]); }
   } else {                                         // map view: stations, ports and pads
     const edge = new Path2D(), core = {};
+    const kilns = new Path2D(), embers = new Path2D();   // charcoal plants: a dark square with a glowing ember dot
     for (const b of game.buildings) {
+      if (b.type === 'charcoal' && worldOf(b.i) === on) {
+        const [sx, sy] = toScreen(...tileCenter(b.i));
+        if (off(sx, sy, 10)) continue;
+        kilns.rect(sx - 4.5, sy - 4.5, 9, 9); embers.rect(sx - 2, sy - 2, 4, 4);
+        continue;
+      }
       if (b.type !== 'station' && b.type !== 'port' && b.type !== 'pad' || worldOf(b.i) !== on) continue;
       const [sx, sy] = toScreen(...tileCenter(b.i));
       if (off(sx, sy, 10)) continue;
@@ -618,6 +625,7 @@ function paintFar(g, z, m, tier, on = HOME) {
     }
     g.fillStyle = 'rgba(20,26,37,0.9)'; g.fill(edge);
     for (const t in core) { g.fillStyle = ITEMS[t].color; g.fill(core[t]); }
+    g.fillStyle = 'rgba(14,12,12,0.95)'; g.fill(kilns); g.fillStyle = '#ff8a3d'; g.fill(embers);
   }
   if (z < 0.15) return miss;                       // from orbit the whole disk is only a few pixels
   if (z < TOWN_DOT_BELOW) { if (on === HOME) paintTownDots(g, z, off); return miss; }   // far out a town is a dot
