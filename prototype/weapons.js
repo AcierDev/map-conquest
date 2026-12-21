@@ -584,11 +584,17 @@ const turretRange = b => turLv(b).range;
 const turretRate = (L, n) => Math.max(L.kills, L.pct * n);
 // how a level's firepower reads on cards: "25% of an attack a second (at least 500)"
 const turretPower = L => `${Math.round(L.pct * 100)}% of an attack a second (at least ${fmtNum(L.kills)})`;
-// is a push's front within R tiles of (bx, by)?
+// the nearest point of a push's front within R tiles of (bx, by), or null: what a turret there shoots at (a push's
+// front can be long: aiming at its middle, a turret at one end seemed to fire across the map)
 function frontNear(w, bx, by, R) {
-  const R2 = R * R, on = worldXY(bx, by);
-  if (w.hit) for (const i of w.hit) { const dx = i % W + 0.5 - bx, dy = ((i / W) | 0) + 0.5 - by; if (dx * dx + dy * dy <= R2 && worldOf(i) === on) return true; }
-  return w.lx != null && (w.lx - bx) ** 2 + (w.ly - by) ** 2 <= R2 && worldXY(w.lx, w.ly) === on;
+  const on = worldXY(bx, by);
+  let best = null, bd = R * R;
+  if (w.hit) for (const i of w.hit) {
+    const x = i % W + 0.5, y = ((i / W) | 0) + 0.5, d = (x - bx) ** 2 + (y - by) ** 2;
+    if (d <= bd && worldOf(i) === on) { bd = d; best = [x, y]; }
+  }
+  if (!best && w.lx != null && (w.lx - bx) ** 2 + (w.ly - by) ** 2 <= bd && worldXY(w.lx, w.ly) === on) best = [w.lx, w.ly];
+  return best;
 }
 function gunStep(dt) {
   const T = CFG.turret;
@@ -597,13 +603,13 @@ function gunStep(dt) {
     const bx = b.i % W + 0.5, by = ((b.i / W) | 0) + 0.5, L = turLv(b);
     if (!owner[b.i]) continue;
     const P = owner[b.i] - 1;
-    let tgt = null;
+    let tgt = null, at = null;
     for (const w of game.pushes) {
       if (w.done || w.budget <= 0) continue;
       const wp = liveCountry(w.country)?.player;
       if (wp == null) continue;
       if (wp === P || !(w.vs && w.vs.includes(P)) || inTruce('p' + wp, 'p' + P)) continue;
-      if (frontNear(w, bx, by, L.range)) { tgt = w; break; }
+      if ((at = frontNear(w, bx, by, L.range))) { tgt = w; break; }
     }
     if (!tgt) continue;
     const kill = Math.min(tgt.budget, turretRate(L, tgt.budget) * dt), cost = kill * T.iron;
@@ -611,10 +617,10 @@ function gunStep(dt) {
     tgt.budget -= kill;
     // one number a second: the soldiers this turret shot in that second
     if (b.fire == null || game.time - b.fire > 0.5) { b.acc = 0; b.accT = game.time; }   // (a new burst starts its own count)
-    b.fire = game.time; b.aim = [tgt.lx ?? bx, tgt.ly ?? by];
+    b.fire = game.time; b.aim = at;
     b.acc = (b.acc || 0) + kill;
     if (game.time - (b.accT ?? game.time) >= 1 - 1e-6 || tgt.budget <= 0) {
-      if (tgt.lx != null && b.acc >= 1) floatText(tgt.lx, tgt.ly - 1.2, `-${Math.round(b.acc)}`, '#7bd389', false, [P, liveCountry(tgt.country)?.player]);
+      if (b.acc >= 1) floatText(at[0], at[1] - 1.2, `-${Math.round(b.acc)}`, '#7bd389', false, [P, liveCountry(tgt.country)?.player]);
       b.acc = 0; b.accT = game.time;
     }
   }
