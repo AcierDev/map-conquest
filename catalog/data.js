@@ -512,7 +512,7 @@ window.CATALOG = {
    "id": "ruin",
    "name": "Ruins",
    "group": "Cities",
-   "about": "The ruins of a city shelled to nothing. Nobody lives here and it serves no one. Whoever takes this land gets it back as a living city, with its share of its old owner's goods.",
+   "about": "The ruins of a city shelled to nothing. Nobody lives here and it serves no one. On your own land, press Rebuild on its card: for a new settlement's price it comes back as a Village, and settlers move in. Whoever takes this land from you gets it back as a living city, with its share of its old owner's goods.",
    "facts": [],
    "define": "ITEMS.ruin",
    "looks": [
@@ -805,7 +805,8 @@ window.CATALOG = {
    "code": [
     "ruinCity",
     "stepRuins",
-    "takeSpoils"
+    "takeSpoils",
+    "rebuildRuin"
    ],
    "settings": [],
    "table": null,
@@ -4108,6 +4109,7 @@ window.CATALOG = {
   "ruinCity": "economy.js",
   "stepRuins": "economy.js",
   "takeSpoils": "economy.js",
+  "rebuildRuin": "economy.js",
   "drawRailStation": "pictures.js",
   "launchVehicle": "transport.js",
   "railHome": "transport.js",

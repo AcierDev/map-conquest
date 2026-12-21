@@ -306,7 +306,7 @@ function razeCity(b, m) {
   floatText(x, y - 2.5, `${name} in ruins`, '#ff7a6b', false, [c && c.player, pid]);
   const dead = died ? `: ${fmtNum(died)} people died` : '';
   const gone = lost.length ? ` ${c.short} lost ${lost.join(', ')} stored there: it lies in the ruins for whoever takes that land.` : '';
-  if (c) tell(c.player, `A ${name} in ${c.full} was destroyed ${how}${dead}.${gone} Its ruins house no one, and whoever takes that land gets it as a city, with a share of ${c.short}'s goods`, { alert: true, at: [x, y] });
+  if (c) tell(c.player, `A ${name} in ${c.full} was destroyed ${how}${dead}.${gone} Its ruins house no one: rebuild them from their card for a new settlement's price, or whoever takes that land gets them as a city, with a share of ${c.short}'s goods`, { alert: true, at: [x, y] });
   if (pid >= 0 && (!c || pid !== c.player)) tell(pid, `You destroyed a ${name}${c ? ` in ${c.full}` : ''} ${how}${dead}${lost.length ? `. ${lost.join(', ')} of ${c.short}'s lie in its ruins: take the land to carry them off` : ''}`, { good: true, at: [x, y] });
 }
 // A city destroyed by shells or missiles takes its share of its country's goods with it: the share of the country's
@@ -395,6 +395,28 @@ function takeSpoils(b, h, back, L) {
     if (back || got.length) tell(+h.slice(1), `${what}${got.length ? `. You carried off ${got.join(', ')}${from ? ` from ${holderName(from)}` : ''}` : ''}`, { good: true, at: [x, y] });
   }
   if (from && from[0] === 'p' && from !== h && gone.length) tell(+from.slice(1), `${Cap(holderName(h))} took a ${name} of yours, and the ${gone.join(', ')} stored there`, { alert: true, at: [x, y] });
+}
+// Rebuild ruins on your own land (the Rebuild button on their card): for a new settlement's price it comes back as a
+// Village, and settlers move in from your other cities, as when you found one. The goods it lost stay in it for whoever
+// takes it from you (b.loot, lootFrom: see razeGoods), so rebuilding doesn't hand them back.
+const rebuildCost = b => costAt('settlement', b.i);
+function rebuildRuin(b) {
+  const C = countryAt(b.i);
+  if (!C || b.type !== 'ruin') return;
+  const cost = rebuildCost(b), settlers = CFG.buildings.settlement.people || 0, name = cityName(b);
+  if (missingFor(cost, C)) return askFor(C, cost, `${name} rebuild`, tileCenter(b.i));
+  if (freePeople(C) < settlers) return toast(`${C.short} needs ${settlers} free people to rebuild it`);
+  for (const [r, n] of Object.entries(cost)) C.res[r] -= n;
+  noteSpend(C, cost);
+  const from = allCities().filter(q => countryAt(q.i) === C), had = from.reduce((a, q) => a + (q.pop || 0), 0);
+  if (had > 0) for (const q of from) q.pop -= (q.pop || 0) * Math.min(1, settlers / had);   // they leave their old homes
+  b.type = 'settlement'; building[b.i] = BLD_CODE.settlement;
+  b.up = 1; b.pop = settlers; b.harm = 0; b.hitAt = undefined; b.garrison = 0; delete b.lord;
+  b.bump = game.time;
+  const [x, y] = tileCenter(b.i);
+  ringBurst(x, y, zoneOf(b), '#f2c14e');
+  recomputeBuildings();
+  floatText(x, y - 2, `${cityName(b)} rebuilt`, '#f2c14e');
 }
 // once a second of game time: cities no longer under fire get back CFG.cityHp.regrow of their hit points a minute
 function regrowCities(dt) {

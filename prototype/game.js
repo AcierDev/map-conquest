@@ -532,7 +532,7 @@ function applyAs(pid, cmd) {
         : fireMissile(cmd.x, cmd.y, cmd.w === 'nuke' ? 'nuke' : 'missile');
       case 'laser': return laserCmd(cmd);
       case 'paste': return pasteAt(cmd.x, cmd.y, cmd.items);
-      case 'upgrade': return own && b.type === 'settlement' ? upgradeCity(b) : own && b.type === 'turret' ? upgradeTurret(b) : undefined;
+      case 'upgrade': return own && b.type === 'settlement' ? upgradeCity(b) : own && b.type === 'turret' ? upgradeTurret(b) : own && b.type === 'ruin' ? rebuildRuin(b) : undefined;   // (ruins: rebuilt as a Village)
       case 'pad': return own && b.type === 'pad' ? padClick(b) : undefined;
       case 'padpause': return own && b.type === 'pad' ? togglePad(b) : undefined;
       case 'dock': return !own || b.type !== 'dock' ? undefined : cmd.a === 'build' ? startShip(b) : cmd.a === 'pause' ? toggleDock(b) : cmd.a === 'launch' ? launchShip(b) : undefined;
@@ -656,12 +656,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=414';
+    sc.src = 'arena.js?v=415';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=414';
+    sc.src = 'bot.js?v=415';
     document.body.appendChild(sc);
   }
   if (params.has('smoke')) smokeTuner(+params.get('smoke'));   // ?smoke: a slider for the charcoal plants' smoke length

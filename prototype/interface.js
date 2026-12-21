@@ -506,6 +506,11 @@ function cardBuilding(b, ui) {
     bar(1 - b.dmg / hp, 'bad');
   }
   if (b.type !== 'ruin' && isMine(b.i)) note(say('Hold right-click on it to demolish it. Let go early to cancel.', 'To demolish it, hold your finger on it on the map until the ring fills. Lift or move your finger to cancel.'));
+  if (b.type === 'ruin' && isMine(b.i)) {          // your own ruins: rebuild them for a new settlement's price
+    const cost = rebuildCost(b), miss = missingFor(cost, c), settlers = CFG.buildings.settlement.people || 0;
+    note(`Rebuild it as a ${levelName(1, b.i)} for a new settlement's price: ${settlers} settlers move in from your other cities. Upgrade it again from there.`);
+    button(miss ? `Need ${fmtNum(Math.ceil(cost[miss] - (c.res[miss] || 0)))} more ${miss} to rebuild it` : `Rebuild as a ${levelName(1, b.i)} (${listRes(cost, Object.keys(cost))})`, 'upgrade');
+  }
   if (b.type === 'ruin') return [`Ruins of a ${levelName(cityLevel(b), b.i)}`, ruinSprite(b), c.full];   // (it looks like the city it was)
   return [b.type === 'turret' ? turLv(b).name : def.name, b.type, c.full];
 }
@@ -624,6 +629,12 @@ function compactCard(o) {
     else if (step) {
       const miss = missingFor(step.cost, c);
       button(miss ? `Ask for ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} ${miss}` : `Upgrade to ${levelName(lvl + 1, b.i)}`, 'upgrade', miss ? 'ask' : 'gold', costChips(step.cost, c));
+    }
+  } else if (b.type === 'ruin') {                    // ruins: empty; on your land you can rebuild them as a Village
+    stat('person', 'Nobody lives here', 'd');
+    if (mine) {
+      const cost = rebuildCost(b), miss = missingFor(cost, c);
+      button(miss ? `Ask for ${fmtNum(Math.ceil(cost[miss] - (c.res[miss] || 0)))} ${miss}` : `Rebuild as a ${levelName(1, b.i)}`, 'upgrade', miss ? 'ask' : 'gold', costChips(cost, c));
     }
   } else {
     const def = CFG.buildings[b.type], M = c.mw || { gen: 0, max: 0, need: 0 };
@@ -861,7 +872,7 @@ function buildMenu() {
     if (what === 'truce' && o.rival) { o.sentAt = performance.now(); act({ t: 'truce', to: o.rival }); updateInspect(); }
     else if (what === 'untruce' && o.rival) act({ t: 'untruce', to: o.rival });
     else if (what === 'war' && o.rival) act({ t: 'war', to: o.rival });
-    else if (what === 'upgrade' && (o.type === 'settlement' || o.type === 'turret')) act({ t: 'upgrade', i: o.i });
+    else if (what === 'upgrade' && (o.type === 'settlement' || o.type === 'turret' || o.type === 'ruin')) act({ t: 'upgrade', i: o.i });
     else if ((what === 'ferryon' || what === 'ferryoff') && o.type === 'pad') act({ t: 'ferry', i: o.i, on: what === 'ferryon' });
     else if (what === 'stops') stopsOf = stopsOf === o ? null : o;
     else if (what.startsWith('stop:')) { stopsOf = null; act({ t: 'shuttle', i: o.i, to: +what.slice(5) }); }
@@ -1941,7 +1952,7 @@ function updateHoverTip() {
 
   if (!game.tool) {                                // pointing at a building: a card saying what it's up to
     const hb = building[t.i] && building[t.i] !== BLD_CODE.settlement && !mouse.dragged ? buildingAt(t.i) : null;
-    if (hb && hb !== inspected && CFG.buildings[hb.type] && !pointingAtBody()) {
+    if (hb && hb !== inspected && CFG.buildings[hb.type] && !pointingAtBody() && mineOf(hb)) {   // (another player's: no card, a click there attacks)
       const [html, bad] = buildingCard(hb), [gx, gy, gr] = ringGeom(hb, cam.zoom), [sx, sy] = toScreen(gx, gy);
       placeTip(html, bad, [sx, sy, gr + 3]);
       return;

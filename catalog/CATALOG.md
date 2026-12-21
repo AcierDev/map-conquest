@@ -66,7 +66,7 @@ A new village: 20 settlers move in and it houses 120. It stores goods, and while
 <a id="ruin"></a>
 ## Ruins
 
-The ruins of a city shelled to nothing. Nobody lives here and it serves no one. Whoever takes this land gets it back as a living city, with its share of its old owner's goods.
+The ruins of a city shelled to nothing. Nobody lives here and it serves no one. On your own land, press Rebuild on its card: for a new settlement's price it comes back as a Village, and settlers move in. Whoever takes this land from you gets it back as a living city, with its share of its old owner's goods.
 
 - **Defined in:** `ITEMS.ruin` in `prototype/items.js`
 - **Drawn looks:** Everywhere `ruin`
@@ -74,7 +74,7 @@ The ruins of a city shelled to nothing. Nobody lives here and it serves no one. 
 - **Pictures (no script makes them):** Moonopolis `moonRuin5`
 - **Pictures (tools/world_sprites.py):** Aries Village `ariesRuin1` · Aries Town `ariesRuin2` · Aries City `ariesRuin3` · Aries Metropolis and up `ariesRuin4` · Ariopolis `ariesRuin5` · Vulcan Village `vulcanRuin1` · Vulcan Town `vulcanRuin2` · Vulcan City `vulcanRuin3` · Vulcan Metropolis and up `vulcanRuin4` · Vulcanopolis `vulcanRuin5` · Athena Village `athenaRuin1` · Athena Town `athenaRuin2` · Athena City `athenaRuin3` · Athena Metropolis and up `athenaRuin4` · Hermes Village `hermesRuin1` · Hermes Town `hermesRuin2` · Hermes City `hermesRuin3` · Hermes Metropolis and up `hermesRuin4` · Hephaestus Village `hephaestusRuin1` · Hephaestus Town `hephaestusRuin2` · Hephaestus City `hephaestusRuin3` · Hephaestus Metropolis and up `hephaestusRuin4` · Triton Village `tritonRuin1` · Triton Town `tritonRuin2` · Triton City `tritonRuin3` · Triton Metropolis and up `tritonRuin4` · Amphitrite Village `amphitriteRuin1` · Amphitrite Town `amphitriteRuin2` · Amphitrite City `amphitriteRuin3` · Amphitrite Metropolis and up `amphitriteRuin4`
 - **Drawing:** pictures.js: `ruinSprite`, `drawRuinDetail`
-- **Rules:** economy.js: `ruinCity`, `stepRuins`, `takeSpoils`
+- **Rules:** economy.js: `ruinCity`, `stepRuins`, `takeSpoils`, `rebuildRuin`
 - **Note:** Never built: it is what a city shelled to nothing leaves. Its pictures are the settlement's `ruin` ones, made from the city pictures, so redo them after changing a city. This one stands in until they load.
 
 <a id="rig"></a>

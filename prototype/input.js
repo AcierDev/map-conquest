@@ -307,10 +307,10 @@ function drawRings(z) {
   if (inspected && !stillThere(inspected)) inspect(null);
   const hb = pointedAt();
   stepRing(ringFx.sel, inspected && inspected !== game.driving ? inspected : null, dt, z);   // (what you drive wears no ring)
-  stepRing(ringFx.hover, hb && hb !== inspected && hb !== game.flying && hb !== game.driving ? hb : null, dt, z);
+  // (another player's things wear no ring: they can't be picked, and a click there attacks the land under them)
+  stepRing(ringFx.hover, hb && hb !== inspected && hb !== game.flying && hb !== game.driving && mineOf(hb) ? hb : null, dt, z);
   drawRing(ringFx.sel, [242, 193, 78], true);
-  const foe = ringFx.hover.b && !mineOf(ringFx.hover.b);
-  drawRing(ringFx.hover, foe ? [255, 122, 107] : [242, 193, 78], false);
+  drawRing(ringFx.hover, [242, 193, 78], false);
 }
 
 // ======================================================================

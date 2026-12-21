@@ -94,11 +94,11 @@ const ITEMS = {
   // takes its land next gets it back as a living city, with the goods it holds (see takeSpoils).
   ruin: {
     name: 'Ruins', group: 'Ruin', code: 22, color: '#6b625a',
-    desc: 'The ruins of a city shelled to nothing. Nobody lives here and it serves no one. Whoever takes this land gets it back as a living city, with its share of its old owner\'s goods.',
+    desc: 'The ruins of a city shelled to nothing. Nobody lives here and it serves no one. On your own land, press Rebuild on its card: for a new settlement\'s price it comes back as a Village, and settlers move in. Whoever takes this land from you gets it back as a living city, with its share of its old owner\'s goods.',
     unlock: 1e15, cost: { base: {} },
     pictures: { base: { card: 'ruin', map: 'ruin' } }, size: 2.6,
     find: {
-      draw: ['ruinSprite', 'drawRuinDetail'], rules: ['ruinCity', 'stepRuins', 'takeSpoils'],
+      draw: ['ruinSprite', 'drawRuinDetail'], rules: ['ruinCity', 'stepRuins', 'takeSpoils', 'rebuildRuin'],
       note: 'Never built: it is what a city shelled to nothing leaves. Its pictures are the settlement\'s `ruin` ones, made from the city pictures, so redo them after changing a city. This one stands in until they load.',
     },
   },
