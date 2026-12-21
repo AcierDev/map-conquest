@@ -1330,6 +1330,7 @@ function panKeys(dt) {
     cam.x += (ex - cam.x) * k; cam.y += (ey - cam.y) * k;
     return;
   }
+  if (game.flying && !game.flying.hold) return;    // flying: WASD and the arrows steer the ship, never the view (drag to look around)
   const s = 600 / cam.zoom * dt;                   // (also while the rocket you fly waits in orbit: to look for a spot)
   let dx = 0, dy = 0;
   if (keys.has('arrowleft') || keys.has('a')) dx -= s;

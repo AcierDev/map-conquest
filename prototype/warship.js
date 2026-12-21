@@ -1059,7 +1059,7 @@ function fuelBarShip(f) {
 // (overheated, or out of helium-3).
 function laserBtn(f) {
   const small = TOUCH || innerWidth < 700, firing = !!(f.las && f.las.on), dead = f.hot || f.fuel <= lasKeep(f);
-  const txt = dead ? (f.hot ? 'Laser: overheated' : LAS_RESERVE) : firing ? 'FIRING' : laserMode ? say('Laser on (L)', 'Laser on') : say('Laser (L)', 'Laser');
+  const txt = dead ? (f.hot ? 'Laser: overheated' : LAS_RESERVE) : firing ? say('Firing · Stop laser (L)', 'Firing · Stop laser') : laserMode ? say('Stop laser (L)', 'Stop laser') : say('Laser (L)', 'Laser');
   const p = firing ? 0.55 + 0.35 * Math.sin(performance.now() / 110) : 0;
   const kind = dead ? ['rgba(150,158,170,0.5)', 'rgba(0,0,0,0)', '#9aa3b0', 'rgba(120,128,140,']
     : firing ? ['#ffb0a4', 'rgba(255,60,40,0.85)', '#fff', `rgba(255,${Math.round(60 + 60 * p)},40,`]
