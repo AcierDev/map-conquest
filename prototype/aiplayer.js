@@ -205,7 +205,11 @@ function botThink(B) {
       const r = d.type === 'forest' ? 'wood' : d.type;
       if ((C.res[r] || 0) >= storeOf(C, r) * 0.9) continue;      // its store of that is full: more would go to waste
       if (S >= 1 && !colony && r === 'wood' && ((C.prod || {}).wood || 0) >= 3 && ((C.prod || {}).stone || 0) <= 0) continue;   // (cabins cost stone: keep it for a camp)
-      const free = d.tiles.filter(t => countryAt(t) === C && !isHarvested(t) && !building[t]);
+      // (a spot well away from every collector already on this deposit: the harvest map only catches up with a new
+      // one after it's built, so without this the next thinks piled cabins up side by side on the same trees)
+      const near = game.buildings.filter(b => depositOf[b.i] === k && (b.type === 'cabin' || b.type === 'camp' || b.type === 'rig')), gap = (CFG.collectorReach * 1.75) ** 2;
+      const free = d.tiles.filter(t => countryAt(t) === C && !isHarvested(t) && !building[t]
+        && near.every(b => (t % W - b.i % W) ** 2 + (((t / W) | 0) - ((b.i / W) | 0)) ** 2 > gap));
       if (free.length < 3) continue;
       const mid = t => (t % W - d.cx) ** 2 + (((t / W) | 0) - d.cy) ** 2;
       const t = free.reduce((a, b) => (mid(a) <= mid(b) ? a : b));
