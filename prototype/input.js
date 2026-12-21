@@ -1153,9 +1153,9 @@ function bindFlightPad() {
 const flightPadShown = {};
 function showFlightPad(f) {
   const set = (k, v, fn) => { if (flightPadShown[k] !== v) { flightPadShown[k] = v; fn(v); } };
-  const tank = tankOf(f), fuel = clamp(f.fuel / tank, 0, 1), empty = f.fuel <= 0, dock = canShipDock(f), land = dock || canSettleHere(f);
+  const tank = tankOf(f), fuel = clamp(f.fuel / tank, 0, 1), empty = f.fuel <= 0, dock = canShipDock(f), land = canLandHere(f);
   const thr = leverV ?? f.throttle, eng = $('dp-engine');
-  set('eng', f.hold ? 'Go down' : f.trip ? 'AUTO' : dock ? 'Dock here' : land ? (f.crew >= 2 ? 'Settle here' : 'Land here') : empty ? 'NO FUEL' : f.engine ? 'ON' : 'OFF', v => { eng.lastElementChild.textContent = v; });
+  set('eng', f.hold ? 'Go down' : f.trip ? 'AUTO' : dock ? 'Dock here' : land ? (!f.ship && f.crew >= 2 && awayOver(f) ? 'Settle here' : 'Land here') : empty ? 'NO FUEL' : f.engine ? 'ON' : 'OFF', v => { eng.lastElementChild.textContent = v; });
   set('engc', land || f.hold ? 'land' : f.trip ? 'on' : land ? 'land' : empty ? 'empty' : f.engine ? 'on' : '', v => { eng.className = v; });
   set('ring', (fuel * 364.4).toFixed(1), v => $('dp-fuelring').setAttribute('stroke-dasharray', `${v} 365`));
   set('fcol', fuel < 0.15 ? '#ff7a6b' : f.ship ? '#c9d0e0' : '#5fc4f0', v => $('dpad').style.setProperty('--fuel', v));
@@ -1225,7 +1225,7 @@ function updateTouchButtons() {
     const padB = Math.round(innerHeight - $('inspect').getBoundingClientRect().top + 10);
     if (padB !== barH.pad) { barH.pad = padB; document.body.style.setProperty('--pad-b', padB + 'px'); }
   }
-  const fly = !!game.flying, mid = fly ? [canShipDock(game.flying) ? 'Dock here' : canSettleHere(game.flying) ? (game.flying.crew >= 2 ? 'Settle here' : 'Land here') : game.flying.engine ? 'Engine off' : 'Engine on', 'Stop flying'] : ['Settle', 'Park'];   // same pad, rocket words
+  const fly = !!game.flying, mid = fly ? [canShipDock(game.flying) ? 'Dock here' : canLandHere(game.flying) ? (!game.flying.ship && game.flying.crew >= 2 && awayOver(game.flying) ? 'Settle here' : 'Land here') : game.flying.engine ? 'Engine off' : 'Engine on', 'Stop flying'] : ['Settle', 'Park'];   // same pad, rocket words
   if ($('dp-settle').textContent !== mid[0]) { $('dp-settle').textContent = mid[0]; $('dp-park').textContent = mid[1]; }
   if (!game.driving && !game.flying) for (const k of ['arrowup', 'arrowdown', 'arrowleft', 'arrowright']) keys.delete(k);
 }

@@ -284,7 +284,7 @@ function launchShip(b) {
   const k = b.ship;
   if (!k || k.built < 1 || k.fuel < 1) return;
   const gx = b.i % W + 0.5, gy = ((b.i / W) | 0) + 0.5, w = worldOf(b.i), M = placeAt(w, game.time), [x, y] = gridToWorldAt(w, gx, gy, M), C = countryAt(b.i);
-  const f = { x, y, vx: M.vx, vy: M.vy, a: Math.atan2(y - M.y, x - M.x), fuel: k.fuel, throttle: 1, engine: false, landed: true, left: false, orbit: false, t: 0, trail: [[x, y]],
+  const f = { x, y, vx: M.vx, vy: M.vy, a: M.a, fuel: k.fuel, throttle: 1, engine: false, landed: true, left: false, orbit: false, t: 0, trail: [[x, y]],
     n: ++rocketCount, over: w.num, h: 0, vh: 0, gx, gy, gvx: 0, gvy: 0, pad: null, home: C ? C.id : null, player: PID,
     crew: 0, kit: { wood: 0, stone: 0, iron: 0 }, ship: true, sn: k.n, hp: k.hp ?? 1, dock: b.i, ...(k.inf ? { inf: true } : {}) };
   b.ship = null;
@@ -308,14 +308,10 @@ function startTestShip() {
   game.flights.push(f);
   return f;
 }
-// A warship touching down: too fast and it's wrecked; gently on your own empty star dock, it docks (and refuels
-// there); anywhere else, on land or water, it just sits down, ready to lift off again.
+// A warship touching down: on your own empty star dock, it docks (and refuels there); anywhere else, on land or water,
+// it just sits down, ready to lift off again. It is never wrecked by landing.
 // (w: the world it's on, if that isn't yours)
-function shipTouch(f, w, kind, at) {
-  if (kind === 'fast') {                           // wrecked: its reactor goes (a fusion blast over the world)
-    floatSpace(f.x, f.y, 'Warship lost', '#ff7a6b');
-    return later(() => shipDies(f, `hit the ground too fast${w ? ` on ${w.the}` : ''}`));
-  }
+function shipTouch(f, w) {
   f.landed = true; f.h = 0; f.vh = 0; f.orbit = false;
   if (w) { f.gvx = f.gvy = 0; } else { f.vx = f.vy = 0; }
   f.trail = [[f.x, f.y]];

@@ -78,23 +78,13 @@ function descendCmd(f, x, y) {
   if (Math.hypot(dx + ux * CR().glide, dy + uy * CR().glide) > w.r - 4) { L = Math.hypot(dx, dy) || 1; ux = -dx / L; uy = -dy / L; }   // (near the edge: from the middle's side)
   startTrip(f, w, CR().down, { x, y, ex: x + ux * CR().glide, ey: y + uy * CR().glide });
 }
-// the end of the way down: it is over the ground, in your hands, as fast as makes it glide to the spot with its engine off
+// the end of the way down: it hangs over the spot picked, gliding, still; you land it there (or anywhere) when you like
 function startGlide(f, w, S) {
-  const M = placeAt(w, game.time), L = Math.hypot(S.x - S.ex, S.y - S.ey) || 1, ux = (S.x - S.ex) / L, uy = (S.y - S.ey) / L, m = rocketMass(f);
-  const at = v => {
-    const s = { over: w.num, h: CFG.rocket.flight.entryH, vh: 0, landed: false, ship: false, m };
-    if (w === HOME) Object.assign(s, { x: S.ex, y: S.ey, vx: ux * v, vy: uy * v });
-    else { Object.assign(s, { gx: S.ex, gy: S.ey, gvx: ux * v, gvy: uy * v, vx: M.vx, vy: M.vy }); [s.x, s.y] = gridToWorldAt(w, s.gx, s.gy, M); }
-    return s;
-  };
-  let lo = 0, hi = 90;
-  for (let k = 0; k < 12; k++) {
-    const v = (lo + hi) / 2, s = at(v);
-    for (let j = 0; j < 1500 && s.over && flyStep(s, 0.1, game.time + j * 0.1, 0, 0, 0) !== 'touch'; j++);
-    const gone = w === HOME ? Math.hypot(s.x - S.ex, s.y - S.ey) : Math.hypot(s.gx - S.ex, s.gy - S.ey);
-    if (s.over && gone < L) lo = v; else hi = v;
-  }
-  Object.assign(f, at(lo), { ship: undefined });
+  const M = placeAt(w, game.time), L = Math.hypot(S.x - S.ex, S.y - S.ey) || 1, ux = (S.x - S.ex) / L, uy = (S.y - S.ey) / L;
+  const s = { over: w.num, h: CFG.rocket.glide.h, vh: 0, landed: false };
+  if (w === HOME) Object.assign(s, { x: S.x, y: S.y, vx: 0, vy: 0 });
+  else { Object.assign(s, { gx: S.x, gy: S.y, gvx: 0, gvy: 0, vx: M.vx, vy: M.vy }); [s.x, s.y] = gridToWorldAt(w, s.gx, s.gy, M); }
+  Object.assign(f, s, { ship: undefined });
   f.a = Math.atan2(uy, ux) + M.a; f.trail = [];
 }
 // one step of a rocket that is flying itself or waiting in orbit

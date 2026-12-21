@@ -121,7 +121,7 @@ const WORLDS = {
     topCity: 'Moonopolis',
     flight: {
       g: 0.5,                                            // how hard it pulls, at its ground
-      settleV: 4,                                        // slower than this across the ground, a rocket can settle where it is
+      settleV: 4,                                        // (no longer used: every world lands at CFG.rocket.landV)
       hold: 0.9, holdH: 20, lift: 4, push: 0.15,         // its engine there: how it steadies itself, and how it lifts and pushes
       top: 150,                                          // climb past this height to leave
       burn: 0.35,                                        // it burns this share of the usual fuel

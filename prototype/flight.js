@@ -126,9 +126,9 @@ function orbitOf(x, y, vx, vy) {
 }
 // ---------- flying over a world, and the worlds' pull ----------
 // The space round the worlds is seen side-on, but each world's disc is its ground seen from above. So a rocket that
-// crosses a rim inward hasn't hit anything: it's now over that map, high up (`h`, shown by its shadow), coming down
-// under that world's gravity while it keeps moving across the ground. Where h reaches 0 it touches down: gently, it
-// lands; too fast, it crashes. Over any world but yours it flies in that world's own frame (grid tiles gx, gy), so it
+// crosses a rim inward hasn't hit anything: it's now over that map, gliding a little above it (`h`, shown by its shadow:
+// CFG.rocket.glide), and that world's gravity no longer matters. It lands only when you choose (landNow), never by
+// itself. Over any world but yours it flies in that world's own frame (grid tiles gx, gy), so it
 // stays over the same ground as the world goes round. Leaving a disc's edge outward puts it back in space.
 // `over` is the number of the world it's over (WORLD_N), 0 in space. How each world is to fly over: `flight` in its sheet.
 const FLY_HOME = HOME.num;
@@ -137,52 +137,31 @@ const acrossOf = f => awayOver(f) ? Math.hypot(f.gvx, f.gvy) : Math.hypot(f.vx, 
 // One small step (h seconds from time t) of a rocket, or of the path ahead. tx, ty: the engine's push across the
 // ground or through space; tl: its lift (used only over a world). s.m is its mass. Returns 'touch' when it reaches the ground.
 function flyStep(s, h, t, tx, ty, tl) {
-  const F = CFG.rocket.flight, w = awayOver(s);
-  if (w) {
-    const L = w.flight, M = placeAt(w, t + h);
+  const F = CFG.rocket.flight, w = awayOver(s), G = CFG.rocket.glide;
+  if (w) {                                          // over another world: in its own frame, gliding (CFG.rocket.glide)
+    const M = placeAt(w, t + h);
     if (s.landed) {
-      if (tl > L.g) { s.landed = false; s.vh = 0; }
+      if (tl > 0) { s.landed = false; s.h = G.h; s.vh = 0; }   // the engine lit: off it goes at once
       else { [s.x, s.y] = gridToWorldAt(w, s.gx, s.gy, M); s.vx = M.vx; s.vy = M.vy; return null; }
     }
-    // Little or no air there to stop you sliding across it, and seen from above every push of the engine is partly sideways.
-    // So a burning engine's side jets hold it steady: its speed across the ground bleeds away, the faster the harder it
-    // burns, and low down (under holdH) most of its push lifts. Coasting, it keeps its speed. To leave, climb past `top`.
-    const low = s.h < L.holdH ? 0.2 + 0.8 * Math.max(0, s.h) / L.holdH : 1;
-    const ax = (tx * M.c + ty * M.s) * low, ay = (-tx * M.s + ty * M.c) * low;   // the push, in the world's frame
-    if (tl > 0) { const d = Math.exp(-L.hold * tl * h); s.gvx *= d; s.gvy *= d; }
+    const ax = tx * M.c + ty * M.s, ay = -tx * M.s + ty * M.c;            // the push, in the world's frame
     s.gvx += ax * h; s.gvy += ay * h;
-    // it settles you in (made easy on purpose): your slide across it fades (`drag`), and you sink no faster than
-    // g / sink (2.5 on the Moon), so coming in over it at a sensible speed you drift down and land by yourself
-    const dg = Math.exp(-L.drag * h); s.gvx *= dg; s.gvy *= dg;
-    s.gx += s.gvx * h; s.gy += s.gvy * h;
-    let av = tl - L.g;
-    if (s.vh < 0) av -= s.vh * L.sink;
-    s.vh += av * h; s.h += s.vh * h;
+    const dr = G.drag[w.key] || 0;
+    if (dr) { const d = Math.exp(-dr * h); s.gvx *= d; s.gvy *= d; }
+    s.gx += s.gvx * h; s.gy += s.gvy * h; s.h = G.h; s.vh = 0;
     const lx = s.gx - w.gx, ly = s.gy - w.gy;
     s.x = M.x + lx * M.c - ly * M.s; s.y = M.y + lx * M.s + ly * M.c;
     const ux = s.gvx - M.w * ly, uy = s.gvy + M.w * lx;                  // (the ground turns slowly with it)
-    s.vx = M.vx + ux * M.c - uy * M.s; s.vy = M.vy + ux * M.s + uy * M.c;
-    if (s.h <= 0) return 'touch';
-    if (lx * lx + ly * ly > (w.r - 0.75) ** 2 && lx * s.gvx + ly * s.gvy > 0) { s.over = 0; return null; }   // off its edge: space again
-    if (s.h > L.top && s.vh > 0) {                                      // climbed clear of it: out into space just past its rim, flying away
-      const d = Math.hypot(lx, ly), wx = d > 1 ? lx / d : M.c, wy = d > 1 ? ly / d : M.s;   // (from its middle: out along its own x)
-      const ox = wx * M.c - wy * M.s, oy = wx * M.s + wy * M.c, up = Math.max(s.vh, 2);
-      s.x = M.x + ox * (w.r + 1); s.y = M.y + oy * (w.r + 1); s.vx += ox * up; s.vy += oy * up; s.over = 0;
-    }
+    s.vx = M.vx + ux * M.c - uy * M.s; s.vy = M.vy + ux * M.s + uy * M.c;   // (so leaving, it keeps the world's own speed too)
+    if (lx * lx + ly * ly > (w.r - 0.75) ** 2 && lx * s.gvx + ly * s.gvy > 0) s.over = 0;   // off its edge: space again
     return null;
   }
-  if (s.over === FLY_HOME) {
-    const g = HOME.flight.g;
-    if (s.landed) { if (tl <= g) return null; s.landed = false; s.vh = 0; }
-    const dens = Math.exp(-Math.max(0, s.h) / F.scaleH), v = Math.hypot(s.vx, s.vy), S = s.ship ? CFG.warship.flight : F;
-    let ax = tx, ay = ty;
-    if (s.ship && s.h < 10) { const k = 0.25 + 0.075 * Math.max(0, s.h); ax *= k; ay *= k; }   // a warship near the ground: its drive mostly lifts
-    if (v > 0) { const d = F.drag * S.airBrake * dens * v / s.m; ax -= s.vx * d; ay -= s.vy * d; }
-    s.vx += ax * h; s.vy += ay * h; s.x += s.vx * h; s.y += s.vy * h;
-    let av = tl - g;
-    if (s.vh < 0) av -= s.vh * S.sink * dens;                           // coming down, the air holds it back
-    s.vh += av * h; s.h += s.vh * h;
-    if (s.h <= 0) return 'touch';
+  if (s.over === FLY_HOME) {                        // over your own world: the same glide, on its map
+    if (s.landed) { if (tl <= 0) return null; s.landed = false; }
+    s.vx += tx * h; s.vy += ty * h;
+    const dr = G.drag[HOME.key] || 0;
+    if (dr) { const d = Math.exp(-dr * h); s.vx *= d; s.vy *= d; }
+    s.x += s.vx * h; s.y += s.vy * h; s.h = G.h; s.vh = 0;
     const dx = s.x - DISK.cx, dy = s.y - DISK.cy;
     if (dx * dx + dy * dy > DISK.R * DISK.R && dx * s.vx + dy * s.vy > 0) s.over = 0;   // past the rim: in space
     return null;
@@ -200,36 +179,36 @@ function flyStep(s, h, t, tx, ty, tl) {
   s.vx += ax * h; s.vy += ay * h; s.x += s.vx * h; s.y += s.vy * h;
   const dx = s.x - DISK.cx, dy = s.y - DISK.cy, rr = Math.hypot(dx, dy);
   if (rr < DISK.R && dx * s.vx + dy * s.vy < 0) {                       // over your world's ground again, high up
-    s.over = FLY_HOME; s.h = F.entryH; s.vh = (dx * s.vx + dy * s.vy) / rr * F.entrySink;
+    s.over = FLY_HOME; s.h = CFG.rocket.glide.h; s.vh = 0;
     return null;
   }
   for (const o of NEAR) {
     const M2 = placeAt(o, t + h), ex = s.x - M2.x, ey = s.y - M2.y;
     if (ex * ex + ey * ey >= (o.r - 0.75) ** 2) continue;               // else: over its ground
     const rvx = s.vx - M2.vx, rvy = s.vy - M2.vy, rd = Math.max(1e-6, Math.hypot(ex, ey));
-    s.over = o.num; s.h = F.entryH; s.vh = Math.min(0, (ex * rvx + ey * rvy) / rd) * F.entrySink;
+    s.over = o.num; s.h = CFG.rocket.glide.h; s.vh = 0;
     const lx = ex * M2.c + ey * M2.s, ly = -ex * M2.s + ey * M2.c, ux = rvx * M2.c + rvy * M2.s, uy = -rvx * M2.s + rvy * M2.c;
     s.gx = o.gx + lx; s.gy = o.gy + ly; s.gvx = ux + M2.w * ly; s.gvy = uy - M2.w * lx;
     return null;
   }
   return null;
 }
-// how a touchdown goes: 'ok', 'fast' (too quick across the ground or down onto it), 'water' or 'lava'
+// how a touchdown goes: 'ok', 'water' or 'lava' (a rocket at home in the ocean sinks; lava takes anything). Speed never wrecks it
 // the safe touchdown speeds for a vehicle on world w (the Moon is forgiving; none: at home)
 function landOf(f, w) { const L = flightCfg(f).land, k = w && w.flight.land || 1; return { v: L.v * k, vh: L.vh * k, close: L.close }; }
 const overLava = f => !!awayOver(f) && biome[idx(Math.floor(f.gx), Math.floor(f.gy))] === LAVA;
 function touchKind(s) {
-  const L = landOf(s, awayOver(s));
   if (overLava(s)) return 'lava';
-  if (acrossOf(s) > L.v || -s.vh > L.vh) return 'fast';
   if (s.over === FLY_HOME && !s.ship && biome[idx(clamp(Math.floor(s.x), 0, W - 1), clamp(Math.floor(s.y), 0, DISK_H - 1))] === OCEAN) return 'water';
   return 'ok';
 }
-// Over another world's solid ground and slow enough across (any height), a rocket can just settle where it is: Space, like a truck
-function canSettleHere(f) {
-  const w = f && !f.ship && !f.done && !f.landed && awayOver(f);
-  return !!w && Math.hypot(f.gvx, f.gvy) <= w.flight.settleV && !overLava(f);
-}
+// Landing: over any world's ground (home too), moving across it at CFG.rocket.landV or slower (any height), one press
+// sets it straight down where it is: Space, the Land button on the flight card, or the round button on a phone.
+// why it can't set down where it is ('lava', 'water' for a rocket over the ocean at home), or ''
+const landBlock = f => overLava(f) ? 'lava' : !f.ship && !awayOver(f) && biome[idx(clamp(Math.floor(f.x), 0, W - 1), clamp(Math.floor(f.y), 0, DISK_H - 1))] === OCEAN ? 'water' : '';
+const overGround = f => !!f && !f.done && !f.landed && !f.trip && !f.hold && !!f.over;
+function canLandHere(f) { return overGround(f) && acrossOf(f) <= CFG.rocket.landV && !landBlock(f); }
+const canSettleHere = f => !!f && !f.ship && canLandHere(f);
 // A warship over another world: the nearest empty star dock of its player's ({ b, d: tiles away }), or null
 function shipDockAt(f) {
   const p1 = (f.player ?? 0) + 1, w = awayOver(f);
@@ -241,23 +220,29 @@ function shipDockAt(f) {
   }
   return best ? { b: best, d: bd } : null;
 }
-// ...and close enough to it (CFG.warship.dockSnap tiles) and slow enough across (as slow as a rocket settling): one
-// press (Space / Dock here) sets it down in that dock, the way a rocket settles
+// ...and close enough to it (CFG.warship.dockSnap tiles) and slow enough to land: the press that lands it puts it in that dock
 function canShipDock(f) {
-  const w = f && f.ship && !f.done && !f.landed && awayOver(f);
-  if (!w || Math.hypot(f.gvx, f.gvy) > w.flight.settleV) return false;
+  if (!f || !f.ship || !awayOver(f) || !canLandHere(f)) return false;
   const k = shipDockAt(f);
   return !!k && k.d <= CFG.warship.dockSnap;
 }
-// what Space / the round button does over another world instead of the engine: settle a rocket, dock a warship (or null)
+// what Space / the round button does instead of the engine: land (settle a rocket, land or dock a warship), or null
 // (waiting in orbit round a world: go down to the spot picked, see cruise.js)
-const landCmd = f => f.hold ? downCmd(f) : canSettleHere(f) ? { t: 'settlehere', id: f.n } : canShipDock(f) ? { t: 'shipdock', id: f.n } : null;
+const landCmd = f => f.hold ? downCmd(f) : canLandHere(f) ? { t: 'land', id: f.n } : null;
+// the 'land' command (game.js): straight down where it is, or a warship into the star dock it's over
+function landNow(f) {
+  if (!canLandHere(f)) return;
+  if (canShipDock(f)) { const d = shipDockAt(f).b; f.gx = d.i % W + 0.5; f.gy = ((d.i / W) | 0) + 0.5; }
+  f.engine = false; f.h = 0; f.vh = 0;
+  if (awayOver(f)) { f.gvx = 0; f.gvy = 0; } else { f.vx = 0; f.vy = 0; }
+  touchDown(f);
+}
 // words over a rocket: in space, or (over another world) on its ground, so they stay with it
 const floatAt = (f, up, text, color) => awayOver(f) ? floatText(f.gx, f.gy - up, text, color) : floatSpace(f.x, f.y - up, text, color);
 function touchDown(f) {
   const w = awayOver(f), kind = touchKind(f);
   const at = w ? [f.gx, f.gy] : [f.x, f.y];                            // (a spot on another world is one of its tiles)
-  if (f.ship) return shipTouch(f, w, kind, at);
+  if (f.ship) return shipTouch(f, w);
   if (kind !== 'ok') {
     floatAt(f, 0, 'Rocket lost', '#ff7a6b');
     tell(f.player ?? 0, kind === 'water' ? `Rocket ${f.n} came down in the ocean and sank.` : kind === 'lava' ? `Rocket ${f.n} came down in the lava on ${w.the} and was lost.` : `Rocket ${f.n} hit the ground too fast${w ? ` on ${w.the}` : ''} and was lost.`);
@@ -323,9 +308,8 @@ function stepFlight(f, dt) {
     const acc = thrust / f.m, was = f.over;
     // over another world the engine is throttled to its weak gravity: full throttle lifts at `lift` x its pull (a quarter
     // hovers on the Moon), and pushes across the ground at only `push` of its strength. Else even a touch of throttle shot it up.
-    const frac = thrust > 0 ? acc / (F.thrust / f.m) : 0;
-    const push = w ? acc * w.flight.push : acc, lift = !f.over ? 0 : w ? frac * w.flight.lift * w.flight.g : acc * F.lift;
-    const ev = flyStep(f, h, game.time - dt + j * h, Math.cos(f.a) * push, Math.sin(f.a) * push, lift);
+    // (gliding over a world, its whole push steers it across the ground; lit on the ground, it lifts off: `lift` > 0)
+    const ev = flyStep(f, h, game.time - dt + j * h, Math.cos(f.a) * acc, Math.sin(f.a) * acc, f.over ? acc : 0);
     if (!f.landed) f.t += h;
     if (ev === 'touch') { touchDown(f); continue; }
     if (was && !f.over) {
@@ -369,7 +353,7 @@ function flightStatus(f) {
   if (f.hold) return `In orbit round ${theName(holdWorld(f))}`;
   if (f.trip) return f.trip.spot ? 'Going down' : f.trip.dur <= CFG.rocket.cruise.up ? 'Climbing to orbit' : `On its way to ${theName(tripWorld(f))}`;
   if (w) return `Over ${w.the}`;
-  if (f.over) return f.left ? 'Coming down' : 'Climbing';
+  if (f.over) return 'Over your land';
   if (near) return `Near ${near.the}`;
   if (f.orbit) return 'In orbit';
   if (o.escape) return 'Escaping the world';
@@ -395,6 +379,7 @@ function predictPath(f) {
     if (!was && s.over) { put(); entry = { first: pts.length - 1, t: t - game.time, to: awayOver(s) }; continue; }
     if (entry && was && !s.over) { put(); return { pts, end: 'skip', entry, grid, ghost, t: t - game.time }; }   // too fast: back out to space
     if (k % 3 === 0) put();
+    if (s.over && acrossOf(s) < 0.05) { put(); return { pts, end: 'stop', entry, grid, ghost, t: t - game.time }; }   // (hovering)
     if (ev === 'touch') {
       put();
       return { pts, end: 'land', kind: touchKind(s), across: acrossOf(s), down: Math.max(0, -s.vh), entry, grid, ghost, t: t - game.time };
@@ -706,25 +691,17 @@ function drawFlights(z) {
             cx + Math.cos(out) * (q + 8), cy + Math.sin(out) * (q + 8), Math.cos(out) < -0.3 ? 'right' : Math.cos(out) > 0.3 ? 'left' : 'center');
         }
       }
-      if (land && P.pts.length) {                   // an X where it will touch down, with how fast it will be going
+      if (land && P.pts.length) {                   // an X where it will touch down
         const [cx, cy] = at(...P.pts[P.pts.length - 1]), q = mine ? 8 : 5;
         ctx.lineCap = 'round';
         ctx.strokeStyle = 'rgba(4,6,12,0.8)'; ctx.lineWidth = 5;
         ctx.beginPath(); ctx.moveTo(cx - q, cy - q); ctx.lineTo(cx + q, cy + q); ctx.moveTo(cx + q, cy - q); ctx.lineTo(cx - q, cy + q); ctx.stroke();
         ctx.strokeStyle = xCol; ctx.lineWidth = 2.5; ctx.stroke(); ctx.lineCap = 'butt';
-        if (mine) {
-          const speeds = `across ${P.across.toFixed(1)} · falling ${P.down.toFixed(1)} (safe under ${L.v})`;
-          const head = P.kind === 'water' ? 'Ocean: it would sink' : P.kind === 'lava' ? 'Lava: it would be lost' : good ? `Lands gently in ${Math.ceil(P.t)} s`
-            : `${close ? 'Still too fast' : 'Way too fast'}: ${Math.max(P.across, P.down).toFixed(1)}`;
-          const hud = document.getElementById('flight-hud'), edge = hud && hud.style.display !== 'none' ? hud.getBoundingClientRect().left : cw, right = cx + q + 220 < edge;
-          label([[head, P.kind === 'water' || P.kind === 'lava' ? '#ff9a8a' : good ? '#7be08a' : close ? '#f2c14e' : '#ff9a8a'], [speeds, '#cfd6e0', true]],
-            right ? cx + q + 6 : cx - q - 6, cy, right ? 'left' : 'right');
-        }
       }
-      if (P.end === 'skip' && mine && P.pts.length) {   // too fast and too shallow: the air can't hold it, and it leaves again
+      if (P.end === 'skip' && mine && P.pts.length) {   // it crosses the world and out the other side
         const [cx, cy] = at(...P.pts[P.pts.length - 1]);
         ctx.fillStyle = '#ffa64d'; ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
-        label([['Skips back out to space', '#ffc07a'], ['come in steeper, or slow down', '#cfd6e0', true]], cx + 10, cy, 'left');
+        label([['Flies past, back out to space', '#ffc07a'], ['slow down to stay over it', '#cfd6e0', true]], cx + 10, cy, 'left');
       }
       const o = orbitOf(f.x, f.y, f.vx, f.vy);
       if (mine && !f.over && o.e > 0.02 && Math.hypot(f.x - DISK.cx, f.y - DISK.cy) > DISK.R) {   // mark the high and low points
@@ -869,18 +846,6 @@ function updateDriveAlarm() {
     if (e) { if (A) e.textContent = txt; else e.remove(); }
   }
 }
-// Over the ground: how high, and how fast it's falling and moving across, each against the safe landing speed
-function landMeters(f) {
-  if (!f.over || f.landed) return '';
-  const L = landOf(f, awayOver(f)), across = acrossOf(f), down = Math.max(0, -f.vh);
-  const row = (name, v, lim) => {
-    const col = v <= lim ? '#7be08a' : v <= lim * L.close ? '#f2c14e' : '#ff7a6b', full = lim * 5;
-    return `<div style="display:flex;justify-content:space-between"><span style="opacity:0.75">${name}</span><b style="color:${col}">${v.toFixed(1)}</b></div>
-    <div style="position:relative;height:6px;background:rgba(255,255,255,0.12);border-radius:3px;margin:2px 0 5px"><div style="height:100%;width:${(clamp(v / full, 0, 1) * 100).toFixed(0)}%;background:${col};border-radius:3px"></div><div style="position:absolute;left:${(lim / full * 100).toFixed(0)}%;top:-2px;width:2px;height:10px;background:#fff;opacity:0.7"></div></div>`;
-  };
-  return `<div style="display:flex;justify-content:space-between;opacity:0.75;margin-top:2px"><span>HEIGHT</span><span>${Math.max(0, Math.round(f.h))}</span></div>` +
-    row('FALLING', down, L.vh) + row('ACROSS', across, L.v) + `<div style="opacity:0.55;font-size:10px;margin:-2px 0 3px">white mark: safe landing speed (${L.v}): slow almost to a stop</div>`;
-}
 // the Back to ship button: shown while you fly and have dragged the view away from your ship
 function shipBackBtn() {
   let b = document.getElementById('ship-back');
@@ -919,6 +884,7 @@ function flightHud() {
       if (b.dataset.act === 'back') backToShip();
       if (b.dataset.act.startsWith('go:')) act({ t: 'cruise', id: game.flying.n, to: +b.dataset.act.slice(3) });
       if (b.dataset.act === 'down' && game.flying.hold) act(downCmd(game.flying));
+      if (b.dataset.act === 'land' && landCmd(game.flying)) act(landCmd(game.flying));
       if (b.dataset.act === 'fold') { hudFold = !hudFold; try { localStorage.setItem('mc.flightFold', hudFold ? '1' : '0'); } catch (err) { /* private mode */ } el.dataset.html = ''; }
       if (b.dataset.act === 'laser') toggleLaser();
       if (b.dataset.act === 'lview') toggleLaserView();
@@ -929,7 +895,7 @@ function flightHud() {
   if (!f) { el.style.display = 'none'; return; }
   el.style.display = 'block';
   el.style.width = TOUCH ? (hudFold ? 'auto' : 'min(420px, calc(100vw - 16px))') : small ? '180px' : hudMore ? '260px' : '244px';   // touch: a slim strip (the pad has the engine, throttle and fuel)
-  const F = flightCfg(f), LL = landOf(f, awayOver(f)), r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy);
+  const F = flightCfg(f), r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy);
   const bar = (v, col) => `<div style="height:6px;background:rgba(255,255,255,0.12);border-radius:3px;margin:2px 0 5px"><div style="height:100%;width:${(clamp(v, 0, 1) * 100).toFixed(0)}%;background:${col};border-radius:3px"></div></div>`;
   const alt = d => `${Math.round(d - DISK.R)}`;
   const st = flightStatus(f), stCol = f.orbit || f.hold ? '#7be08a' : st === 'Falling back' ? '#ff7a6b' : '#f2c14e';
@@ -938,8 +904,7 @@ function flightHud() {
   const more = !hudMore || f.trip || f.hold ? '' : `<div style="border-top:1px solid rgba(255,255,255,0.1);margin-top:6px;padding-top:5px">
     ${f.over ? '' : `<div>Speed <b>${Math.hypot(f.vx, f.vy).toFixed(1)}</b> tiles/s</div>`}${nearNote(f)}
     ${f.over ? `<div>Height <b>${Math.round(f.h)}</b> over ${awayOver(f) ? awayOver(f).the : 'the ground'}</div>
-    <div>Falling <b style="color:${-f.vh > LL.vh ? '#ff9a8a' : '#7be08a'}">${Math.max(0, -f.vh).toFixed(1)}</b> · across <b style="color:${acrossOf(f) > LL.v ? '#ff9a8a' : '#7be08a'}">${acrossOf(f).toFixed(1)}</b></div>
-    <div style="opacity:0.6;font-size:11px">Land under ${LL.vh} falling and ${LL.v} across</div>`
+`
     : `<div>Height <b>${alt(r)} tiles</b>${air > 0.001 ? ` · air ${Math.round(air * 100)}%` : ' · no air'}</div>
     <div>Apoapsis <b>${o.escape ? 'none: escaping' : alt(o.ap)}</b></div>
     <div>Periapsis <b style="color:${o.pe > DISK.R + F.atm ? '#7be08a' : '#ff9a8a'}">${o.pe < DISK.R ? 'under the rim' : alt(o.pe)}</b></div>
@@ -953,12 +918,12 @@ function flightHud() {
   // whatever the moment needs; tapping the name folds it to just the name (and the hull), tapping again opens it
   const fold = `<div data-act="fold" style="flex:1;min-width:0;cursor:pointer;display:flex;align-items:center;gap:6px"><span style="flex:none;font-size:12px;opacity:0.7">${hudFold ? '▾' : '▴'}</span><div style="min-width:0">${head}</div></div>`;
   const html = TOUCH ? (hudFold ? `<div style="display:flex;align-items:center;gap:8px">${fold}${f.ship ? hullChip(f) : ''}</div>`
-    : `<div style="display:flex;align-items:center;gap:6px">${fold}${f.ship ? hullChip(f) : ''}<div style="display:flex;gap:6px;flex:none">${btn('park', 'Stop flying', true)}</div></div>${landMeters(f)}
-${f.ship ? laserTip(f) : ''}${settleNote(f)}${tripNote(f, btn)}
+    : `<div style="display:flex;align-items:center;gap:6px">${fold}${f.ship ? hullChip(f) : ''}<div style="display:flex;gap:6px;flex:none">${btn('park', 'Stop flying', true)}</div></div>
+${landBtn(f, small)}${f.ship ? laserTip(f) : ''}${dockNote(f)}${tripNote(f, btn)}
     ${more ? more.replace('<div style="border-top', shipMore + '<div style="border-top') : ''}`) : `${head}
     <div style="margin-top:3px;display:flex;justify-content:space-between"><span>ENGINE <b style="color:${f.engine ? (f.fuel > 0 ? '#ff9a3c' : '#ff7a6b') : '#97a3b6'}">${f.engine ? (f.fuel > 0 ? 'ON' : 'NO FUEL') : 'OFF'}</b></span><span style="opacity:0.75">${Math.round(f.throttle * 100)}%</span></div>${bar(f.throttle, f.engine ? '#ff9a3c' : 'rgba(255,154,60,0.35)')}
-    <div style="display:flex;justify-content:space-between;opacity:0.75"><span>${f.ship ? 'HELIUM-3' : 'FUEL'}</span><span>${Math.round(f.fuel / tankOf(f) * 100)}%</span></div>${f.ship ? fuelBarShip(f) : bar(f.fuel / tankOf(f), '#5fc4f0')}${landMeters(f)}
-${f.ship ? laserHud(f, bar, btn) : ''}${settleNote(f)}${tripNote(f, btn)}
+    <div style="display:flex;justify-content:space-between;opacity:0.75"><span>${f.ship ? 'HELIUM-3' : 'FUEL'}</span><span>${Math.round(f.fuel / tankOf(f) * 100)}%</span></div>${f.ship ? fuelBarShip(f) : bar(f.fuel / tankOf(f), '#5fc4f0')}
+${landBtn(f, small)}${f.ship ? laserHud(f, bar, btn) : ''}${dockNote(f)}${tripNote(f, btn)}
     <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Stop flying (Esc)', 'Stop flying'), true)}</div>${more}`;
   const back = flyFree === f ? `<div style="display:flex;gap:6px;margin-top:6px">${btn('back', `<svg width="12" height="12" viewBox="0 0 14 14" style="vertical-align:-2px;margin-right:5px" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7" cy="7" r="2" fill="currentColor"/><path d="M7 0v3M7 11v3M0 7h3M11 7h3" stroke="currentColor" stroke-width="1.5"/></svg>${say('Back to ship (C)', 'Back to ship')}`, true)}</div>` : '';
   setHudHTML(el, TOUCH && hudFold ? html : html + back);   // (unchanged: leave the buttons alone, so a press lands)
@@ -984,26 +949,26 @@ function laserTip(f) {
     : tg ? `Locked on warship ${tg.sn} · tap Fire` : 'Drag the map to move the target · tap Fire';
   return `<div style="margin-top:5px;padding:4px 8px;border-radius:7px;background:rgba(60,12,10,0.7);color:#ffb4a8;font-size:12px">${txt}</div>`;
 }
-// over another world: whether it's slow enough to settle right here (Space / the Settle here button), or how much slower
-function settleNote(f) {
-  if (f.ship) return dockNote(f);
-  const w = awayOver(f);
-  if (f.landed || !w) return '';
-  const v = Math.hypot(f.gvx, f.gvy), V = w.flight.settleV;
-  if (overLava(f)) return `<div style="margin-top:4px;padding:4px 6px;border-radius:6px;background:rgba(255,110,60,0.2);color:#ffb08a">Over lava: it would be lost here. ${f.fuel > 0 ? `Steer to solid ground${f.engine ? '' : say(' (<b>Space</b>: engine)', ' (tap the engine on)')}` : 'No fuel to steer with'}</div>`;
-  return v <= V
-    ? `<div style="margin-top:4px;padding:4px 6px;border-radius:6px;background:rgba(123,224,138,0.14);color:#7be08a">Slow enough! ${say('Press <b>Space</b>', `Tap <b>${f.crew >= 2 ? 'Settle here' : 'Land here'}</b>`)} to ${f.crew >= 2 ? 'start a colony' : 'set down'} right here</div>`
-    : `<div style="margin-top:4px;opacity:0.75">To settle here: slow to under <b>${V}</b> across (now <b style="color:#ff9a8a">${v.toFixed(1)}</b>)</div>`;
+// Over the ground: the big Land button (Settle here / Dock here), green when slow enough; grey, saying why, when not
+function landBtn(f, small) {
+  if (!overGround(f)) return '';
+  const V = CFG.rocket.landV, v = acrossOf(f), why = landBlock(f), ok = canLandHere(f);
+  const txt = why === 'lava' ? 'Over lava: can\'t land here' : why === 'water' ? 'Over the ocean: can\'t land here'
+    : !ok ? `Slow down to land (speed ${v.toFixed(1)} / ${V})`
+    : (canShipDock(f) ? 'Dock here' : !f.ship && f.crew >= 2 && awayOver(f) ? 'Settle here' : 'Land') + say(' (Space)', '');
+  const look = ok ? ['#7be08a', 'rgba(123,224,138,0.35)', '#c4f7cc', 'rgba(123,224,138,'] : ['rgba(150,160,175,0.3)', 'rgba(0,0,0,0)', '#8d97a8', 'rgba(110,120,135,'];
+  return `<div style="display:flex;margin-top:6px"><button ${ok ? 'data-act="land"' : 'disabled'} style="${hudBtnStyle(look, small, ok ? 12 : 1)};padding:${ok ? '10px 8px' : '7px 8px'};font-size:${ok ? (small ? 13 : 14) : (small ? 10 : 11)}px;white-space:normal${ok ? '' : ';cursor:default;letter-spacing:0.04em;text-transform:none'}">${txt}</button></div>`;
 }
 // a warship over another world: how to get back into its star dock (the arrow on the screen points the way, drawDockGuide)
 function dockNote(f) {
+  if (!f.ship) return '';
   const w = awayOver(f);
   if (f.landed || f.done || !w) return '';
   const k = shipDockAt(f);
   if (!k) return `<div style="margin-top:4px;opacity:0.75">No empty star dock of yours on ${w.the}</div>`;
-  const v = Math.hypot(f.gvx, f.gvy), V = w.flight.settleV, R = CFG.warship.dockSnap;
-  if (canShipDock(f)) return `<div style="margin-top:4px;padding:4px 6px;border-radius:6px;background:rgba(123,224,138,0.14);color:#7be08a">Over your star dock! ${say('Press <b>Space</b>', 'Tap <b>Dock here</b>')} to dock and refuel</div>`;
-  return `<div style="margin-top:4px;opacity:0.85">Star dock <b>${Math.round(k.d)}</b> tiles away (follow the gold arrow)${k.d <= R ? '' : ` · get within <b>${R}</b>`}${v > V ? ` · slow to under <b>${V}</b> across (now <b style="color:#ff9a8a">${v.toFixed(1)}</b>)` : ''}</div>`;
+  const R = CFG.warship.dockSnap;
+  if (k.d <= R) return '';                         // (the Land button says Dock here)
+  return `<div style="margin-top:4px;opacity:0.85">Star dock <b>${Math.round(k.d)}</b> tiles away (follow the gold arrow) · get within <b>${R}</b> to land in it</div>`;
 }
 // A pad that founded a colony by rocket (the home end of a shuttle link) supplies it: each time its rocket is fuelled,
 // the shuttle takes that fuel and flies up with goods and people. Switched to Launch (`b.launch`), it builds rockets

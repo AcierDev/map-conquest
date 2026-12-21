@@ -552,19 +552,10 @@ function applyAs(pid, cmd) {
         if (v && (v.player ?? 0) === PID) v.in = cmd.k & 31;
         return;
       }
-      case 'settlehere': {                         // set down right here on another world and found the colony (see canSettleHere)
+      case 'land': case 'settlehere': case 'shipdock': {   // straight down where it is, slow enough over the ground (landNow, flight.js)
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
-        if (!f || (f.player ?? 0) !== PID || !canSettleHere(f)) return;
-        f.engine = false; f.h = 0; f.vh = 0; f.gvx = 0; f.gvy = 0;
-        return touchDown(f);
-      }
-      case 'shipdock': {                           // a warship near its empty star dock, slow: straight into it (see canShipDock)
-        const f = game.flights.find(q => q.n === cmd.id && !q.done);
-        if (!f || (f.player ?? 0) !== PID || !canShipDock(f)) return;
-        const d = shipDockAt(f).b;
-        f.engine = false; f.h = 0; f.vh = 0; f.gvx = 0; f.gvy = 0;
-        f.gx = d.i % W + 0.5; f.gy = ((d.i / W) | 0) + 0.5;
-        return touchDown(f);
+        if (f && (f.player ?? 0) === PID) landNow(f);
+        return;
       }
       case 'cruise': case 'descend': {             // send a rocket out in space to another planet, or down from its orbit (cruise.js)
         const f = game.flights.find(q => q.n === cmd.id && !q.done);

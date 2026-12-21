@@ -130,6 +130,14 @@ const CFG = {
     // the engine pushes with `thrust` and throws fuel out at `ve`: a full tank lasts ve x wet / thrust = 37 s at full
     // throttle and is worth ve x ln(4) = 415 tiles/s of speed: reaching orbit takes about a third of it, so a Moon trip is tight.
     // Space turns the engine on and off; E/Q (or W/S) set the throttle at `throttleRate` per second; A/D turn at `turn` radians a second.
+    // Landing: over any world's ground, moving across it at `landV` tiles/s or slower, one press (Space, or the Land
+    // button) sets a rocket or warship straight down where it is. Touching the ground never wrecks it.
+    landV: 5,
+    // Gliding: inside a world's edge, its gravity stops mattering. A rocket or warship glides over the ground at a fixed low
+    // height `h` (its shadow, and the height its laser fires from), steering with its engine, its speed counted against
+    // that ground, until you land it (above) or it crosses the edge back into space. `drag`: by world (its key), how fast
+    // a glide slows by itself, per second (0.05: about a twentieth each second; a world not listed: none, it coasts on)
+    glide: { h: 6, drag: { base: 0.05 } },
     flight: { mu: 1.08e6, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, lost: 40,
       // Over a world's map a rocket has a height: it crosses the rim `entryH` up and comes down at that world's `g`
       // (`flight` in world-sheets.js, with the rest of how another world is to fly over). `lift`: the share of the engine's push that holds it up.
