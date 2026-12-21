@@ -703,8 +703,7 @@ function drawRuinDetail(b, z) {
     ctx.fillRect(sx + Math.sin(f * 3 + v * 9) * px * 1.5 + f * S * 0.15 - s / 2, sy - S * 0.12 - f * S * 0.55 - s / 2, s, s);
   }
 }
-// A wood burner's chimney puffs smoke while it burns: thick and steady at full load, a thin wisp when it's
-// barely needed, nothing when it's idle or out of wood. Puffs rise, swell, darken to grey and drift off.
+// A wood burner's chimney always puffs thick, steady smoke (however much power is used). Puffs rise, swell, darken to grey and drift off.
 // The helium-3 extractor's kiln at work: its coils and hot end pulse with light, heat shimmers up off it, and the
 // radiators behind glow with the waste heat. Dark when it has no power. Drawing only.
 // how many tiles across a building's sprite is drawn on the map (the placing preview uses the same, so you see its real size)
@@ -733,12 +732,7 @@ function drawKiln(b, z) {
   }
 }
 function drawBurnerSmoke(b, size) {
-  let load = 1;                                    // (one on nobody's land just always runs)
-  if (owner[b.i]) {
-    const c = game.countries[countryOf[b.i]], m = c && c.mw, cap = c && c.pw ? c.pw.burners * CFG.power.burnerWood : 0;
-    load = m && cap ? Math.min(1, m.burn / cap) : 0;
-  }
-  if (load <= 0.01) return;
+  const load = 1;                                  // always a full, steady plume, whatever the power use (the owner's call)
   const x = b.i % W, y = (b.i / W) | 0, v = hash2(x, y, 75);
   const [sx, sy] = toScreen(x + 0.5, y + 0.5);
   const cx = sx + (19.5 / 32 - 0.5) * size, cy = sy + (2 / 32 - 0.5) * size;   // the chimney's mouth on the sprite
