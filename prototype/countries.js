@@ -1459,8 +1459,10 @@ function startPush(tx, ty, pct = pctNow()) {
   const [lx, ly] = tileCenter(tile);
   // `calm`: sent onto land that's no one's. It takes free land only and stops at anyone's border, even a side you're
   // already at war with: only clicking (or tapping) their land itself attacks them (see calmBlock)
-  const calm = rivalAt(target, PID) ? undefined : 1;
-  game.pushes.push({ id: pushId++, country: src.id, tx, ty, budget: n, start: n, work: 0, mx: null, my: null, lx, ly, calm });
+  // `foe`: sent onto someone's land. It takes that side's land only: never free land, and never a third side's that
+  // lies near the front (it used to take anything in its band, and so started wars with bystanders)
+  const foe = rivalAt(target, PID), calm = foe ? undefined : 1;
+  game.pushes.push({ id: pushId++, country: src.id, tx, ty, budget: n, start: n, work: 0, mx: null, my: null, lx, ly, calm, foe: foe || undefined });
 }
 // the side whose land is tile i, at war with you or not: a calm push stops there (null: no one's, go ahead). (A city's
 // zone only guards its own side's land, so stopping at the land is enough.)
@@ -1540,6 +1542,7 @@ function stepPush(p, dt) {
   const cands = [], cities = allCities();
   for (const m of mine) {
     if (m.d > minD + band || truceAt(m.i, owner0.player)) continue;
+    if (p.foe && rivalAt(m.i, owner0.player) !== p.foe) continue;   // an attack takes the land of the side it was sent at, nobody else's
     const r = p.calm ? calmBlock(m.i, owner0.player) : null;
     if (r) { if (!p.stopped) { p.stopped = 1; tell(owner0.player, `Your advance stopped at the border of ${sideName(r)}${warWith(r, owner0.player) ? '' : `: you're at peace`}. ${TOUCH ? 'Tap' : 'Click'} their land to ${warWith(r, owner0.player) ? 'push into' : 'attack'} them.`, { at: [m.i % W + 0.5, ((m.i / W) | 0) + 0.5] }); } continue; }
     cands.push({ i: m.i, s: (m.d - minD) / band * 1.2 - m.on * 0.45 + pushRand() });
