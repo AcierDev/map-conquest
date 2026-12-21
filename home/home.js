@@ -492,8 +492,42 @@ function start(fresh) {
   const gname = ($('gname').value.trim() || previous || `${n}'s world`).slice(0, 32);
   store.set('mf-mp-gname-' + room, gname);
   const seed = fresh ? `seed=${(Math.random() * 1e6) | 0}&` : '';
-  location.href = `prototype/?${seed}host=${room}`;
+  location.href = `prototype/?${seed}host=${room}${fresh ? worldSettingsLink(wset) : ''}`;
 }
+
+// The owner's settings for a new map (prototype/world-settings.js): the small gear next to New map. They go in the new
+// world's link, only those that aren't the default, and this device remembers them for next time.
+const wset = worldSettingsFrom(k => { try { return JSON.parse(store.get('mc-world-settings') || '{}')[k]; } catch (e) { return null; } });
+function wsetShow() {
+  const P = $('wsetpanel'), words = worldSettingsWords(wset);
+  $('wset').classList.toggle('on', !!words);
+  $('wset').title = words ? `New map settings: ${words}` : 'Settings for a new map';
+  store.set('mc-world-settings', JSON.stringify(wset));
+  if (P.hidden) return;
+  P.innerHTML = WORLD_SETTINGS.map(S => `<div class="row"><div class="nm"${S.hint ? ` title="${S.hint}"` : ''}>${S.name}</div>` + (S.choices
+    ? `<div class="seg">${S.choices.map(([v, label]) => `<button data-k="${S.key}" data-v="${v}"${wset[S.key] === v ? ' class="on"' : ''}>${label}</button>`).join('')}</div>`
+    : `<div class="num"><input type="range" data-k="${S.key}" min="${S.min}" max="${S.max}" value="${wset[S.key]}"><input type="number" data-k="${S.key}" min="${S.min}" max="${S.max}" value="${wset[S.key]}"></div>`) + '</div>').join('')
+    + `<div class="foot"><span>${words ? 'Only for a new map.' : 'As the normal game. Only for a new map.'}</span><button id="wset-reset">Reset</button><button id="wset-done">Done</button></div>`;
+}
+$('wset').onclick = () => { const P = $('wsetpanel'); P.hidden = !P.hidden; $('wset').setAttribute('aria-expanded', String(!P.hidden)); wsetShow(); };
+$('wsetpanel').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.id === 'wset-done') { $('wsetpanel').hidden = true; $('wset').setAttribute('aria-expanded', 'false'); }
+  else if (b.id === 'wset-reset') for (const S of WORLD_SETTINGS) wset[S.key] = S.def;
+  else if (b.dataset.k) wset[b.dataset.k] = +b.dataset.v;
+  wsetShow();
+});
+$('wsetpanel').addEventListener('input', e => {
+  const k = e.target.dataset.k, S = WORLD_SETTINGS.find(s => s.key === k);
+  if (!S || e.target.value === '') return;
+  wset[k] = cleanWorldSetting(S, e.target.value);
+  for (const el of $('wsetpanel').querySelectorAll(`input[data-k="${k}"]`)) if (el !== e.target) el.value = wset[k];
+  const words = worldSettingsWords(wset);
+  $('wset').classList.toggle('on', !!words);
+  store.set('mc-world-settings', JSON.stringify(wset));
+});
+wsetShow();
 syncName();
 $('start-saved').onclick = () => start(false);
 $('start-new').onclick = () => start(true);

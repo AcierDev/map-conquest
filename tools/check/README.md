@@ -10,6 +10,7 @@ Needs only Node (made with version 26); nothing to install. It takes about a min
 |---|---|
 | `long`, `longAgain` | 24 AI players for 10 minutes of game time, twice: once drawn on a computer, once in a hidden tab on a phone. No errors, no impossible numbers, and both come out the same |
 | `together`, `again` | The normal new world with 100 AI players. A friend on a phone joins partway from a copy of the world, through the game's own multiplayer code, and stays in step |
+| `settings` | A new world with the owner's settings (5 Expert AI players that build gun turrets): they start as asked, a friend who joins gets the settings, it stays in step, the AI players build turrets, and the settings are saved |
 | `tour` | Two players give every order there is: each building, upgrade, demolish, weapon, truck, boat, bridge, rocket, the Moon, the warship, truce and war. Each order is judged by what it did and what it cost. Its world is saved, loaded and played on. Then every card, menu and view is opened |
 | `aries` | Two players cruise to Aries, land, settle, build everything that goes there, grow its city to the top, send shuttles both ways and fly home. Saved and loaded halfway there and at the end |
 | `vulcan` | The same journey to Vulcan, and what is new there: no one can land, push or build on lava, a rocket that comes down on it is lost, no rocket fuel is made there, its shuttles run on fuel from the other end, and a rocket that kept enough can leave |

@@ -350,7 +350,7 @@ function saveGame() {
         f.over || 0, f.h || 0, f.vh || 0, f.gx ?? null, f.gy ?? null, f.gvx || 0, f.gvy || 0, f.left ? 1 : 0, f.crew || 0, f.kit || null,
         f.ship ? [f.sn, f.hp ?? 1, f.dock ?? null, f.heat || 0, f.hot ? 1 : 0] : null, f.player ?? 0, f.trip || null, f.hold || null]),
       runs, cam: { x: cam.x, y: cam.y, zoom: cam.zoom, follow: cam.follow, offX: cam.offX, offY: cam.offY, a0: cam.a0 },
-      players: game.players || null, bots: game.bots || null, botMood: game.botMood || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null, boiled: game.boiled || null, landed: game.landed, shipN: game.shipN || 0,   // a shared world's players
+      players: game.players || null, bots: game.bots || null, botMood: game.botMood || null, settings: game.settings || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null, boiled: game.boiled || null, landed: game.landed, shipN: game.shipN || 0,   // a shared world's players
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     game.savedAt = game.time;
@@ -447,6 +447,7 @@ function loadGame(sv) {
   if (sv.players) { game.players = sv.players; game.peaks = sv.peaks || [sv.peakPop]; game.rs = sv.rs ?? 1; }
   else if (Array.isArray(sv.peaks)) game.peaks = sv.peaks;   // a solo world keeps each player's peak too
   game.botMood = ['peaceful', 'easy', 'hard'].includes(sv.botMood) ? sv.botMood : 'easy';   // how keen AI players are on war
+  game.settings = worldSettingsFrom(k => sv.settings && typeof sv.settings === 'object' ? sv.settings[k] : null);   // (world-settings.js; older saves: the defaults)
   game.bots = Array.isArray(sv.bots) ? sv.bots : [];   // computer players (aiplayer.js) carry on where they were
   recomputeNetwork();
   clearLayers();
@@ -627,8 +628,9 @@ function start() {
   makeStars();
   iconFill();
   cam.x = spawn.x + 0.5; cam.y = spawn.y + 0.5;
-  // a new world (not a saved one, not a friend's you're joining): its AI players
-  if (!RESUME && !params.has('join')) spawnWorldBots();
+  // a new world (not a saved one, not a friend's you're joining): its settings (world-settings.js: from the link, as the
+  // owner's panel on the home page chose them), then its AI players
+  if (!RESUME && !params.has('join')) { game.settings = worldSettingsFrom(k => params.get(k)); spawnWorldBots(); }
   if (RESUME) {
     try { loadGame(RESUME); }
     catch (e) {                                     // a save that won't load: keep it, and offer Retry / Download / New map
@@ -646,12 +648,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=405';
+    sc.src = 'arena.js?v=406';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=405';
+    sc.src = 'bot.js?v=406';
     document.body.appendChild(sc);
   }
   window.addEventListener('beforeunload', saveGame);
@@ -660,6 +662,7 @@ function start() {
   const ld = $('loading');
   if (ld) ld.remove();
   if (RESUME && !noSave) toast(`Welcome back: game loaded (seed ${SEED}, ${fmtTime(game.time)} played). It autosaves every 10 s; ${say('N starts a new map', 'New map is in the Build menu')}.`);
+  else if (worldSettingsWords(game.settings || {}) && !params.has('join')) toast(`A new map with settings · ${worldSettingsWords(game.settings)}`);
   else if (!newPlayer) toast(`Map seed ${SEED} · this seed's far planet: ${SEED_PLANET.name}, a ${SEED_PLANET.kind === 'gas' ? 'gas giant' : 'rocky world'}${say(' (click it in space to visit)', '')}`);
 
   NET.boot();                                      // a shared world (?host= / ?join=): connect (mp.js)

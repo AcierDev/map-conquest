@@ -1,0 +1,54 @@
+'use strict';
+/*
+ * The settings of a new world: the owner's hidden panel (the gear next to New map on the home page) chooses them before
+ * a world starts. They travel to the game in its link (only the ones that differ from the default, so an ordinary link
+ * is unchanged), become part of the world in game.settings (saved with it, and sent to everyone who joins, so every
+ * screen runs the same world), and are read with worldSetting(key).
+ *
+ * To add one: one line in WORLD_SETTINGS, and read it with worldSetting('key') where it matters. Its default must be what
+ * the game did before, so worlds started without the panel (and old saves) play as they did.
+ *   key       its name in the link (&key=value) and in game.settings
+ *   name      what the panel calls it;  hint: one line under it (optional)
+ *   choices   [[value, label], ...]  or  min/max: a whole number in that range
+ *   def       the default
+ *
+ * The home page loads this file too (home/index.html, root index.html): after changing it, raise its ?v= there by hand.
+ * Nothing at the top level may use another file of the game.
+ */
+const WORLD_SETTINGS = [
+  { key: 'ai', name: 'AI players', hint: 'How many computer players the new map starts with', min: 0, max: 100, def: 50 },
+  { key: 'aiskill', name: 'AI strength', def: 1,
+    choices: [[1, 'Novice'], [2, 'Learner'], [3, 'Player'], [4, 'Veteran'], [5, 'Expert'], [0, 'Mix']] },
+  { key: 'aiturret', name: 'AI build gun turrets', def: 0, choices: [[0, 'No'], [1, 'Yes']] },
+];
+
+// a value as the setting allows it, or its default
+function cleanWorldSetting(S, v) {
+  if (v == null || v === '') return S.def;
+  const n = Math.round(+v);
+  if (!isFinite(n)) return S.def;
+  if (S.choices) return S.choices.some(c => c[0] === n) ? n : S.def;
+  return Math.max(S.min, Math.min(S.max, n));
+}
+// every setting, from a lookup by key (the link's params, a save's settings): anything missing or wrong is the default
+function worldSettingsFrom(get) {
+  const out = {};
+  for (const S of WORLD_SETTINGS) out[S.key] = cleanWorldSetting(S, get(S.key));
+  return out;
+}
+// '&key=value' for each setting that isn't the default
+function worldSettingsLink(set) {
+  return WORLD_SETTINGS.filter(S => set[S.key] != null && set[S.key] !== S.def).map(S => `&${S.key}=${set[S.key]}`).join('');
+}
+// the settings that differ from the default, in words ('' when none)
+function worldSettingsWords(set) {
+  return WORLD_SETTINGS.filter(S => set[S.key] != null && set[S.key] !== S.def)
+    .map(S => `${S.name}: ${S.choices ? (S.choices.find(c => c[0] === set[S.key]) || [0, set[S.key]])[1] : set[S.key]}`).join(', ');
+}
+// this world's setting (game.settings; the default when the world has none)
+function worldSetting(key) {
+  const set = typeof game !== 'undefined' && game.settings;
+  if (set && key in set) return set[key];
+  const S = WORLD_SETTINGS.find(s => s.key === key);
+  return S ? S.def : undefined;
+}

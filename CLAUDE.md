@@ -14,6 +14,7 @@ Plain HTML, CSS and JavaScript, no build step and no dependencies to install. Gi
 |---|---|
 | `prototype/items.js` | **Every building, vehicle and weapon, one entry each**: name, text, price, where it can go, pictures, size. The top of the file explains the fields |
 | `prototype/world-sheets.js` | **Every world you can live on, one settings sheet each**: place, sky, ground, ores, power, supplies, cities, flight, look. The top of the file explains the fields |
+| `prototype/world-settings.js` | **The settings of a new world** (AI players: how many, how strong, turrets), chosen in the owner's hidden panel (the gear next to New map on the home page). One line per setting; read with `worldSetting(key)`. The home page loads it too |
 | `prototype/config.js` | `CFG`: every other number of the rules. Small helpers (random numbers, `clamp`, `fmtNum`) |
 | `prototype/pictures.js` | How things look: the drawn shapes (`SHAPES`), loading the PNGs, buildings painted by code |
 | `prototype/worlds.js` | Which world a tile is on (`worldOf`), the tile lists themselves, `game` (all that a save holds), where worlds are in the sky and drawing them |

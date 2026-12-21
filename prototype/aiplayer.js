@@ -56,19 +56,24 @@ function addBot(skill = 3, at, quiet) {
 }
 
 // ---------- a new world's AI players ----------
-// A new world starts with WORLD_BOTS AI players scattered over the map. Their spots and skills come from the world's seed. They start on grass
+// A new world starts with its AI players (the world's setting 'ai': 50 unless the owner's panel or the link's &ai=N says
+// otherwise) scattered over the map. Their spots and skills come from the world's seed. They start on grass
 // with room round them, on a big landmass (a small island only if nothing else is left), as far from each other as
-// they'll fit, and further still from where people start. Skills: mostly Learner, Player and Veteran.
+// they'll fit, and further still from where people start. Their skills: the setting 'aiskill', one skill for all
+// (Novice unless the owner chose another) or the old mix.
 // (CROWD is the number the spacing and the thinking pace are tuned for: with more AI players than that, they start
 // closer together and each thinks less often. It stays 20 whatever the default is: every screen must use the same one)
-const WORLD_BOTS = 50, CROWD = 20;
-const WORLD_MIX = [1];                            // every AI player a Novice for now (the owner found them too strong; was 1,1,2x5,3x6,4x5,5,5)
-// how many a new world gets: WORLD_BOTS, or the link's &ai=N (0 to BOT_MAX)
-function worldBotCount() {
-  const q = typeof params !== 'undefined' && params.get('ai');
-  return q != null && q !== '' && isFinite(+q) ? clamp(Math.round(+q), 0, BOT_MAX) : WORLD_BOTS;
+const CROWD = 20;
+const OLD_MIX = [1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5];   // 'Mix': the skills new worlds used to have
+// What AI players may do, as this world's settings say (world-settings.js). Every rule about them asks here.
+function aiRule(what) {
+  switch (what) {
+    case 'count': return worldSetting('ai');                               // how many a new world gets (0 to BOT_MAX)
+    case 'mix': { const k = worldSetting('aiskill'); return k ? [k] : OLD_MIX; }   // the skills a new world's are drawn from
+    case 'turrets': return !!worldSetting('aiturret');                    // whether they build gun turrets (turrets are for people: no)
+  }
 }
-function spawnWorldBots(N = worldBotCount()) {
+function spawnWorldBots(N = aiRule('count')) {
   if (N <= 0) return 0;
   const r = mulberry32(Math.floor(hash2(SEED, 20, 4242) * 4294967296));
   const Rb = CFG.startRadius + 3, size = new Map();
@@ -94,7 +99,8 @@ function spawnWorldBots(N = worldBotCount()) {
     }
   }
   const mix = [];                                  // (the same mix again for every 20)
-  while (mix.length < N) mix.push(...WORLD_MIX);
+  const MIX = aiRule('mix');
+  while (mix.length < N) mix.push(...MIX);
   for (let k = mix.length - 1; k > 0; k--) { const j = (r() * (k + 1)) | 0; [mix[k], mix[j]] = [mix[j], mix[k]]; }
   let n = 0;
   spots.forEach((s, k) => { if (addBot(mix[k % mix.length], s, true) >= 0) n++; });
@@ -225,12 +231,12 @@ function botThink(B) {
         if (col && can(col.i, 'rig')) cmd({ t: 'build', i: col.i, type: 'rig' });
       }
     }
-    // 3) weapons, once iron comes in: a mortar on the side facing the nearest rival, then more. Never a gun turret:
-    // turrets are for people, so AI players stay easy to conquer
+    // 3) weapons, once iron comes in: a mortar on the side facing the nearest rival, then more. No gun turret unless the
+    // world's settings allow it (turrets are for people, so AI players stay easy to conquer); then a turret comes first
     // (at war: two more of each, on the side facing the foe)
     if (BOT.arms[S] && ironIn > 0) {
       const extra = foes.size ? 2 : 0, face = botFoeAt(C, foes);
-      const want = ['mortar', 'silo', 'airdef'].find(t => unlocked(t) && built(C, t).length < Math.min(4, 1 + Math.floor(C.tiles / 600)) + extra && afford(C, CFG.buildings[t].cost.base, (foes.size ? 20 : 50) + save));
+      const want = (aiRule('turrets') ? ['turret', 'mortar', 'silo', 'airdef'] : ['mortar', 'silo', 'airdef']).find(t => unlocked(t) && built(C, t).length < Math.min(4, 1 + Math.floor(C.tiles / 600)) + extra && afford(C, CFG.buildings[t].cost.base, (foes.size ? 20 : 50) + save));
       if (want) { const s = botEdgeSpot(C, pid, want, BOT.look[S], face); if (s >= 0) cmd({ t: 'build', i: s, type: want }); }
     }
     // 4) homes. A new settlement wherever a good patch of its land has none in reach. And when it needs homes (its

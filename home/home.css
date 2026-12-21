@@ -49,6 +49,22 @@ input.need { border-color: #ff6b6b; animation: shake 0.3s; }
 .mid { flex: 1; padding: 10px 6px; border: 0; border-radius: 10px; font-weight: 800; font-size: 14px; cursor: pointer; background: #e2503a; color: #fff; box-shadow: 0 4px 0 #93291b; }
 .mid:active { transform: translateY(3px); box-shadow: 0 1px 0 #93291b; }
 .mid.ghost { background: #4a3f6b; box-shadow: 0 4px 0 #2b2442; }
+/* the owner's settings for a new map: a small gear, out of the way; its panel under the buttons */
+.gear { flex: none; width: 30px; padding: 0; border: 0; border-radius: 8px; background: none; color: rgba(201, 191, 230, 0.45); font-size: 17px; cursor: pointer; }
+.gear:hover, .gear[aria-expanded="true"] { color: #c9bfe6; background: rgba(255, 255, 255, 0.06); }
+.gear.on { color: var(--accent); }
+.wset { margin-top: 10px; padding: 10px; border-radius: 10px; background: rgba(0, 0, 0, 0.25); font-size: 13px; }
+.wset .row { margin-bottom: 9px; }
+.wset .nm { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #c9bfe6; margin-bottom: 4px; display: flex; justify-content: space-between; }
+.wset .seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.wset .seg button { flex: 1 0 auto; padding: 6px 7px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, 0.08); color: #e6ddff; font-weight: 700; font-size: 12.5px; cursor: pointer; }
+.wset .seg button.on { background: var(--accent); color: #1d1405; }
+.wset .num { display: flex; align-items: center; gap: 8px; }
+.wset input[type=range] { flex: 1; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--accent); }
+.wset input[type=number] { width: 64px; margin: 0; padding: 5px 6px; font-size: 14px; text-align: center; }
+.wset .foot { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #a89cc8; }
+.wset .foot span { flex: 1; }
+.wset .foot button { padding: 6px 12px; border: 0; border-radius: 7px; background: #4a3f6b; color: #fff; font-weight: 700; font-size: 12.5px; cursor: pointer; }
 .note { font-size: 12px; line-height: 1.4; color: #c9bfe6; margin: 10px 0 0; }
 
 h2 { margin: 16px 0 8px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.8px; color: #c9bfe6; display: flex; align-items: center; gap: 8px; }

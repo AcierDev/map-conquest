@@ -283,6 +283,26 @@ async function long(screen = {}, hidden = false) {
 // and once more on a phone, with the tab hidden: drawing (or not) must make no difference to the world
 const longAgain = async () => ({ ...await long(PHONE, true), same: 'long' });
 
+// A new world with settings from the owner's panel on the home page (prototype/world-settings.js): 5 Expert AI players
+// that build gun turrets. They start as asked, a friend who joins gets the settings, the world plays on in step, and its
+// settings survive saving and loading.
+async function settings() {
+  const R = (await new Room(3, '&ai=5&aiskill=5&aiturret=1').open()).made(), h = R.host;
+  const look = w => w.call(() => ({ settings: JSON.stringify(game.settings), bots: game.bots.length, skills: game.bots.map(B => B.skill).join(','),
+    turrets: game.buildings.filter(b => b.type === 'turret' && countryAt(b.i) && countryAt(b.i).player >= BOT_FIRST).length }));
+  const want = JSON.stringify({ ai: 5, aiskill: 5, aiturret: 1 }), first = look(h);
+  if (first.settings !== want) throw new Error(`A new world from the link &ai=5&aiskill=5&aiturret=1 has the settings ${first.settings}, not ${want}`);
+  if (first.bots !== 5 || first.skills !== '5,5,5,5,5') throw new Error(`Asked for 5 Expert AI players, the new world has ${first.bots}, of skills ${first.skills}`);
+  const g = await R.join('guest', PHONE);
+  if (look(g).settings !== want) throw new Error(`A friend who joined got the settings ${look(g).settings}, not the host's ${want}`);
+  for (const s of [2500, 5000, 7500, 10000]) { await R.to(s); R.mark(); }
+  const end = look(h);
+  if (!end.turrets) throw new Error('AI players allowed gun turrets built none in 500 seconds');
+  const { text, points } = await saveAndLoad(h);
+  if (!text.includes('"settings":' + want)) throw new Error("The world's settings are not in its save");
+  return { points: [...R.points, { 'AI turrets at the end': end.turrets }, ...points] };
+}
+
 // the other planets and moons: their surface, and where they are at two moments
 function planets() {
   const out = {}, was = game.time, print = A => { let h = 2166136261; for (const v of A) h = Math.imul(h ^ v, 16777619); return h >>> 0; };
@@ -453,4 +473,4 @@ async function version() {
 const tour = () => require('./tour.js').tour(), aries = () => require('./tour.js').aries(), vulcan = () => require('./tour.js').vulcan(), zeus = () => require('./tour.js').zeus(), poseidon = () => require('./tour.js').poseidon(), trouble = () => require('./trouble.js').trouble();
 
 module.exports = { Room, World, Wire, peek, look, state, whole, fields, sane, checkSane, differences, scriptList, missingNames, PHONE, DRAWN, SAVES, SAVE_KEY, saveAndLoad,
-  parts: { newWorlds, long, longAgain, together, tour, aries, vulcan, zeus, poseidon, trouble, saves, again, names, arena, catalog, version } };
+  parts: { newWorlds, settings, long, longAgain, together, tour, aries, vulcan, zeus, poseidon, trouble, saves, again, names, arena, catalog, version } };

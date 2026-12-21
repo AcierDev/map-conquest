@@ -20,7 +20,7 @@
     // Old links (?seed=42, ?join=ROOM, ?host=ROOM, cheat links) still go straight into the game.
     if (/[?&](seed|join|host|cheat|garrison|fresh|name|nation|perf)=?/.test(location.search)) location.replace('prototype/' + location.search);
   </script>
-  <link rel="stylesheet" href="home/home.css?v=11">
+  <link rel="stylesheet" href="home/home.css?v=12">
 </head>
 <body>
   <canvas id="scene"></canvas>
@@ -43,7 +43,9 @@
         <div class="choice">
           <button class="mid" id="start-saved">Continue my world</button>
           <button class="mid" id="start-new">New map</button>
+          <button class="gear" id="wset" title="Settings for a new map" aria-label="Settings for a new map" aria-expanded="false">⚙</button>
         </div>
+        <div id="wsetpanel" class="wset" hidden></div>
         <p class="note">Every game is public: anyone can find it under Join a game and play in it with you, up to 8 players, while your game is open.</p>
       </div>
 
@@ -52,6 +54,7 @@
     </div>
   </main>
 
-  <script src="home/home.js?v=17"></script>
+  <script src="prototype/world-settings.js?v=1"></script>
+  <script src="home/home.js?v=18"></script>
 </body>
 </html>
