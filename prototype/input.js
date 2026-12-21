@@ -6,7 +6,8 @@
 
 
 // ======================================================================
-// select + copy/paste (left-drag a box over solar panels or burners, press C to paste at the cursor)
+// select + copy/paste (left-drag a box over solar panels or burners: the copy follows the mouse, a click places it,
+// as often as you like; C or Ctrl+V places it too, right-click or Esc lets go)
 // ======================================================================
 // (which ones: `copyable` in items.js. Collectors and rigs belong to one deposit; stations and ports would all try to link)
 let blueprint = null;                              // { items: [{dx, dy, type}] } relative to the selection's centre
@@ -31,10 +32,16 @@ function finishSelection(ax, ay, bx, by) {
   const cx = Math.floor((mnx + mxx) / 2), cy = Math.floor((mny + mxy) / 2);
   blueprint = { items: sel.map(b => ({ dx: b.i % W - cx, dy: ((b.i / W) | 0) - cy, type: b.type })) };
   const skipped = game.buildings.filter(b => inBox(b) && !CFG.buildings[b.type].copyable).length;
-  toast(`Selected ${sel.length} building${sel.length > 1 ? 's' : ''}${skipped ? ` (${skipped} skipped)` : ''}. Move the mouse and press C to paste.`);
+  toast(`Copied ${sel.length} building${sel.length > 1 ? 's' : ''}${skipped ? ` (${skipped} skipped)` : ''}. Click to place a copy · right-click or Esc to stop`);
 }
 
 function clearSelection() { game.selection = []; blueprint = null; }
+// place the copy you hold where the mouse is
+function pasteHere() {
+  const t = mouse.in ? hoverTile() : null;
+  if (t) act({ t: 'paste', x: t.x, y: t.y, items: blueprint ? blueprint.items : null });
+}
+const isTyping = e => { const el = e.target; return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || !!el.isContentEditable); };
 
 function pastePlan(tx, ty, items = blueprint.items) {
   const tiles = [], taken = new Set();
@@ -413,6 +420,10 @@ function clickAt(btn, x, y) {
   if (btn === 0 && game.aiming) { const sh = shipAt(x, y); if (sh) { act({ t: 'fire', ship: sh.n, w: game.aimKind || 'missile' }); return; } }
   if (btn === 0 && game.aiming) { const A = aimAt(x, y); if (A) act(fireCmd(A, game.aimKind || 'missile')); return; }   // (a spot past the rim: out through a launch window)
   if (btn === 2 && game.aiming) { setAiming(false); return; }
+  if (blueprint && !game.tool) {                   // holding a copy: a click places it (and keeps it, for another), a right-click lets go
+    if (btn === 0) pasteHere(); else if (btn === 2) { clearSelection(); toast('Copy put away'); }
+    return;
+  }
   if (btn === 0 && !game.tool && pickDown(x, y)) return;   // your rocket waits in orbit: where it is to land
   if (btn === 0 && !game.tool && !game.flying) { const ss = spaceShotAt(x, y); if (ss) { if (!camRide || camRide.o !== ss) followShot(ss); return; } }
   if (camRide && !game.flying && pickAt(x, y) !== camRide.o) camRide = null;   // a click anywhere else lets go of a station
@@ -445,7 +456,6 @@ function clickAt(btn, x, y) {
   if (btn === 0) {
     if (game.tool === 'bridge') bridgeClick(t.i);
     else if (game.tool) act({ t: 'build', i: t.i, type: game.tool });
-    else if (blueprint) clearSelection();          // with a selection, a click just deselects
     else if ((pb = pickAt(x, y)) && mineOf(pb)) {   // anything of yours: open its card
       inspect(pb);
       if (kindOf(pb) === 'building') {             // a building: view its country too
@@ -465,7 +475,6 @@ function clickAt(btn, x, y) {
   } else if (btn === 2) {
     if (game.tool === 'bridge' && game.bridgeStart != null) game.bridgeStart = null;   // pick another start
     else if (game.tool) setTool(null);
-    else if (blueprint) clearSelection();
     else if (rivalAt(t.i) && !TOUCH) inspect(rivalObj(rivalAt(t.i)));   // a rival's land (right-click): its card, to offer a truce
     else if (!owner[t.i]) toast(`Expeditions leave from a station or port: ${say('click', 'tap')} one and launch.`);
   }
@@ -507,8 +516,13 @@ canvas.addEventListener('dblclick', e => {
 
 const keys = new Set();
 window.addEventListener('keydown', e => {
-  // Ctrl / Alt / Cmd combinations belong to the browser (Ctrl+R reloads, Ctrl+C copies): never let them
-  // paste a blueprint, aim a missile or lock onto a planet on the way
+  // Ctrl / Alt / Cmd combinations belong to the browser (Ctrl+R reloads, Ctrl+C copies): never let them aim a missile
+  // or lock onto a planet on the way. Ctrl+C / Ctrl+V are the copy's own, though, while you hold one (and aren't typing)
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && blueprint && !isTyping(e)) {
+    const k = e.key.toLowerCase();
+    if (k === 'c') { e.preventDefault(); if (!e.repeat) toast(`Copied ${blueprint.items.length}: click to place`); return; }
+    if (k === 'v') { e.preventDefault(); if (!e.repeat) pasteHere(); return; }
+  }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   keys.add(e.key.toLowerCase());
   const k = e.key.toLowerCase();
@@ -538,10 +552,7 @@ window.addEventListener('keydown', e => {
   if (k === 'k' && !e.repeat) toggleAim('nuke');
   if (k === 'e' && !e.repeat && !game.flying) toggleBuildMenu();   // flying, E is throttle up
   if (k === 't' && !e.repeat) toggleTechTree();
-  if (k === 'c' && !e.repeat) {
-    const t = mouse.in ? hoverTile() : null;
-    if (t) act({ t: 'paste', x: t.x, y: t.y, items: blueprint ? blueprint.items : null });
-  }
+  if (k === 'c' && !e.repeat) pasteHere();
   if (k === 'm') toggleMapView();
   // lock-on key: L for the Moon (press again to let go). The others have none (R, V, Z, P, G, U sent players flying off
   // to far planets by accident): click one in space to follow it.
@@ -583,6 +594,7 @@ document.addEventListener('focusin', e => { if (e.target.matches('input, textare
 function cancelAll(keepLock) {
   if (game.driving && awayAt(game.driving.x, game.driving.y) && !game.tool && !menuOpen && !game.aiming) keepLock = true;   // (parking on another world: the view stays on it)
   if ((game.tool || game.aiming) && !menuOpen) { setTool(null); setAiming(false); return; }
+  if (blueprint && !menuOpen) { clearSelection(); return; }   // holding a copy: Esc only lets go of it
   if (game.flying && !game.tool && !menuOpen && !game.aiming) {
     parkRocket();
   }

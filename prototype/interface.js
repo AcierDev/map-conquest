@@ -1905,11 +1905,11 @@ function updateHoverTip() {
     const plan = pastePlan(t.x, t.y), n = blueprint.items.length;
     const costTxt = Object.entries(plan.cost).map(([r, v]) => `${v} ${resWord(r)}`).join(' · ') || 'nothing';
     const miss = missingFor(plan.cost, countryAt(t.i) || activeCountry());
-    placeTip(`<div class="t">Paste ${n} building${n > 1 ? 's' : ''}: press C</div>
+    placeTip(`<div class="t">Place ${n} building${n > 1 ? 's' : ''}: click</div>
       <div class="${plan.fit === n ? 'g' : 'r'}">${plan.fit} of ${n} fit here</div>
       <div class="d">Cost: ${costTxt}</div>
       ${miss ? `<div class="r">Not enough ${miss} for all of them</div>` : ''}
-      <div class="d">Click or Esc to clear the selection</div>`, plan.fit === 0 || !!miss);
+      <div class="d">${plan.fit < n ? 'Red spots are skipped · ' : ''}Right-click or Esc to stop</div>`, plan.fit === 0 || !!miss);
     return;
   }
 
