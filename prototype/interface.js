@@ -1827,7 +1827,7 @@ function updateHoverTip() {
       return;
     }
   }
-  const t = mouse.in ? hoverTile() : null;
+  const t = blueprint && blueprint.at && !game.tool && !game.aiming ? pasteSpot() : mouse.in ? hoverTile() : null;   // (phones: a copy out shows its card where it sits)
   if (!t) { setHudText($('hover-info'), '\u00a0'); tip.style.display = 'none'; return; }
   const b = biome[t.i];
   let info = nuked[t.i] === 2 ? 'Scorched ground' : nuked[t.i] ? 'Nuked wasteland' : worldOf(t.i).biome ? `${worldOf(t.i).name} · ${groundName(t.i)}` : BIOME_NAME[b];   // (another world's ground; the empty space between the worlds' squares is your world's, and Space)
@@ -1900,11 +1900,12 @@ function updateHoverTip() {
     const plan = pastePlan(t.x, t.y), n = blueprint.items.length;
     const costTxt = Object.entries(plan.cost).map(([r, v]) => `${v} ${resWord(r)}`).join(' · ') || 'nothing';
     const miss = missingFor(plan.cost, countryAt(t.i) || activeCountry());
-    placeTip(`<div class="t">Place ${n} building${n > 1 ? 's' : ''}: click</div>
-      <div class="${plan.fit === n ? 'g' : 'r'}">${plan.fit} of ${n} fit here</div>
+    const at = blueprint.at, ring = at && [...toScreen(at.x + 0.5, at.y + 0.5), Math.max(...blueprint.items.map(it => Math.hypot(it.dx, it.dy))) * cam.zoom + cam.zoom];
+    placeTip(`<div class="t">Place ${n} building${n > 1 ? 's' : ''}: ${at ? 'tap Place' : 'click'}</div>
+      <div class="${plan.fit === n ? 'g' : 'r'}">${plan.fit} of ${n} fit here${at ? ` · ${costTxt}` : ''}</div>
       <div class="d">Cost: ${costTxt}</div>
       ${miss ? `<div class="r">Not enough ${miss} for all of them</div>` : ''}
-      <div class="d">${plan.fit < n ? 'Red spots are skipped · ' : ''}Right-click or Esc to stop</div>`, plan.fit === 0 || !!miss);
+      <div class="d">${plan.fit < n ? 'Red spots are skipped · ' : ''}${at ? 'Drag the copy to move it' : 'Right-click or Esc to stop'}</div>`, plan.fit === 0 || !!miss, ring);
     return;
   }
 

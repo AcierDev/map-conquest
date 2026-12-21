@@ -484,6 +484,7 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
 #tbar button.on, #dpad button.on { background: var(--panel-hi); border-color: var(--accent); }
 #tbar button[hidden] { display: none; }
 #tbar .esc { display: none; }                        /* the key hint shows on PC only */
+#tbar [data-act="place"] { background: #2f7d45; border-color: #7bd389; color: #fff; }   /* phones, a copy out: Place builds it where it sits */
 @media (pointer: coarse) {
   #hudbtns { display: none; }
   #tbar { display: flex; gap: 6px; position: fixed; top: 66px; left: 50%; transform: translateX(-50%); z-index: 9; }   /* above the build menu, so Build and Cancel still close it */

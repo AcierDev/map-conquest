@@ -7,10 +7,13 @@
 
 // ======================================================================
 // select + copy/paste (left-drag a box over solar panels or burners: the copy follows the mouse, a click places it,
-// as often as you like; C or Ctrl+V places it too, right-click or Esc lets go)
+// as often as you like; C or Ctrl+V places it too, right-click or Esc lets go).
+// Phones: Menu → Select, then one finger draws the box (once). The copy then sits on the map beside what you picked:
+// drag it with a finger (a drag anywhere else still moves the map), Place builds it where it sits, Cancel puts it away.
 // ======================================================================
 // (which ones: `copyable` in items.js. Collectors and rigs belong to one deposit; stations and ports would all try to link)
-let blueprint = null;                              // { items: [{dx, dy, type}] } relative to the selection's centre
+let blueprint = null;                              // { items: [{dx, dy, type}], at? } relative to the selection's centre; at: phones, the tile the copy sits on
+let selectMode = false;                            // phones: Select was tapped, so the next one-finger drag draws a box
 
 function finishSelection(ax, ay, bx, by) {
   // (compared on screen: the Moon turns, and a corner of the box may be out in space)
@@ -21,6 +24,7 @@ function finishSelection(ax, ay, bx, by) {
     return x >= x0 && x <= x1 && y >= y0 && y <= y1;
   };
   const sel = game.buildings.filter(b => CFG.buildings[b.type].copyable && inBox(b));
+  const touch = selectMode; selectMode = false;
   if (!sel.length) { clearSelection(); return toast('Nothing to copy in that box (solar panels and burners can be copied)'); }
   setTool(null);
   game.selection = sel.map(b => b.i);
@@ -32,13 +36,27 @@ function finishSelection(ax, ay, bx, by) {
   const cx = Math.floor((mnx + mxx) / 2), cy = Math.floor((mny + mxy) / 2);
   blueprint = { items: sel.map(b => ({ dx: b.i % W - cx, dy: ((b.i / W) | 0) - cy, type: b.type })) };
   const skipped = game.buildings.filter(b => inBox(b) && !CFG.buildings[b.type].copyable).length;
+  if (touch) {                                     // phones: the copy starts just beside what was picked
+    blueprint.at = { x: cx + (mxx - mnx) + 2, y: cy };
+    return toast(`Copied ${sel.length} building${sel.length > 1 ? 's' : ''}${skipped ? ` (${skipped} skipped)` : ''}. Drag the copy where you want it, then tap Place`);
+  }
   toast(`Copied ${sel.length} building${sel.length > 1 ? 's' : ''}${skipped ? ` (${skipped} skipped)` : ''}. Click to place a copy · right-click or Esc to stop`);
 }
 
-function clearSelection() { game.selection = []; blueprint = null; }
-// place the copy you hold where the mouse is
+function clearSelection() { game.selection = []; blueprint = null; selectMode = false; }
+// phones: Menu → Select
+function startSelect() {
+  setTool(null); setAiming(false); inspect(null); clearSelection();
+  $('bottom').dataset.tab = '';                    // (the menu folds away, so the map is free to draw on)
+  for (const t of $('mtabs').children) t.classList.remove('on');
+  selectMode = true;
+  toast('Drag a box over solar panels or burners to copy them');
+}
+// the tile the copy would go on: where it sits (phones), else under the mouse
+const pasteSpot = () => blueprint && blueprint.at ? { ...blueprint.at, i: idx(blueprint.at.x, blueprint.at.y) } : mouse.in ? hoverTile() : null;
+// place the copy you hold where the mouse is (phones: where it sits)
 function pasteHere() {
-  const t = mouse.in ? hoverTile() : null;
+  const t = pasteSpot();
   if (t) act({ t: 'paste', x: t.x, y: t.y, items: blueprint ? blueprint.items : null });
 }
 const isTyping = e => { const el = e.target; return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || !!el.isContentEditable); };
@@ -421,7 +439,8 @@ function clickAt(btn, x, y) {
   if (btn === 0 && game.aiming) { const A = aimAt(x, y); if (A) act(fireCmd(A, game.aimKind || 'missile')); return; }   // (a spot past the rim: out through a launch window)
   if (btn === 2 && game.aiming) { setAiming(false); return; }
   if (blueprint && !game.tool) {                   // holding a copy: a click places it (and keeps it, for another), a right-click lets go
-    if (btn === 0) pasteHere(); else if (btn === 2) { clearSelection(); toast('Copy put away'); }
+    if (blueprint.at) toast('Drag the copy to move it · Place builds it · Cancel puts it away');   // (phones: a tap never places by mistake)
+    else if (btn === 0) pasteHere(); else if (btn === 2) { clearSelection(); toast('Copy put away'); }
     return;
   }
   if (btn === 0 && !game.tool && pickDown(x, y)) return;   // your rocket waits in orbit: where it is to land
@@ -594,7 +613,7 @@ document.addEventListener('focusin', e => { if (e.target.matches('input, textare
 function cancelAll(keepLock) {
   if (game.driving && awayAt(game.driving.x, game.driving.y) && !game.tool && !menuOpen && !game.aiming) keepLock = true;   // (parking on another world: the view stays on it)
   if ((game.tool || game.aiming) && !menuOpen) { setTool(null); setAiming(false); return; }
-  if (blueprint && !menuOpen) { clearSelection(); return; }   // holding a copy: Esc only lets go of it
+  if ((blueprint || selectMode) && !menuOpen) { clearSelection(); return; }   // holding a copy (or about to pick one): Esc only lets go of it
   if (game.flying && !game.tool && !menuOpen && !game.aiming) {
     parkRocket();
   }
@@ -622,7 +641,7 @@ function nextCountry(dir) {
 
 // ---------- touch: one finger pans, two pinch-zoom, a tap is a click, a long press a right-click ----------
 // Building and firing take two taps: the first shows the preview (reach, cost, range), a second tap on
-// the same spot builds or fires. Box select and copy-paste stay mouse-only.
+// the same spot builds or fires. Copy and paste: Menu → Select, see the top of this file.
 let lastTouch = -1e9;
 const fingers = new Map();                         // finger id -> its last position
 const tch = { drag: false, long: false, sx: 0, sy: 0, timer: 0, pending: null, hints: 0 };
@@ -655,6 +674,8 @@ canvas.addEventListener('pointerdown', e => {
   if (!laserMode) laserHeld = false;
   if (fingers.size === 1 && bridgeDown(e)) return;  // the bridge tool: this finger drags the far end
   bdrag = null;                                    // (a second finger: a pinch, not a bridge)
+  if (fingers.size === 1 && copyDown(e)) return;   // drawing the box, or dragging the copy
+  if (fingers.size > 1 && cdrag) { cdrag = null; mouse.selecting = false; }   // (a second finger: a pinch after all)
   if (fingers.size === 1) {
     tch.drag = false; tch.long = false; tch.sx = e.clientX; tch.sy = e.clientY;
     // on another country's name: hold to open its card (see drawNameHold), not a right-click
@@ -698,6 +719,7 @@ canvas.addEventListener('pointermove', e => {
     return;
   }
   if (bdrag && bdrag.id === e.pointerId && fingers.size === 1) { bridgeMove(e); f.x = e.clientX; f.y = e.clientY; return; }
+  if (cdrag && cdrag.id === e.pointerId && fingers.size === 1) { copyMove(e); f.x = e.clientX; f.y = e.clientY; return; }
   if (laserMode && fingers.size === 1 && game.flying && game.flying.ship) { nudgeLaser(e.clientX - f.x, e.clientY - f.y); f.x = e.clientX; f.y = e.clientY; return; }
   if (!tch.drag && Math.hypot(e.clientX - tch.sx, e.clientY - tch.sy) > 10) { tch.drag = true; clearTimeout(tch.timer); cancelHold(); nameHold = null; }
   if (tch.drag && !tch.long) { if (camRide && !game.flying && fingers.size < 2) camRide = null; nudgeScreen(-(e.clientX - f.x) / cam.zoom, -(e.clientY - f.y) / cam.zoom); }
@@ -707,6 +729,7 @@ function liftFinger(e, cancelled) {
   if (e.pointerType === 'mouse' || !fingers.delete(e.pointerId)) return;
   lastTouch = performance.now();
   if (bdrag && bdrag.id === e.pointerId) { const d = bdrag; bdrag = null; clearTimeout(tch.timer); if (!fingers.size) bridgeUp(d, cancelled); return; }
+  if (cdrag && cdrag.id === e.pointerId) { const d = cdrag; cdrag = null; clearTimeout(tch.timer); copyUp(d, e, cancelled); return; }
   cancelHold(); nameHold = null;
   clearTimeout(tch.timer);
   if (fingers.size || cancelled || tch.drag || tch.long) return;
@@ -747,6 +770,35 @@ function touchTap(x, y) {
   if (closeRivalCard(x, y)) return;
   clickAt(0, x, y);
   mouse.in = !!(game.tool || game.aiming);
+}
+
+// ---------- touch: copy and paste ----------
+// Select mode: a finger draws the box (as a mouse does). With a copy out, a finger that comes down on it drags it.
+let cdrag = null;                                  // { id, box: true } drawing the box; { id, ox, oy } dragging the copy (finger tile minus its spot)
+function copyDown(e) {
+  if (game.over || game.tool || game.aiming) return false;
+  if (selectMode) {
+    cdrag = { id: e.pointerId, box: true };
+    mouse.sx = mouse.x = e.clientX; mouse.sy = mouse.y = e.clientY; mouse.selecting = true;
+    return true;
+  }
+  if (!blueprint || !blueprint.at) return false;
+  const t = tileAtScreen(e.clientX, e.clientY), at = blueprint.at;
+  if (!t || !blueprint.items.some(it => Math.abs(at.x + it.dx - t.x) <= 1 && Math.abs(at.y + it.dy - t.y) <= 1)) return false;   // (a tile's slack round it: easier to grab small)
+  cdrag = { id: e.pointerId, ox: t.x - at.x, oy: t.y - at.y };
+  return true;
+}
+function copyMove(e) {
+  const d = cdrag;
+  if (d.box) { mouse.x = e.clientX; mouse.y = e.clientY; return; }
+  const t = tileAtScreen(e.clientX, e.clientY);
+  if (t && blueprint && blueprint.at) blueprint.at = { x: t.x - d.ox, y: t.y - d.oy };
+}
+function copyUp(d, e, cancelled) {
+  if (!d.box) return;
+  mouse.selecting = false;
+  if (cancelled || Math.hypot(e.clientX - mouse.sx, e.clientY - mouse.sy) < 12) return;   // (a tap, not a box: Select stays on)
+  finishSelection(mouse.sx, mouse.sy, e.clientX, e.clientY);
 }
 
 // ---------- touch: building a bridge ----------
@@ -942,6 +994,8 @@ function bindTouchButtons() {
     else if (what === 'log') toggleLog();
     else if (what === 'tech') toggleTechTree();
     else if (what === 'tips') toggleTipBook();
+    else if (what === 'select') startSelect();
+    else if (what === 'place') pasteHere();
   };
   bindBarDrag();
   $('tbar').addEventListener('click', onAct);
@@ -1151,7 +1205,8 @@ function updateTouchButtons() {
   setAimButton('fire', firing || rm.show, !firing && rm.wait);
   setAimButton('nuke', nuking || rn.show, !nuking && rn.wait);
   show('drive', !game.driving && !game.flying && hasVehicle());
-  show('cancel', !!(game.tool || game.aiming || blueprint || cam.follow || menuOpen));
+  show('cancel', !!(game.tool || game.aiming || blueprint || selectMode || cam.follow || menuOpen));
+  show('place', !!(blueprint && blueprint.at) && !game.tool && !game.aiming);
   show('next', myCountries().filter(c => c.tiles).length > 1);
   document.querySelector('#tbar [data-act="fire"]').classList.toggle('on', !!game.aiming && game.aimKind !== 'nuke');
   document.querySelector('#tbar [data-act="nuke"]').classList.toggle('on', !!game.aiming && game.aimKind === 'nuke');

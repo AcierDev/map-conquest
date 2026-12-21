@@ -1042,8 +1042,8 @@ function drawSelection(z) {
     for (const i of game.selection) { const [sx, sy] = toScreen(...tileCenter(i)); cornerBrackets(sx - r, sy - r, sx + r, sy + r, '#f2c14e', 1, z < 8 ? 1.5 : 2); }
   }
   // paste preview following the cursor
-  if (blueprint && mouse.in && !mouse.dragged && !game.tool) {
-    const t = hoverTile();
+  if (blueprint && (blueprint.at || (mouse.in && !mouse.dragged)) && !game.tool) {
+    const t = pasteSpot();
     if (t) {
       for (const o of pastePlan(t.x, t.y).tiles) {
         if (!inb(o.x, o.y)) continue;

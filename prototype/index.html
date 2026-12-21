@@ -19,7 +19,7 @@
   <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@900&display=swap">
-  <link rel="stylesheet" href="style.css?v=404">
+  <link rel="stylesheet" href="style.css?v=405">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -52,7 +52,7 @@
   <div id="tbar">
     <button data-act="build">Build <span class="newn"></span></button><button data-act="fire">Fire</button><button data-act="nuke" hidden>Nuke</button><button data-act="drive" hidden>Drive</button>
     <button data-act="next" hidden>Next country</button><button data-act="home">Home</button>
-    <button data-act="cancel" hidden>Cancel <span class="esc">(Esc)</span></button>
+    <button data-act="place" hidden>Place</button><button data-act="cancel" hidden>Cancel <span class="esc">(Esc)</span></button>
   </div>
   <!-- aiming a missile: the crosshair sits in the middle of the screen; this button fires at it -->
   <div id="launchpad" hidden>
@@ -113,7 +113,7 @@
     <!-- phones: the bottom sheet's tabs (Build shows the build bar; Players and Menu their own panes) -->
     <button id="mt-all">All <span class="newn"></span></button>
     <div id="mt-players" class="mt-pane"></div>
-    <div id="mt-menu" class="mt-pane"><button data-act="home">Home</button><button data-act="tips">Tips</button><button data-act="next" hidden>Next country</button></div>
+    <div id="mt-menu" class="mt-pane"><button data-act="home">Home</button><button data-act="tips">Tips</button><button data-act="select">Select</button><button data-act="next" hidden>Next country</button></div>
     <div id="mtabs"><button data-tab="build">Build</button><button data-tab="players">Players <span class="mt-n"></span></button><button data-tab="menu">Menu</button></div>
 
     <div id="help" class="panel">
@@ -203,27 +203,27 @@
       }
     }, true);
   </script>
-  <script src="world-sheets.js?v=404"></script>
-  <script src="items.js?v=404"></script>
-  <script src="mp.js?v=404"></script>
-  <script src="aiplayer.js?v=404"></script>
-  <script src="config.js?v=404"></script>
-  <script src="pictures.js?v=404"></script>
-  <script src="worlds.js?v=404"></script>
-  <script src="ground.js?v=404"></script>
-  <script src="sky.js?v=404"></script>
-  <script src="countries.js?v=404"></script>
-  <script src="economy.js?v=404"></script>
-  <script src="transport.js?v=404"></script>
-  <script src="weapons.js?v=404"></script>
-  <script src="flight.js?v=404"></script>
-  <script src="cruise.js?v=404"></script>
-  <script src="warship.js?v=404"></script>
-  <script src="drawing.js?v=404"></script>
-  <script src="interface.js?v=404"></script>
-  <script src="input.js?v=404"></script>
-  <script src="game.js?v=404"></script>
-  <script src="gamelog.js?v=404"></script>
-  <script src="recorder.js?v=404"></script>
+  <script src="world-sheets.js?v=405"></script>
+  <script src="items.js?v=405"></script>
+  <script src="mp.js?v=405"></script>
+  <script src="aiplayer.js?v=405"></script>
+  <script src="config.js?v=405"></script>
+  <script src="pictures.js?v=405"></script>
+  <script src="worlds.js?v=405"></script>
+  <script src="ground.js?v=405"></script>
+  <script src="sky.js?v=405"></script>
+  <script src="countries.js?v=405"></script>
+  <script src="economy.js?v=405"></script>
+  <script src="transport.js?v=405"></script>
+  <script src="weapons.js?v=405"></script>
+  <script src="flight.js?v=405"></script>
+  <script src="cruise.js?v=405"></script>
+  <script src="warship.js?v=405"></script>
+  <script src="drawing.js?v=405"></script>
+  <script src="interface.js?v=405"></script>
+  <script src="input.js?v=405"></script>
+  <script src="game.js?v=405"></script>
+  <script src="gamelog.js?v=405"></script>
+  <script src="recorder.js?v=405"></script>
 </body>
 </html>
