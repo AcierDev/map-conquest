@@ -383,12 +383,14 @@ window.CATALOG = {
    "draw": [
     "settleSprite",
     "drawSettlementDetail",
-    "drawMoonopolisLights"
+    "drawMoonopolisLights",
+    "drawCapitals"
    ],
    "code": [
     "upgradeCity",
     "upgradeStep",
-    "settlementCap"
+    "settlementCap",
+    "stepCapitals"
    ],
    "settings": [
     {
@@ -4108,9 +4110,11 @@ window.CATALOG = {
   "settleSprite": "pictures.js",
   "drawSettlementDetail": "pictures.js",
   "drawMoonopolisLights": "pictures.js",
+  "drawCapitals": "drawing.js",
   "upgradeCity": "economy.js",
   "upgradeStep": "economy.js",
   "settlementCap": "economy.js",
+  "stepCapitals": "economy.js",
   "ruinSprite": "pictures.js",
   "drawRuinDetail": "pictures.js",
   "ruinCity": "economy.js",

@@ -26,6 +26,7 @@ function tick(dt) {
   stepRuins();                                     // ruins someone took come back as their city; plunder changes hands
   releaseCutLand(dt);                              // land cut off from all its owner's cities is let go
   checkEliminations();                             // an empire with no settlement left is out
+  stepCapitals();                                  // each player's biggest city is their capital (it moves when outgrown or lost)
   if (game.started && !game.over && game.players && game.players[ME] && !myCountries().length) youDied();
 
   // settlements under fire don't regrow: each side only grows on the share of its capacity that isn't being shelled
@@ -302,7 +303,7 @@ function sendLinkCheat() {
 }
 // what a building remembers across a reload besides where it is: its tallies, and a launch pad's rocket and pause
 // (rd: a weapon's reload length, for its reload bar; dmg: damage still mending; lvl: a turret's upgrades; hitAt: when a city was last hit)
-const KEPT = ['shots', 'stops', 'killed', 'rd', 'dmg', 'lvl', 'hitAt', 'rocket', 'paused', 'launch', 'up', 'pop', 'garrison', 'harm', 'ship', 'lord', 'loot', 'lootFrom'];
+const KEPT = ['shots', 'stops', 'killed', 'rd', 'dmg', 'lvl', 'hitAt', 'rocket', 'paused', 'launch', 'up', 'pop', 'garrison', 'harm', 'ship', 'lord', 'loot', 'lootFrom', 'capital'];
 function keptState(b) {
   let out = null;
   for (const k of KEPT) if (b[k]) (out || (out = {}))[k] = k === 'rocket' ? { iron: b.rocket.iron, fuel: b.rocket.fuel } : k === 'ship' ? { ...b.ship } : b[k];

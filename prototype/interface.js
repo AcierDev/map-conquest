@@ -185,6 +185,7 @@ function cardRivalRows(o, { row, note, button, warn, hero }) {
   hero('Status', at ? 'Truce' : broke ? 'Truce broken' : war ? 'At war' : 'Rival', at ? 'g' : broke || war ? 'r' : '');
   if (broke) row('Broken by', broke === me ? 'you' : Cap(sideName(broke)), 'r');
   row('People', fmtNum(myCountries(+s.slice(1)).reduce((a, c) => a + c.people, 0)));
+  { const cap = capitalOf(+s.slice(1)); if (cap) row('Capital', `★ ${capitalName(cap)}, ${cityName(cap)}`); }
   row('Strength', `you ${fmtNum(ys)} · them ${fmtNum(ts)}`, ys >= ts ? 'g' : 'r');
   if (at) {
     note('Neither of you can attack the other while the truce holds.');
@@ -337,6 +338,7 @@ function cardBuilding(b, ui) {
     hero('People', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}`, '',
       underFire(b) ? `<span class="r">Under attack · ${fireLeft(b)}s</span>` : full ? 'Full' : growing ? '<span class="g">Growing</span>' : 'Waiting for people');
     raw(popBar(pop, unp, powered, maxPow));
+    if (b.capital && b.capital === owner[b.i]) note(`★ ${capitalName(b)}: capital of ${nationOf(b.capital - 1)}`, 'cap');   // (your biggest city: see stepCapitals)
     // people of the country waiting outside its cities (none had room, or the one that does is under attack and can't
     // take them in): say so, or an empty town beside a country of 101 reads as a mistake
     if (c) {

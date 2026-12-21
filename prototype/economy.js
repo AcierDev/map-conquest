@@ -528,6 +528,44 @@ function guardAt(i, atk, cities) {
   return best;
 }
 const allCities = () => game.buildings.filter(b => b.type === 'settlement');
+// ---------- capitals ----------
+// Every player's capital is the city of theirs that first reached their highest level: b.capital = player + 1 (saved).
+// It moves only when another of their cities climbs to a strictly higher level, or when it's destroyed, taken or let go:
+// then to their highest-level city (a tie: the most people, then the oldest). A captured capital stops being its old
+// owner's; the new owner keeps their own unless the city they took is a higher level. Run every step of the sim, from
+// the sim's state alone, so every screen agrees. An old save simply has one picked on its first step.
+// Its own name: a sayable one, the same on every screen, from the tile it stands on.
+const capitalName = b => makeName(mulberry32(Math.floor(hash2(SEED, b.i + 1, 6161) * 4294967296)));
+const nationOf = p => p === ME ? 'your nation' : playerName(p);   // (whose capital it is, as the card and the map say it)
+const capitalOf = p => game.buildings.find(b => b.capital === p + 1 && b.type === 'settlement' && owner[b.i] === p + 1) || null;
+function stepCapitals() {
+  if (!game.started) return;
+  const cur = [], best = [], n = [];
+  for (const b of game.buildings) {
+    const o = b.type === 'settlement' ? owner[b.i] : 0;
+    if (b.capital && (b.capital !== o || cur[o - 1])) delete b.capital;   // destroyed, taken or let go (or a second one)
+    if (!o) continue;
+    const p = o - 1;
+    if (b.capital) cur[p] = b;
+    n[p] = (n[p] || 0) + 1;
+    const q = best[p];
+    if (!q || cityLevel(b) > cityLevel(q) || (cityLevel(b) === cityLevel(q) && (b.pop || 0) > (q.pop || 0) + 1e-9)) best[p] = b;
+  }
+  const was = game.capAt || (game.capAt = {});    // each player's capital last step (its tile): only for the messages
+  for (let p = 0; p < best.length; p++) {
+    const b = best[p];
+    if (!b) continue;
+    const c = cur[p];
+    if (c && cityLevel(b) <= cityLevel(c)) { was[p] = c.i; continue; }
+    if (c) delete c.capital;
+    b.capital = p + 1;
+    const [x, y] = tileCenter(b.i), name = capitalName(b), old = was[p];
+    if (c) tell(p, `${name} has grown past ${capitalName(c)}: your new capital is this ${cityName(b)}`, { good: true, at: [x, y] });
+    else if (old !== undefined) tell(p, `You lost your capital. ${name}, your biggest city, is your capital now`, { alert: true, at: [x, y] });
+    else if (n[p] === 1) tell(p, `${name} is your capital: the gold star on the map. Your biggest city always is`, { good: true, at: [x, y] });   // (your first city; an old save's capital is picked quietly)
+    was[p] = b.i;
+  }
+}
 // troops at a city's zone fight its people one for one: up to k on each side fall. Returns how many fell.
 // `mine` = the city is yours (so its losses show in red).
 function fightCity(b, k, mine, atk) {           // (atk: the attacking player, for whose screens the numbers show on)

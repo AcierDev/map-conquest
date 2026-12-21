@@ -40,7 +40,8 @@ function drawCityLevels(z) {
   const [sx, sy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
   const f = poweredShare(countryAt(b.i)), pow = poweredHousing(cityLevel(b)) > 0;
   const col = !pow || f >= 0.995 ? '#8fd3ff' : f > 0.02 ? '#f2c14e' : '#8a93a3';
-  pill(sx, sy - Math.max(18, z * (2.6 + citySpriteLift(b, settlementLevel(b)) * 2.3)), cityName(b), { fg: col, border: col, size: 11, bold: 800 });
+  const star = b.capital === owner[b.i] ? 16 : 0;   // (a capital's star stands on its roof: the name goes above it)
+  pill(sx, sy - Math.max(18, z * (2.6 + citySpriteLift(b, settlementLevel(b)) * 2.3)) - star, cityName(b), { fg: col, border: col, size: 11, bold: 800 });
 }
 // you built something: it pops up out of a puff of dust with a gold ring
 function popIn(i) {
@@ -406,6 +407,7 @@ function render() {
   drawFlights(z);
   drawLasers(z);
   if (z < CFG.cityZoom * FAR_BAND) drawFarIcons(z);   // plants, weapons and silos, over the towns: an AI's silo stands right by its city
+  drawCapitals(z);                                 // each nation's capital: a gold star, and close in its name
   drawLowPower(z);                                 // your buildings and cities short of power
   drawBuildPreview(z);
   drawReachHover(z);
@@ -963,6 +965,51 @@ function drawFarIcons(z) {
   }
   ctx.restore();
 }
+// Every player's capital (see stepCapitals): a gold star with a dark edge, outlined in its nation's colour. From far out
+// (towns are dots, the planet small) it sits on the town's dot, so you can see where each nation's heart is; up close
+// it stands on top of the city's picture. Coming in, the capital's own name shows small under the star. Drawing only.
+function capitalStar(g, r, col) {
+  g.beginPath();
+  for (let k = 0; k < 10; k++) {
+    const a = -Math.PI / 2 + k * Math.PI / 5, q = k & 1 ? r * 0.46 : r;
+    if (k) g.lineTo(Math.cos(a) * q, Math.sin(a) * q); else g.moveTo(Math.cos(a) * q, Math.sin(a) * q);
+  }
+  g.closePath();
+  g.lineJoin = 'round';
+  g.strokeStyle = 'rgba(12,14,20,0.95)'; g.lineWidth = Math.max(2.5, r * 0.62); g.stroke();
+  g.strokeStyle = `rgb(${col[0]},${col[1]},${col[2]})`; g.lineWidth = Math.max(1.2, r * 0.3); g.stroke();
+  const grad = g.createLinearGradient(0, -r, 0, r);
+  grad.addColorStop(0, '#fff1a8'); grad.addColorStop(0.55, '#f6c945'); grad.addColorStop(1, '#d99a1c');
+  g.fillStyle = grad; g.fill();
+}
+const CAP_NAMES = new Map();                       // (a capital's name, worked out once per world and tile)
+function drawCapitals(z) {
+  const far = clamp((z - 0.05) / 0.07, 0, 1);       // (only when the whole planet is a speck do they fade)
+  if (far <= 0) return;
+  const up = zIn(z, CFG.cityZoom, FAR_BAND), named = zIn(z, 3), a0 = ctx.globalAlpha;
+  const r = z < 0.3 ? 5 : clamp(5 + z * 0.45, 5.5, 10);
+  for (const b of game.buildings) {
+    if (!b.capital || b.type !== 'settlement' || owner[b.i] !== b.capital) continue;
+    const [cx, cy] = toScreen(...tileCenter(b.i)), lvl = settlementLevel(b);
+    // up close, on top of the city's picture (drawn centred 0.2 tiles up, plus its lift, citySpriteSize across)
+    const top = z * (0.2 + citySpriteLift(b, lvl)) + citySpriteSize(b, lvl, z * popScale(b)) / 2 + r * 0.2;
+    const sx = cx, sy = cy - up * top;
+    if (sx < -60 || sy < -30 || sx > cw + 60 || sy > ch + 40) continue;
+    ctx.save(); ctx.translate(sx, sy); ctx.globalAlpha = a0 * far;
+    capitalStar(ctx, r, playerCol(b.capital - 1));
+    ctx.restore();
+    if (named > 0) {
+      const fs = Math.round(clamp(9 + z * 0.2, 10, 13));
+      ctx.globalAlpha = a0 * named;
+      ctx.font = `700 ${fs}px 'Segoe UI', Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(12,14,20,0.9)';
+      const key = SEED + ':' + b.i, name = CAP_NAMES.get(key) || CAP_NAMES.set(key, capitalName(b)).get(key), ty = sy + r + 2;
+      ctx.strokeText(name, sx, ty); ctx.fillStyle = '#ffe7a0'; ctx.fillText(name, sx, ty);
+      ctx.globalAlpha = a0;
+    }
+  }
+  ctx.textBaseline = 'alphabetic';
+}
 function drawTownCentres(z) {
   if (z < 0.15) return;
   const zc = z * cam.cos, zs = z * cam.sin, hw = cw / 2, hh = ch / 2, ox = cam.x - 0.5, oy = cam.y - 0.5;
@@ -1111,7 +1158,8 @@ function drawSettlementHover(z) {
   const r = ringGeom(b, z)[2] + 2;                 // just below the ring the pointer puts round it
   const pw = owner[b.i] && poweredHousing(cityLevel(b)) > 0 ? ` (${pctShort(poweredShare(who))}% powered)` : '';
   if (z >= CFG.cityZoom * 0.5 && b !== inspected && !mineOf(b)) reachRing(b.i, 'rgba(242,193,78,0.7)', z, [5, 6], zoneOf(b));   // the land it protects (yours: once you pick it)
-  pill(best.sx, best.sy + r + 16, `${cityName(b)}${pw} · ${fmtNum(pop)} / ${Math.round(cap)} people${b.harm > 0.005 ? ` · ${hpText(b)} hit points, ${hitsToFall(b, 'missile', true)} of ${cityLevel(b)} missiles to destroy` : ''}${underFire(b) ? ` · under attack, not growing (${fireLeft(b)}s)` : ''}`, { dot: OWN_HEX, size: 11 });
+  const capital = b.capital && b.capital === owner[b.i] ? `★ ${capitalName(b)}, capital of ${nationOf(b.capital - 1)} · ` : '';
+  pill(best.sx, best.sy + r + 16, `${capital}${cityName(b)}${pw} · ${fmtNum(pop)} / ${Math.round(cap)} people${b.harm > 0.005 ? ` · ${hpText(b)} hit points, ${hitsToFall(b, 'missile', true)} of ${cityLevel(b)} missiles to destroy` : ''}${underFire(b) ? ` · under attack, not growing (${fireLeft(b)}s)` : ''}`, { dot: OWN_HEX, size: 11 });
 }
 
 // how far a building reaches, as a ring: [colour, dash, tiles, sandbags?], or null (collectors gather, weapons fire)

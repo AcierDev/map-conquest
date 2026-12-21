@@ -85,7 +85,7 @@ const ITEMS = {
               ruin: ['moonRuin1', 'moonRuin2', 'moonRuin3', 'moonRuin4', 'moonRuin4', 'moonRuin4', 'moonRuin5'] },   // (the last is the Moonopolis, 64x64)
     },
     find: {
-      draw: ['settleSprite', 'drawSettlementDetail', 'drawMoonopolisLights'], rules: ['upgradeCity', 'upgradeStep', 'settlementCap'],
+      draw: ['settleSprite', 'drawSettlementDetail', 'drawMoonopolisLights', 'drawCapitals'], rules: ['upgradeCity', 'upgradeStep', 'settlementCap', 'stepCapitals'],
       settings: ['settlement', 'cityHp', 'underFire', 'storage'], levels: 'settlement.levels',
       note: 'Metropolis, Megacity and Megalopolis share one picture, drawn bigger at each level. The houses around a city are separate skins: see Houses.',
     },

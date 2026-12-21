@@ -330,6 +330,7 @@ body:has(#dpad.show) #tip { display: none; }   /* touch: no tip while you steer 
 #inspect .p { color: #8fd3ff; }
 #inspect .u { color: #f0a868; }
 #inspect .d { color: var(--dim); }
+#inspect .cap { color: #f6c945; font-weight: 700; font-size: 12px; }
 #inspect .icard > div { margin-top: 3px; }
 #inspect .isep { height: 1px; background: var(--line); margin: 10px 0 4px; }
 #inspect .ibar { height: 6px; border-radius: 3px; background: #2b3446; margin-top: 4px; overflow: hidden; }
