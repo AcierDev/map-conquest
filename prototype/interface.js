@@ -413,7 +413,7 @@ function cardBuilding(b, ui) {
       row('Guns down', turretPower(L));
       row('Reach', `${L.range} tiles`);
       row('Soldiers stopped', `${Math.floor(b.killed || 0)}`);
-      note(`Enemy soldiers crawl through its reach: ground there takes them ${L.slow} times as long. ${CFG.turret.iron} iron per soldier.`);
+      note(`While it fires, enemy soldiers crawl through its reach: ground there takes them ${L.slow} times as long. ${CFG.turret.iron} iron per soldier: out of iron, it falls silent and slows no one.`);
       if (isMine(b.i) && nx) {
         if (peakOf(PID) < nx.unlock) note(`${nx.name} (${turretPower(nx)}, ${nx.range} tiles) unlocks at ${fmtNum(nx.unlock)} people`);
         else {

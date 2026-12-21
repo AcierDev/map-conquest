@@ -330,7 +330,7 @@ Fires by itself at the weapons and defenses of any player you are at war with, u
 <a id="turret"></a>
 ## Gun turret
 
-Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, and the ground in its reach slows them to a crawl. Two of them stop a big push dead.
+Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, paying iron for every soldier, and while it fires the ground in its reach slows them to a crawl. Out of iron it falls silent and slows no one. Takes 8 shell hits (Heavy 20, Fortress 40). Two of them stop a big push dead.
 
 - **Defined in:** `ITEMS.turret` in `prototype/items.js`
 - **Unlocks at:** 400 people
@@ -347,7 +347,7 @@ Guns down enemy soldiers pushing into your land near it, by itself: half of an a
 <a id="airdef"></a>
 ## Air defense
 
-Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 8 iron, then it reloads for 3 seconds. Uses 2 MW; short on power, it reloads slower.
+Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 4 iron, then it reloads for 2 seconds. Takes 8 hits from shells before it falls. Uses 2 MW; short on power, it reloads slower.
 
 - **Defined in:** `ITEMS.airdef` in `prototype/items.js`
 - **Unlocks at:** 500 people
@@ -363,7 +363,7 @@ Shoots down shells and missiles aimed at anything within 14 tiles of it. Each in
 <a id="silo"></a>
 ## Missile silo
 
-Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: a city it hits loses 20 hit points (a Village falls to 3, a City to 8, a Metropolis to 12) and stops growing for a while. Uses 3 MW; short on power, it reloads slower.
+Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: each missile takes one of a city's hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, one more for each level, and it stops growing for a while. A destroyed city's share of its country's goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.
 
 - **Defined in:** `ITEMS.silo` in `prototype/items.js`
 - **Unlocks at:** 600 people
@@ -384,7 +384,7 @@ Press F, then click a target up to 110 tiles away. Each missile costs 10 wood an
 <a id="nuke"></a>
 ## Nuclear silo
 
-Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 50 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too. Air defense can't stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.
+Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 30 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city's share of its country's goods burns with it. Air defense can't stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.
 
 - **Defined in:** `ITEMS.nuke` in `prototype/items.js`
 - **Unlocks at:** 2,500 people
@@ -393,7 +393,7 @@ Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 i
 - **Range:** 220 tiles
 - **Reload:** 45 seconds
 - **Blast:** 16 tiles
-- **Each shot:** 200 iron, 50 uranium
+- **Each shot:** 200 iron, 30 uranium
 - **Drawn looks:** Everywhere `nuke` · Moon: build menu `moonNuke` · Aries: build menu `ariesNuke` · Vulcan: build menu `vulcanNuke` · Athena: build menu `athenaNuke` · Hermes: build menu `hermesNuke` · Hephaestus: build menu `hephaestusNuke` · Triton: build menu `tritonNuke` · Amphitrite: build menu `amphitriteNuke`
 - **Drawing:** drawing.js: `drawDetail`, `drawFarIcons`
 - **Rules:** weapons.js: `fireCmd`, `fireMissile`, `nukeBlast`

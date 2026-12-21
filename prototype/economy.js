@@ -312,7 +312,7 @@ function razeCity(b, m) {
 // A city destroyed by shells or missiles takes its share of its country's goods with it: the share of the country's
 // housing it had (as if every city were healthy), moved from the country's stock onto the ruins as loot, for whoever
 // takes that land. Returns what was lost, as words.
-function razeGoods(b, c) {
+function razeGoods(b, c, burn) {
   let all = 0;
   for (const q of game.buildings) if (q.type === 'settlement' && countryAt(q.i) === c) all += settlementCap(q, true);
   const k = all > 0 ? clamp(settlementCap(b, true) / all, 0, 1) : 0, L = b.loot || {}, words = [];
@@ -320,10 +320,10 @@ function razeGoods(b, c) {
   for (const r of CARGO_RES) {
     const v = (c.res[r] || 0) * k;
     if (!(v > 0)) continue;
-    c.res[r] -= v; L[r] = (L[r] || 0) + v;
+    c.res[r] -= v; if (!burn) L[r] = (L[r] || 0) + v;
     if (v >= 0.5) words.push(`${fmtNum(Math.floor(v))} ${RES_WORD[r]}`);
   }
-  b.loot = L;
+  if (!burn) b.loot = L;
   return words;
 }
 // A city (or ruins) changing hands carries off its share of the loser's goods: the loser's stock split evenly over
@@ -520,7 +520,8 @@ function fightCity(b, k, mine, atk) {           // (atk: the attacking player, f
   return fell;
 }
 // hits a building can take (settlements have hit points as a share instead: see damageCity)
-const hpOf = () => CFG.hp.other;
+const hpOf = b => b && b.type === 'turret' ? CFG.hp.turret[Math.min(b.lvl || 0, CFG.hp.turret.length - 1)]
+  : b && b.type === 'airdef' ? CFG.hp.airdef : CFG.hp.other;
 // a settlement hit in the last `underFire` seconds: it isn't regrowing
 const underFire = b => b.type === 'settlement' && (b.hitAt ?? -Infinity) > game.time - CFG.underFire;
 const fireLeft = b => Math.ceil(b.hitAt + CFG.underFire - game.time);

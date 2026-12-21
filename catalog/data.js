@@ -2246,7 +2246,7 @@ window.CATALOG = {
    "id": "turret",
    "name": "Gun turret",
    "group": "Weapons",
-   "about": "Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, and the ground in its reach slows them to a crawl. Two of them stop a big push dead.",
+   "about": "Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, paying iron for every soldier, and while it fires the ground in its reach slows them to a crawl. Out of iron it falls silent and slows no one. Takes 8 shell hits (Heavy 20, Fortress 40). Two of them stop a big push dead.",
    "facts": [
     [
      "Unlocks at",
@@ -2404,7 +2404,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "turret",
-     "value": "{ iron: 0.05, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 750 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 1000, uranium: 10 } }] }"
+     "value": "{ iron: 0.15, hold: 0.5, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 750 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 1000, uranium: 10 } }] }"
     }
    ],
    "table": {
@@ -2448,7 +2448,7 @@ window.CATALOG = {
    "id": "airdef",
    "name": "Air defense",
    "group": "Weapons",
-   "about": "Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 8 iron, then it reloads for 3 seconds. Uses 2 MW; short on power, it reloads slower.",
+   "about": "Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 4 iron, then it reloads for 2 seconds. Takes 8 hits from shells before it falls. Uses 2 MW; short on power, it reloads slower.",
    "facts": [
     [
      "Unlocks at",
@@ -2559,7 +2559,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "airDefense",
-     "value": "{ range: 14, reload: 3, cost: { iron: 8 } }"
+     "value": "{ range: 14, reload: 2, cost: { iron: 4 } }"
     }
    ],
    "table": null,
@@ -2569,7 +2569,7 @@ window.CATALOG = {
    "id": "silo",
    "name": "Missile silo",
    "group": "Weapons",
-   "about": "Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: a city it hits loses 20 hit points (a Village falls to 3, a City to 8, a Metropolis to 12) and stops growing for a while. Uses 3 MW; short on power, it reloads slower.",
+   "about": "Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: each missile takes one of a city's hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, one more for each level, and it stops growing for a while. A destroyed city's share of its country's goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.",
    "facts": [
     [
      "Unlocks at",
@@ -2707,7 +2707,7 @@ window.CATALOG = {
    "id": "nuke",
    "name": "Nuclear silo",
    "group": "Weapons",
-   "about": "Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 50 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too. Air defense can't stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.",
+   "about": "Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 30 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city's share of its country's goods burns with it. Air defense can't stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.",
    "facts": [
     [
      "Unlocks at",
@@ -2740,7 +2740,7 @@ window.CATALOG = {
      "Each shot",
      {
       "iron": 200,
-      "uranium": 50
+      "uranium": 30
      }
     ]
    ],
@@ -2807,7 +2807,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "weapons.nuke",
-     "value": "{ name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 50 } } }"
+     "value": "{ name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 30 } } }"
     },
     {
      "key": "spaceShot",
@@ -4042,7 +4042,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "weapons",
-     "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 5, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 5, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 50 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }"
+     "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 5, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 5, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 30 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }"
     }
    ],
    "table": null,
@@ -4321,7 +4321,7 @@ window.CATALOG = {
   },
   {
    "key": "weapons",
-   "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 5, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 5, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 50 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }",
+   "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 5, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 5, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 30 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }",
    "about": "what the weapons fire. One entry each, in items.js"
   },
   {
@@ -4346,8 +4346,8 @@ window.CATALOG = {
   },
   {
    "key": "hp",
-   "value": "{ other: 2, repairSec: 15 }",
-   "about": "weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground), the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()). A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land. A hit on a settlement kills `kill` (a share) of the people living there, and knocks `hpHit` hit points off the city (a city has its level's `hp` when healthy: see settlement.levels, so a big city takes more hits); a missile (`perLevel`) takes 1 / the city's level of its health, so a city of level n falls to n missiles. A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%); everyone above that dies at once. The hit that takes it to 0% destroys it, and everyone still living there dies (a country left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city out at once. A city hit in the last `underFire` seconds doesn't regrow its people or its hit points. hp: hits any other building can take before it is destroyed. Damage repairs itself, one hit every `repairSec`."
+   "value": "{ other: 2, turret: [8, 20, 40], airdef: 8, repairSec: 15 }",
+   "about": "weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground), the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()). A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land. A hit on a settlement kills `kill` (a share) of the people living there, and knocks `hpHit` hit points off the city (a city has its level's `hp` when healthy: see settlement.levels, so a big city takes more hits); a missile (`perLevel`) takes 1 / the city's level of its health, so a city of level n falls to n missiles. A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%); everyone above that dies at once. The hit that takes it to 0% destroys it, and everyone still living there dies (a country left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city out at once. A city hit in the last `underFire` seconds doesn't regrow its people or its hit points. hp: hits any other building can take before it is destroyed. Damage repairs itself, one hit every `repairSec`. hits a building takes before it falls (a turret by level)"
   },
   {
    "key": "underFire",
@@ -4361,12 +4361,12 @@ window.CATALOG = {
   },
   {
    "key": "airDefense",
-   "value": "{ range: 14, reload: 3, cost: { iron: 8 } }",
+   "value": "{ range: 14, reload: 2, cost: { iron: 4 } }",
    "about": "air defense: shoots down an incoming shell or missile whose target is within `range` of it, if loaded and paid for"
   },
   {
    "key": "turret",
-   "value": "{ iron: 0.05, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 750 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 1000, uranium: 10 } }] }",
+   "value": "{ iron: 0.15, hold: 0.5, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 750 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 1000, uranium: 10 } }] }",
    "about": "gun turret: fires at the front of an enemy push (any ground it took in its last step, or its marker) within `range` tiles, one push at a time, killing `pct` of that push's soldiers a second, and at least `kills` a second (so it holds off a big push as well as a small one), paying `iron` per soldier. Ground within reach of an enemy turret takes attackers `slow` x as long to take (the strongest turret in reach counts), so they stay under fire. A turret is upgraded in place: levels 2 and 3 cost `cost` and need `unlock` people in your empire."
   },
   {

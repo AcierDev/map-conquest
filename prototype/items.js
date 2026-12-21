@@ -272,7 +272,7 @@ const ITEMS = {
   },
   turret: {
     name: 'Gun turret', short: 'Turret', group: 'Military', code: 14, color: '#6f7a4a',
-    desc: 'Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, and the ground in its reach slows them to a crawl. Two of them stop a big push dead.',
+    desc: 'Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, paying iron for every soldier, and while it fires the ground in its reach slows them to a crawl. Out of iron it falls silent and slows no one. Takes 8 shell hits (Heavy 20, Fortress 40). Two of them stop a big push dead.',
     howTo: () => `Guns down ${Math.round(CFG.turret.levels[0].pct * 100)}% of an enemy push every second while it is in reach, and slows it to a crawl there. Upgrade it on its card.`,
     unlock: 400, cost: { base: { stone: 20, iron: 400 } }, gun: true,
     pictures: { base: { card: 'turret', map: ['turretBase', 'turretBase2', 'turretBase3'], top: ['turretGun', 'turretGun2', 'turretGun3'],
@@ -285,7 +285,7 @@ const ITEMS = {
   },
   airdef: {
     name: 'Air defense', short: 'Air def.', group: 'Military', code: 13, color: '#4f7f8c',
-    desc: 'Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 8 iron, then it reloads for 3 seconds. Uses 2 MW; short on power, it reloads slower.',
+    desc: 'Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 4 iron, then it reloads for 2 seconds. Takes 8 hits from shells before it falls. Uses 2 MW; short on power, it reloads slower.',
     howTo: 'Shoots down shells and missiles near it.',
     unlock: 500, cost: { base: { stone: 100, iron: 400 } }, use: 2, defense: true,
     pictures: { base: { card: 'airdef', map: 'airdefBase', top: 'airdefTop', far: 'airdef' }, moon: { card: 'moonAirdef' } },
@@ -294,7 +294,7 @@ const ITEMS = {
   },
   silo: {
     name: 'Missile silo', short: 'Missile', group: 'Military', code: 11, color: '#6c7480',
-    desc: 'Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: a city it hits loses 20 hit points (a Village falls to 3, a City to 8, a Metropolis to 12) and stops growing for a while. Uses 3 MW; short on power, it reloads slower.',
+    desc: 'Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: each missile takes one of a city\'s hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, one more for each level, and it stops growing for a while. A destroyed city\'s share of its country\'s goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.',
     howTo: () => `${say('Press F, then click', 'Tap Fire, then tap')} a target to fire a missile.`,
     unlock: 600, cost: { base: { stone: 100, iron: 400 } }, use: 3, weapon: 'missile', aimed: true,
     pictures: { base: { card: 'silo', map: 'silo' }, moon: { card: 'moonSilo' } },
@@ -302,7 +302,7 @@ const ITEMS = {
   },
   nuke: {
     name: 'Nuclear silo', short: 'Nuke silo', group: 'Military', code: 18, color: '#4a5a3a',
-    desc: 'Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 50 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too. Air defense can\'t stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.',
+    desc: 'Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 30 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city\'s share of its country\'s goods burns with it. Air defense can\'t stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.',
     howTo: () => `${say('Press K, then click', 'Tap Nuke, then tap')} a target. Wipes out everything nearby, yours too.`,
     unlock: 2500, cost: { base: { iron: 500, uranium: 100 } }, use: 15, weapon: 'nuke', aimed: true,
     pictures: { base: { card: 'nuke', map: 'nuke' }, moon: { card: 'moonNuke' } },
@@ -385,7 +385,7 @@ const WEAPONS = {
              cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } },   // no wood on the Moon
   // a nuclear bomb: `wipe` destroys every building in the blast, cities included, and kills everyone living there;
   // `noIntercept`: air defense can't touch it
-  nuke:    { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 50 } } },
+  nuke:    { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 30 } } },
   // not a weapon you fire: what a warship's reactor or a nuked fusion plant does. `noBlame`: no one started a war by it
   fusion:  { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 },   // shape 1: inShrapnel
   // nor this: a nuclear plant that is destroyed goes up like a nuclear bomb (same size and shape). Its blame goes to

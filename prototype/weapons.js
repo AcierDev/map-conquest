@@ -620,7 +620,9 @@ function gunStep(dt) {
   }
 }
 // ground within reach of a turret of the side that holds tile i: attackers take `slow` x as long to take it, the
-// strongest turret in reach counting (0: no turret reaches it). (guns = the turrets, gathered once per step)
+// strongest turret in reach counting (0: no turret slows it). Only a turret that is shooting slows them: one that
+// fired within the last CFG.turret.hold seconds. One out of iron, at peace or with no attack in reach doesn't.
+// (guns = the turrets, gathered once per step)
 const turretsNow = () => game.buildings.filter(b => b.type === 'turret');
 function underGuns(i, guns) {
   const side = owner[i];
@@ -628,7 +630,7 @@ function underGuns(i, guns) {
   const x = i % W + 0.5, y = ((i / W) | 0) + 0.5;
   let slow = 0;
   for (const b of guns) {
-    if (owner[b.i] !== side || !sameWorld(b.i, i)) continue;
+    if (owner[b.i] !== side || b.fire == null || game.time - b.fire > CFG.turret.hold || !sameWorld(b.i, i)) continue;
     const L = turLv(b), R = L.range;
     if (L.slow > slow && (b.i % W + 0.5 - x) ** 2 + (((b.i / W) | 0) + 0.5 - y) ** 2 <= R * R) slow = L.slow;
   }
@@ -768,7 +770,11 @@ function explodeOnce(x, y, m) {
   for (const i of blastTiles(cx, cy, Wp)) {
     if (building[i] && Wp.wipe) {                  // a nuclear bomb: everything here is gone, cities and their people too
       const b = buildingAt(i);
-      if (b.type === 'settlement') { hurtCity(b, b.pop || 0); citiesGone++; } else wrecked++;
+      if (b.type === 'settlement') {               // its share of its country's goods burns with it (no ruins to hold them)
+        const c = countryAt(i), lost = c ? razeGoods(b, c, true) : [];
+        if (c && lost.length) tell(c.player, `A nuclear bomb burned ${lost.join(', ')} with a ${cityName(b)} in ${c.full}`, { alert: true, at: tileCenter(i) });
+        hurtCity(b, b.pop || 0); citiesGone++;
+      } else wrecked++;
       if (isPlant(b)) plantGoesUp(i, `A ${plantWord(b)} caught in it went up in a`, m);
       removeBuilding(i);
     } else if (building[i]) {
