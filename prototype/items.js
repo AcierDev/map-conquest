@@ -191,7 +191,7 @@ const ITEMS = {
   // needs 296), the work of 37 burners, from up to 6 wood a second: a third less wood for each MW than a burner.
   // It stands 4 tiles across, so nothing else may be built on the 8 tiles round it (see canBuild).
   charcoal: {
-    name: 'Charcoal power plant', short: 'Charcoal', group: 'Energy', code: 23, color: '#6b4535',
+    name: 'Charcoal power plant', bar: 'Charcoal plant', short: 'Charcoal', group: 'Energy', code: 23, color: '#6b4535',
     desc: 'A brick works that bakes wood into charcoal and burns it for 300 MW, enough for a Megacity, up to 6 wood/s, only as much as your country needs. A third less wood for its power than wood burners. It takes the tiles round it: nothing else can be built within 1 tile of it. Its smoke trails far downwind, and soot darkens the ground round it while it works.',
     howTo: 'Big power from wood. Needs the 8 tiles round it free.',
     unlock: 1000, cost: { base: { wood: 1000, iron: 300 } }, gen: 300,

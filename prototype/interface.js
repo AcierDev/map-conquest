@@ -841,7 +841,7 @@ function renderBuildBar() {
     const cost = Object.entries(shownCost(type)).map(([r, n]) =>
       `<span data-r="${r}" data-n="${n}">${SVG[RES_ICON[r]]}${n}</span>`).join('');
     el.innerHTML = `<div class="key">${SLOT_KEYS[k]}</div><div class="tile">${cardIcon(type, w.key)}</div>
-      <div class="name">${b.name}</div><div class="sname">${barShort(type)}</div>${off ? `<div class="cost off">Not on ${w.name}</div>` : `<div class="cost">${cost}</div>`}`;
+      <div class="name">${b.bar || b.name}</div><div class="sname">${barShort(type)}</div>${off ? `<div class="cost off">Not on ${w.name}</div>` : `<div class="cost">${cost}</div>`}`;
     el.addEventListener('click', e => { if (!touchPick(e) || !isUnlocked(type, ME)) setTool(game.tool === type ? null : type); });
     wrap.appendChild(el);
   });
