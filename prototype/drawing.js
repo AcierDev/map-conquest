@@ -563,7 +563,7 @@ const FAR_MARK = 1.5;                             // below this zoom a port, sta
 const TOWN_DOT_BELOW = 2.5;
 const FARL = { c: null, z: 0, rot: 0, tier: -1, sig: 0, dpr: 0, cw: 0, ch: 0, M: 0, ax: 0, ay: 0, at: 0, miss: false,
   tsig: 0, tAt: -1e9, zSeen: 0, zAt: 0 };
-// house pixel size, its dark edge, and a settlement's centre pixel at zoom z
+// how big a house was drawn zoomed out (now each is its whole tile): still sizes a ruin's square at zoom z
 const housePx = z => Math.max(z * 0.82, 1.7);
 // the far layer's contents, into g in screen coordinates: everything up to m pixels past the screen's edges.
 // Returns true if an icon wasn't loaded yet (so it's redrawn shortly).
@@ -629,28 +629,43 @@ function paintFar(g, z, m, tier, on = HOME) {
   }
   if (z < 0.15) return miss;                       // from orbit the whole disk is only a few pixels
   if (z < TOWN_DOT_BELOW) { if (on === HOME) paintTownDots(g, z, off); return miss; }   // far out a town is a dot
-  // Every house goes into one shape per colour, filled once at the end: a handful of fills instead of
-  // two rectangles and two colour changes per house.
-  const px = housePx(z), edge = px >= 4 ? 1 : 0.5, edges = new Path2D(), fills = {};
-  const fill = c => fills[c] || (fills[c] = new Path2D());
+  // Every house is one map pixel: its whole tile, one colour, no frame, lined up with the ground's own pixels (to the
+  // screen's real pixels, so a phone stays sharp). A town is a soft blob of them: grey concrete in the middle, warm
+  // brick at the edge (CITY_BLOB). Every house goes into one shape per colour, filled once at the end.
+  const fills = {}, fill = c => fills[c] || (fills[c] = new Path2D()), sn = v => Math.round(v * dpr) / dpr, half = z / 2;
   for (const b of game.buildings) {
     const ruin = b.type === 'ruin';
     if (b.type !== 'settlement' && !ruin || worldOf(b.i) !== on) continue;
-    const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy;
+    const bx = b.i % W, by = (b.i / W) | 0, dx = bx - ox, dy = by - oy;
     if (on === HOME && off(dx * zc - dy * zs + hw, dx * zs + dy * zc + hh, 60)) continue;
-    for (const h of sprawlOf(b)) {                 // a house: its roof on top, its wall below
+    const houses = sprawlOf(b), far = blobReach(b, houses);
+    for (const h of houses) {
       if (ruin && hash2(h.x, h.y, 76) >= 0.8) continue;   // (a ruined city: some of its houses are gone altogether)
-      let sx, sy;
-      if (on !== HOME) { [sx, sy] = toScreen(h.x + 0.5, h.y + 0.5); sx -= px / 2; sy -= px / 2; }
-      else { const ex = h.x - ox, ey = h.y - oy; sx = ex * zc - ey * zs + hw - px / 2; sy = ex * zs + ey * zc + hh - px / 2; }
-      const c = ruin ? RUIN_PX : h.c || (h.c = PIXEL[lookOf(h)] || PIXEL.house), r = Math.round(px * 0.45);
-      edges.rect(sx - edge, sy - edge, px + edge * 2, px + edge * 2);
-      fill(c[0]).rect(sx, sy, px, r); fill(c[1]).rect(sx, sy + r, px, px - r);
+      let cx, cy;
+      if (on !== HOME) [cx, cy] = toScreen(h.x + 0.5, h.y + 0.5);
+      else { const ex = h.x - ox, ey = h.y - oy; cx = ex * zc - ey * zs + hw; cy = ex * zs + ey * zc + hh; }
+      const x0 = sn(cx - half), y0 = sn(cy - half), x1 = Math.max(x0 + 1 / dpr, sn(cx + half)), y1 = Math.max(y0 + 1 / dpr, sn(cy + half));
+      fill(ruin ? RUIN_PX[0] : blobCol(h, bx, by, far)).rect(x0, y0, x1 - x0, y1 - y0);
     }
   }
-  g.fillStyle = 'rgba(20,26,37,0.85)'; g.fill(edges);
   for (const c in fills) { g.fillStyle = c; g.fill(fills[c]); }
   return miss;
+}
+// A town's houses zoomed out, by how far each is from its centre: the middle is built up (grey concrete), the edge is
+// houses (warm brick), with a little scatter so the rings aren't sharp. On the Moon and the other worlds the houses
+// are domes in their own dust: each its own colour (PIXEL), not the blob.
+const CITY_BLOB = ['#4a5260', '#6b7180', '#9a7c68', '#c4977a'];
+function blobReach(b, houses) {                    // how far out its farthest house is (kept on its list of houses: a new one when it grows)
+  if (houses.far) return houses.far;
+  const bx = b.i % W, by = (b.i / W) | 0;
+  let d = 2;
+  for (const h of houses) d = Math.max(d, Math.hypot(h.x - bx, h.y - by));
+  return houses.far = d;
+}
+function blobCol(h, bx, by, far) {
+  if (housesAt(h) !== 'home') return (h.c || (h.c = PIXEL[lookOf(h)] || PIXEL.house))[0];
+  const d = Math.hypot(h.x - bx, h.y - by) / far + ((h.v || 0) - 0.5) * 0.25;
+  return CITY_BLOB[clamp(Math.floor(d * 4), 0, 3)];
 }
 // what the far layer shows: which buildings stand where (checked every frame: a new building shows at once)...
 function farSig() {
@@ -885,7 +900,7 @@ function drawTownCentres(z) {
   if (z < 0.15) return;
   const zc = z * cam.cos, zs = z * cam.sin, hw = cw / 2, hh = ch / 2, ox = cam.x - 0.5, oy = cam.y - 0.5;
   const dots = z < TOWN_DOT_BELOW, hit = new Path2D(), byCol = {};
-  const px = housePx(z), edge = px >= 4 ? 1 : 0.5, cs = px * 1.5, cEdges = new Path2D(), cCalm = new Path2D();
+  const cs = housePx(z) * 1.5, cCalm = new Path2D(), sn = v => Math.round(v * dpr) / dpr;   // (cs: a ruin's square is a bit bigger than this)
   const dent = new Path2D();                       // damaged cities: the hit points they've lost, dark red from the top
   const ruins = new Path2D(), cracks = new Path2D();   // ruins: a dark, broken square (from close up: their sprite)
   for (const b of game.buildings) {
@@ -914,9 +929,9 @@ function drawTownCentres(z) {
       if (b.harm > 0.02) dent.rect(x - 0.5, y - 0.5, d + 1, (d + 1) * Math.max(0.35, b.harm));
       continue;
     }
-    const sx = cx - cs / 2, sy = cy - cs / 2;
-    cEdges.rect(sx - edge, sy - edge, cs + edge * 2, cs + edge * 2); (fire ? hit : cCalm).rect(sx, sy, cs, cs);
-    if (b.harm > 0.02) dent.rect(sx, sy, cs, cs * b.harm);
+    const sx = sn(cx - z / 2), sy = sn(cy - z / 2), s = Math.max(1 / dpr, sn(cx + z / 2) - sx);   // its own map pixel, no frame
+    (fire ? hit : cCalm).rect(sx, sy, s, s);
+    if (b.harm > 0.02) dent.rect(sx, sy, s, s * b.harm);
   }
   ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(20,16,14,0.95)'; ctx.stroke(ruins);
   ctx.fillStyle = '#5a524b'; ctx.fill(ruins);
@@ -927,7 +942,6 @@ function drawTownCentres(z) {
     ctx.fillStyle = 'rgba(110,22,18,0.85)'; ctx.fill(dent);
     return;
   }
-  ctx.fillStyle = 'rgba(20,26,37,0.85)'; ctx.fill(cEdges);
   ctx.fillStyle = '#f2d98a'; ctx.fill(cCalm);
   ctx.fillStyle = '#ff7a6b'; ctx.fill(hit);
   ctx.fillStyle = 'rgba(110,22,18,0.9)'; ctx.fill(dent);

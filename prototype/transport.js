@@ -67,7 +67,7 @@ function drawRoads(z, ranges = viewRanges()) {
   const visible = roads.filter(r => inView(r, ranges, 3));   // (only the roads on screen, and the trucks on them)
   const w = Math.max(1.3, z * 0.22);
   ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
-  for (const pass of [0, 1]) {                    // a dark edge first, then the pale road on top
+  for (const pass of z < CFG.detailZoom ? [1] : [0, 1]) {   // a dark edge first, then the pale road on top (zoomed out: flat on the map, like the houses' pixels, no edge)
     ctx.beginPath();
     for (const r of visible) if (r.on.look.roads) r.pts.forEach((q, k) => { const [sx, sy] = toScreen(q[0] + 0.5, q[1] + 0.5); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
     ctx.strokeStyle = pass ? 'rgba(216,200,160,0.92)' : 'rgba(50,42,30,0.55)'; ctx.lineWidth = pass ? w : w + 1.6; ctx.stroke();
@@ -98,8 +98,7 @@ function drawRoads(z, ranges = viewRanges()) {
         ctx.save(); ctx.translate(sx, sy); ctx.rotate(a); if (Math.cos(a) < -0.5) ctx.scale(1, -1);
         ctx.drawImage(RAS.truck[1], -size / 2, -size / 2, size, size); ctx.restore();
       } else {
-        const p = Math.max(2, z * 0.42);
-        ctx.fillStyle = 'rgba(20,26,37,0.9)'; ctx.fillRect(sx - p / 2 - 0.5, sy - p / 2 - 0.5, p + 1, p + 1);
+        const p = Math.max(2, z * 0.42);   // (a plain dot, no frame: flat on the map like the houses)
         ctx.fillStyle = r.mine ? '#f2c14e' : '#ffffff'; ctx.fillRect(sx - p / 2, sy - p / 2, p, p);
       }
     }
