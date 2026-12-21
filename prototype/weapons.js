@@ -776,6 +776,7 @@ function explodeOnce(x, y, m) {
         hurtCity(b, b.pop || 0); citiesGone++;
       } else wrecked++;
       if (isPlant(b)) plantGoesUp(i, `A ${plantWord(b)} caught in it went up in a`, m);
+      if (b.type === 'charcoal') coalGoesUp(i);
       removeBuilding(i);
     } else if (building[i]) {
       const b = buildingAt(i);
@@ -790,6 +791,7 @@ function explodeOnce(x, y, m) {
         b.hitFx = game.time;                       // it shudders where it stands
         if (b.dmg >= hpOf(b)) {
           if (isPlant(b)) plantGoesUp(i, `A ${plantWord(b)} was shelled to pieces: it went up in a`, m);
+          if (b.type === 'charcoal') coalGoesUp(i);
           removeBuilding(i); wrecked++;
         } else damaged++;
       }
@@ -1126,11 +1128,59 @@ function drawMissiles(z) {
   // a nuclear blast lights up the whole screen white for a moment
   if (game.flash > 0) { ctx.fillStyle = `rgba(255,252,240,${0.85 * game.flash ** 2})`; ctx.fillRect(0, 0, cw, ch); }
   drawNovas(z);
+  drawCoalBlasts(z);
 }
 // A fusion blast's flash, drawing only: unlike a nuke's warm white, a blue-white star bursts out of it, long spikes
 // across the screen and a sharp ring racing outward; the whole screen washes pale blue for under half a second, then it
 // all fades into the fireball under it. (A device set to reduce motion gets the burst without the full-screen wash.)
 const novas = [];
+// A charcoal plant that is destroyed (shelled, a missile, a bomb, a warship's laser) goes up in a fireball, drawing
+// only: its coal is blasted out all round, glowing lumps arcing out and lying smouldering where they land, and a big
+// black cloud of soot rolls up and hangs over the place for a while before it thins away.
+const coalBlasts = [];
+function coalGoesUp(i) { const [x, y] = tileCenter(i); coalBlasts.push({ x, y, at: performance.now(), seed: i | 0 }); }
+const COAL = { life: 14, lumps: 34, reach: 6, cloud: 9 };   // seconds it lasts; lumps of coal; how far they fly (tiles); soot puffs
+function drawCoalBlasts(z) {
+  const now = performance.now();
+  for (let k = coalBlasts.length - 1; k >= 0; k--) if (now - coalBlasts[k].at > COAL.life * 1000) coalBlasts.splice(k, 1);
+  for (const c of coalBlasts) {
+    const a = (now - c.at) / 1000, [sx, sy] = toScreen(c.x, c.y), T = Math.max(z, 3), H = (j, n) => hash2(c.seed, j, n);
+    if (sx < -T * 20 || sy < -T * 20 || sx > cw + T * 20 || sy > ch + T * 20) continue;
+    // the soot cloud: dark puffs that roll up and out, linger, then thin away
+    const cf = a < 0.3 ? a / 0.3 : Math.max(0, 1 - (a - 4) / (COAL.life - 4));
+    for (let j = 0; j < COAL.cloud; j++) {
+      const ang = H(j, 71) * Math.PI * 2, d = (0.4 + H(j, 72) * 1.6) * T * (1 + Math.min(a, 6) * 0.35);
+      const rise = Math.min(a, 8) * T * (0.25 + H(j, 73) * 0.3);
+      const px = sx + Math.cos(ang) * d + a * T * 0.15, py = sy + Math.sin(ang) * d * 0.6 - rise;
+      const r = T * (1.1 + H(j, 74) * 0.9) * (0.6 + Math.min(a, 5) * 0.28), sh = 18 + (H(j, 75) * 22 | 0);
+      const g = ctx.createRadialGradient(px, py, 0, px, py, r);
+      g.addColorStop(0, `rgba(${sh},${sh - 2},${sh - 4},${0.7 * cf})`); g.addColorStop(1, `rgba(${sh},${sh},${sh},0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+    }
+    // the fireball: white-hot, swelling orange, over in about a second
+    if (a < 1.2) {
+      const f = a / 1.2, fr = T * (1.2 + 2.6 * (1 - (1 - f) ** 3)), g = ctx.createRadialGradient(sx, sy, 0, sx, sy, fr);
+      g.addColorStop(0, `rgba(255,248,215,${1 - f})`); g.addColorStop(0.3, `rgba(255,170,50,${0.95 * (1 - f)})`);
+      g.addColorStop(0.7, `rgba(205,70,20,${0.7 * (1 - f)})`); g.addColorStop(1, 'rgba(90,20,10,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, fr, 0, Math.PI * 2); ctx.fill();
+    }
+    // lumps of coal: thrown out in arcs, landing and smouldering, their glow dying away
+    const glow = Math.max(0, 1 - Math.max(0, a - 1.2) / 6), lump = Math.max(1.5, T * 0.22);
+    for (let j = 0; j < COAL.lumps; j++) {
+      const ang = H(j, 81) * Math.PI * 2, far = (0.8 + H(j, 82) * (COAL.reach - 0.8)) * T, fly = 0.5 + H(j, 83) * 0.7;
+      const p = Math.min(1, a / fly), up = Math.sin(p * Math.PI) * far * 0.45;
+      const px = sx + Math.cos(ang) * far * p, py = sy + Math.sin(ang) * far * 0.7 * p - up, s = lump * (0.7 + H(j, 84) * 0.8);
+      if (p < 1) {                                 // a spark trail behind it while it flies
+        ctx.strokeStyle = `rgba(255,150,60,${0.6 * (1 - p)})`; ctx.lineWidth = Math.max(1, s * 0.5);
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - Math.cos(ang) * s * 3, py - Math.sin(ang) * s * 2 + s * 2 * (p < 0.5 ? 1 : -1)); ctx.stroke();
+      }
+      const fade = a > COAL.life - 3 ? Math.max(0, (COAL.life - a) / 3) : 1;
+      ctx.fillStyle = `rgba(22,18,16,${0.95 * fade})`; ctx.fillRect(px - s / 2, py - s / 2, s, s);
+      const e = glow * (0.55 + 0.45 * Math.sin(a * 5 + j)) * fade;
+      if (e > 0.02) { ctx.fillStyle = `rgba(255,${110 + (H(j, 85) * 70 | 0)},40,${e})`; ctx.fillRect(px - s / 4, py - s / 4, s / 2, s / 2); }
+    }
+  }
+}
 const calmScreen = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 function drawNovas(z) {
   const now = performance.now();

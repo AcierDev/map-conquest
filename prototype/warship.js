@@ -569,6 +569,7 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
       } else if (b.type !== 'ruin' && (b.dmg || 0) + hp < hpOf(b)) { b.dmg = (b.dmg || 0) + hp; b.hitFx = game.time; }
       else {
         if (isPlant(b)) plants.push([...tileCenter(i), b.type]);
+        if (b.type === 'charcoal') coalGoesUp(i);
         Z.wrecked++; removeBuilding(i);
       }
     }
