@@ -51,8 +51,8 @@ const CFG = {
   // least `shellFloor` of it while it stands); at 0% it is destroyed, with everyone in it: see CFG.cityHp.
   // Each city also stores goods: `store` x the per-city amounts in CFG.storage. `cost`: to upgrade to it, by world (see items.js).
   // People above a country's housing die off slowly (`shrink` = share of the excess per second).
-  // `hp`: a city's hit points at that level when healthy (a shell knocks off 5: see weapons' hpHit). So a Village falls
-  // to 12 shells, a Town 20, a City 32, a Metropolis 48, a Megacity 68, a Megalopolis 96. A missile instead takes one
+  // `hp`: a city's hit points at that level when healthy (a shell knocks off 15: see weapons' hpHit). So a Village falls
+  // to 4 shells, a Town 7, a City 11, a Metropolis 16, a Megacity 23, a Megalopolis 32. A missile instead takes one
   // level's worth of a city's health (weapons' perLevel): a Village falls to 1 missile, a Town 2, a City 3, and so on.
   // `capitalLevel`: a nation has a capital (a gold star on the map) only once one of its cities reaches this level (3: City).
   settlement: { reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, shellFloor: 0.1, capitalLevel: 3,
