@@ -311,12 +311,33 @@ function hueName(h) {
   return h < 20 ? 'crimson' : h < 45 ? 'amber' : h < 70 ? 'golden' : h < 100 ? 'olive' : h < 150 ? 'jade'
     : h < 190 ? 'teal' : h < 235 ? 'azure' : h < 275 ? 'indigo' : h < 320 ? 'violet' : 'rose';
 }
-const SYLLABLES = ['ka', 've', 'lor', 'zan', 'tor', 'mi', 'rah', 'eth', 'os', 'qua', 'dri', 'sel', 'nor', 'vy', 'tha', 'ix', 'um', 'pe', 'gor', 'lia', 'ser', 'an', 'kel', 'oth', 'yr', 'bel'];
+// Made-up names (countries, planets, moons): two or three syllables and an ending, joined only where an English
+// speaker can say it on first sight. It draws exactly as many random numbers as the old maker did (one for the length,
+// one per syllable, one for the ending), so a planet's other traits, rolled after its name, come out unchanged.
+const NAME_SYL = ['ka', 've', 'mi', 'tha', 'pe', 'dri', 'qua', 'vy', 'lia', 'ra', 'so', 'te',   // end in a vowel
+                  'lor', 'zan', 'tor', 'nor', 'sel', 'gor', 'ser', 'kel', 'bel',                // end in a consonant
+                  'eth', 'os', 'um', 'an', 'oth', 'ixa', 'ira'];                               // start with a vowel
+const NAME_JOIN = { r: 'kvmtpdzsbgldq', l: 'kvmtpdzsbgq', n: 'kvtdzsgq', s: 'ktpmlv', m: 'pb', th: 'lr' };   // consonant pairs that read easily
+const nameOnset = s => (s.match(/^(qu|th|dr|[^aeiouy])/) || [''])[0];
+const nameCoda = s => (s.match(/(th|[^aeiouy])$/) || [''])[0];
+function nameFits(w, prev, s) {
+  if (/(..+)\1/.test(w + s)) return false;                       // no "lorlor", "mimi", "karar"
+  const c = nameCoda(prev), o = nameOnset(s);
+  if (!c) return !!o;                                             // no vowel against vowel ("Kaeth")
+  if (!o) return true;                                            // consonant then vowel: always easy ("Loreth")
+  return NAME_JOIN[c].includes(o === 'th' ? 't' : o[0]) && !(c === 'l' && o === 'dr') && !(c === 's' && o === 'th');
+}
 function makeName(r) {
-  let w = '';
   const n = 2 + (r() < 0.35 ? 1 : 0);
-  for (let k = 0; k < n; k++) w += SYLLABLES[(r() * SYLLABLES.length) | 0];
-  w += ['', '', 'on', 'ar', 'is', 'us', 'a', 'ia'][(r() * 8) | 0];
+  let w = '', prev = '';
+  for (let k = 0; k < n; k++) {
+    const ok = k === 0 ? NAME_SYL : NAME_SYL.filter(s => nameFits(w, prev, s));
+    prev = ok[(r() * ok.length) | 0]; w += prev;
+  }
+  const ends = /[aeiouy]$/.test(w) ? ['', '', 'n', 'r', 's', 'ra', 'na', 'nia'] : ['', '', 'on', 'ar', 'is', 'us', 'a', 'ia'];
+  let e = ends[(r() * 8) | 0];
+  if (w.length + e.length > 11 || /(..+)\1$/.test(w + e)) e = '';   // too long, or "Kara" + "ra": no ending
+  w += e;
   return w[0].toUpperCase() + w.slice(1);
 }
 const LIQUIDS = {
