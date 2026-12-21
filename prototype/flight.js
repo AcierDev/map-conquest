@@ -804,7 +804,7 @@ function nearNote(f) {
 }
 // the flight card: shown while you fly. Small by default (status, engine, throttle, fuel, Stop flying); More opens the numbers and keys.
 let hudFold = (() => { try { return localStorage.getItem('mc.flightFold') === '1'; } catch (e) { return false; } })();   // touch: the flight card folded to its name
-let hudMore = (() => { try { return localStorage.getItem('mc.flightMore') === '1'; } catch (e) { return false; } })();
+let hudMore = false;   // (the More button is gone: the card shows only what you need)
 // stop flying the rocket you fly: engine off, it keeps flying (or sits where it landed); click it, or press X, to fly it again
 function parkRocket() {
   const f = game.flying;
@@ -937,13 +937,13 @@ function flightHud() {
   // whatever the moment needs; tapping the name folds it to just the name (and the hull), tapping again opens it
   const fold = `<div data-act="fold" style="flex:1;min-width:0;cursor:pointer;display:flex;align-items:center;gap:6px"><span style="flex:none;font-size:12px;opacity:0.7">${hudFold ? '▾' : '▴'}</span><div style="min-width:0">${head}</div></div>`;
   const html = TOUCH ? (hudFold ? `<div style="display:flex;align-items:center;gap:8px">${fold}${f.ship ? hullChip(f) : ''}</div>`
-    : `<div style="display:flex;align-items:center;gap:6px">${fold}${f.ship ? hullChip(f) : ''}<div style="display:flex;gap:6px;flex:none">${btn('more', hudMore ? 'Less ▴' : 'More ▾')}${btn('park', 'Stop flying', true)}</div></div>${landMeters(f)}
+    : `<div style="display:flex;align-items:center;gap:6px">${fold}${f.ship ? hullChip(f) : ''}<div style="display:flex;gap:6px;flex:none">${btn('park', 'Stop flying', true)}</div></div>${landMeters(f)}
 ${f.ship ? laserTip(f) : ''}${settleNote(f)}${tripNote(f, btn)}
     ${more ? more.replace('<div style="border-top', shipMore + '<div style="border-top') : ''}`) : `${head}
     <div style="margin-top:3px;display:flex;justify-content:space-between"><span>ENGINE <b style="color:${f.engine ? (f.fuel > 0 ? '#ff9a3c' : '#ff7a6b') : '#97a3b6'}">${f.engine ? (f.fuel > 0 ? 'ON' : 'NO FUEL') : 'OFF'}</b></span><span style="opacity:0.75">${Math.round(f.throttle * 100)}%</span></div>${bar(f.throttle, f.engine ? '#ff9a3c' : 'rgba(255,154,60,0.35)')}
     <div style="display:flex;justify-content:space-between;opacity:0.75"><span>${f.ship ? 'HELIUM-3' : 'FUEL'}</span><span>${Math.round(f.fuel / tankOf(f) * 100)}%</span></div>${f.ship ? fuelBarShip(f) : bar(f.fuel / tankOf(f), '#5fc4f0')}${landMeters(f)}
 ${f.ship ? laserHud(f, bar, btn) : ''}${settleNote(f)}${tripNote(f, btn)}
-    <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Stop flying (Esc)', 'Stop flying'), true)}${btn('more', hudMore ? 'Less ▴' : 'More ▾')}</div>${more}`;
+    <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Stop flying (Esc)', 'Stop flying'), true)}</div>${more}`;
   setHudHTML(el, html);                            // (unchanged: leave the buttons alone, so a press lands)
 }
 // the flight card's buttons: bevelled, lit from above, capitals; kind 'gold' (Stop flying), 'steel', or [border, glow, text, fill] for the laser
