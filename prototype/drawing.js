@@ -543,7 +543,7 @@ function drawDetail(V, z) {
   const near = [];                                 // (the other buildings within the towns' 9-tile margin, in the same order)
   for (const b of game.buildings) {
     const x = b.i % W, y = (b.i / W) | 0;
-    if (x < x0 - 9 || x > x1 + 9 || y < y0 - 9 || y > y1 + 9) continue;
+    if (x < x0 - 12 || x > x1 + 12 || y < y0 - 12 || y > y1 + 12) continue;   // (a Megalopolis's houses reach 10 tiles out)
     if (b.type === 'settlement') drawSettlementDetail(b, z * popScale(b));
     else if (b.type === 'ruin') drawRuinDetail(b, z);
     else near.push(b);
@@ -686,7 +686,7 @@ function paintFar(g, z, m, on = HOME) {
     const ruin = b.type === 'ruin';
     if (b.type !== 'settlement' && !ruin || worldOf(b.i) !== on) continue;
     const bx = b.i % W, by = (b.i / W) | 0, dx = bx - ox, dy = by - oy;
-    if (on === HOME && off(dx * zc - dy * zs + hw, dx * zs + dy * zc + hh, 60)) continue;
+    if (on === HOME && off(dx * zc - dy * zs + hw, dx * zs + dy * zc + hh, Math.max(60, z * 11))) continue;   // (its houses reach 10 tiles out)
     const houses = sprawlOf(b), far = blobReach(b, houses);
     for (const h of houses) {
       if (ruin && hash2(h.x, h.y, 76) >= 0.8) continue;   // (a ruined city: some of its houses are gone altogether)

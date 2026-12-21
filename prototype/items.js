@@ -79,15 +79,15 @@ const ITEMS = {
     unlock: 0, people: 20,
     cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } },   // no trees on the Moon, so no wood
     pictures: {
-      base: { card: 'settlement', map: ['settle1', 'settle2', 'settle3', 'settle4'], far: 'settlement',
-              ruin: ['ruin1', 'ruin2', 'ruin3', 'ruin4'] },
+      base: { card: 'settlement', map: ['settle1', 'settle2', 'settle3', 'cityMetro', 'cityMega', 'cityMegalo'], far: 'settlement',
+              ruin: ['ruin1', 'ruin2', 'ruin3', 'ruinMetro', 'ruinMega', 'ruinMegalo'] },   // (from Metropolis up: tools/city_sprites.py)
       moon: { card: 'moonSettlement', map: ['moonSettle1', 'moonSettle2', 'moonSettle3', 'moonSettle4', 'moonSettle4', 'moonSettle4', 'moonSettle5'],
               ruin: ['moonRuin1', 'moonRuin2', 'moonRuin3', 'moonRuin4', 'moonRuin4', 'moonRuin4', 'moonRuin5'] },   // (the last is the Moonopolis, 64x64)
     },
     find: {
       draw: ['settleSprite', 'drawSettlementDetail', 'drawMoonopolisLights', 'drawCapitals'], rules: ['upgradeCity', 'upgradeStep', 'settlementCap', 'stepCapitals'],
       settings: ['settlement', 'cityHp', 'underFire', 'storage'], levels: 'settlement.levels',
-      note: 'Metropolis, Megacity and Megalopolis share one picture, drawn bigger at each level. The houses around a city are separate skins: see Houses.',
+      note: 'Metropolis, Megacity and Megalopolis each have their own picture, taller and wider each level (the Megalopolis has a spire), with more houses spread further out (GROWN_CITY). The houses around a city are separate skins: see Houses.',
     },
   },
   // What a city shelled to 0% leaves (never built): empty, it houses and stores nothing and doesn't mend. Whoever

@@ -72,7 +72,8 @@ const SHAPES = {
     <path d="M-1 -4 H2 V0 H-1 Z M8 3 H10 V6 H8 Z" fill="#2a2420"/>
     <path d="M-13 10 Q-6 6 0 9 Q6 6 13 10 Z" fill="#5c544c"/><circle cx="-3" cy="8" r="1.6" fill="#7d746a"/><circle cx="4" cy="8.5" r="1.3" fill="#8a8076"/>
     <path d="M-2 -12 C-5 -16 1 -18 -1 -22 M4 -10 C2 -14 7 -15 5 -19" stroke="#9a9a9a" stroke-width="1.4" fill="none" opacity="0.55"/>`,
-  settle1: SETTLE_ART[0], settle2: SETTLE_ART[1], settle3: SETTLE_ART[2], settle4: SETTLE_ART[3], settlement: SETTLE_ART[1],
+  settle1: SETTLE_ART[0], settle2: SETTLE_ART[1], settle3: SETTLE_ART[2], settlement: SETTLE_ART[1],
+  cityMetro: SETTLE_ART[3], cityMega: SETTLE_ART[3], cityMegalo: SETTLE_ART[3],   // (stand-ins while their PNGs load)
   person: `<circle cx="0" cy="-4.5" r="3" fill="#f2c14e" stroke="#5a4310" stroke-width="0.8"/>
     <path d="M-4.5 5 C-4.5 0 -2.5 -0.8 0 -0.8 C2.5 -0.8 4.5 0 4.5 5 Z" fill="#f2c14e" stroke="#5a4310" stroke-width="0.8"/>`,
   // houses round a settlement, front-on like the settlements; several looks per kind (HOUSE_LOOKS)
@@ -317,8 +318,18 @@ const settleSprite = (b, l) => pictureFor('settlement', worldAt(b.i), 'map', RAS
 // levels: their 32x32 centre, bigger as they grow.
 const BIG_CITY = 6;
 const bigCity = (b, lvl) => (lvl >= BIG_CITY && worldOf(b.i).look.topCity) || null;
-const citySpriteSize = (b, lvl, z) => z * (bigCity(b, lvl)?.tiles || 2.5 + lvl * 0.35);
-const citySpriteLift = (b, lvl) => bigCity(b, lvl)?.lift || 0;
+// A home city from Metropolis up (tools/city_sprites.py: 44, 56, 72 px): today's look grown, taller and wider at each
+// level, the Megalopolis with its spire. `tiles` across, lifted so its foot stays on its tile; its houses (sprawlOf):
+// `n` of them, out to `reach` tiles. A City only gets more houses. Keyed by picture, so other worlds keep their own.
+const GROWN_CITY = {
+  settle3: { n: 34, reach: 5.6 },
+  cityMetro: { tiles: 4.4, n: 50, reach: 6.8 }, cityMega: { tiles: 5.6, n: 72, reach: 8.2 }, cityMegalo: { tiles: 7.2, n: 100, reach: 9.8 },
+};
+const grownCity = (b, lvl) => !bigCity(b, lvl) && GROWN_CITY[settleSprite(b, lvl)] || null;
+const citySpriteSize = (b, lvl, z) => z * (bigCity(b, lvl)?.tiles || grownCity(b, lvl)?.tiles || 2.5 + lvl * 0.35);
+const citySpriteLift = (b, lvl) => { const g = grownCity(b, lvl); return bigCity(b, lvl)?.lift || (g?.tiles ? g.tiles * 0.41 - 1 : 0); };
+// a grown city's houses: office blocks in the middle, bigger houses round them, cottages at the edge (d: 0 middle, 1 edge)
+const grownHouse = (lvl, d) => lvl >= 3 && d < [0.45, 0.55, 0.6][Math.min(lvl, 5) - 3] ? 'house3' : (lvl >= 2 && d < 0.42) || (lvl >= 3 && d < 0.8) ? 'house2' : 'house';
 // a city's ruins look like the city it was, broken: its roofs fallen in, its walls snapped, its colours burnt to ash, a
 // heap of rubble round its feet (sprites ruin1-4 and moonRuin1-4, made from the city sprites by tools/pixel_sprites.py).
 // (Until they load the old drawn ruins stand in.) Its houses lie in ruins round it too (ruinHouse*).
@@ -608,22 +619,27 @@ function drawDefence(b, z) {
 // The houses around a settlement are drawn, not built: more of them (and bigger ones) as it grows.
 // Always the same spots for the same settlement, skipping water, deposits and real buildings.
 function sprawlOf(b) {
-  const lvl = settlementLevel(b), big = !!bigCity(b, lvl);   // (a Moonopolis: a wider, denser ring of domes)
-  const n = Math.min(big ? 70 : lvl >= 4 ? 36 : 26, Math.floor(settlementCap(b) / 8));
-  if (b._n === n && b._lvl === lvl) return b.sprawl;
-  const side = sideOf(b.i), cx = b.i % W, cy = (b.i / W) | 0, out = [], used = new Set([b.i]);
-  for (let k = 0; k < (big ? 180 : 90) && out.length < n; k++) {
+  const lvl = settlementLevel(b), big = !!bigCity(b, lvl), g = grownCity(b, lvl);   // (a Moonopolis: a wider, denser ring of domes)
+  const n = Math.min(big ? 70 : g ? g.n : lvl >= 4 ? 36 : 26, Math.floor(settlementCap(b) / 8));
+  if (b._n === n && b._lvl === lvl && b._g === (g?.n || 0)) return b.sprawl;   // (_g: its picture's growth, once that picture has loaded)
+  const side = sideOf(b.i), cx = b.i % W, cy = (b.i / W) | 0, out = [], used = new Set([b.i]), S = g?.tiles || 0;
+  // a grown city reaches far enough to meet its neighbours: a spot nearer another city is that one's
+  const near = g ? game.buildings.filter(o => o !== b && o.type === 'settlement' && Math.hypot(o.i % W - cx, ((o.i / W) | 0) - cy) < g.reach * 2) : [];
+  for (let k = 0; k < (big ? 180 : g ? 600 : 90) && out.length < n; k++) {
     const a = hash2(b.i % 9973, k, 71) * Math.PI * 2, rad = 1.7 + hash2(b.i % 9973, k, 72) * (1.2 + Math.sqrt(k) * 0.55) * (big ? 1.3 : 1);
+    if (g && rad > g.reach) continue;
     const x = Math.round(cx + Math.cos(a) * rad), y = Math.round(cy + Math.sin(a) * rad);
     if (!inb(x, y)) continue;
     if (big && Math.abs(x - cx) <= 4 && y - cy >= -6 && y - cy <= 1) continue;   // under its own great domes
-    const t = idx(x, y);
+    if (S && Math.abs(x - cx) < S * 0.42 && y - cy >= -S * 0.75 && y <= cy) continue;   // behind its tall centre, hidden by it
+    const t = idx(x, y), d2 = (x - cx) ** 2 + (y - cy) ** 2;
     if (used.has(t) || !isLand(t) || sideOf(t) !== side || building[t] || depositOf[t] >= 0) continue;
+    if (near.some(o => (o.i % W - x) ** 2 + (((o.i / W) | 0) - y) ** 2 < d2)) continue;
     used.add(t);
-    out.push({ x, y, type: lvl >= 3 && rad < (big ? 6.5 : lvl >= 4 ? 4.6 : 3.2) ? 'house3' : lvl >= 2 && rad < (big ? 8.2 : 3.8) ? 'house2' : 'house', v: hash2(x, y, 73) });
+    out.push({ x, y, type: g ? grownHouse(lvl, rad / g.reach) : lvl >= 3 && rad < (big ? 6.5 : lvl >= 4 ? 4.6 : 3.2) ? 'house3' : lvl >= 2 && rad < (big ? 8.2 : 3.8) ? 'house2' : 'house', v: hash2(x, y, 73) });
   }
   out.sort((p, q) => p.y - q.y);
-  b._n = n; b._lvl = lvl; b.sprawl = out;
+  b._n = n; b._lvl = lvl; b._g = g?.n || 0; b.sprawl = out;
   return out;
 }
 const OWN_HEX = '#2f7de1';

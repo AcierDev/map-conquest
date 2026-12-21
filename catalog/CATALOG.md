@@ -53,7 +53,8 @@ A new village: 20 settlers move in and it houses 120. It stores goods, and while
 - **Unlocks at:** the start
 - **Cost:** 100 wood, 100 stone
 - **Cost on the Moon:** 100 stone, 100 iron
-- **Pictures (tools/pixel_sprites.py):** Build menu `settlement` · Village `settle1` · Town `settle2` · City `settle3` · Metropolis and up `settle4`
+- **Pictures (tools/pixel_sprites.py):** Build menu `settlement` · Village `settle1` · Town `settle2` · City `settle3`
+- **Pictures (tools/city_sprites.py):** Metropolis `cityMetro` · Megacity `cityMega` · Megalopolis `cityMegalo`
 - **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonSettlement` · Moon Village `moonSettle1` · Moon Town `moonSettle2` · Moon City `moonSettle3` · Moon Metropolis and up `moonSettle4` · Aries Metropolis and up `moonSettle4` · Vulcan Metropolis and up `moonSettle4` · Athena Metropolis and up `moonSettle4` · Hermes Metropolis and up `moonSettle4` · Hephaestus Metropolis and up `moonSettle4` · Triton Metropolis and up `moonSettle4` · Amphitrite Metropolis and up `moonSettle4`
 - **Pictures (no script makes them):** Moonopolis `moonSettle5`
 - **Pictures (tools/world_sprites.py):** Aries: build menu `ariesSettlement` · Aries Village `ariesSettle1` · Aries Town `ariesSettle2` · Aries City `ariesSettle3` · Ariopolis `ariesSettle5` · Vulcan: build menu `vulcanSettlement` · Vulcan Village `vulcanSettle1` · Vulcan Town `vulcanSettle2` · Vulcan City `vulcanSettle3` · Vulcanopolis `vulcanSettle5` · Athena: build menu `athenaSettlement` · Athena Village `athenaSettle1` · Athena Town `athenaSettle2` · Athena City `athenaSettle3` · Hermes: build menu `hermesSettlement` · Hermes Village `hermesSettle1` · Hermes Town `hermesSettle2` · Hermes City `hermesSettle3` · Hephaestus: build menu `hephaestusSettlement` · Hephaestus Village `hephaestusSettle1` · Hephaestus Town `hephaestusSettle2` · Hephaestus City `hephaestusSettle3` · Triton: build menu `tritonSettlement` · Triton Village `tritonSettle1` · Triton Town `tritonSettle2` · Triton City `tritonSettle3` · Amphitrite: build menu `amphitriteSettlement` · Amphitrite Village `amphitriteSettle1` · Amphitrite Town `amphitriteSettle2` · Amphitrite City `amphitriteSettle3`
@@ -61,7 +62,7 @@ A new village: 20 settlers move in and it houses 120. It stores goods, and while
 - **Rules:** economy.js: `upgradeCity`, `upgradeStep`, `settlementCap`, `stepCapitals`
 - **Settings:** `CFG.settlement`, `CFG.cityHp`, `CFG.underFire`, `CFG.storage`
 - **Levels (`CFG.settlement.levels`):** Village → Town → City → Metropolis → Megacity → Megalopolis → Great city
-- **Note:** Metropolis, Megacity and Megalopolis share one picture, drawn bigger at each level. The houses around a city are separate skins: see Houses.
+- **Note:** Metropolis, Megacity and Megalopolis each have their own picture, taller and wider each level (the Megalopolis has a spire), with more houses spread further out (GROWN_CITY). The houses around a city are separate skins: see Houses.
 
 <a id="ruin"></a>
 ## Ruins
@@ -70,7 +71,8 @@ The ruins of a city shelled to nothing. Nobody lives here and it serves no one. 
 
 - **Defined in:** `ITEMS.ruin` in `prototype/items.js`
 - **Drawn looks:** Everywhere `ruin`
-- **Pictures (tools/pixel_sprites.py):** Village `ruin1` · Town `ruin2` · City `ruin3` · Metropolis and up `ruin4` · Moon Village `moonRuin1` · Moon Town `moonRuin2` · Moon City `moonRuin3` · Moon Metropolis and up `moonRuin4`
+- **Pictures (tools/pixel_sprites.py):** Village `ruin1` · Town `ruin2` · City `ruin3` · Moon Village `moonRuin1` · Moon Town `moonRuin2` · Moon City `moonRuin3` · Moon Metropolis and up `moonRuin4`
+- **Pictures (tools/city_sprites.py):** Metropolis `ruinMetro` · Megacity `ruinMega` · Megalopolis `ruinMegalo`
 - **Pictures (no script makes them):** Moonopolis `moonRuin5`
 - **Pictures (tools/world_sprites.py):** Aries Village `ariesRuin1` · Aries Town `ariesRuin2` · Aries City `ariesRuin3` · Aries Metropolis and up `ariesRuin4` · Ariopolis `ariesRuin5` · Vulcan Village `vulcanRuin1` · Vulcan Town `vulcanRuin2` · Vulcan City `vulcanRuin3` · Vulcan Metropolis and up `vulcanRuin4` · Vulcanopolis `vulcanRuin5` · Athena Village `athenaRuin1` · Athena Town `athenaRuin2` · Athena City `athenaRuin3` · Athena Metropolis and up `athenaRuin4` · Hermes Village `hermesRuin1` · Hermes Town `hermesRuin2` · Hermes City `hermesRuin3` · Hermes Metropolis and up `hermesRuin4` · Hephaestus Village `hephaestusRuin1` · Hephaestus Town `hephaestusRuin2` · Hephaestus City `hephaestusRuin3` · Hephaestus Metropolis and up `hephaestusRuin4` · Triton Village `tritonRuin1` · Triton Town `tritonRuin2` · Triton City `tritonRuin3` · Triton Metropolis and up `tritonRuin4` · Amphitrite Village `amphitriteRuin1` · Amphitrite Town `amphitriteRuin2` · Amphitrite City `amphitriteRuin3` · Amphitrite Metropolis and up `amphitriteRuin4`
 - **Drawing:** pictures.js: `ruinSprite`, `drawRuinDetail`

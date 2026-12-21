@@ -69,11 +69,25 @@ window.CATALOG = {
      "madeBy": "tools/pixel_sprites.py"
     },
     {
-     "label": "Metropolis and up",
-     "name": "settle4",
-     "file": "prototype/sprites/settle4.png",
-     "size": 32,
-     "madeBy": "tools/pixel_sprites.py"
+     "label": "Metropolis",
+     "name": "cityMetro",
+     "file": "prototype/sprites/cityMetro.png",
+     "size": 44,
+     "madeBy": "tools/city_sprites.py"
+    },
+    {
+     "label": "Megacity",
+     "name": "cityMega",
+     "file": "prototype/sprites/cityMega.png",
+     "size": 56,
+     "madeBy": "tools/city_sprites.py"
+    },
+    {
+     "label": "Megalopolis",
+     "name": "cityMegalo",
+     "file": "prototype/sprites/cityMegalo.png",
+     "size": 72,
+     "madeBy": "tools/city_sprites.py"
     },
     {
      "label": "Moon: build menu",
@@ -515,7 +529,7 @@ window.CATALOG = {
      }
     ]
    },
-   "note": "Metropolis, Megacity and Megalopolis share one picture, drawn bigger at each level. The houses around a city are separate skins: see Houses."
+   "note": "Metropolis, Megacity and Megalopolis each have their own picture, taller and wider each level (the Megalopolis has a spire), with more houses spread further out (GROWN_CITY). The houses around a city are separate skins: see Houses."
   },
   {
    "id": "ruin",
@@ -552,11 +566,25 @@ window.CATALOG = {
      "madeBy": "tools/pixel_sprites.py"
     },
     {
-     "label": "Metropolis and up",
-     "name": "ruin4",
-     "file": "prototype/sprites/ruin4.png",
-     "size": 32,
-     "madeBy": "tools/pixel_sprites.py"
+     "label": "Metropolis",
+     "name": "ruinMetro",
+     "file": "prototype/sprites/ruinMetro.png",
+     "size": 44,
+     "madeBy": "tools/city_sprites.py"
+    },
+    {
+     "label": "Megacity",
+     "name": "ruinMega",
+     "file": "prototype/sprites/ruinMega.png",
+     "size": 56,
+     "madeBy": "tools/city_sprites.py"
+    },
+    {
+     "label": "Megalopolis",
+     "name": "ruinMegalo",
+     "file": "prototype/sprites/ruinMegalo.png",
+     "size": 72,
+     "madeBy": "tools/city_sprites.py"
     },
     {
      "label": "Moon Village",
