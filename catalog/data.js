@@ -2269,7 +2269,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "weapons.shell",
-     "value": "{ name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 5, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }"
+     "value": "{ name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, weaponHits: 3, kill: 0.02, hpHit: 5, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }"
     },
     {
      "key": "mortarReserve",
@@ -4079,7 +4079,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "weapons",
-     "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 5, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 30 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }"
+     "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, weaponHits: 3, kill: 0.02, hpHit: 5, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 30 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }"
     }
    ],
    "table": null,
@@ -4361,7 +4361,7 @@ window.CATALOG = {
   },
   {
    "key": "weapons",
-   "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 5, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 30 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }",
+   "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, weaponHits: 3, kill: 0.02, hpHit: 5, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 30 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }",
    "about": "what the weapons fire. One entry each, in items.js"
   },
   {

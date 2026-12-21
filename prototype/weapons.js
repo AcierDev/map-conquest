@@ -787,7 +787,7 @@ function explodeOnce(x, y, m) {
         if (damageCity(b, Wp.kill, cityHitShare(b, Wp)) < 0) { razeCity(b, m); citiesGone++; }
       } else if (b.type === 'ruin') { /* nothing left to break: only a nuclear bomb clears ruins away */ }
       else {
-        b.dmg = (b.dmg || 0) + Wp.damage;
+        b.dmg = (b.dmg || 0) + (Wp.weaponHits && isMilitary(b) ? Math.max(Wp.damage, Math.ceil(hpOf(b) / Wp.weaponHits)) : Wp.damage);
         b.hitFx = game.time;                       // it shudders where it stands
         if (b.dmg >= hpOf(b)) {
           if (isPlant(b)) plantGoesUp(i, `A ${plantWord(b)} was shelled to pieces: it went up in a`, m);
