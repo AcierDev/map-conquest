@@ -225,11 +225,12 @@ function botThink(B) {
         if (col && can(col.i, 'rig')) cmd({ t: 'build', i: col.i, type: 'rig' });
       }
     }
-    // 3) weapons, once iron comes in: a mortar and a gun turret on the side facing the nearest rival, then more
+    // 3) weapons, once iron comes in: a mortar on the side facing the nearest rival, then more. Never a gun turret:
+    // turrets are for people, so AI players stay easy to conquer
     // (at war: two more of each, on the side facing the foe)
     if (BOT.arms[S] && ironIn > 0) {
       const extra = foes.size ? 2 : 0, face = botFoeAt(C, foes);
-      const want = ['turret', 'mortar', 'silo', 'airdef'].find(t => unlocked(t) && built(C, t).length < Math.min(4, 1 + Math.floor(C.tiles / 600)) + extra && afford(C, CFG.buildings[t].cost.base, (foes.size ? 20 : 50) + save));
+      const want = ['mortar', 'silo', 'airdef'].find(t => unlocked(t) && built(C, t).length < Math.min(4, 1 + Math.floor(C.tiles / 600)) + extra && afford(C, CFG.buildings[t].cost.base, (foes.size ? 20 : 50) + save));
       if (want) { const s = botEdgeSpot(C, pid, want, BOT.look[S], face); if (s >= 0) cmd({ t: 'build', i: s, type: want }); }
     }
     // 4) homes. A new settlement wherever a good patch of its land has none in reach. And when it needs homes (its
