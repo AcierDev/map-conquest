@@ -1943,7 +1943,7 @@ function updateHoverTip() {
       ${nuke ? `<div class="r">Destroys everything within ${CFG.weapons.nuke.radius} tiles: cities, people, buildings. Air defense can't stop it.</div>` : ''}
       ${mine ? `<div class="r">That's your own land!</div>` : rival ? `<div class="d">Target: ${rival.full} (${playerName(rival.player)}) · ${fmtNum(rival.people || 0)} people</div>` : ''}
       ${ownBlast ? `<div class="r">Your own ${ownBlast} inside the blast!</div>` : ''}
-      ${o ? `<div class="d">Cost: ${cost} · blast radius ${o.Wp.radius}</div>` : ''}
+      ${o ? `<div class="d">Cost: ${cost} · ${o.Wp === CFG.weapons.missile ? 'blast: the size of what it hits' : `blast radius ${o.Wp.radius}`}</div>` : ''}
       <div class="d">${nuke ? 'K' : 'F'} or Esc to stop aiming${!nuke && silosOf('nuke').length ? ' · K for a nuclear bomb' : ''}</div>`, !ready);
     return;
   }
@@ -2042,7 +2042,7 @@ function updateHoverTip() {
     html += `<div class="d">Shoots down shells and missiles aimed there: ${A.cost.iron} iron each, then ${A.reload}s to reload · uses ${bdef.use} MW</div>`;
   } else if (bdef.weapon) {
     const Wp = CFG.weapons[bdef.weapon];
-    html += `<div class="g">Reaches ${Wp.range} tiles · reloads in ${Wp.reload}s · blast radius ${Wp.radius}</div>`;
+    html += `<div class="g">Reaches ${Wp.range} tiles · reloads in ${Wp.reload}s · ${bdef.weapon === 'missile' ? 'blast: the size of what it hits' : `blast radius ${Wp.radius}`}</div>`;
     html += `<div class="d">Each shot costs ${Object.entries(shotCost(Wp, t.i)).map(([r, n]) => `${n} ${r}`).join(' and ')}${bdef.use ? ` · uses ${bdef.use} MW` : ''}. ${bdef.weapon === 'missile' ? say('Press F to aim.', 'Tap Fire to aim.') : bdef.weapon === 'nuke' ? say('Press K to aim.', 'Tap Nuke to aim.') : 'Fires by itself at players you are at war with.'}</div>`;
   } else if (type === 'drill') {
     html += `<div class="g">+${bdef.fuel} fuel/s on full power · uses ${bdef.use} MW</div>`;

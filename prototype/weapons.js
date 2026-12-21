@@ -429,7 +429,7 @@ function centreAim() { return TOUCH && !!game.aiming; }
 const aimKindNow = () => game.aimKind || 'missile';
 // your own cities anywhere in a blast at (x, y), not just under the aim point: '' or the words for the warning
 function ownCitiesInBlast(x, y, kind) {
-  const R = CFG.weapons[kind].radius, ax = x + 0.5, ay = y + 0.5, hit = [], w = worldXY(x, y);
+  const R = blastR(kind, x, y), ax = x + 0.5, ay = y + 0.5, hit = [], w = worldXY(x, y);
   for (const b of game.buildings) if (b.type === 'settlement' && isMine(b.i) && worldOf(b.i) === w) { const [bx, by] = tileCenter(b.i); if ((bx - ax) ** 2 + (by - ay) ** 2 <= R * R) hit.push(b); }
   const hc = [...new Set(hit.map(b => countryAt(b.i)).filter(Boolean))];
   return !hit.length ? '' : hit.length === 1 ? `city in ${hc.length ? hc[0].short : 'your land'} is` : `${hit.length} cities${hc.length === 1 ? ' in ' + hc[0].short : ''} are`;
@@ -746,10 +746,28 @@ function explode(x, y, m) {
   const was = boomQ; boomQ = [];
   try { explodeOnce(x, y, m); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
 }
+// A missile's blast is the size of what it lands on (on its tile or right next to it): a weapon or any other building
+// just that and the tiles round it (a big plant a little more), a city as wide as its picture, so bigger for bigger
+// cities. On open ground: the missile's own radius. Worked out from the map as it is, so every screen agrees.
+const MISSILE_R = { building: 1, big: 2, bigTypes: ['charcoal', 'nuclear', 'fusion'], city: 1.5 };
+const NEAR8 = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+function missileR(x, y) {
+  const cx = Math.floor(x), cy = Math.floor(y);
+  for (const [dx, dy] of NEAR8) {
+    if (!inb(cx + dx, cy + dy) || !building[idx(cx + dx, cy + dy)]) continue;
+    const b = buildingAt(idx(cx + dx, cy + dy));
+    if (!b) continue;
+    if (b.type === 'settlement') return Math.max(MISSILE_R.city, citySpriteSize(b, settlementLevel(b), 1) / 2);
+    if (b.type === 'ruin') return MISSILE_R.city;
+    return MISSILE_R.bigTypes.includes(b.type) ? MISSILE_R.big : MISSILE_R.building;
+  }
+  return CFG.weapons.missile.radius;
+}
+const blastR = (w, x, y) => w === 'missile' ? missileR(x, y) : CFG.weapons[w].radius;
 // The tiles a blast covers. The truce check at launch uses the same footprint as the impact, so aiming just
 // outside a truce partner's border can't hit their land. (Shots already in the air still land.) Only on the world it hit.
-function* blastTiles(cx, cy, Wp) {
-  const R = Wp.radius, reach = Wp.wipe ? blastReach(R, Wp.shape) : Math.ceil(R), w = worldXY(cx, cy);
+function* blastTiles(cx, cy, Wp, R = Wp.radius) {
+  const reach = Wp.wipe ? blastReach(R, Wp.shape) : Math.ceil(R), w = worldXY(cx, cy);
   for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
     if (!inb(cx + dx, cy + dy) || worldOf(idx(cx + dx, cy + dy)) !== w) continue;
     if (Wp.wipe ? inBlast(cx, cy, R, dx, dy, Wp.shape) : dx * dx + dy * dy <= R * R + 0.5) yield idx(cx + dx, cy + dy);
@@ -758,16 +776,16 @@ function* blastTiles(cx, cy, Wp) {
 // a side (other than `side` itself) that `side` has a truce with, with land in the blast of weapon w at x, y (or null)
 function truceInBlast(x, y, w, side) {
   if (!game.truces.length) return null;
-  for (const i of blastTiles(Math.floor(x), Math.floor(y), CFG.weapons[w])) {
+  for (const i of blastTiles(Math.floor(x), Math.floor(y), CFG.weapons[w], blastR(w, x, y))) {
     const holder = rivalAt(i, -1);                 // every player's land, this screen's too
     if (holder && holder !== side && inTruce(side, holder)) return holder;
   }
   return null;
 }
 function explodeOnce(x, y, m) {
-  const Wp = CFG.weapons[m.w], R = Wp.radius, cx = Math.floor(x), cy = Math.floor(y), on = worldXY(x, y), before = everyone();
+  const Wp = CFG.weapons[m.w], R = blastR(m.w, x, y), cx = Math.floor(x), cy = Math.floor(y), on = worldXY(x, y), before = everyone();
   let wrecked = 0, damaged = 0, citiesGone = 0;
-  for (const i of blastTiles(cx, cy, Wp)) {
+  for (const i of blastTiles(cx, cy, Wp, R)) {
     if (building[i] && Wp.wipe) {                  // a nuclear bomb: everything here is gone, cities and their people too
       const b = buildingAt(i);
       if (b.type === 'settlement') {               // its share of its country's goods burns with it (no ruins to hold them)
@@ -970,7 +988,7 @@ function drawMissiles(z) {
     if (cs && cs.space) drawSpaceAim(cs, z, null, null);
     if (centreAim() && aimKindNow() === 'nuke') { const s = cs, [x, y] = aimScreen(); drawHazardTarget(x, y, z, s.ok); }
     else if (centreAim()) {                        // a crosshair fixed in the middle of the screen, turning slowly
-      const s = launchState(), [x, y] = aimScreen(), r = Math.max(14, (CFG.weapons.missile.radius + 0.5) * z), col = s.ok ? '#ff4b3a' : 'rgba(210,210,210,0.8)', rot = performance.now() / 1600;
+      const s = launchState(), [x, y] = aimScreen(), [gx, gy] = toWorld(x, y), r = Math.max(14, (missileR(gx, gy) + 0.5) * z), col = s.ok ? '#ff4b3a' : 'rgba(210,210,210,0.8)', rot = performance.now() / 1600;
       ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
       ctx.lineWidth = 3; for (let j = 0; j < 4; j++) { const a = rot + j * Math.PI / 2; ctx.beginPath(); ctx.arc(x, y, r + 7, a, a + 0.7); ctx.stroke(); }
       ctx.lineWidth = 2; ctx.beginPath();
