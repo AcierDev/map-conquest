@@ -54,7 +54,8 @@ const CFG = {
   // `hp`: a city's hit points at that level when healthy (a shell knocks off 5: see weapons' hpHit). So a Village falls
   // to 12 shells, a Town 20, a City 32, a Metropolis 48, a Megacity 68, a Megalopolis 96. A missile instead takes one
   // level's worth of a city's health (weapons' perLevel): a Village falls to 1 missile, a Town 2, a City 3, and so on.
-  settlement: { reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, shellFloor: 0.1,
+  // `capitalLevel`: a nation has a capital (a gold star on the map) only once one of its cities reaches this level (3: City).
+  settlement: { reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, shellFloor: 0.1, capitalLevel: 3,
                 levels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1 },
                          { name: 'Town', hp: 100, base: 240, housing: 288, zone: 6, store: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } },
                          { name: 'City', hp: 160, base: 480, housing: 960, zone: 8, store: 4, cost: { base: { stone: 300, iron: 80 } } },

@@ -529,7 +529,8 @@ function guardAt(i, atk, cities) {
 }
 const allCities = () => game.buildings.filter(b => b.type === 'settlement');
 // ---------- capitals ----------
-// Every player's capital is the city of theirs that first reached their highest level: b.capital = player + 1 (saved).
+// Every player's capital is the city of theirs that first reached their highest level, once that's a City
+// (CFG.settlement.capitalLevel; before that they have none): b.capital = player + 1 (saved).
 // It moves only when another of their cities climbs to a strictly higher level, or when it's destroyed, taken or let go:
 // then to their highest-level city (a tie: the most people, then the oldest). A captured capital stops being its old
 // owner's; the new owner keeps their own unless the city they took is a higher level. Run every step of the sim, from
@@ -540,29 +541,36 @@ const nationOf = p => p === ME ? 'your nation' : playerName(p);   // (whose capi
 const capitalOf = p => game.buildings.find(b => b.capital === p + 1 && b.type === 'settlement' && owner[b.i] === p + 1) || null;
 function stepCapitals() {
   if (!game.started) return;
-  const cur = [], best = [], n = [];
+  const quiet = !game.capAt;                       // (the first step of a game or a loaded save: no messages)
+  const cur = [], best = [], need = CFG.settlement.capitalLevel || 1;
   for (const b of game.buildings) {
     const o = b.type === 'settlement' ? owner[b.i] : 0;
     if (b.capital && (b.capital !== o || cur[o - 1])) delete b.capital;   // destroyed, taken or let go (or a second one)
     if (!o) continue;
     const p = o - 1;
     if (b.capital) cur[p] = b;
-    n[p] = (n[p] || 0) + 1;
+    if (cityLevel(b) < need) continue;             // only a City or bigger can be a capital
     const q = best[p];
     if (!q || cityLevel(b) > cityLevel(q) || (cityLevel(b) === cityLevel(q) && (b.pop || 0) > (q.pop || 0) + 1e-9)) best[p] = b;
   }
   const was = game.capAt || (game.capAt = {});    // each player's capital last step (its tile): only for the messages
-  for (let p = 0; p < best.length; p++) {
-    const b = best[p];
-    if (!b) continue;
-    const c = cur[p];
+  for (let p = 0; p < Math.max(best.length, cur.length); p++) {
+    const b = best[p], c = cur[p];
+    if (!b) {                                      // no City left: no capital until one grows back
+      if (c) delete c.capital;
+      if (was[p] !== undefined && !quiet && myCountries(p).length) tell(p, `You lost your capital, and you have no City left to take over. Upgrade a town to a City for a new one`, { alert: true });
+      delete was[p];
+      continue;
+    }
     if (c && cityLevel(b) <= cityLevel(c)) { was[p] = c.i; continue; }
     if (c) delete c.capital;
     b.capital = p + 1;
     const [x, y] = tileCenter(b.i), name = capitalName(b), old = was[p];
-    if (c) tell(p, `${name} has grown past ${capitalName(c)}: your new capital is this ${cityName(b)}`, { good: true, at: [x, y] });
-    else if (old !== undefined) tell(p, `You lost your capital. ${name}, your biggest city, is your capital now`, { alert: true, at: [x, y] });
-    else if (n[p] === 1) tell(p, `${name} is your capital: the gold star on the map. Your biggest city always is`, { good: true, at: [x, y] });   // (your first city; an old save's capital is picked quietly)
+    if (!quiet) {
+      if (c) tell(p, `${name} has grown past ${capitalName(c)}: your new capital is this ${cityName(b)}`, { good: true, at: [x, y] });
+      else if (old !== undefined) tell(p, `You lost your capital. ${name}, your biggest city, is your capital now`, { alert: true, at: [x, y] });
+      else tell(p, `${name} is your capital now: your first City, marked with a gold star on the map. Your biggest city always is`, { good: true, at: [x, y] });
+    }
     was[p] = b.i;
   }
 }
