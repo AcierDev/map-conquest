@@ -1017,6 +1017,9 @@ function drawTownCentres(z) {
   const hIn = zIn(z, TOWN_DOT_BELOW), dots = hIn < 1, near = hIn > 0, hit = new Path2D(), byCol = {}, a0 = ctx.globalAlpha;
   const cs = housePx(z) * 1.5, cCalm = new Path2D(), cHit = new Path2D(), cDent = new Path2D(), sn = v => Math.round(v * dpr) / dpr;   // (cs: a ruin's square is a bit bigger than this)
   const dent = new Path2D();                       // damaged cities: the hit points they've lost, dark red from the top
+  // the middle view: each city's own centre picture, small, over its pixel blob (as rigs and cabins show theirs there);
+  // it comes in with the other buildings' pictures and hands over to the full city where that takes over
+  const iconA = zIn(z, CFG.cityZoom, FAR_BAND) * (1 - zIn(z, CFG.detailZoom, FAR_BAND)), icons = [];
   const ruins = new Path2D(), cracks = new Path2D();   // ruins: a dark, broken square (from close up: their sprite)
   for (const b of game.buildings) {
     if (b.type === 'ruin') {
@@ -1044,6 +1047,7 @@ function drawTownCentres(z) {
       if (b.harm > 0.02) dent.rect(x - 0.5, y - 0.5, d + 1, (d + 1) * Math.max(0.35, b.harm));
     }
     if (!near) continue;
+    if (!fire && iconA > 0) icons.push(b);         // (one being shelled keeps its blinking red pixel instead)
     const sx = sn(cx - z / 2), sy = sn(cy - z / 2), s = Math.max(1 / dpr, sn(cx + z / 2) - sx);   // its own map pixel, no frame
     (fire ? cHit : cCalm).rect(sx, sy, s, s);
     if (b.harm > 0.02) cDent.rect(sx, sy, s, s * b.harm);
@@ -1064,6 +1068,17 @@ function drawTownCentres(z) {
     ctx.fillStyle = '#f2d98a'; ctx.fill(cCalm);
     ctx.fillStyle = '#ff7a6b'; ctx.fill(cHit);
     ctx.fillStyle = 'rgba(110,22,18,0.9)'; ctx.fill(cDent);
+  }
+  if (icons.length) {
+    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = a0 * iconA;
+    for (const b of icons) {
+      const lvl = settlementLevel(b), ras = RAS[settleSprite(b, lvl)];
+      if (!ras) continue;
+      const S = Math.max(citySpriteSize(b, lvl, z), 14), [sx, sy] = toScreen(...tileCenter(b.i));
+      const y = sy - citySpriteLift(b, lvl) * z;
+      ctx.drawImage(ras[S * dpr > 44 ? 0 : 1], sx - S / 2, y - S / 2, S, S);
+    }
+    ctx.restore();
   }
   ctx.globalAlpha = a0;
 }
