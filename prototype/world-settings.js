@@ -9,7 +9,7 @@
  * the game did before, so worlds started without the panel (and old saves) play as they did.
  *   key       its name in the link (&key=value) and in game.settings
  *   name      what the panel calls it;  hint: one line under it (optional)
- *   choices   [[value, label], ...]  or  min/max: a whole number in that range
+ *   choices   [[value, label], ...] (a third item: one line the panel shows under the chosen one)  or  min/max: a whole number in that range
  *   def       the default
  *
  * The home page loads this file too (home/index.html, root index.html): after changing it, raise its ?v= there by hand.
@@ -23,6 +23,13 @@ const WORLD_SETTINGS = [
   { key: 'aiskill', name: 'AI strength', def: 1,
     choices: [[1, 'Novice'], [2, 'Learner'], [3, 'Player'], [4, 'Veteran'], [5, 'Expert'], [0, 'Mix']] },
   { key: 'aiturret', name: 'AI build gun turrets', def: 0, choices: [[0, 'No'], [1, 'Yes']] },
+  // how keen AI players are to start wars with people, how hard they hit and how readily they make peace (AGGRO in aiplayer.js)
+  { key: 'aiaggro', name: 'AI aggression', def: 3, choices: [
+    [1, 'Peaceful', 'They never start a war with you. Attack them and they fight back, and take any truce you offer.'],
+    [2, 'Calm', 'Only Player strength and up attack you, rarely and not before 20 minutes, and they take any truce you offer.'],
+    [3, 'Normal', 'As the normal game: Player strength and up attack you when you look weak, from 10 minutes in. Novices never do.'],
+    [4, 'Aggressive', 'Every AI, Novices too, attacks you often, from 6 minutes in, pushes harder and makes peace later.'],
+    [5, 'Relentless', 'Every AI attacks you whenever it can, from 3 minutes in, with big pushes, and makes peace only when losing.']] },
 ];
 
 // a value as the setting allows it, or its default

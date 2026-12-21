@@ -71,6 +71,7 @@ function aiRule(what) {
     case 'count': return worldSetting('ai');                               // how many a new world gets (0 to BOT_MAX)
     case 'mix': { const k = worldSetting('aiskill'); return k ? [k] : OLD_MIX; }   // the skills a new world's are drawn from
     case 'turrets': return !!worldSetting('aiturret');                    // whether they build gun turrets (turrets are for people: no)
+    case 'aggro': return AGGRO[worldSetting('aiaggro')] || AGGRO[3];       // how they treat people in war (see AGGRO)
   }
 }
 function spawnWorldBots(N = aiRule('count')) {
@@ -441,6 +442,7 @@ function botEdgeSpot(C, pid, type, look, face) {
 // Before a war it warns its target (WAR.warnSec ahead), so you can offer a truce or get ready, and it leaves alone a
 // player who started less than WAR.newSec ago (a person: WAR.personSec, ten minutes), or one it made peace with less than WAR.peaceSec ago.
 // Its truce answers weigh its own losses in the war against how strong each side is (botWar, step 1).
+// Toward people, the world's 'AI aggression' setting changes all of this (AGGRO below); between AI players it doesn't.
 const MOODS = { peaceful: 'Peaceful', easy: 'Easy', hard: 'Hard' };
 const MOOD_TXT = { peaceful: 'they never start a war, and only their weapons fire back',
   easy: 'they fight back, and attack weaker neighbours when it looks worth it', hard: 'they attack sooner, push harder and make peace later' };
@@ -451,6 +453,21 @@ const WAR = { warnSec: 60, newSec: 240, personSec: 600, peaceSec: 300, settleSec
   keen: [0, 0, 0.5, 1, 1.5],                        // how often it looks for a war, by skill (a share of the chance a think below)
   chance: { easy: 0.06, hard: 0.15 }, boxedRatio: { easy: 1, hard: 0.6 },
   idle: 120 };                                      // a war that took nothing new for this long isn't worth going on with
+// How they treat people (players below BOT_FIRST) in war: the world's setting 'aiaggro' (world-settings.js), 3 = Normal,
+// today's game (every number 1, 0 or as WAR has it, so it changes nothing). Fights between AI players stay as they are.
+//  never: they start no war with a person (they still fight back when attacked)
+//  chance: times the chance a think that it looks for a war;  ratio: times how much stronger than a person it must be
+//  grace: seconds from a person's start before they may be attacked (WAR.personSec);  peace: after a truce (WAR.peaceSec)
+//  skill: the lowest skill (0 Novice) that may start a war with a person and push at one, with at least `keen` of the chance
+//  send: more send-% on a push at a person;  truce: their answer to a person's truce offer: 'any' (always yes), 'normal',
+//  'hard' (as the Hard mood answers), 'losing' (only when the war goes badly for them)
+const AGGRO = {
+  1: { never: 1, chance: 0, ratio: 1, grace: 600, peace: 300, skill: 2, keen: 0, send: 0, truce: 'any' },
+  2: { chance: 0.35, ratio: 1.6, grace: 1200, peace: 600, skill: 2, keen: 0, send: -10, truce: 'any' },
+  3: { chance: 1, ratio: 1, grace: 600, peace: 300, skill: 2, keen: 0, send: 0, truce: 'normal' },
+  4: { chance: 2.5, ratio: 0.7, grace: 360, peace: 180, skill: 0, keen: 0.5, send: 10, truce: 'hard' },
+  5: { chance: 5, ratio: 0.5, grace: 180, peace: 90, skill: 0, keen: 1, send: 20, truce: 'losing' },
+};
 const botMood = () => MOODS[game.botMood] ? game.botMood : 'easy';
 function setBotMood(m) {
   if (!MOODS[m] || botMood() === m) return;
@@ -462,7 +479,8 @@ const botLandOf = k => myCountries(k).reduce((a, C) => a + C.tiles, 0);
 
 // once a think: returns the set of players it's at war with
 function botWar(B, mine) {
-  const pid = B.pid, S = B.skill - 1, me = 'p' + pid, mood = botMood(), T = CFG.truce;
+  const pid = B.pid, S = B.skill - 1, me = 'p' + pid, mood = botMood(), T = CFG.truce, A = aiRule('aggro');
+  const person = k => k < BOT_FIRST;
   const myLand = mine.reduce((a, C) => a + C.tiles, 0);
   const wars = B.wars || (B.wars = {}), peace = B.peace || (B.peace = {});
   // the wars it's in: whoever started them (an attack on it is war at once: see stepPush)
@@ -482,11 +500,16 @@ function botWar(B, mine) {
   const ratio = k => strengthOf('p' + k) / Math.max(1, strengthOf(me));   // (theirs over its own)
 
   const send = Math.min(85, WAR.send[S] + (mood === 'hard' ? 10 : 0));
+  // (at a person: as aggressive as the world's setting says; a Novice that may attack sends 40% at least)
+  const sendAt = k => person(k) ? Math.max(5, Math.min(85, Math.max(send, S < 2 && S >= A.skill ? 40 : 0) + A.send)) : send;
   // 1) truce offers to it: its answer
   for (const o of game.offers.filter(q => q.to === pid)) {
     const k = o.from, r = ratio(k);
     let yes = true;
-    if (mood !== 'peaceful') {
+    const ans = person(k) ? A.truce : 'normal';
+    if (ans === 'losing') yes = mood === 'peaceful' || (wars[k] ? hard(k) || r >= T.fear || idle(k) : r >= T.fear);
+    else if (ans !== 'any' && mood !== 'peaceful') {
+      const mood = ans === 'hard' ? 'hard' : botMood();
       if (!wars[k]) yes = !(B.warn && B.warn.k === k && mood === 'hard' && r < T.fear) && !(mood === 'hard' && r <= 1 / T.crush);
       else {
         const s = score(k), age = game.time - wars[k].since;
@@ -511,31 +534,34 @@ function botWar(B, mine) {
   // 3) a war it warned of: it starts now (or is called off: a truce, the foe gone, peaceful now)
   if (B.warn) {
     const k = B.warn.k, s = 'p' + k;
-    if (mood === 'peaceful' || inTruce(me, s) || !sideAlive(s) || wars[k]) B.warn = null;
+    if (mood === 'peaceful' || (person(k) && A.never) || inTruce(me, s) || !sideAlive(s) || wars[k]) B.warn = null;
     else if (game.time >= B.warn.at + WAR.warnSec) {
       B.warn = null;
       botCmd(pid, { t: 'war', to: s });
       if (game.pwar[tkey(me, s)]) { wars[k] = { since: game.time, t0: myLand, e0: botLandOf(k), ours: 1 }; foes.add(k); B.fight = k; }
     }
-  } else if (!foes.size && S >= 2 && mood !== 'peaceful' && game.time - (B.born ?? -1e9) > WAR.settleSec) {
+  } else if (!foes.size && S >= Math.min(2, A.skill) && mood !== 'peaceful' && game.time - (B.born ?? -1e9) > WAR.settleSec) {
     // 4) pick a war that looks worth it: boxed in (no free land left on its border), a weaker neighbour with a deposit of
     // something it has none of, or one so weak that its land is easy to take
     const none = ['stone', 'iron', 'wood'].filter(r => !mine.some(C => ((C.prod || {})[r] || 0) > 0));
     const has = k => none.length && deposits.some(d => none.includes(d.type === 'forest' ? 'wood' : d.type) && d.tiles.some(t => owner[t] === k + 1));
-    const roll = simRand() < WAR.chance[mood] * WAR.keen[S];
+    const dice = simRand(), roll = dice < WAR.chance[mood] * WAR.keen[S];
+    const rollP = dice < WAR.chance[mood] * Math.max(WAR.keen[S], A.keen) * A.chance;   // (at a person: the world's aggression)
     const boxed = (B.stuck || 0) >= WAR.boxedThinks, myS = strengthOf(me);
     let pick = null;
     for (const [k, C] of botNeighbours(mine, pid)) {
       const P = game.players && game.players[k];
-      // (a person gets longer: WAR.personSec from when they started, the world's first one from the world's start)
-      const since = P && P.since != null ? P.since : 0, grace = k < BOT_FIRST ? WAR.personSec : WAR.newSec;
-      if (inTruce(me, 'p' + k) || game.time - since < grace || game.time - (peace[k] ?? -1e9) < WAR.peaceSec) continue;
-      const r = myS / Math.max(1, strengthOf('p' + k));
+      // (a person gets longer: the world's aggression says how long from when they started, the world's first one from the world's start)
+      const p = person(k);
+      if (p ? A.never : S < 2) continue;            // (people: as the world's aggression allows; each other: a Player and up)
+      const since = P && P.since != null ? P.since : 0, grace = p ? A.grace : WAR.newSec;
+      if (inTruce(me, 'p' + k) || game.time - since < grace || game.time - (peace[k] ?? -1e9) < (p ? A.peace : WAR.peaceSec)) continue;
+      const r = myS / Math.max(1, strengthOf('p' + k)), go = p ? rollP : roll, x = p ? A.ratio : 1;
       let why = null;
-      if (boxed && r >= WAR.boxedRatio[mood]) why = 'boxed';
-      else if (roll && r >= WAR.weakRatio[mood]) why = 'weak';
-      else if (roll && r >= WAR.gainRatio[mood] && has(k)) why = 'gain';
-      if (why && (!pick || r > pick.r) && botStrike(mine, k, send, new Set([k]))) pick = { k, r, why, C };
+      if (boxed && r >= WAR.boxedRatio[mood] * x) why = 'boxed';
+      else if (go && r >= WAR.weakRatio[mood] * x) why = 'weak';
+      else if (go && r >= WAR.gainRatio[mood] * x && has(k)) why = 'gain';
+      if (why && (!pick || r > pick.r) && botStrike(mine, k, sendAt(k), new Set([k]))) pick = { k, r, why, C };
     }
     if (pick) {
       const k = pick.k, at = [mine[0].lx, mine[0].ly];
@@ -546,10 +572,12 @@ function botWar(B, mine) {
     }
   }
   // 5) push at a foe: the one it attacks, else the nearest; at its nearest city (a Learner and up, not when peaceful)
-  if (foes.size && mood !== 'peaceful' && S >= 1 && !game.pushes.some(p => !p.done && liveCountry(p.country)?.player === pid)) {
-    let k = B.fight != null && foes.has(B.fight) ? B.fight : null;
-    if (k == null) { let bd = Infinity; for (const f of foes) for (const C of mine) for (const o of myCountries(f)) if (onOneWorld(o, C)) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < bd) { bd = d; k = f; } } }
-    const t = k != null && botStrike(mine, k, send, foes);
+  // (a Novice too, at a person, when the world's aggression lets it start wars with people)
+  const fights = f => S >= 1 || (person(f) && S >= A.skill);
+  if (foes.size && mood !== 'peaceful' && [...foes].some(fights) && !game.pushes.some(p => !p.done && liveCountry(p.country)?.player === pid)) {
+    let k = B.fight != null && foes.has(B.fight) && fights(B.fight) ? B.fight : null;
+    if (k == null) { let bd = Infinity; for (const f of foes) if (fights(f)) for (const C of mine) for (const o of myCountries(f)) if (onOneWorld(o, C)) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < bd) { bd = d; k = f; } } }
+    const t = k != null && botStrike(mine, k, sendAt(k), foes);
     if (t && freePeople(t.C) >= 40 && t.C.people >= t.C.cap * 0.45) botCmd(pid, { t: 'push', x: t.x, y: t.y, pct: t.pct });
   }
   return foes;

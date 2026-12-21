@@ -510,6 +510,7 @@ function wsetShow() {
     + (wset.mode === 1 ? '<div class="tabnote">You start flying a fusion warship in low orbit over your land. Its helium-3 never runs out. The rest of the game goes on as usual.</div>' : '')
     + WORLD_SETTINGS.filter(S => S !== mode).map(S => `<div class="row"><div class="nm"${S.hint ? ` title="${S.hint}"` : ''}>${S.name}</div>` + (S.choices
     ? `<div class="seg">${S.choices.map(([v, label]) => `<button data-k="${S.key}" data-v="${v}"${wset[S.key] === v ? ' class="on"' : ''}>${label}</button>`).join('')}</div>`
+      + ((S.choices.find(c => c[0] === wset[S.key]) || [])[2] ? `<div class="desc">${S.choices.find(c => c[0] === wset[S.key])[2]}</div>` : '')
     : `<div class="num"><input type="range" data-k="${S.key}" min="${S.min}" max="${S.max}" value="${wset[S.key]}"><input type="number" data-k="${S.key}" min="${S.min}" max="${S.max}" value="${wset[S.key]}"></div>`) + '</div>').join('')
     + `<div class="foot"><span>${words ? 'Only for a new map.' : 'As the normal game. Only for a new map.'}</span><button id="wset-reset">Reset</button><button id="wset-done">Done</button></div>`;
 }

@@ -63,6 +63,7 @@ input.need { border-color: #ff6b6b; animation: shake 0.3s; }
 .wset .seg { display: flex; flex-wrap: wrap; gap: 4px; }
 .wset .seg button { flex: 1 0 auto; padding: 6px 7px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, 0.08); color: #e6ddff; font-weight: 700; font-size: 12.5px; cursor: pointer; }
 .wset .seg button.on { background: var(--accent); color: #1d1405; }
+.wset .desc { margin-top: 5px; color: #e6ddff; font-size: 12px; line-height: 1.35; }
 .wset .num { display: flex; align-items: center; gap: 8px; }
 .wset input[type=range] { flex: 1; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--accent); }
 .wset input[type=number] { width: 64px; margin: 0; padding: 5px 6px; font-size: 14px; text-align: center; }
