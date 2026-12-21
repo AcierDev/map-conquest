@@ -799,6 +799,16 @@ function drawFlights(z) {
         ring(cx, cy, '#cfd6e0', 4.5);
         label([[`Out of ${P.exit.from.the}'s pull in ${mmss(P.exit.t)}`, '#cfd6e0', true]], cx + 10, cy, 'left');
       }
+      // where the path runs out (heading far from your world, or past how far ahead it's worked out): an X, and how long until then
+      if (mine && !f.over && (P.end === 'away' || P.end === 'more') && P.pts.length > 1) {
+        const [cx, cy] = at(...P.pts[P.pts.length - 1]), q = 6;
+        for (const [w, col] of [[5, 'rgba(4,6,12,0.85)'], [2.5, '#ffc07a']]) {
+          ctx.lineWidth = w; ctx.strokeStyle = col; ctx.beginPath();
+          ctx.moveTo(cx - q, cy - q); ctx.lineTo(cx + q, cy + q); ctx.moveTo(cx + q, cy - q); ctx.lineTo(cx - q, cy + q); ctx.stroke();
+        }
+        label(P.end === 'away' ? [[`Leaving ${theName(HOME)} in ${mmss(P.t)}`, '#ffc07a'], ['the path runs on into deep space', '#cfd6e0', true]]
+          : [[`Path ahead: ${mmss(P.t)}`, '#ffc07a'], ['it goes on past here', '#cfd6e0', true]], cx + q + 8, cy, 'left');
+      }
       if (land && P.pts.length) {                   // an X where it will touch down
         const [cx, cy] = at(...P.pts[P.pts.length - 1]), q = mine ? 8 : 5;
         ctx.lineCap = 'round';
