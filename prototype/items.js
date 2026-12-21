@@ -381,8 +381,8 @@ const WEAPONS = {
   shell:   { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, kill: 0.02, hpHit: 5, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } },
   // a missile: `perLevel` = a city it lands on loses one level's worth of its health (1 / its level), so a Village falls
   // to 1 missile, a Town to 2, a City to 3, a Metropolis to 4 and so on (a shell knocks off `hpHit` hit points instead)
-  missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 5, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35,
-             cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } },   // no wood on the Moon
+  missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35,
+             cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } },   // no wood on the Moon; damage 999: one missile wrecks any building but a city (turrets and air defense too)
   // a nuclear bomb: `wipe` destroys every building in the blast, cities included, and kills everyone living there;
   // `noIntercept`: air defense can't touch it
   nuke:    { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 30 } } },
