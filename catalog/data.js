@@ -2050,7 +2050,7 @@ window.CATALOG = {
      "Cost",
      {
       "stone": 40,
-      "iron": 100
+      "iron": 500
      }
     ],
     [
@@ -2190,7 +2190,7 @@ window.CATALOG = {
      "Cost",
      {
       "stone": 20,
-      "iron": 50
+      "iron": 400
      }
     ]
    ],
@@ -2338,7 +2338,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "turret",
-     "value": "{ iron: 0.005, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 300 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 400, uranium: 10 } }] }"
+     "value": "{ iron: 0.05, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 750 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 1000, uranium: 10 } }] }"
     }
    ],
    "table": {
@@ -2359,7 +2359,7 @@ window.CATALOG = {
       "range": 17,
       "unlock": 800,
       "cost": {
-       "iron": 300
+       "iron": 750
       }
      },
      {
@@ -2370,7 +2370,7 @@ window.CATALOG = {
       "range": 20,
       "unlock": 1500,
       "cost": {
-       "iron": 400,
+       "iron": 1000,
        "uranium": 10
       }
      }
@@ -4291,7 +4291,7 @@ window.CATALOG = {
   },
   {
    "key": "turret",
-   "value": "{ iron: 0.005, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 300 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 400, uranium: 10 } }] }",
+   "value": "{ iron: 0.05, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 750 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 1000, uranium: 10 } }] }",
    "about": "gun turret: fires at the front of an enemy push (any ground it took in its last step, or its marker) within `range` tiles, one push at a time, killing `pct` of that push's soldiers a second, and at least `kills` a second (so it holds off a big push as well as a small one), paying `iron` per soldier. Ground within reach of an enemy turret takes attackers `slow` x as long to take (the strongest turret in reach counts), so they stay under fire. A turret is upgraded in place: levels 2 and 3 cost `cost` and need `unlock` people in your empire."
   },
   {

@@ -297,7 +297,7 @@ Fires by itself at the weapons and defenses of any player you are at war with, u
 
 - **Defined in:** `ITEMS.mortar` in `prototype/items.js`
 - **Unlocks at:** 300 people
-- **Cost:** 40 stone, 100 iron
+- **Cost:** 40 stone, 500 iron
 - **Range:** 22 tiles
 - **Reload:** 2.5 seconds
 - **Blast:** 1.5 tiles
@@ -316,7 +316,7 @@ Guns down enemy soldiers pushing into your land near it, by itself: half of an a
 
 - **Defined in:** `ITEMS.turret` in `prototype/items.js`
 - **Unlocks at:** 400 people
-- **Cost:** 20 stone, 50 iron
+- **Cost:** 20 stone, 400 iron
 - **Pictures (tools/moon_town_sprites.py):** Build menu `turret` · Village `turret` · Moon: build menu `moonTurret`
 - **Pictures (tools/pixel_sprites.py):** Village `turretBase` · Town `turretBase2` · City and up `turretBase3` · Village `turretGun` · Town `turretGun2` · City and up `turretGun3` · Town `turret2` · City and up `turret3`
 - **Pictures (tools/world_sprites.py):** Aries: build menu `ariesTurret` · Vulcan: build menu `vulcanTurret` · Athena: build menu `athenaTurret` · Hermes: build menu `hermesTurret` · Hephaestus: build menu `hephaestusTurret` · Triton: build menu `tritonTurret` · Amphitrite: build menu `amphitriteTurret`

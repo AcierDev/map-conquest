@@ -247,7 +247,7 @@ const ITEMS = {
     name: 'Mortar', group: 'Military', code: 12, color: '#8f7a52',
     desc: 'Fires by itself at the weapons and defenses of any player you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell knocks 5 hit points off a city (a Village has 60, a Metropolis 240) and kills a few of its people. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.',
     howTo: 'Shells enemies at war with you, by itself.',
-    unlock: 300, cost: { base: { stone: 40, iron: 100 } }, weapon: 'shell',
+    unlock: 300, cost: { base: { stone: 40, iron: 500 } }, weapon: 'shell',
     pictures: { base: { card: 'mortar', map: 'mortarBase', top: 'mortarTube', far: 'mortar' }, moon: { card: 'moonMortar' } },
     top: { rest: -0.91, turn: 9, kick: 0.12 },
     find: { draw: ['drawDefence', 'drawFarIcons'], rules: ['yourMortars', 'launchShot'], settings: ['weapons.shell', 'mortarReserve'] },
@@ -256,7 +256,7 @@ const ITEMS = {
     name: 'Gun turret', short: 'Turret', group: 'Military', code: 14, color: '#6f7a4a',
     desc: 'Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, and the ground in its reach slows them to a crawl. Two of them stop a big push dead.',
     howTo: () => `Guns down ${Math.round(CFG.turret.levels[0].pct * 100)}% of an enemy push every second while it is in reach, and slows it to a crawl there. Upgrade it on its card.`,
-    unlock: 400, cost: { base: { stone: 20, iron: 50 } }, gun: true,
+    unlock: 400, cost: { base: { stone: 20, iron: 400 } }, gun: true,
     pictures: { base: { card: 'turret', map: ['turretBase', 'turretBase2', 'turretBase3'], top: ['turretGun', 'turretGun2', 'turretGun3'],
       far: ['turret', 'turret2', 'turret3'] }, moon: { card: 'moonTurret' } },   // one for each level
     top: { rest: -Math.PI / 6, turn: 6, kick: 0.05, burst: true },
