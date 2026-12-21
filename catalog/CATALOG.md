@@ -47,7 +47,7 @@ A drawn look has no PNG: it is the `SHAPES` entry of that name. Running a sprite
 <a id="settlement"></a>
 ## Settlement
 
-A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. From City up, the extra housing runs on power. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.
+A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. Each level doubles the homes that need no power, and from Town up power adds a boost on top: +20% for a Town, +100% for a City, up to +250% for a Megalopolis. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.
 
 - **Defined in:** `ITEMS.settlement` in `prototype/items.js`
 - **Unlocks at:** the start

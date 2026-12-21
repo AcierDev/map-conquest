@@ -208,27 +208,26 @@ function botThink(B) {
       const t = free.reduce((a, b) => (mid(a) <= mid(b) ? a : b));
       if (can(t, type)) { cmd({ t: 'build', i: t, type }); break; }   // (one a think: spend, then look again)
     }
-    // 2) power and city levels (skill 3+): a burner when short, solar with iron to spare, raise the biggest city
+    // 2) power and city levels (skill 3+): a burner when short, solar with iron to spare, raise the biggest city once the country is nearly full
     const mw = C.mw || { need: 0, max: 0 };
     if (BOT.upgrade[S]) {
       const dark = C.pw && C.pw.capPow > 0 && poweredShare(C) < 0.95;
       const towns = built(C, 'settlement');
       const big = towns.reduce((a, b) => (!a || settlementCap(b) > settlementCap(a) ? b : a), null);
       const step = big && upgradeStep(cityLevel(big), big.i);   // (on the Moon a Moon Metropolis can go on to a Moonopolis, once it's unlocked)
-      const stepMW = !step ? 0 : levelDef(cityLevel(big) + 1).perMW ? step.mw : step.add / CFG.settlement.perMW;   // (the Moonopolis: its own life-support power)
-      const forCity = step && !step.lock && C.people >= C.cap * 0.8 && mw.max - mw.need < stepMW * 0.5;   // (a bigger city needs power)
-      if (unlocked('burner') && ((mw.need > 0 && mw.need >= mw.max - 0.5) || dark || forCity) && built(C, 'burner').length < (dark ? 16 : 4) && afford(C, CFG.buildings.burner.cost.base, 20)) {
+      if (unlocked('burner') && ((mw.need > 0 && mw.need >= mw.max - 0.5) || dark) && built(C, 'burner').length < (dark ? 16 : 4) && afford(C, CFG.buildings.burner.cost.base, 20)) {
         const s = botSpot(C, pid, 'burner', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'burner' });
       }
       // past a handful of burners, still short: a charcoal power plant (300 MW), one more for every 8,000 people
-      if (unlocked('charcoal') && countryWorld(C) === HOME && ((mw.need > 0 && mw.need >= mw.max - 0.5) || dark || forCity) && built(C, 'burner').length >= 4
+      if (unlocked('charcoal') && countryWorld(C) === HOME && ((mw.need > 0 && mw.need >= mw.max - 0.5) || dark) && built(C, 'burner').length >= 4
           && built(C, 'charcoal').length < 1 + Math.floor(C.people / 8000) && afford(C, CFG.buildings.charcoal.cost.base, 20)) {
         const s = botSpot(C, pid, 'charcoal', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'charcoal' });
       }
       if (unlocked('solar') && mw.need > mw.max * 0.6 && built(C, 'solar').length < 2 + Math.floor(C.tiles / 1500) && afford(C, CFG.buildings.solar.cost.base, 40)) {
         const s = botSpot(C, pid, 'solar', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'solar' });
       }
-      if (step && !step.lock && (unlocked('burner') || worldOf(big.i) !== HOME) && (poweredShare(C) >= 0.95 || !C.pw.capPow) && mw.max - mw.need >= stepMW * 0.5 && afford(C, step.cost, 20 + save))
+      // (each level doubles the homes that need no power, so a nearly full country always gains by upgrading; power is a boost on top)
+      if (step && !step.lock && C.people >= C.cap * 0.8 && afford(C, step.cost, 20 + save))
         cmd({ t: 'upgrade', i: big.i });
       if (unlocked('rig') && mw.max - mw.need >= 4 && afford(C, CFG.buildings.rig.cost.base, 30)) {
         const camps = built(C, 'camp');

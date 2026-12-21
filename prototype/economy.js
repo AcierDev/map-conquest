@@ -173,8 +173,8 @@ const settlementLevel = b => cityLevel(b) - 1;     // index into CFG.settlement.
 const levelNameOn = (lvl, w) => { const D = levelDef(lvl); return D.top && w.topCity || w.cities.levels && w.cities.levels[clamp(lvl, 1, CITY_MAX()) - 1] || D.name; };
 const levelName = (lvl, i = -1) => levelNameOn(lvl, worldOf(i));
 const cityName = b => levelName(cityLevel(b), b.i);
-const unpoweredHousing = lvl => Math.min(levelDef(lvl).housing, CFG.settlement.unpowered);
-const poweredHousing = lvl => Math.max(0, levelDef(lvl).housing - CFG.settlement.unpowered);   // only fills with power
+const unpoweredHousing = lvl => Math.min(levelDef(lvl).housing, levelDef(lvl).base);
+const poweredHousing = lvl => Math.max(0, levelDef(lvl).housing - levelDef(lvl).base);   // the power boost: only fills with power
 // people a MW powers at this level (the Moonopolis's life support takes far more than a city on Earth), and the MW
 // its powered housing needs when full
 const levelPerMW = lvl => levelDef(lvl).perMW || CFG.settlement.perMW;
@@ -183,12 +183,14 @@ const levelMW = lvl => poweredHousing(lvl) / levelPerMW(lvl);
 // lights every city alike; pw.capReal is the real people that powered housing holds. What its cities house on power:
 const powPeople = c => c && c.pw && c.pw.capPow > 0 ? clamp((c.powCap || 0) / c.pw.capPow, 0, 1) * c.pw.capReal : 0;
 const zoneOf = b => levelDef(cityLevel(b)).zone;
-// going from `lvl` to lvl + 1: { add: housing added, pow: how much of it runs on power, cost }, or null at the top
+// going from `lvl` to lvl + 1: { add: housing added, base: of it, the homes that need no power, pow: how much of it runs
+// on power, boost: all the next level's powered homes, cost }, or null at the top
 // (on tile i: some levels have their own recipe on the Moon, where there's no wood)
 function upgradeStep(lvl, i = -1) {
   if (lvl >= topLevelAt(i)) return null;
   const a = levelDef(lvl), b = levelDef(lvl + 1);
-  return { add: b.housing - a.housing, pow: poweredHousing(lvl + 1) - poweredHousing(lvl), mw: levelMW(lvl + 1) - levelMW(lvl),
+  return { add: b.housing - a.housing, base: unpoweredHousing(lvl + 1) - unpoweredHousing(lvl), boost: poweredHousing(lvl + 1),
+           pow: poweredHousing(lvl + 1) - poweredHousing(lvl), mw: levelMW(lvl + 1) - levelMW(lvl), boostMW: levelMW(lvl + 1),
            cost: forWorld(b.cost, worldAt(i)), lock: levelLock(lvl + 1, i) };
 }
 // what to build for more power in country C (no burner works where there is no air for a fire)
@@ -232,7 +234,7 @@ const hitsToFall = (b, w, now) => Math.max(1, Math.ceil((now ? cityHp(b) : 1) / 
 // the share of its housing (and storage, and power) a city has right now: its hit points, down to the shell floor
 const hpShare = b => Math.max(cityHp(b), CFG.settlement.shellFloor);
 // How short of power one of your buildings is: null when it has all it needs (or needs none), else { have, need } in MW
-// and f, the share it gets. Machines get their country's share (satOf: rigs first, c.rsat; the rest c.sat); a city from City up gets the power its
+// and f, the share it gets. Machines get their country's share (satOf: rigs first, c.rsat; the rest c.sat); a city from Town up gets the power its
 // powered housing can draw (the same numbers its card shows). Drawing and cards only.
 // the power a country's ice drills would draw while they have nothing to fill (no rocket filling on their pipes, or
 // no pipe to a pad at all): they stand still, so they draw none (see the power step)
@@ -461,10 +463,10 @@ function upgradeCity(b) {
   }
   recomputeBuildings();
   const mw = step.mw;
-  floatText(x, y - 2, `Now a ${cityName(b)}: +${fmtNum(step.add)} homes${mw > 0 ? `, ${fmtNum(step.pow)} of them on ${fmtNum(mw)} MW` : ''}`, '#f2c14e');
-  if (mw > 0) {
+  floatText(x, y - 2, `Now a ${cityName(b)}: +${fmtNum(step.base)} homes${step.boost > 0 ? `, +${fmtNum(step.boost)} more with power` : ''}`, '#f2c14e');
+  if (mw > 0) {                                    // power is a boost: say what more power would add, once
     const spare = c.mw ? Math.max(0, c.mw.max - c.mw.need) : 0;
-    if (spare < mw * 0.99) toast(`${c.short}'s cities need ${fmtNum(Math.ceil((c.pw.capPow - (c.powCap || 0)) / S.perMW))} MW more power to fill their new housing: build ${powerIdea(c)} there`);
+    if (spare < mw * 0.99) toast(`${c.short}'s cities can hold more people with power: ${fmtNum(Math.ceil((c.pw.capPow - (c.powCap || 0)) / S.perMW))} MW more fills their power boost. Build ${powerIdea(c)} there`);
   }
 }
 // ---------- people live in cities ----------

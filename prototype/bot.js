@@ -90,13 +90,13 @@
       const s = coastSpot(C);
       if (s !== undefined && tryB(s, 'nuclear')) mark('first nuclear plant');
     }
-    // 2b) city levels: raise the biggest city when its country powers all its cities and has power to spare for the next level
+    // 2b) city levels: raise the biggest city once the country is nearly full (each level doubles the homes that need no power)
     {
       const towns = owned(C, 'settlement');
       const big = towns.reduce((a, b) => (!a || G.settlementCap(b) > G.settlementCap(a) ? b : a), null);
-      if (big && G.upgradeStep(G.cityLevel(big)) && G.isUnlocked('burner')) {
-        const step = G.upgradeStep(G.cityLevel(big)), spare = mw.max - mw.need, needMW = step.add / G.CFG.settlement.perMW;
-        if ((G.poweredShare(C) >= 0.95 || !C.pw.capPow) && spare >= needMW * 0.5 && afford(C, step.cost, 20)) {
+      if (big && G.upgradeStep(G.cityLevel(big))) {
+        const step = G.upgradeStep(G.cityLevel(big));
+        if (C.people >= C.cap * 0.8 && afford(C, step.cost, 20)) {
           G.upgradeCity(big);
           mark(`city level ${G.cityLevel(big)}`);
         }

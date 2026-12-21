@@ -248,6 +248,22 @@ function reloadRows(b, { row, bar }) {
   if (left > 0.05 && b.rd) { row('Status', `Reloading · ${left.toFixed(1)}s`, 'r'); bar(1 - left / b.rd, 'gold'); }
   else row('Status', 'Loaded', 'g');
 }
+// A city's power badge: green Powered (its whole power boost), yellow Low power (part of it), red No power (only its
+// base homes). `cls`: g, y or r
+function powerState(powered, maxPow) {
+  const f = maxPow > 0 ? clamp(powered / maxPow, 0, 1) : 1;
+  return maxPow - powered <= 0.5 ? { text: 'Powered', cls: 'g', f } : f > 0.01 ? { text: `Low power · ${Math.round(f * 100)}%`, cls: 'y', f } : { text: 'No power', cls: 'r', f };
+}
+// A city's people bar: it runs from 0 to the most the city can hold with full power. The base homes are the first part;
+// past the tick is the power boost, and whatever of it the city has no power for is hatched off. People in base
+// homes are green, people in powered homes blue.
+function popBar(pop, unp, powered, maxPow) {
+  const top = unp + maxPow, pc = v => (top > 0 ? clamp(v / top, 0, 1) * 100 : 0).toFixed(1) + '%';
+  if (maxPow <= 0.5) return `<div class="ibar pop"><i style="width:${pc(pop)}"></i></div>`;
+  const split = pop > unp ? (unp / pop * 100).toFixed(1) + '%' : '100%';
+  return `<div class="ibar pop boost"><b style="left:${pc(unp)}"></b><i style="width:${pc(pop)};--split:${split}"></i>` +
+    (maxPow - powered > 0.5 ? `<s style="left:${pc(unp + powered)}"></s>` : '') + `<u style="left:${pc(unp)}"></u></div>`;
+}
 // A city's Upgrade panel: this level → the next, what it adds, the cost as chips (green: you have it, red: short)
 // and the button. Short of something, the button still works: it asks your other countries to ship it.
 function upgradePanel(b, c) {
@@ -259,8 +275,8 @@ function upgradePanel(b, c) {
     const have = Math.floor(c.res[r] || 0);
     return `<span class="uc ${have >= n ? 'ok' : 'no'}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(Math.min(have, n))}</b><i>/ ${fmtNum(n)}</i></span>`;
   }).join('');
-  const gains = [`+${fmtNum(step.add)} homes`, `Zone ${A.zone} → ${B.zone} tiles`, `${+(B.store / A.store).toFixed(1)}× storage`, `${A.hp} → ${B.hp} hit points`];
-  if (step.pow) gains.push(`Needs ${fmtNum(step.mw)} MW`);
+  const gains = [`+${fmtNum(step.base)} homes`, `Zone ${A.zone} → ${B.zone} tiles`, `${+(B.store / A.store).toFixed(1)}× storage`, `${A.hp} → ${B.hp} hit points`];
+  if (step.boost > 0) gains.push(`⚡ +${fmtNum(step.boost)} more on ${fmtMW(step.boostMW)} MW`);   // the power boost: optional
   if (step.lock) return `<div class="upg">
     <div class="upg-h"><div class="upg-lv">${ic(lvl)}<span>${levelName(lvl, b.i)}</span></div><div class="upg-ar">➜</div><div class="upg-lv to">${ic(lvl + 1)}<span>${levelName(lvl + 1, b.i)}</span></div></div>
     <div class="upg-gain">${gains.map(g => `<span>${g}</span>`).join('')}</div>
@@ -324,7 +340,7 @@ function cardBuilding(b, ui) {
     const full = pop >= cap - 0.5, growing = !full && c.growth > 0.005;
     hero('People', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}`, '',
       underFire(b) ? `<span class="r">Under attack · ${fireLeft(b)}s</span>` : full ? 'Full' : growing ? '<span class="g">Growing</span>' : 'Waiting for people');
-    bar(cap > 0 ? pop / cap : 0);
+    raw(popBar(pop, unp, powered, maxPow));
     // people of the country waiting outside its cities (none had room, or the one that does is under attack and can't
     // take them in): say so, or an empty town beside a country of 101 reads as a mistake
     if (c) {
@@ -342,11 +358,10 @@ function cardBuilding(b, ui) {
       note(`${fmtNum(lost)} homes wrecked by shells and missiles. At 0 it is destroyed, with everyone in it. ` +
         (R > 0 ? `Mends ${+(R * 100).toFixed(1)}% a minute${underFire(b) ? ' once the shelling stops' : ''}.` : 'It doesn\'t mend.'));
     } else row('Hit points', `${hpText(b)} · falls to ${hitsToFall(b, 'missile')} missile${hitsToFall(b, 'missile') > 1 ? 's' : ''}`);   // healthy: how tough it is
-    if (maxPow > 0) {                                // from City up, the housing past `unpowered` runs on power
-      const need = maxPow / levelPerMW(lvl), have = powered / levelPerMW(lvl);
-      row('Power', `${fmtNum(have)} / ${fmtNum(need)} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');
-      bar(powered / maxPow, 'power');
-      if (maxPow - powered > 0.5) warn(`Low power: ${fmtMW(have)} of ${fmtMW(need)} MW, so ${fmtNum(Math.round(maxPow - powered))} homes stay empty. Build ${powerIdea(c)} in ${c.short}.`);
+    if (maxPow > 0) {                                // from Town up, the homes past the level's base are a power boost
+      const need = maxPow / levelPerMW(lvl), have = powered / levelPerMW(lvl), P = powerState(powered, maxPow);
+      row('Power', `<span class="pbadge ${P.cls}">${P.text}</span> ${fmtMW(have)} / ${fmtMW(need)} MW`);
+      if (P.cls !== 'g') note(`${fmtNum(Math.round(unp))} homes without power. ${powerIdea(c)[0].toUpperCase() + powerIdea(c).slice(1)} in ${c.short} add up to ${fmtNum(Math.round(maxPow - powered))} more.`);
     }
     raw(`<div class="ichips"><span>Protects ${D.zone} tiles</span><span>Stores ${fmtNum(ST.wood.city * D.store * hpShare(b))} wood and stone</span></div>`);
     raw(upgradePanel(b, c));
@@ -620,10 +635,7 @@ function compactCard(o) {
     { const left = hitsToFall(b, 'missile', true);   // missiles it can still take (a city of level n takes n)
       stat('rocket', `${b.harm > 0.005 ? `${left} of ${lvl}` : lvl} missile${(b.harm > 0.005 ? left : lvl) > 1 ? 's' : ''} to destroy`, left <= 1 && b.harm > 0.005 ? 'r' : ''); }
     stat('person', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}${full ? ' · full' : growing ? ' ↑' : ''}`, growing ? 'g' : '');
-    if (maxPow > 0) {
-      stat('bolt', `${fmtNum(powered / levelPerMW(lvl))} / ${fmtNum(maxPow / levelPerMW(lvl))} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');
-      if (maxPow - powered > 0.5) stat('warn', `${fmtNum(Math.round(maxPow - powered))} homes dark`, 'r');
-    }
+    if (maxPow > 0) { const P = powerState(powered, maxPow); stat('bolt', P.text, P.cls === 'y' ? 'a' : P.cls); }
     const step = mine && upgradeStep(lvl, b.i);
     if (step && step.lock) stat('clock', step.lock, 'd');
     else if (step) {

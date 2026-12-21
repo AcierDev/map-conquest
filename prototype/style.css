@@ -337,6 +337,17 @@ body:has(#dpad.show) #tip { display: none; }   /* touch: no tip while you steer 
 #inspect .ibar.gold i { background: var(--accent); }
 #inspect .ibar.power i { background: #8fd3ff; }
 #inspect .ibar.bad i { background: var(--bad); }
+/* a city's people bar: base homes, then the power boost (tinted), the part with no power hatched off, a tick between */
+#inspect .ibar.pop { position: relative; }
+#inspect .ibar.pop.boost b { position: absolute; top: 0; bottom: 0; right: 0; background: rgba(143, 211, 255, 0.16); }
+#inspect .ibar.pop.boost i { position: relative; z-index: 1; background: linear-gradient(90deg, var(--good) var(--split), #8fd3ff var(--split)); }
+#inspect .ibar.pop s { position: absolute; top: 0; bottom: 0; right: 0; z-index: 2; text-decoration: none;
+  background: repeating-linear-gradient(135deg, rgba(20, 26, 38, 0.85) 0 3px, rgba(70, 80, 100, 0.85) 3px 6px); }
+#inspect .ibar.pop u { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; z-index: 3; background: #dfe6f3; }
+#inspect .pbadge { display: inline-block; padding: 1px 7px; margin-right: 4px; border-radius: 9px; font-size: 10.5px; font-weight: 800; }
+#inspect .pbadge.g { background: rgba(123, 211, 137, 0.18); color: var(--good); }
+#inspect .pbadge.y { background: rgba(242, 193, 78, 0.18); color: var(--accent); }
+#inspect .pbadge.r { background: rgba(255, 122, 107, 0.16); color: var(--bad); }
 /* the one number that matters, big */
 #inspect .ihero { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; }
 #inspect .ihero span { font-size: 10.5px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--dim); }

@@ -31,7 +31,7 @@ function drawRingFx(z) {
   }
   ctx.globalAlpha = 1;
 }
-// the name of the city whose card is open over it, and the land it protects. From City up the name is coloured
+// the name of the city whose card is open over it, and the land it protects. From Town up the name is coloured
 // by how much of its powered housing has power: blue all of it, gold some, grey none.
 function drawCityLevels(z) {
   const b = inspected;
