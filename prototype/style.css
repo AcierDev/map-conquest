@@ -897,6 +897,20 @@ body .mp-go[style] { background: linear-gradient(#4a5775, #36425c) !important; c
 #pick-mark{position:fixed;z-index:54;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;border:3px dashed #ffd86a;background:rgba(255,216,106,0.14);box-shadow:0 0 0 2px rgba(0,0,0,0.35)}
 #pick-mark.ok{border-color:#5be38a;background:rgba(91,227,138,0.16)}
 body.picking #bottom,body.picking #tbar,body.picking #inspect,body.picking #mtabs,body.picking #launchpad,body.picking #dpad,body.picking #haltbtn,body.picking #topbar .res{display:none!important}
+/* a new game's waiting phase: who's in and who has picked, the host's Start game, and every spot picked, on the map in its player's colour */
+#pick.lobby{width:min(400px,calc(100vw - 24px))}
+#pick #pick-say.bad{color:#ffb38a;opacity:1}
+#lobby-who{display:flex;flex-direction:column;gap:4px;margin:0 0 10px;text-align:left;max-height:30vh;overflow:auto}
+#lobby-who .lw{display:flex;align-items:center;gap:8px;font-size:14px;padding:5px 8px;border-radius:8px;background:rgba(255,255,255,0.05)}
+#lobby-who .lw i{flex:none;width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,0.4)}
+#pick #lobby-who .lw span{display:block;margin:0;opacity:1;font-size:14px;line-height:1.3;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#lobby-who .lw em{font-style:normal;font-size:12.5px;opacity:0.7;white-space:nowrap}
+#lobby-who .lw.ok em{color:#5be38a;opacity:1}
+#lobby-who .lw.away{opacity:0.5}
+#lobby-who .lw.ai{background:none;opacity:0.65;font-size:12.5px;padding:2px 8px}
+#pick .lobby-wait{flex:1;padding:8px 0 6px;font-size:14px;color:#ffd86a}
+.lobby-mark{position:fixed;z-index:54;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,0.35)}
+.lobby-mark em{position:absolute;left:50%;bottom:100%;transform:translate(-50%,-6px);font:600 12px 'Segoe UI',Arial,sans-serif;color:#fff;padding:2px 7px;border-radius:8px;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,0.6)}
 
 /* ---------- computers: Fire / Nuke / Drive as real buttons (phones keep theirs above) ---------- */
 @media not all and (pointer: coarse) {

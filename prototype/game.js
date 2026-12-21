@@ -211,11 +211,12 @@ function tick(dt) {
 }
 
 // one sim step as nobody in particular (commands are applied as their player, before a step)
-const simTick = dt => guarded(() => asPlayer(SYS, () => tick(dt)));
+const simTick = dt => guarded(() => asPlayer(SYS, () => game.lobby ? undefined : tick(dt)));   // (a new game waiting to start: the clock stands still)
 // Caches that some sim steps read (which tiles are served, harvested, planned): in a shared world every screen drops
 // and rebuilds them at the same moment (whenever someone joins), so a fresh copy of the world steps like the old one.
 function resetSimCaches() {
-  scarCraters();                                  // (a shared world just joined: its craters on this screen too)
+  if (deposits.length !== baseDeps + (game.extraDeps || []).length) layExtraDeps();   // (a shared world just joined: the deposits laid in it so far, and its craters)
+  scarCraters();
   landFull = true;
   planCache = { key: null, val: null };
   recomputeBuildings();
@@ -360,6 +361,7 @@ function saveGame() {
         f.ship ? [f.sn, f.hp ?? 1, f.dock ?? null, f.heat || 0, f.hot ? 1 : 0] : null, f.player ?? 0, f.trip || null, f.hold || null, f.inf ? 1 : 0]),
       runs, cam: { x: cam.x, y: cam.y, zoom: cam.zoom, follow: cam.follow, offX: cam.offX, offY: cam.offY, a0: cam.a0 },
       players: game.players || null, bots: game.bots || null, botMood: game.botMood || null, settings: game.settings || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null, boiled: game.boiled || null, landed: game.landed, shipN: game.shipN || 0,   // a shared world's players
+      lobby: game.lobby || null, extraDeps: game.extraDeps || null,   // (a new game still waiting to start; deposits laid since the map was made)
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     game.savedAt = game.time;
@@ -381,6 +383,9 @@ function loadGame(sv) {
   }
   if (!Number.isFinite(sv.time) || tiles > N || tiles % W || !sv.countries.length || !Array.isArray(sv.links) || !Array.isArray(sv.buildings) ||
       sv.buildings.some(b => !Array.isArray(b) || !Number.isInteger(b[0]) || b[0] < 0 || b[0] >= N || !CFG.buildings[b[1]])) throw new Error('save does not fit this version');
+  game.extraDeps = Array.isArray(sv.extraDeps) ? sv.extraDeps : [];
+  layExtraDeps();                                  // (before the buildings: cabins and camps stand on them)
+  if (sv.lobby && typeof sv.lobby === 'object' && sv.lobby.at) game.lobby = sv.lobby; else delete game.lobby;
   owner.fill(0); countryOf.fill(-1); building.fill(0); frontier.clear(); pfront.clear();
   game.buildings = []; game.stations.length = 0; game.ports.length = 0; game.countries = []; game.ownedCount = 0;
   for (const sc of sv.countries) {
@@ -507,6 +512,7 @@ function newGame() {
 //   cruise {id, to} (rocket, world number) · descend {id, x, y} · shuttle {i, to} (pad, the pad it supplies)
 //   pad {i} · supply {i, n} (n = null: stop) · expand {n} (station number) · settle {id} (expedition) · demolish {i}
 //   truce {to} · truceAns {from, yes} · untruce {to} (to: 'p' + player id) · addbot {skill} (host)
+//   lobbypick {x, y} (a new game, waiting to start: where to start) · lobbystart {who} (host: start it; who: the players still here)
 // ======================================================================
 // Nothing that goes wrong in one command, or in one step, may stop the world: it is reported and the world goes on. In a
 // shared world every screen runs the same command on the same world, so it goes wrong at the same point on all of them.
@@ -584,6 +590,8 @@ function applyAs(pid, cmd) {
       case 'botmood': return PID === 0 ? setBotMood(cmd.mood) : undefined;   // how keen AI players are on war: the host's to set
       case 'rejoin': return rejoin(PID, spotOf(cmd));   // out of the game: a fresh start in the same world (where they tapped)
       case 'spawn': return spawnPlayer(PID, spotOf(cmd));   // a player who just joined: their start, where they tapped
+      case 'lobbypick': return lobbyPick(PID, spotOf(cmd));   // a new game, waiting: where this player wants to start (countries.js)
+      case 'lobbystart': return PID === 0 ? lobbyStart(cmd.who) : undefined;   // ... and the host starts it
       case 'name': {                               // a player's name in a shared world
         const nm = typeof cmd.name === 'string' ? cmd.name.trim().slice(0, 24) : '';
         if (nm && game.players && game.players[PID]) game.players[PID].name = nm;
@@ -634,6 +642,7 @@ function start() {
   if (unreadableSave && !params.has('join')) return showSaveRecovery(unreadableSave);
   const t0 = performance.now();
   generateWorld();
+  baseDeps = deposits.length;                      // (the map's own deposits: any laid later are game.extraDeps)
   groundPic(HOME);
   paintSun();
   for (const b of Object.values(BODY)) b.paint(b);
@@ -643,7 +652,11 @@ function start() {
   // a new world (not a saved one, not a friend's you're joining): its settings (world-settings.js: from the link, as the
   // owner's panel on the home page chose them), then its AI players
   let testShip = null;
-  if (!RESUME && !params.has('join')) { game.settings = worldSettingsFrom(k => params.get(k)); spawnWorldBots(); if (worldSetting('mode') === 1) testShip = startTestShip(); }
+  if (!RESUME && !params.has('join')) {
+    game.settings = worldSettingsFrom(k => params.get(k)); spawnWorldBots();
+    if (worldSetting('mode') === 1) testShip = startTestShip();
+    else if (!ARENA && !params.has('bot') && !params.has('nolobby')) openLobby();   // a new game waits: everyone picks where to start, then the host starts it (?nolobby: it starts at once, as it used to)
+  }
   if (RESUME) {
     try { loadGame(RESUME); }
     catch (e) {                                     // a save that won't load: keep it, and offer Retry / Download / New map
@@ -684,6 +697,7 @@ function start() {
     toast(`Test flight: Warship ${testShip.sn} is in low orbit over your land, and its helium-3 never runs out. ${say('Space: engine · E / Q: throttle · A / D: turn · L: laser', 'Tap the round Engine button, slide the throttle lever, ◀ ▶ turn')}. The rest of the game goes on as usual.`);
   }
   NET.boot();                                      // a shared world (?host= / ?join=): connect (mp.js)
+  if (game.lobby) showLobby();                     // a new game, not started yet: pick where to start
   if (perfOn()) startPerfMeter();
   const step = 1 / CFG.tickHz;
   let last = performance.now(), acc = 0, hudT = 0, lastDraw = -1e9;

@@ -42,7 +42,10 @@ class World {
       shared: { URLSearchParams, Blob, Response, CompressionStream, DecompressionStream, TextEncoder, TextDecoder },
     };
     // copies differ in everything players' screens may differ in: the clock, the dice for drawing, phone or computer
-    this.page = BROWSER.runInContext(this.ctx)(host, { url: 'http://localhost:8000/prototype/' + (opts.url || ''), touch: opts.touch, storage: opts.storage, clock: opts.clock ?? 5000, epoch: opts.epoch, dice: opts.dice ?? 1 });
+    // A new game waits for its players to pick where they start (game.lobby, in countries.js). The check's worlds start at
+    // once, as they always did (?nolobby), but for the part that checks the waiting itself (opts.lobby).
+    const url = (opts.url || '') + (opts.lobby || /[?&]join=/.test(opts.url || '') ? '' : (/\?/.test(opts.url || '') ? '&' : '?') + 'nolobby');
+    this.page = BROWSER.runInContext(this.ctx)(host, { url: 'http://localhost:8000/prototype/' + url, touch: opts.touch, storage: opts.storage, clock: opts.clock ?? 5000, epoch: opts.epoch, dice: opts.dice ?? 1 });
     for (const s of scriptList(html)) {
       new vm.Script(s.code, { filename: 'prototype/' + s.name, importModuleDynamically: spec => this.library(spec) }).runInContext(this.ctx);
       this.check();

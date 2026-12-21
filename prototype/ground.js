@@ -135,6 +135,27 @@ function addDeposit(type, tiles) {
   for (const t of tiles) { depositOf[t] = id; sx += t % W; sy += (t / W) | 0; }
   deposits.push({ type, tiles, cx: sx / tiles.length, cy: sy / tiles.length });
 }
+// Deposits laid while a game is played (each new game's players get a forest and a stone deposit of their own: see
+// foundHome). The map's own deposits come from its seed, made the same on every screen; these are listed in
+// game.extraDeps ([type, tiles]), which is saved and goes out with the world to players who join, and laid again on
+// top of the seed's (layExtraDeps) after loading or joining. baseDeps: how many the seed makes (set once it's made).
+let baseDeps = -1;
+function addExtraDeposit(type, tiles) {
+  if (!tiles || tiles.length < 4) return null;
+  (game.extraDeps || (game.extraDeps = [])).push([type, tiles.slice()]);
+  addDeposit(type, tiles);
+  depsRepaint();
+  return deposits[deposits.length - 1];
+}
+function layExtraDeps() {
+  if (baseDeps < 0) return;
+  const had = deposits.length > baseDeps;
+  deposits.length = baseDeps;
+  const L = Array.isArray(game.extraDeps) ? game.extraDeps : [];
+  for (const [type, tiles] of L) if (typeof type === 'string' && Array.isArray(tiles)) addDeposit(type, tiles.filter(t => Number.isInteger(t) && t >= 0 && t < N));
+  if (had || L.length) depsRepaint();
+}
+function depsRepaint() { HOME.pic = null; HOME.heldAs = null; }   // (your world's ground picture is painted again, deposits and all)
 
 function generateWorld() {
   generateTerrain();

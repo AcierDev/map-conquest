@@ -65,7 +65,8 @@ function spawnFree(x, y, pd) {                     // could a home be founded ri
   if (pd && pd[idx(x, y)] - R < SPAWN_MIN_GAP) return 'close';
   return '';
 }
-function foundHome(pid, at) {
+// withDeps: a stone deposit and a forest of its own are laid inside the new land (a new game's players: see lobbyStart)
+function foundHome(pid, at, withDeps) {
   if (game.players && game.players[pid]) game.players[pid].since = game.time;   // (AI players leave a newcomer alone for a while: aiplayer.js)
   const R = CFG.startRadius, Rb = R + 3;
   const GAP = SPAWN_GAP, MIN_GAP = SPAWN_MIN_GAP, pd = playerDistance();
@@ -79,6 +80,7 @@ function foundHome(pid, at) {
     const r = Math.hypot(x - DISK.cx, y - DISK.cy);
     if (x < Rb || y < Rb || x >= W - Rb || y >= H - Rb || biome[idx(x, y)] !== GRASS) continue;
     if (near && r > DISK.R * 0.95) continue;
+    if (nearLobbyPick(x, y, pid)) continue;        // (a new game's waiting phase: a spot someone else picked stays theirs)
     let ok = true, land = 0;
     for (let dy = -Rb; dy <= Rb && ok; dy++) for (let dx = -Rb; dx <= Rb; dx++) {
       if (dx * dx + dy * dy > Rb * Rb) continue;
@@ -95,7 +97,7 @@ function foundHome(pid, at) {
     if (score > bs) { bs = score; best = { x, y }; }
     if (near && !t && best) break;                 // the very spot tapped is free
   }
-  if (!best && near) return foundHome(pid);        // nothing free near the tap: the usual pick
+  if (!best && near) return foundHome(pid, null, withDeps);   // nothing free near the tap: the usual pick
   if (!best) { asPlayer(pid, () => toast('There is no free land left to start on')); return null; }
   const home = newCountry({ res: { ...CFG.startResources }, player: pid });
   let cap = -1, capD = Infinity;
@@ -106,8 +108,15 @@ function foundHome(pid, at) {
     if (biome[i] === GRASS && depositOf[i] < 0 && d < capD) { capD = d; cap = i; }
   }
   if (cap >= 0) placeBuilding(cap, 'settlement');
+  const fresh = {};
+  if (withDeps) {                                  // a forest and a stone deposit of its own, inside the land, round the town
+    const inHome = i => owner[i] && countryOf[i] === home.id && biome[i] === GRASS && depositOf[i] < 0 && !building[i]
+      && ((i % W) - best.x) ** 2 + (((i / W) | 0) - best.y) ** 2 <= (R - 1) ** 2;
+    for (const [type, n, tries] of [['forest', 18, [[-5, -1], [5, -1], [-1, 5], [1, -5], [-4, 4], [4, 4]]], ['stone', 12, [[5, 2], [-5, 2], [2, -5], [-2, 5], [4, -4], [-4, -4]]]])
+      for (const [dx, dy] of tries) { const d = addExtraDeposit(type, growBlob(best.x + dx, best.y + dy, n, inHome, simRand)); if (d) { fresh[type] = d; break; } }
+  }
   for (const type of ['forest', 'stone']) {        // the start's cabin and camp, like the first player's
-    const d = freeDep(best.x, best.y, type) || deposits.find(q => q.type === type && q.tiles.some(t => countryOf[t] === home.id));
+    const d = fresh[type] || freeDep(best.x, best.y, type) || deposits.find(q => q.type === type && q.tiles.some(t => countryOf[t] === home.id));
     if (!d) continue;
     const mid = t => (t % W - d.cx) ** 2 + (((t / W) | 0) - d.cy) ** 2;
     const t = d.tiles.filter(q => countryOf[q] === home.id && !building[q]).reduce((a, b) => (a < 0 || mid(b) < mid(a) ? b : a), -1);
@@ -122,6 +131,7 @@ function foundHome(pid, at) {
 // start in the same world, as a command like any other, so every screen founds the same new home). The world goes on,
 // for everyone else, and on the host's screen too when it's the host who is out.
 function youDied() {
+  if (game.lobby) return showLobby();              // a new game that hasn't started: nobody has land yet
   if (game.players && game.players[ME] && game.players[ME].pick) return showPick('join');   // still choosing where to start
   game.over = true; game.driving = null; game.flying = null; game.aiming = false; game.tool = null;
   if (typeof setAiming === 'function') try { setAiming(false); } catch (e) { /* not aiming */ }
@@ -152,6 +162,7 @@ function joinPlayer(pid, { name, col, pick, quiet } = {}, at) {
   if (!Number.isInteger(pid) || pid < 0 || pid >= SYS || myCountries(pid).length) return;   // (already has an empire)
   (game.players || (game.players = []))[pid] = { name: String(name || `Player ${pid + 1}`).slice(0, 24), col: okCol(col) || PLAYER_COL[pid % PLAYER_COL.length] };
   for (let p = 0; p < pid; p++) if (!game.players[p]) game.players[p] = null;   // (no holes: the array is copied as JSON)
+  if (game.lobby && game.lobby.at) delete game.lobby.at[pid];   // (a seat someone left: not their spot any more)
   if (pick) { game.players[pid].pick = 1; return; }
   const c = foundHome(pid, at);
   if (!c) return;
@@ -163,7 +174,7 @@ function joinPlayer(pid, { name, col, pick, quiet } = {}, at) {
 
 function spawnPlayer(pid, at) {                    // a player who joined taps where to start: their home is founded there
   const p = game.players && game.players[pid];
-  if (!p || !p.pick || myCountries(pid).length) return;
+  if (!p || !p.pick || myCountries(pid).length || game.lobby) return;   // (while a new game waits, spots are picked with 'lobbypick')
   const c = foundHome(pid, at);
   if (!c) { if (pid === ME) pickFailed(); return; }
   delete p.pick;
@@ -207,6 +218,7 @@ function placePickMark() {
   Object.assign(m.style, { display: 'block', left: sx + 'px', top: sy + 'px', width: size + 'px', height: size + 'px' });
 }
 function setPickSpot(x, y) {
+  if (picking && picking.mode === 'lobby') return lobbyTap(x, y);
   if (!picking || picking.sent) return;
   picking.x = x; picking.y = y;
   pickPd = playerDistance();
@@ -236,7 +248,166 @@ function pickFailed(msg) {
 function hidePick() {
   picking = null;
   for (const id of ['pick', 'pick-mark']) { const e = $(id); if (e) e.remove(); }
+  for (const e of document.querySelectorAll('.lobby-mark')) e.remove();
   document.body.classList.remove('picking');
+}
+
+// ======================================================================
+// A new game's waiting phase. The world is made and its AI players are on it, but nothing runs yet (simTick waits while
+// game.lobby is set: no growth, no AI moves, no goods). Every person in the world, the host too, taps where they want to
+// start (a 'lobbypick' command, checked here like any command, so every screen agrees), and everyone sees everyone's
+// spot. The host presses Start game (a 'lobbystart' command): each person still here is founded where they picked, with
+// a forest and a stone deposit of their own (foundHome withDeps), and whoever didn't pick gets the usual spot.
+// Players who join after that choose where to start as always (showPick).   game.lobby = { at: { pid: [x, y] } }
+// ======================================================================
+const lobbyGap = () => 2 * CFG.startRadius + SPAWN_MIN_GAP;   // between two picks' middles: their lands SPAWN_MIN_GAP apart
+const lobbyBot = k => (game.bots || []).some(B => B.pid === k);
+const lobbyPeople = () => (game.players || []).map((p, k) => p && !lobbyBot(k) ? k : -1).filter(k => k >= 0);
+function nearLobbyPick(x, y, pid) {                // is (x, y) too close to a spot someone else picked?
+  const at = game.lobby && game.lobby.at;
+  if (!at) return false;
+  const g = lobbyGap();
+  for (const k in at) if (+k !== pid && Math.hypot(at[k][0] - x, at[k][1] - y) < g) return true;
+  return false;
+}
+let lobbyPdKey = null, lobbyPd = null;
+function lobbyWhy(x, y, pid) {                     // why player pid can't start at (x, y) ('': they can)
+  if (!Number.isInteger(x) || !Number.isInteger(y) || y < 0 || y >= DISK_H) return 'land';
+  const key = `${SEED}/${game.ownedCount}/${game.countries.length}`;   // (while it waits, the land only changes when an AI player is added)
+  if (lobbyPdKey !== key) { lobbyPdKey = key; lobbyPd = playerDistance(); }
+  return spawnFree(x, y, lobbyPd) || (nearLobbyPick(x, y, pid) ? 'picked' : '');
+}
+const LOBBY_WHY = {
+  land: 'You can only start on open grassland, not on water, mountains or desert, and not at the edge. Tap another spot.',
+  taken: 'Someone owns land there. Tap another spot.',
+  close: "Too close to an AI player's land. Tap a spot further away.",
+  picked: 'Too close to where another player picked. Tap a spot further away.',
+};
+function lobbyPick(pid, at) {
+  const L = game.lobby, p = game.players && game.players[pid];
+  if (!L || !p || lobbyBot(pid) || myCountries(pid).length) return;
+  if (!at) { delete L.at[pid]; return; }
+  const why = lobbyWhy(at.x, at.y, pid);
+  if (why) { if (pid === ME) lobbySay(LOBBY_WHY[why], true); return; }
+  L.at[pid] = [at.x, at.y];
+  if (pid === ME) lobbySay('This is your start. Tap somewhere else to move it, until the game starts.');
+}
+function lobbyStart(who) {
+  const L = game.lobby;
+  if (!L) return;
+  const here = new Set([0, ...(Array.isArray(who) ? who.filter(Number.isInteger) : [])]);   // the host and the players still here
+  const people = lobbyPeople().filter(k => here.has(k) && !myCountries(k).length);
+  const order = [...people.filter(k => L.at[k]), ...people.filter(k => !L.at[k])];   // those who picked first, then the usual spot
+  for (const pid of order) {
+    const a = L.at[pid], c = foundHome(pid, a ? { x: a[0], y: a[1] } : null, true);
+    if (!c) continue;
+    delete game.players[pid].pick;
+    if (game.peaks) game.peaks[pid] = c.people;
+  }
+  delete game.lobby;
+  game.landDirty = game.bldDirty = true;
+  // this screen: off you go
+  hidePick();
+  const c = myCountries(ME)[0];
+  if (c) {
+    game.active = c.id; game.over = false;
+    game.peakPop = Math.max(game.peakPop || 0, c.people);
+    checkUnlocks(true); renderNewBadges();
+    flyCam(c.lx, c.ly, CFG.startZoom);
+    tell(ME, `The game has started! This is your empire: ${c.full}, with a forest and a stone deposit of its own. Grow it your own way.`, { good: true });
+  } else if (game.players && game.players[ME] && game.players[ME].pick) showPick('join');
+}
+// the new world as it opens for its host: the start the world was made with goes (everyone picks their own)
+function openLobby() {
+  for (let i = 0; i < N; i++) if (owner[i] && countryOf[i] === 0) {
+    if (building[i]) removeBuilding(i);
+    owner[i] = 0; countryOf[i] = -1; game.ownedCount--;
+  }
+  const C = game.countries[0];
+  if (C) { C.alive = false; C.people = 0; C.tiles = 0; }
+  game.lobby = { at: {} };
+  game.population = 0;
+  rebuildFrontiers();
+  clearLayers();
+  for (const [a, b] of LIVED) for (let t = a; t < b; t++) if (owner[t]) paintTerr(t);
+  recomputeNetwork();
+}
+// ---------- the waiting phase on this screen (screen-only: only the commands it sends touch the world) ----------
+function lobbySay(t, bad) { const s = $('pick-say'); if (s) { s.textContent = t; s.classList.toggle('bad', !!bad); } }
+function showLobby() {
+  if (!game.lobby || (picking && picking.mode === 'lobby')) return;
+  hideDied();
+  if (picking) hidePick();
+  picking = { mode: 'lobby', x: null, y: null };
+  game.tool = null; game.driving = null;
+  if (game.aiming && typeof setAiming === 'function') try { setAiming(false); } catch (e) { /* not aiming */ }
+  document.body.classList.add('picking');
+  const d = document.createElement('div');
+  d.id = 'pick'; d.className = 'lobby';
+  d.innerHTML = `<div class="pick-card"><b>Choose where to start</b>
+    <span id="pick-say">Tap the map where you want your first town. You get a forest and a stone deposit right next to it. You can move it until the game starts; anyone who hasn't picked by then gets a spot near the others.</span>
+    <div id="lobby-who"></div><div class="pick-row" id="lobby-go"></div></div>`;
+  const m = document.createElement('div');
+  m.id = 'pick-mark';
+  document.body.append(d, m);
+  const mine = game.lobby.at[ME];
+  flyCam(mine ? mine[0] + 0.5 : spawn.x + 0.5, mine ? mine[1] + 0.5 : spawn.y + 0.5, clamp(Math.min(cw, ch) / 360, 1, 4));
+  (function follow() { if (!picking || picking.mode !== 'lobby') return; try { lobbyFrame(); } catch (e) { reportError(e); } requestAnimationFrame(follow); })();
+}
+function lobbyTap(x, y) {
+  if (!game.lobby) return;
+  const why = lobbyWhy(x, y, ME);
+  if (why) { picking.x = x; picking.y = y; lobbySay(LOBBY_WHY[why], true); return; }   // (a dashed ring where it can't go)
+  picking.x = null;
+  act({ t: 'lobbypick', x, y });
+}
+function lobbyFrame() {
+  const L = game.lobby;
+  if (!L) return;
+  const people = lobbyPeople(), host = NET.role !== 'guest' && ME === 0, on = NET.here && NET.here(), here = on ? new Set(on) : null;
+  const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const bots = (game.bots || []).length;
+  const html = people.map(k => {
+    const p = game.players[k], away = here && !here.has(k) && k !== ME;
+    return `<div class="lw${L.at[k] ? ' ok' : ''}${away ? ' away' : ''}"><i style="background:rgb(${p.col.join(',')})"></i><span>${esc(p.name)}${k === ME ? ' (you)' : ''}${k === 0 ? ' · host' : ''}</span><em>${away ? 'left' : L.at[k] ? 'picked ✓' : 'choosing…'}</em></div>`;
+  }).join('') + (bots ? `<div class="lw ai">+ ${bots} AI player${bots === 1 ? '' : 's'}, already on the map</div>` : '');
+  const w = $('lobby-who');
+  if (w && w.dataset.h !== html) { w.dataset.h = html; w.innerHTML = html; }
+  const g = $('lobby-go'), want = host ? 'host' : 'guest';
+  if (g && g.dataset.m !== want) {
+    g.dataset.m = want;
+    g.innerHTML = host ? `${NET.invite ? '<button id="lobby-invite">Invite friends</button>' : ''}<button id="lobby-start" class="go">Start game</button>`
+      : '<div class="lobby-wait">Waiting for the host to start the game…</div>';
+    if (host) {
+      const inv = $('lobby-invite');
+      if (inv) inv.onclick = () => NET.invite();
+      $('lobby-start').onclick = () => {
+        const b = $('lobby-start');
+        b.disabled = true; b.textContent = 'Starting…';
+        act({ t: 'lobbystart', who: (NET.here && NET.here()) || [] });
+      };
+    }
+  }
+  // every spot picked, in its player's colour with their name; and a dashed ring where this screen tapped and can't start
+  const size = Math.max(18, (CFG.startRadius * 2 + 1) * cam.zoom), seen = new Set();
+  for (const k in L.at) {
+    const p = game.players && game.players[k];
+    if (!p) continue;
+    seen.add('lm-' + k);
+    let e = $('lm-' + k);
+    if (!e) { e = document.createElement('div'); e.id = 'lm-' + k; e.className = 'lobby-mark'; e.innerHTML = '<em></em>'; document.body.appendChild(e); }
+    const col = `rgb(${p.col.join(',')})`, nm = `${p.name}${+k === ME ? ' (you)' : ''}`;
+    if (e.dataset.col !== col) { e.dataset.col = col; e.style.borderColor = col; e.style.background = `rgba(${p.col.join(',')},0.22)`; e.firstChild.style.background = col; }
+    if (e.firstChild.textContent !== nm) e.firstChild.textContent = nm;
+    const [sx, sy] = toScreen(L.at[k][0] + 0.5, L.at[k][1] + 0.5);
+    Object.assign(e.style, { left: sx + 'px', top: sy + 'px', width: size + 'px', height: size + 'px' });
+  }
+  for (const e of document.querySelectorAll('.lobby-mark')) if (!seen.has(e.id)) e.remove();
+  const m = $('pick-mark');
+  if (m) {
+    if (picking.x == null) m.style.display = 'none';
+    else { const [sx, sy] = toScreen(picking.x + 0.5, picking.y + 0.5); m.className = 'near'; Object.assign(m.style, { display: 'block', left: sx + 'px', top: sy + 'px', width: size + 'px', height: size + 'px' }); }
+  }
 }
 
 // ======================================================================

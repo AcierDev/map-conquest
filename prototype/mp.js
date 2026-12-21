@@ -64,6 +64,8 @@ const NET = (() => {
     T: 0,                                          // the last sim step run here
     act, frame, boot, host: startHosting, debug: {},
     chat: on => toggleChat(on),                    // opens (or closes) the chat box: for buttons elsewhere, like the phones' Players tab
+    invite: () => showInvite(),                    // the host's invite link (the waiting card's Invite friends button)
+    here: () => S.role === 'host' ? [0, ...new Set(members.values())] : S.online ? [...S.online] : null,   // the players with the world open now (null: not heard yet)
   };
   let room = null, tx = {};                        // the Trystero room and its actions
   // host
@@ -316,6 +318,9 @@ const NET = (() => {
       hidePick(); hideDied();
       game.active = c.id;
       if (first) { flyCam(c.lx, c.ly, CFG.startZoom); toast(`Welcome to the shared world! This is your empire: ${c.full}. Grow it your own way.`, { good: true }); }
+    } else if (game.lobby) {                       // a new game, not started yet: pick where to start, with everyone else
+      hideDied();
+      showLobby();
     } else if (game.players[ME] && game.players[ME].pick) {
       hideDied();
       if (picking && picking.mode !== 'join') hidePick();
@@ -706,7 +711,7 @@ const NET = (() => {
     const bot = k => (game.bots || []).find(B => B.pid === k);
     const html = aiCtl() + '<div class="mp-dl">' + game.players.map((p, k) => {
       if (!p) return '';
-      const B = bot(k), out = game.started && !myCountries(k).length && !p.pick;
+      const B = bot(k), out = game.started && !game.lobby && !myCountries(k).length && !p.pick;
       return `<div${out ? ' class="out"' : ''}><i style="background:${rgb(p.col)}"></i><span>${p.name.replace(/</g, '&lt;')}${k === ME ? ' (you)' : ''}</span>${B ? meter(B.skill, true) : '<em>person</em>'}</div>`;
     }).join('') + '</div>';
     if (d.dataset.html !== html) { d.dataset.html = html; d.innerHTML = html; }
@@ -874,7 +879,7 @@ const NET = (() => {
     if (!box.onclick) box.onclick = e => { if (e.target.closest('.mp-ai')) { e.stopPropagation(); aiDrop(); } else if (S.role === 'host') toggleInvite(); };
     const online = S.role === 'host' ? new Set([0, ...members.values()]) : new Set(S.online || []);
     const bot = k => (game.bots || []).find(B => B.pid === k);
-    const rows = game.players.map((p, k) => p && { col: rgb(p.col), name: p.name.replace(/</g, '&lt;') + (k === ME ? ' (you)' : '') + (bot(k) ? ' ' + meter(bot(k).skill, true) : ''), out: game.started && !myCountries(k).length && !p.pick, pick: !!p.pick && !myCountries(k).length, away: !online.has(k) && k !== ME && !bot(k), bot: !!bot(k) }).filter(Boolean);
+    const rows = game.players.map((p, k) => p && { col: rgb(p.col), name: p.name.replace(/</g, '&lt;') + (k === ME ? ' (you)' : '') + (bot(k) ? ' ' + meter(bot(k).skill, true) : ''), out: game.started && !game.lobby && !myCountries(k).length && !p.pick, pick: (!!p.pick || (!!game.lobby && !bot(k))) && !myCountries(k).length, away: !online.has(k) && k !== ME && !bot(k), bot: !!bot(k) }).filter(Boolean);
     // more than AI_NAMES AI players: the list at the top names the people only, with a chip for the rest (they're all
     // in the Players tab and the ▾ list)
     const bots = rows.filter(r => r.bot), many = bots.length > AI_NAMES;

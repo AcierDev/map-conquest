@@ -303,6 +303,78 @@ async function settings() {
   return { points: [...R.points, { 'AI turrets at the end': end.turrets }, ...points] };
 }
 
+// A new game waits until its host starts it (game.lobby, countries.js). The clock stands still meanwhile; the host and a
+// friend who joins pick where they start; a spot on water, or next to someone else's, is refused; Start game founds
+// each where they picked, with a forest and a stone deposit of their own. It stays in step, a friend who joins later gets
+// those deposits and today's choice of where to start, and a world saved while it waits or after opens as it was.
+async function lobby() {
+  const R = await new Room(5, '&ai=6').open({ lobby: true }), h = R.host;
+  const st = w => w.call(() => ({ lobby: !!game.lobby, mine: myCountries(ME).length, card: !!document.getElementById('lobby-who'), start: !!document.getElementById('lobby-start'),
+    time: game.time, extra: (game.extraDeps || []).length, mode: picking && picking.mode, picks: Object.keys((game.lobby || {}).at || {}).join(',') }));
+  const no = (bad, what) => { if (bad) throw new Error(what); };
+  let s = st(h);
+  no(!s.lobby || s.mine || !s.card || !s.start, `A new game should open waiting, with no land for the host, the card and Start game: ${JSON.stringify(s)}`);
+  await R.on(5);
+  no(st(h).time !== s.time, `The game's clock ran while it waited: ${s.time} s, then ${st(h).time} s`);
+  const g = await R.join('guest', PHONE);
+  s = st(g);
+  no(!s.lobby || !s.card || s.start || s.mode !== 'lobby', `A friend who joins while it waits should see the card, without Start game: ${JSON.stringify(s)}`);
+  // a good spot for the host, near the middle
+  const find = (w, from) => w.call(f => { for (let r = 0; r < 400; r += 3) for (let a = 0; a < 24; a++) { const x = Math.round(f[0] + Math.cos(a / 24 * 6.283) * r), y = Math.round(f[1] + Math.sin(a / 24 * 6.283) * r); if (!lobbyWhy(x, y, ME)) return [x, y]; } return null; }, from);
+  const mid = h.call(() => [spawn.x, spawn.y]), A = find(h, mid);
+  no(!A, 'No spot anywhere to start on');
+  h.act({ t: 'lobbypick', x: A[0], y: A[1] });
+  await R.on(1);
+  // the guest: next to the host's spot, then on water: both refused
+  g.act({ t: 'lobbypick', x: A[0] + 4, y: A[1] });
+  const wet = g.call(() => { for (let i = 0; i < ND; i++) if (biome[i] === OCEAN && i % W > 50) return [i % W, (i / W) | 0]; return null; });
+  g.act({ t: 'lobbypick', x: wet[0], y: wet[1] });
+  await R.on(1);
+  no(st(h).picks !== '0', `Spots next to another player's, or on water, must be refused: picked ${st(h).picks}`);
+  const B = find(g, [A[0] + 30, A[1]]);
+  g.act({ t: 'lobbypick', x: B[0], y: B[1] });
+  await R.on(1);
+  no(st(h).picks !== '0,1' || st(g).picks !== '0,1', `Both players' spots should be on both screens: host ${st(h).picks}, guest ${st(g).picks}`);
+  R.compare('while waiting, both picked');
+  // the host starts it (the button)
+  h.run(`document.getElementById('lobby-start').onclick()`);
+  await R.on(2);
+  R.compare('just after the start');
+  for (const [w, at] of [[h, A], [g, B]]) {
+    const r = w.call(at => {
+      const C = myCountries(ME)[0];
+      if (!C) return 'no land';
+      const city = game.buildings.find(b => b.type === 'settlement' && countryOf[b.i] === C.id);
+      const d = city ? Math.hypot(city.i % W - at[0], ((city.i / W) | 0) - at[1]) : 99;
+      const own = deposits.slice(baseDeps).filter(q => q.tiles.every(t => countryOf[t] === C.id)).map(q => q.type).sort().join(',');
+      const coll = game.buildings.filter(b => countryOf[b.i] === C.id && depositOf[b.i] >= baseDeps).map(b => b.type).sort().join(',');
+      return d > CFG.startRadius ? `its town is ${d.toFixed(0)} tiles from the spot picked` : own !== 'forest,stone' ? `its new deposits: ${own || 'none'}` : coll !== 'cabin,camp' ? `on its new deposits: ${coll || 'nothing'}` : picking ? 'the card is still up' : '';
+    }, at);
+    no(r, `${w.name}, after the start: ${r}`);
+  }
+  s = st(h);
+  no(s.lobby || s.extra !== 4, `After the start: still waiting ${s.lobby}, ${s.extra} deposits laid (should be 4)`);
+  const t0 = s.time;
+  await R.on(5);
+  no(!(st(h).time > t0), 'The clock did not start with the game');
+  // a friend who joins now: today's choice of where to start, and the same deposits
+  const late = await R.join('late');
+  const dl = w => w.call(() => deposits.slice(baseDeps).map(d => d.type + ':' + d.tiles.join(',')).join('|'));
+  no(dl(late) !== dl(h), "A friend who joined after the start hasn't got the deposits laid at the start");
+  no(st(late).mode !== 'join', `A friend who joins after the start should choose where to start as always, not ${st(late).mode}`);
+  // saved and loaded: the deposits are there
+  const { points } = await saveAndLoad(h);
+  // and a world saved while it waited opens waiting, with its picks
+  const W2 = await new Room(6, '&ai=3').open({ lobby: true });
+  const C = find(W2.host, W2.host.call(() => [spawn.x, spawn.y]));
+  W2.host.act({ t: 'lobbypick', x: C[0], y: C[1] });
+  W2.host.run('saveGame()');
+  const back = await new Room(6).open({ storage: { [SAVE_KEY]: kept(W2.host) }, lobby: true });
+  s = st(back.host);
+  no(!s.lobby || s.picks !== '0' || !s.card, `A world saved while it waited should open waiting, with its pick: ${JSON.stringify(s)}`);
+  return { points: [] };
+}
+
 // the other planets and moons: their surface, and where they are at two moments
 function planets() {
   const out = {}, was = game.time, print = A => { let h = 2166136261; for (const v of A) h = Math.imul(h ^ v, 16777619); return h >>> 0; };
@@ -473,4 +545,4 @@ async function version() {
 const tour = () => require('./tour.js').tour(), aries = () => require('./tour.js').aries(), vulcan = () => require('./tour.js').vulcan(), zeus = () => require('./tour.js').zeus(), poseidon = () => require('./tour.js').poseidon(), trouble = () => require('./trouble.js').trouble();
 
 module.exports = { Room, World, Wire, peek, look, state, whole, fields, sane, checkSane, differences, scriptList, missingNames, PHONE, DRAWN, SAVES, SAVE_KEY, saveAndLoad,
-  parts: { newWorlds, settings, long, longAgain, together, tour, aries, vulcan, zeus, poseidon, trouble, saves, again, names, arena, catalog, version } };
+  parts: { lobby, newWorlds, settings, long, longAgain, together, tour, aries, vulcan, zeus, poseidon, trouble, saves, again, names, arena, catalog, version } };

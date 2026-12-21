@@ -18,7 +18,7 @@ const FLAGS = ['--experimental-vm-modules', '--no-warnings'];
 // (the long ones first: one started late is left running alone at the end)
 const ABOUT = {
   zeus: 'the three moons of Zeus', poseidon: 'the moons of Poseidon', long: 'a world of AI players for 10 minutes', longAgain: 'the same world on a phone, not drawn', together: 'a friend joins a shared world', tour: 'every order, weapon and vehicle, the Moon, save and load', aries: 'a far world: cruise, land, settle, build, shuttles', vulcan: 'another, with lava and no fuel',
-  settings: 'a new map with the owner\'s settings: 5 Expert AIs with turrets', saves: 'saves from older versions load', again: 'the first world once more, on a phone', newWorlds: 'the ground and ores of new worlds', trouble: 'senseless orders, errors, and players who leave or lose', names: 'nothing missing, and what unlocks when', arena: 'the AI test world runs', catalog: 'the catalog matches', version: 'one version number for all files',
+  settings: 'a new map with the owner\'s settings: 5 Expert AIs with turrets', lobby: 'a new game waits: picking where to start, then the host starts it', saves: 'saves from older versions load', again: 'the first world once more, on a phone', newWorlds: 'the ground and ores of new worlds', trouble: 'senseless orders, errors, and players who leave or lose', names: 'nothing missing, and what unlocks when', arena: 'the AI test world runs', catalog: 'the catalog matches', version: 'one version number for all files',
 };
 // --quick: the short parts, for a small fix (the long games of AI players, the far worlds and multiplayer are left out)
 const QUICK = ['version', 'catalog', 'names', 'arena', 'again', 'newWorlds'];
