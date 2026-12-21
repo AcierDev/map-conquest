@@ -878,9 +878,10 @@ const drawRocketImg = size => {
 };
 let flyPred = null;   // (the path drawn for the rocket you fly: only for the camera, never part of the game)
 // The spheres of influence, for a ship you fly: faint dashed rings round every world (outside all of them only the Sun
-// pulls), each named at its top
+// pulls), each named at its top. Not your own world's: the owner found it clutter (leaving it, the path's X says when)
 function drawSpheres(z) {
   for (const b of speedBodies()) {
+    if (b.w === HOME) continue;
     const P = b.w === HOME ? HOME_PLACE : frameOf(b.w), [cx, cy] = toScreenRaw(P.x, P.y), r = b.reach * z;
     if (r < 25) continue;
     orbitRing(cx, cy, r, 'rgba(159,227,255,0.28)', 6);
