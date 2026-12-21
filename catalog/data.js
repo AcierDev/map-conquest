@@ -3187,7 +3187,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "vehicles.sea",
-     "value": "{ cargo: 160, people: 16 }"
+     "value": "{ cargo: 5000, people: 500 }"
     },
     {
      "key": "shipSpeed",
@@ -4261,8 +4261,8 @@ window.CATALOG = {
   },
   {
    "key": "vehicles",
-   "value": "{ rail: { cargo: 30, people: 20 }, sea: { cargo: 160, people: 16 }, rocket: { cargo: 2500, people: 15 } }",
-   "about": "what one train / ship carries per trip. Goods and people ride the vehicle, so long routes deliver slower and later. a cargo ship holds more than a train: slower (9 vs 12 tiles/s), but carries over five times as much. A supply shuttle (rocket) carries far more again, a whole nuclear plant's iron and uranium in one run, but only as often as its pad fuels it"
+   "value": "{ rail: { cargo: 30, people: 20 }, sea: { cargo: 5000, people: 500 }, rocket: { cargo: 2500, people: 15 } }",
+   "about": "what one train / ship carries per trip. Goods and people ride the vehicle, so long routes deliver slower and later. a ship is slower than a train (9 vs 12 tiles/s) but holds far more: a whole boat's crew (500, as CFG.drive.maxCrew.boat) and goods in the same ratio, though it still brings only what the colonies down the line are short of or asked for. A supply shuttle (rocket) carries a whole nuclear plant's iron and uranium in one run, but only as often as its pad fuels it"
   },
   {
    "key": "supply",

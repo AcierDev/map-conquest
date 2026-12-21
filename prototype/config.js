@@ -69,7 +69,7 @@ const CFG = {
   // and at least this much if home has it: enough for a cabin and a camp.
   expeditionKit: { wood: 40, stone: 40 },
   // what one train / ship carries per trip. Goods and people ride the vehicle, so long routes deliver slower and later.
-  vehicles: { rail: { cargo: 30, people: 20 }, sea: { cargo: 160, people: 16 }, rocket: { cargo: 2500, people: 15 } },   // a cargo ship holds more than a train: slower (9 vs 12 tiles/s), but carries over five times as much. A supply shuttle (rocket) carries far more again, a whole nuclear plant's iron and uranium in one run, but only as often as its pad fuels it
+  vehicles: { rail: { cargo: 30, people: 20 }, sea: { cargo: 5000, people: 500 }, rocket: { cargo: 2500, people: 15 } },   // a ship is slower than a train (9 vs 12 tiles/s) but holds far more: a whole boat's crew (500, as CFG.drive.maxCrew.boat) and goods in the same ratio, though it still brings only what the colonies down the line are short of or asked for. A supply shuttle (rocket) carries a whole nuclear plant's iron and uranium in one run, but only as often as its pad fuels it
   // Smart shipments: each country wants `base` of each resource in stock (or `keep` x its storage, if that's more);
   // an ice colony (polar ice, drills or a launch pad) wants `ice` on top. Trains and ships carry goods from countries
   // with more than they want to the ones down the line that are short (see loadAt).
