@@ -223,8 +223,12 @@ const hpPct = b => `${Math.round(cityHp(b) * 100)}%`;
 const cityMaxHp = b => levelDef(cityLevel(b)).hp || 100;
 const hpLeft = b => Math.max(0, Math.round(cityHp(b) * cityMaxHp(b)));
 const hpText = b => `${fmtNum(hpLeft(b))} / ${fmtNum(cityMaxHp(b))}`;
-// how many of a weapon's hits a healthy city of this level takes before it falls
-const hitsToFall = (b, w) => Math.ceil(cityMaxHp(b) / CFG.weapons[w].hpHit - 1e-9);
+// the share of its full health a city loses to one hit of weapon Wp: a missile (perLevel) takes 1 / the city's level,
+// so a city of level n falls to n missiles; a shell takes its hpHit hit points
+const cityHitShare = (b, Wp) => Wp.perLevel ? 1 / cityLevel(b) : (Wp.hpHit || 0) / cityMaxHp(b);
+const HP_EPS = 1e-6;                               // (so three thirds of a City's health add up to all of it)
+// how many of a weapon's hits a city takes before it falls: healthy, or (`now`) as damaged as it is
+const hitsToFall = (b, w, now) => Math.max(1, Math.ceil((now ? cityHp(b) : 1) / cityHitShare(b, CFG.weapons[w]) - HP_EPS));
 // the share of its housing (and storage, and power) a city has right now: its hit points, down to the shell floor
 const hpShare = b => Math.max(cityHp(b), CFG.settlement.shellFloor);
 // How short of power one of your buildings is: null when it has all it needs (or needs none), else { have, need } in MW
@@ -267,7 +271,7 @@ const shellFloor = b => CFG.settlement.shellFloor * settlementCap(b, true);
 // has a home there dies too. Returns how many died, or -1 if that hit took it to 0%: then the caller removes it
 // (razeCity), with everyone still in it.
 function damageCity(b, frac, hit) {
-  if ((b.harm || 0) + hit >= 1 - 1e-9) return -1;
+  if ((b.harm || 0) + hit >= 1 - HP_EPS) return -1;
   let died = shellCity(b, frac);
   const was = hpShare(b), cap = settlementCap(b) - (b.garrison || 0);
   b.harm = (b.harm || 0) + hit;
@@ -300,6 +304,7 @@ function razeCity(b, m) {
   floatText(x, y - 2.5, `${name} in ruins`, '#ff7a6b', false, [c && c.player, pid]);
   const dead = died ? `: ${fmtNum(died)} people died` : '';
   if (c) tell(c.player, `A ${name} in ${c.full} was destroyed ${how}${dead}. Its ruins house no one, and whoever takes that land gets it as a city, with a share of ${c.short}'s goods`, { alert: true, at: [x, y] });
+  if (pid >= 0 && (!c || pid !== c.player)) tell(pid, `You destroyed a ${name}${c ? ` in ${c.full}` : ''} ${how}${dead}`, { good: true, at: [x, y] });
 }
 // A city (or ruins) changing hands carries off its share of the loser's goods: the loser's stock split evenly over
 // all its cities and ruins in that country. They wait on the building as b.loot until the

@@ -311,9 +311,11 @@ function cardBuilding(b, ui) {
       const hp = cityHp(b), lost = Math.round(settlementCap(b, true) - cap), R = CFG.cityHp.regrow;
       row('Hit points', `${hpText(b)} · ${hpPct(b)}`, hp > 0.5 ? '' : 'r');
       bar(hp, hp > 0.5 ? 'gold' : 'bad');
-      note(`${fmtNum(lost)} homes wrecked by shelling. At 0 it is destroyed, with everyone in it. ` +
+      const left = hitsToFall(b, 'missile', true);
+      row('Missiles to destroy', `${left} more of ${lvl}`, left > 1 ? '' : 'r');
+      note(`${fmtNum(lost)} homes wrecked by shells and missiles. At 0 it is destroyed, with everyone in it. ` +
         (R > 0 ? `Mends ${+(R * 100).toFixed(1)}% a minute${underFire(b) ? ' once the shelling stops' : ''}.` : 'It doesn\'t mend.'));
-    } else row('Hit points', `${hpText(b)} · falls to ${hitsToFall(b, 'missile')} missiles`);   // healthy: how tough it is
+    } else row('Hit points', `${hpText(b)} · falls to ${hitsToFall(b, 'missile')} missile${hitsToFall(b, 'missile') > 1 ? 's' : ''}`);   // healthy: how tough it is
     if (maxPow > 0) {                                // from City up, the housing past `unpowered` runs on power
       const need = maxPow / levelPerMW(lvl), have = powered / levelPerMW(lvl);
       row('Power', `${fmtNum(have)} / ${fmtNum(need)} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');
@@ -584,6 +586,8 @@ function compactCard(o) {
     const full = pop >= cap - 0.5, growing = !full && c.growth > 0.005;
     if (underFire(b)) stat('warn', `Under attack ${fireLeft(b)}s`, 'r');
     stat('heart', `${b.harm > 0.005 ? hpText(b) : fmtNum(cityMaxHp(b))} HP`, b.harm > 0.005 && cityHp(b) <= 0.5 ? 'r' : '');
+    { const left = hitsToFall(b, 'missile', true);   // missiles it can still take (a city of level n takes n)
+      stat('rocket', `${b.harm > 0.005 ? `${left} of ${lvl}` : lvl} missile${(b.harm > 0.005 ? left : lvl) > 1 ? 's' : ''} to destroy`, left <= 1 && b.harm > 0.005 ? 'r' : ''); }
     stat('person', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}${full ? ' · full' : growing ? ' ↑' : ''}`, growing ? 'g' : '');
     if (maxPow > 0) {
       stat('bolt', `${fmtNum(powered / levelPerMW(lvl))} / ${fmtNum(maxPow / levelPerMW(lvl))} MW`, powered >= maxPow - 0.5 ? 'p' : 'r');
@@ -957,7 +961,7 @@ const ttSub = () => { const B = Object.keys(CFG.buildings).filter(t => t !== 'ru
 // city levels that unlock with the empire (each world's great city: the Moonopolis) show in the tree too, beside the buildings of their tier
 const techLevels = () => CFG.settlement.levels.map((L, j) => ({ L, lvl: j + 1 })).filter(o => o.L.peak).flatMap(({ L, lvl }) => AWAY.filter(w => w.topCity).map(w => ({ key: `level:${w.key}`, lvl, unlock: L.peak, name: w.topCity, on: w.name,
   icon: SVG[pictureFor('settlement', w.key, 'map', SVG, lvl - 1)],
-  desc: `A city level, not a building: on ${w.the}, open a ${levelNameOn(lvl - 1, w)}'s card and upgrade it. It houses ${fmtNum(L.housing)} people under glass domes (a Megalopolis: ${fmtNum(levelDef(lvl - 1).housing)}), protects ${L.zone} tiles, stores ${+(L.store / levelDef(lvl - 1).store).toFixed(1)}× as much and takes ${Math.ceil(L.hp / CFG.weapons.missile.hpHit)} missiles to destroy. Its life support runs on ${fmtNum(levelMW(lvl))} MW, a whole fusion plant's worth: short of power, its domes stay partly empty, like any city's. Needs a fusion plant in the same colony.`,
+  desc: `A city level, not a building: on ${w.the}, open a ${levelNameOn(lvl - 1, w)}'s card and upgrade it. It houses ${fmtNum(L.housing)} people under glass domes (a Megalopolis: ${fmtNum(levelDef(lvl - 1).housing)}), protects ${L.zone} tiles, stores ${+(L.store / levelDef(lvl - 1).store).toFixed(1)}× as much and takes ${lvl} missiles to destroy. Its life support runs on ${fmtNum(levelMW(lvl))} MW, a whole fusion plant's worth: short of power, its domes stay partly empty, like any city's. Needs a fusion plant in the same colony.`,
   cost: forWorld(L.cost, w.key) })));
 function renderTechTree() {
   const peak = game.peakPop, B = CFG.buildings, LV = techLevels();

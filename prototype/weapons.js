@@ -777,7 +777,7 @@ function explodeOnce(x, y, m) {
         plantGoesUp(i, `A missile hit a ${plantWord(b)}: it went up in a`, m);
         removeBuilding(i); wrecked++;
       } else if (b.type === 'settlement') {        // it loses hit points and people; at 0% it lies in ruins
-        if (damageCity(b, Wp.kill, (Wp.hpHit || 0) / cityMaxHp(b)) < 0) { razeCity(b, m); citiesGone++; }
+        if (damageCity(b, Wp.kill, cityHitShare(b, Wp)) < 0) { razeCity(b, m); citiesGone++; }
       } else if (b.type === 'ruin') { /* nothing left to break: only a nuclear bomb clears ruins away */ }
       else {
         b.dmg = (b.dmg || 0) + Wp.damage;
@@ -904,10 +904,14 @@ function drawMissiles(z) {
     ctx.fillStyle = 'rgba(20,26,37,0.9)'; ctx.fillRect(sx - w / 2 - 1, sy - up - 1, w + 2, 7);
     ctx.fillStyle = '#5a2320'; ctx.fillRect(sx - w / 2, sy - up, w, 5);
     ctx.fillStyle = f > 0.5 ? '#7bd389' : f > 0.2 ? '#f2c14e' : '#ff7a6b'; ctx.fillRect(sx - w / 2, sy - up, w * f, 5);
-    {                                              // and the number beside it
+    const lvl = cityLevel(b);                      // cut into one piece per missile it takes (a city of level n: n)
+    ctx.fillStyle = 'rgba(20,26,37,0.9)';
+    for (let k = 1; k < lvl; k++) ctx.fillRect(Math.round(sx - w / 2 + w * k / lvl) - 1, sy - up, 2, 5);
+    {                                              // and beside it: how many more missiles destroy it
+      const txt = `${hitsToFall(b, 'missile', true)}/${lvl} missiles`;
       ctx.font = '600 10px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,26,37,0.9)'; ctx.strokeText(hpPct(b), sx + w / 2 + 4, sy - up + 2.5);
-      ctx.fillStyle = '#e8edf5'; ctx.fillText(hpPct(b), sx + w / 2 + 4, sy - up + 2.5);
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,26,37,0.9)'; ctx.strokeText(txt, sx + w / 2 + 4, sy - up + 2.5);
+      ctx.fillStyle = '#e8edf5'; ctx.fillText(txt, sx + w / 2 + 4, sy - up + 2.5);
     }
   }
   if (z >= CFG.cityZoom) for (const b of game.buildings) {      // how much more a damaged building can take
