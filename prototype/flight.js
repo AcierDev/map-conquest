@@ -321,7 +321,7 @@ function stepFlight(f, dt) {
       }
     }
     if (awayOver(f) && was !== f.over) { f.trail = []; floatAt(f, 6, `OVER ${awayOver(f).the.toUpperCase()}`, '#cfd6e0'); }
-    if (!f.over && Math.hypot(f.x - DISK.cx, f.y - DISK.cy) > DISK.R * F.lost) { endFlight(f); tell(f.player ?? 0, 'The rocket drifted off into deep space.'); return; }
+    // (no ship is lost for flying far from home any more: it keeps going until you turn it round)
   }
   if (f.landed || f.done) return;
   if (awayOver(f) && awayOver(f).sky.spin !== 'locked') f.a += 2 * Math.PI / awayOver(f).sky.spin * dt;   // (it turns with the ground under it)
