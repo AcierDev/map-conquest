@@ -1431,7 +1431,6 @@ window.CATALOG = {
      "Cost",
      {
       "wood": 1000,
-      "stone": 800,
       "iron": 300
      }
     ],

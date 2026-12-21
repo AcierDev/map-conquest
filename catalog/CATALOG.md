@@ -201,7 +201,7 @@ A brick works that bakes wood into charcoal and burns it for 300 MW, enough for 
 
 - **Defined in:** `ITEMS.charcoal` in `prototype/items.js`
 - **Unlocks at:** 1,000 people
-- **Cost:** 1000 wood, 800 stone, 300 iron
+- **Cost:** 1000 wood, 300 iron
 - **On the Moon:** can't be built: no air, no wood
 - **On Aries:** can't be built: air too thin to burn wood
 - **Makes:** 300 MW
