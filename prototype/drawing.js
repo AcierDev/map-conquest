@@ -391,10 +391,13 @@ function render() {
     // middle view: buildings as their sprites, shrunk; map view: station/port icons (deposits show as their own
     // coloured ground). Either way the settlements as clusters of house pixels. All from the cached far layer;
     // another world's buildings are drawn fresh, on it wherever it is.
-    ctx.globalAlpha = zOld(dIn);
-    if (ranges.some(V => V.w === HOME)) drawFar(z);   // (looking at another world, there is nothing of home's to draw)
-    drawTownCentres(z);
-    for (const V of ranges) if (V.w !== HOME) paintFar(ctx, z, 0, V.w);
+    // (far out, with the planet small on the screen, these all fade away: just the planet itself shows)
+    ctx.globalAlpha = zOld(dIn) * planetMarksA(z);
+    if (ctx.globalAlpha > 0.004) {
+      if (ranges.some(V => V.w === HOME)) drawFar(z);   // (looking at another world, there is nothing of home's to draw)
+      drawTownCentres(z);
+      for (const V of ranges) if (V.w !== HOME) paintFar(ctx, z, 0, V.w);
+    }
     ctx.globalAlpha = 1;
   }
   if (dIn > 0) { withAlpha(zNew(dIn), () => { for (const V of ranges) drawDetail(V, z); }); sprawlAhead(); }
@@ -1010,6 +1013,10 @@ function drawCapitals(z) {
   }
   ctx.textBaseline = 'alphabetic';
 }
+// The map's marks (towns, stations, ports, plants...) fade out as the whole planet gets small on the screen: gone when it
+// is `gone` of the screen across, all there from `full`.
+const PLANET_MARKS = { gone: 0.3, full: 0.55 };
+const planetMarksA = z => clamp((z * DISK_H / Math.min(cw, ch) - PLANET_MARKS.gone) / (PLANET_MARKS.full - PLANET_MARKS.gone), 0, 1);
 function drawTownCentres(z) {
   if (z < 0.15) return;
   const zc = z * cam.cos, zs = z * cam.sin, hw = cw / 2, hh = ch / 2, ox = cam.x - 0.5, oy = cam.y - 0.5;
