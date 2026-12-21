@@ -904,7 +904,7 @@ function shipAt(x, y, grow = 1) {
   const z = cam.zoom;
   for (const f of game.flights) {
     if (!f.ship || f.done || (f.player ?? 0) === ME || awayOver(f)) continue;
-    const [sx, sy] = toScreen(...shownFlight(f));
+    const [sx, sy] = toScreenRaw(...shownFlight(f));
     if (Math.hypot(sx - x, sy - y) < Math.max(shipUnit(z, f) * 50, 26) * grow) return f;
   }
   return null;
@@ -926,7 +926,7 @@ function drawBeam(hx, hy, ex, ey, dT, z, fl) {
 // where warship f's beam ends on screen right now (from its last sim step: what it hit, or how far it ran)
 function lasEnd(f) {
   const B = f.las, tg = B.ship != null ? shipByN(B.ship) : null;
-  if (tg) return toScreen(...shownFlight(tg));
+  if (tg) return toScreenRaw(...shownFlight(tg));
   if (lasGround(B.hk)) return toScreen(B.hgx, B.hgy);
   if (B.hk === 'craft') { const g = game.flights.find(q => q.n === B.hn && !q.done); if (g) return toScreenRaw(...shownFlight(g)); }
   if (B.hk) return toScreenRaw(B.hx, B.hy);
@@ -937,7 +937,7 @@ function drawLasers(z) {
   const t = game.time;
   for (const f of game.flights) {
     if (!f.ship || f.done) continue;
-    const [sx, sy] = toScreen(...shownFlight(f)), hgt = f.over ? clamp(f.h || 0, 0, 90) : 0;
+    const [sx, sy] = toScreenRaw(...shownFlight(f)), hgt = f.over ? clamp(f.h || 0, 0, 90) : 0;
     const u = shipUnit(z, f) * (1 + hgt / 90), ang = f.a + (cam.rot || 0), aim = shipAim(f, sx, sy);
     // the emitter: on the head, 35 units out front, swung by its aim
     const hx = sx + Math.cos(ang) * 35 * u + Math.cos(ang + aim) * 9 * u, hy = sy + Math.sin(ang) * 35 * u + Math.sin(ang + aim) * 9 * u;
@@ -994,7 +994,7 @@ function drawLasers(z) {
   if (game.aiming) {                               // a silo aimed at a warship: lock on to it
     const p = centreAim() ? aimScreen() : [mouse.x, mouse.y], f = shipAt(p[0], p[1], centreAim() ? 1.6 : 1);
     if (f) {
-      const [sx, sy] = toScreen(...shownFlight(f)), r = Math.max(shipUnit(z, f) * 60, 30), a = t * 2;
+      const [sx, sy] = toScreenRaw(...shownFlight(f)), r = Math.max(shipUnit(z, f) * 60, 30), a = t * 2;
       ctx.save(); ctx.strokeStyle = 'rgba(255,80,60,0.95)'; ctx.lineWidth = 2;
       for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(sx, sy, r, a + k * Math.PI / 2, a + k * Math.PI / 2 + 0.9); ctx.stroke(); }
       lockLabel(sx, sy, r, `WARSHIP ${f.sn} · ${say('click', 'tap')} to fire`, '#ff8a7a');
@@ -1004,7 +1004,7 @@ function drawLasers(z) {
 }
 // The view held on Earth: your ship off screen gets an arrow at the edge pointing to it.
 function shipArrow(f) {
-  const [sx, sy] = toScreen(...shownFlight(f)), top = 80, bot = ch - ((TOUCH || innerWidth < 700) ? 240 : 190), m = 30;   // (clear of the top bar and the cards and buttons at the bottom)
+  const [sx, sy] = toScreenRaw(...shownFlight(f)), top = 80, bot = ch - ((TOUCH || innerWidth < 700) ? 240 : 190), m = 30;   // (clear of the top bar and the cards and buttons at the bottom)
   if (sx > m && sx < cw - m && sy > top && sy < bot) return;
   const cx = cw / 2, cy = (top + bot) / 2, dx = sx - cx, dy = sy - cy;
   const k = Math.min((cw / 2 - m) / Math.abs(dx || 1e-6), ((bot - top) / 2) / Math.abs(dy || 1e-6));
@@ -1029,7 +1029,7 @@ function lockLabel(sx, sy, r, text, col, sub) {
 }
 // the laser locked on to another warship: a ring, its name and hull, and why it can't fire if it can't
 function drawShipLock(g, why, firing, z) {
-  const [sx, sy] = toScreen(...shownFlight(g)), r = Math.max(shipUnit(z, g) * 60, 30), a = game.time * (firing ? 4 : 2), hp = g.hp ?? 1;
+  const [sx, sy] = toScreenRaw(...shownFlight(g)), r = Math.max(shipUnit(z, g) * 60, 30), a = game.time * (firing ? 4 : 2), hp = g.hp ?? 1;
   ctx.save(); ctx.strokeStyle = why ? 'rgba(170,180,195,0.9)' : 'rgba(255,80,60,0.95)'; ctx.lineWidth = 2;
   for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(sx, sy, r, a + k * Math.PI / 2, a + k * Math.PI / 2 + 0.9); ctx.stroke(); }
   const bw = Math.max(44, r * 1.3), by = sy + r + 6;        // its hull, under the ring
