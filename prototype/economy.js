@@ -300,11 +300,31 @@ function ruinCity(b) {
 function razeCity(b, m) {
   const i = b.i, c = countryAt(i), died = Math.round(hurtCity(b, b.pop || 0)), name = cityName(b);
   const how = m.w === 'missile' ? 'by missiles' : 'by shelling', [x, y] = tileCenter(i), pid = shotPlayer(m);
+  const lost = c ? razeGoods(b, c) : [];         // (before it is ruins: its share is counted among the country's cities)
   ruinCity(b);
+  if (b.loot) b.lootFrom = holderOf(i);           // (its owner can't take it back: only whoever takes the land)
   floatText(x, y - 2.5, `${name} in ruins`, '#ff7a6b', false, [c && c.player, pid]);
   const dead = died ? `: ${fmtNum(died)} people died` : '';
-  if (c) tell(c.player, `A ${name} in ${c.full} was destroyed ${how}${dead}. Its ruins house no one, and whoever takes that land gets it as a city, with a share of ${c.short}'s goods`, { alert: true, at: [x, y] });
-  if (pid >= 0 && (!c || pid !== c.player)) tell(pid, `You destroyed a ${name}${c ? ` in ${c.full}` : ''} ${how}${dead}`, { good: true, at: [x, y] });
+  const gone = lost.length ? ` ${c.short} lost ${lost.join(', ')} stored there: it lies in the ruins for whoever takes that land.` : '';
+  if (c) tell(c.player, `A ${name} in ${c.full} was destroyed ${how}${dead}.${gone} Its ruins house no one, and whoever takes that land gets it as a city, with a share of ${c.short}'s goods`, { alert: true, at: [x, y] });
+  if (pid >= 0 && (!c || pid !== c.player)) tell(pid, `You destroyed a ${name}${c ? ` in ${c.full}` : ''} ${how}${dead}${lost.length ? `. ${lost.join(', ')} of ${c.short}'s lie in its ruins: take the land to carry them off` : ''}`, { good: true, at: [x, y] });
+}
+// A city destroyed by shells or missiles takes its share of its country's goods with it: the share of the country's
+// housing it had (as if every city were healthy), moved from the country's stock onto the ruins as loot, for whoever
+// takes that land. Returns what was lost, as words.
+function razeGoods(b, c) {
+  let all = 0;
+  for (const q of game.buildings) if (q.type === 'settlement' && countryAt(q.i) === c) all += settlementCap(q, true);
+  const k = all > 0 ? clamp(settlementCap(b, true) / all, 0, 1) : 0, L = b.loot || {}, words = [];
+  if (!(k > 0)) return words;
+  for (const r of CARGO_RES) {
+    const v = (c.res[r] || 0) * k;
+    if (!(v > 0)) continue;
+    c.res[r] -= v; L[r] = (L[r] || 0) + v;
+    if (v >= 0.5) words.push(`${fmtNum(Math.floor(v))} ${RES_WORD[r]}`);
+  }
+  b.loot = L;
+  return words;
 }
 // A city (or ruins) changing hands carries off its share of the loser's goods: the loser's stock split evenly over
 // all its cities and ruins in that country. They wait on the building as b.loot until the
