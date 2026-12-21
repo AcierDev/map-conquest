@@ -657,7 +657,7 @@ function drawFlights(z) {
   for (const f of game.flights) {
     if (f.done) continue;
     const mine = game.flying === f;
-    if (f.trail.length > 1) {                       // where it has been
+    if (false && f.trail.length > 1) {              // where it has been (off for now: the owner found it confusing beside the path ahead)
       ctx.beginPath();
       f.trail.forEach((q, k) => { const [sx, sy] = toScreen(q[0], q[1]); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
       const [ex, ey] = toScreen(...shownFlight(f)); ctx.lineTo(ex, ey);
@@ -918,7 +918,7 @@ function flightHud() {
   const alt = d => `${Math.round(d - DISK.R)}`;
   const st = flightStatus(f), stCol = f.orbit || f.hold ? '#7be08a' : st === 'Falling back' ? '#ff7a6b' : '#f2c14e';
   const air = airAt(r);
-  const btn = (a, txt, gold) => `<button data-act="${a}" style="pointer-events:auto;flex:1;padding:${TOUCH ? '8px 11px' : '5px 4px'};${TOUCH ? 'white-space:nowrap;' : ''}border:1px solid ${gold ? '#f2c14e' : 'rgba(255,255,255,0.22)'};border-radius:7px;background:${gold ? 'rgba(242,193,78,0.15)' : 'rgba(255,255,255,0.06)'};color:${gold ? '#f2c14e' : '#cfd6e0'};font:700 ${small ? 11 : 12}px 'Segoe UI',Arial,sans-serif;cursor:pointer">${txt}</button>`;
+  const btn = (a, txt, gold) => `<button data-act="${a}" style="${hudBtnStyle(gold ? 'gold' : 'steel', small)}">${gold && a === 'park' ? '<span style="font-size:0.8em;margin-right:5px">&#9632;</span>' : ''}${txt}</button>`;
   const more = !hudMore || f.trip || f.hold ? '' : `<div style="border-top:1px solid rgba(255,255,255,0.1);margin-top:6px;padding-top:5px">
     ${f.over ? '' : `<div>Speed <b>${Math.hypot(f.vx, f.vy).toFixed(1)}</b> tiles/s</div>`}${nearNote(f)}
     ${f.over ? `<div>Height <b>${Math.round(f.h)}</b> over ${awayOver(f) ? awayOver(f).the : 'the ground'}</div>
@@ -929,7 +929,9 @@ function flightHud() {
     <div>Periapsis <b style="color:${o.pe > DISK.R + F.atm ? '#7be08a' : '#ff9a8a'}">${o.pe < DISK.R ? 'under the rim' : alt(o.pe)}</b></div>
     <div style="opacity:0.6;font-size:11px">Orbit = periapsis above ${F.atm} (out of the air)</div>`}
     <div style="opacity:0.6;font-size:11px;margin-top:4px">${TOUCH ? `Round button: engine on / off · lever: throttle · ◀ ▶ turn${f.ship ? ' · LASER: aim, then Fire / Stop' : ''} · tap the name to fold this card · tap a rocket to fly it again` : 'Space engine on / off · E / Q throttle · A / D turn · Shift full throttle · Esc stop flying · click a rocket (or X) to fly it again'}</div></div>`;
-  const head = `<div style="font-size:${small ? 12 : 13}px;letter-spacing:0.04em">${vName(f).toUpperCase()} · <span style="color:${stCol}">${st.toUpperCase()}</span></div>`;
+  const spd = f.landed ? 0 : f.over ? acrossOf(f) : Math.hypot(f.vx, f.vy);
+  const head = `<div style="font-size:${small ? 12 : 13}px;letter-spacing:0.04em">${vName(f).toUpperCase()} · <span style="color:${stCol}">${st.toUpperCase()}</span></div>
+    <div style="display:flex;align-items:baseline;gap:5px;margin-top:1px"><span style="font-size:10px;letter-spacing:0.12em;opacity:0.6">SPEED</span><b style="font:800 ${small ? 15 : 17}px 'Consolas','Courier New',monospace;color:#9fe3ff;text-shadow:0 0 6px rgba(95,196,240,0.5)">${spd.toFixed(1)}</b><span style="font-size:10px;opacity:0.6">tiles/s</span></div>`;
   const shipMore = TOUCH && f.ship ? `<div style="opacity:0.6;font-size:11px;margin-top:4px">Laser: sharpest ${LZ().beam.focus} tiles away; it spreads and weakens farther off · keeps ${Math.round(LZ().reserve * 100)}% helium-3 to fly home</div>` : '';
   // touch: the engine, throttle, fuel and laser are on the steering pad, so the card is one line with its buttons, plus
   // whatever the moment needs; tapping the name folds it to just the name (and the hull), tapping again opens it
@@ -943,6 +945,14 @@ ${f.ship ? laserTip(f) : ''}${settleNote(f)}${tripNote(f, btn)}
 ${f.ship ? laserHud(f, bar, btn) : ''}${settleNote(f)}${tripNote(f, btn)}
     <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Stop flying (Esc)', 'Stop flying'), true)}${btn('more', hudMore ? 'Less ▴' : 'More ▾')}</div>${more}`;
   setHudHTML(el, html);                            // (unchanged: leave the buttons alone, so a press lands)
+}
+// the flight card's buttons: bevelled, lit from above, capitals; kind 'gold' (Stop flying), 'steel', or [border, glow, text, fill] for the laser
+function hudBtnStyle(kind, small, glow) {
+  const [bd, gl, fg, fill] = kind === 'gold' ? ['#f2c14e', 'rgba(242,193,78,0.3)', '#ffd97a', 'rgba(242,193,78,'] : kind === 'steel' ? ['rgba(160,190,230,0.45)', 'rgba(95,196,240,0.18)', '#d8e4f2', 'rgba(150,180,220,'] : kind;
+  return `pointer-events:auto;flex:1;padding:${TOUCH ? '8px 11px' : '6px 6px'};white-space:nowrap;border:1px solid ${bd};border-radius:6px;` +
+    `background:linear-gradient(180deg, ${fill}0.32) 0%, ${fill}0.10) 55%, ${fill}0.05) 100%);color:${fg};` +
+    `box-shadow:inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -2px 0 rgba(0,0,0,0.35), 0 0 ${glow || 8}px ${gl};` +
+    `text-shadow:0 0 5px ${gl};font:800 ${small ? 10 : 11}px 'Segoe UI',Arial,sans-serif;letter-spacing:0.1em;text-transform:uppercase;cursor:pointer`;
 }
 // touch, a warship: its hull strength as a small chip beside the name (red and pulsing under half)
 function hullChip(f) {

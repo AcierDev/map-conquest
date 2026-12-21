@@ -1061,8 +1061,9 @@ function laserBtn(f) {
   const small = TOUCH || innerWidth < 700, firing = !!(f.las && f.las.on), dead = f.hot || f.fuel <= lasKeep(f);
   const txt = dead ? (f.hot ? 'Laser: overheated' : LAS_RESERVE) : firing ? 'FIRING' : laserMode ? say('Laser on (L)', 'Laser on') : say('Laser (L)', 'Laser');
   const p = firing ? 0.55 + 0.35 * Math.sin(performance.now() / 110) : 0;
-  const [bd, bg, fg] = dead ? ['rgba(150,158,170,0.5)', 'rgba(120,128,140,0.18)', '#9aa3b0']
-    : firing ? ['#ff8a7a', `rgba(255,${Math.round(60 + 60 * p)},${Math.round(40 + 40 * p)},${(0.7 + 0.3 * p).toFixed(2)})`, '#fff']
-    : laserMode ? ['#ff6a5a', 'rgba(220,40,30,0.85)', '#fff'] : ['#ff5a4a', 'rgba(220,40,30,0.16)', '#ff8a7a'];
-  return `<button data-act="laser" style="pointer-events:auto;flex:1;padding:5px 4px;border:1px solid ${bd};border-radius:7px;background:${bg};color:${fg};font:800 ${small ? 11 : 12}px 'Segoe UI',Arial,sans-serif;cursor:pointer${firing ? `;box-shadow:0 0 ${Math.round(6 + 8 * p)}px rgba(255,60,40,0.8)` : ''}">${txt}</button>`;
+  const kind = dead ? ['rgba(150,158,170,0.5)', 'rgba(0,0,0,0)', '#9aa3b0', 'rgba(120,128,140,']
+    : firing ? ['#ffb0a4', 'rgba(255,60,40,0.85)', '#fff', `rgba(255,${Math.round(60 + 60 * p)},40,`]
+    : laserMode ? ['#ff6a5a', 'rgba(255,60,40,0.55)', '#fff', 'rgba(235,50,35,'] : ['#ff5a4a', 'rgba(255,60,40,0.3)', '#ffb0a4', 'rgba(220,40,30,'];
+  const icon = '<svg width="11" height="11" viewBox="0 0 12 12" style="vertical-align:-1px;margin-right:5px" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="6" cy="6" r="1.6" fill="currentColor"/></svg>';
+  return `<button data-act="laser" style="${hudBtnStyle(kind, small, firing ? Math.round(8 + 10 * p) : laserMode ? 10 : 8)}${laserMode && !dead && !firing ? ';background:linear-gradient(180deg, rgba(255,90,70,0.95), rgba(190,30,20,0.9))' : ''}">${icon}${txt}</button>`;
 }
