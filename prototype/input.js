@@ -124,14 +124,14 @@ function pickAt(x, y) {
       if (b && (z >= CFG.cityZoom || b.type === 'station' || b.type === 'port' || b.type === 'pad')) return b;
     }
   }
-  // the big ones (a star dock, launch pad, nuclear or fusion plant, a station's hall): anywhere on them as drawn, the
+  // the big ones (a star dock, launch pad, nuclear, fusion or charcoal plant, a station's hall): anywhere on them as drawn, the
   // brackets' box and a few pixels more, not only the one tile they stand on (a building on the tile you point at
   // comes first). A warship flying or landed over a dock was picked above, by its hull; the one on its cradle is the dock's.
   if (z >= CFG.cityZoom) {
     const pad = TOUCH ? 10 : 5;
     let hit = null, hd = 1;                        // (two overlapping: the one whose middle you're nearer, for its size)
     for (const b of game.buildings) {
-      if (b.type !== 'dock' && b.type !== 'pad' && b.type !== 'nuclear' && b.type !== 'fusion' && !(halls && b.type === 'station')) continue;
+      if (b.type !== 'dock' && b.type !== 'pad' && b.type !== 'nuclear' && b.type !== 'fusion' && b.type !== 'charcoal' && !(halls && b.type === 'station')) continue;
       const d = boxReach(b, z, x, y, pad);
       if (d <= hd) { hd = d; hit = b; }
     }
