@@ -363,6 +363,7 @@ function render() {
     for (const V of ranges) if (V.w !== HOME) paintFar(ctx, z, 0, farTier(z), V.w);
   }
 
+  drawCharcoalSmoke(z);                            // (its smoke trails far over everything on the ground)
   drawRingFx(z);
   drawCityLevels(z);
   drawPops(z);
@@ -510,9 +511,11 @@ function drawDetail(V, z) {
     else if (b.type === 'ruin') drawRuinDetail(b, z);
     else near.push(b);
   }
+  for (const b of near) if (b.type === 'charcoal') drawCharcoalSoot(b, z);   // (soot under every building)
   for (const b of near) {
     const x = b.i % W, y = (b.i / W) | 0;
-    if (b.type === 'nuclear' || b.type === 'fusion' || x < x0 || x > x1 || y < y0 || y > y1) continue;
+    const m = b.type === 'charcoal' ? 3 : 0;         // (a charcoal plant is big: drawn while any of it shows)
+    if (b.type === 'nuclear' || b.type === 'fusion' || x < x0 - m || x > x1 + m || y < y0 - m || y > y1 + m) continue;
     const k = popScale(b);
     if (ITEMS[b.type].top) { drawDefence(b, z * k); continue; }
     if (b.type === 'port' && RAS.portHouse) { drawPort(b, z, k); continue; }
@@ -530,6 +533,7 @@ function drawDetail(V, z) {
     const x = b.i % W, y = (b.i / W) | 0;
     if (x < x0 || x > x1 || y < y0 - 2 || y > y1) continue;
     if (b.type === 'burner') drawBurnerSmoke(b, z * 1.25);
+    else if (b.type === 'charcoal') drawCharcoalGlow(b, z);
     else if (DRILL_ANIM[b.type]) drawDrill(b, z);
     else if (b.type === 'extractor') drawKiln(b, z * popScale(b));
   }

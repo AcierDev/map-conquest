@@ -1418,6 +1418,72 @@ window.CATALOG = {
    "note": ""
   },
   {
+   "id": "charcoal",
+   "name": "Charcoal power plant",
+   "group": "Power",
+   "about": "A brick works that bakes wood into charcoal and burns it for 300 MW, enough for a Megacity, up to 6 wood/s, only as much as your country needs. A third less wood for its power than wood burners. It takes the tiles round it: nothing else can be built within 1 tile of it. Its smoke trails far downwind, and soot darkens the ground round it while it works.",
+   "facts": [
+    [
+     "Unlocks at",
+     "1,000 people"
+    ],
+    [
+     "Cost",
+     {
+      "wood": 1000,
+      "stone": 800,
+      "iron": 300
+     }
+    ],
+    [
+     "On the Moon",
+     "can't be built: no air, no wood"
+    ],
+    [
+     "On Aries",
+     "can't be built: air too thin to burn wood"
+    ],
+    [
+     "Makes",
+     "300 MW"
+    ]
+   ],
+   "define": "ITEMS.charcoal",
+   "looks": [
+    {
+     "label": "Everywhere",
+     "name": "charcoal",
+     "file": "prototype/sprites/charcoal.png",
+     "size": 112,
+     "madeBy": "tools/charcoal_sprite.py"
+    }
+   ],
+   "angles": [],
+   "fx": [],
+   "live": [],
+   "draw": [
+    "drawCharcoalSoot",
+    "drawCharcoalSmoke",
+    "drawCharcoalGlow"
+   ],
+   "code": [
+    "newPower",
+    "charcoalClear"
+   ],
+   "settings": [
+    {
+     "key": "power.charcoalWood",
+     "value": "6"
+    },
+    {
+     "key": "charcoalSmoke",
+     "value": "{ length: 46, rise: 0.35, life: 8, soot: 120 }"
+    }
+   ],
+   "table": null,
+   "note": "The picture is drawn by tools/charcoal_sprite.py. The smoke trail, the soot and the kiln doors' glow are drawn live; the smoke's length is CFG.charcoalSmoke.length (try it live with ?smoke)."
+  },
+  {
    "id": "nuclear",
    "name": "Nuclear plant",
    "group": "Power",
@@ -4063,6 +4129,10 @@ window.CATALOG = {
   "recomputeHarvest": "economy.js",
   "effortOf": "economy.js",
   "drawDetail": "drawing.js",
+  "drawCharcoalSoot": "pictures.js",
+  "drawCharcoalSmoke": "pictures.js",
+  "drawCharcoalGlow": "pictures.js",
+  "charcoalClear": "economy.js",
   "drawNuclear": "pictures.js",
   "paintNukeBody": "pictures.js",
   "drawMoonNuclear": "pictures.js",
@@ -4266,8 +4336,13 @@ window.CATALOG = {
   },
   {
    "key": "power",
-   "value": "{ burnerWood: 0.25, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 }",
+   "value": "{ burnerWood: 0.25, charcoalWood: 6, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 }",
    "about": "uranium a nuclear plant burns a second at full output"
+  },
+  {
+   "key": "charcoalSmoke",
+   "value": "{ length: 46, rise: 0.35, life: 8, soot: 120 }",
+   "about": "A charcoal power plant's smoke (drawing only: change freely). `length`: how far downwind it runs, in tiles; it climbs `rise` of that before it levels off, and each puff takes `life` seconds per 10 tiles of it. `soot`: seconds of work until the ground round it is fully black (it clears as slowly when the plant stops). Try lengths live with ?smoke."
   },
   {
    "key": "hp",

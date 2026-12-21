@@ -762,6 +762,140 @@ function drawBurnerSmoke(b, size) {
     ctx.beginPath(); ctx.ellipse(cx + size * 0.45, cy - size * 1.05, size * 0.75, size * 0.28, 0, 0, Math.PI * 2); ctx.fill();
   }
 }
+// ---------- the charcoal power plant: its smoke trail, the soot round it and the kiln doors' glow ----------
+// Drawing only: none of this is saved, and none of it changes the game. The picture (sprites/charcoal.png, drawn by
+// tools/charcoal_sprite.py) is 112 pixels, 25.6 to a tile, centred on the plant's tile. Its five stacks' mouths and
+// five kiln doors, in those pixels:
+const CHARCOAL = { px: 1 / 25.6, mouths: [[28, 11], [42, 5], [56, 0], [70, 6], [84, 12]], doors: [26, 40, 54, 68, 82] };
+// how hard a charcoal plant is working, 0 to 1 (one on nobody's land just always runs)
+function charcoalLoad(b) {
+  if (!owner[b.i]) return 1;
+  const c = game.countries[countryOf[b.i]], m = c && c.mw, cap = c && c.pw ? c.pw.charcoals * CFG.power.charcoalWood : 0;
+  return m && cap ? Math.min(1, (m.burnC || 0) / cap) : 0;
+}
+// Soot: a dark round patch on the ground round the plant that builds up over CFG.charcoalSmoke.soot seconds of work and
+// clears as slowly once it stops. Five layers of specks that come in one after another, over a grey film. How black
+// each plant's is lives here, on this screen only (a reload starts it clean).
+const SOOT = { pic: null, lv: new Map() };
+function sootPic() {
+  if (SOOT.pic) return SOOT.pic;
+  const Q = 8, Wt = 5, Ht = 3.5, mk = () => { const c = document.createElement('canvas'); c.width = Wt * Q; c.height = Ht * Q; return c; };
+  const cx = Wt * Q / 2, cy = Ht * Q / 2, wash = mk(), g0 = wash.getContext('2d');
+  const gr = g0.createRadialGradient(0, 0, 0, 0, 0, 1);
+  gr.addColorStop(0, 'rgba(40,34,29,0.42)'); gr.addColorStop(0.65, 'rgba(40,34,29,0.2)'); gr.addColorStop(1, 'rgba(40,34,29,0)');
+  g0.fillStyle = gr; g0.translate(cx, cy); g0.scale(cx, cy); g0.beginPath(); g0.arc(0, 0, 1, 0, Math.PI * 2); g0.fill();
+  const layers = [mk(), mk(), mk(), mk(), mk()], gs = layers.map(c => c.getContext('2d'));
+  for (let k = 0; k < 3000; k++) {
+    const x = hash2(k, 1, 301) * Wt * Q, y = hash2(k, 2, 301) * Ht * Q, d = Math.hypot((x - cx) / cx, (y - cy) / cy);
+    if (d > 1 || hash2(k, 3, 301) > (1 - d) * 1.3) continue;
+    const g = gs[Math.min(4, Math.floor(hash2(k, 4, 301) * 5))];
+    g.fillStyle = hash2(k, 5, 301) < 0.3 ? 'rgba(20,18,16,0.85)' : 'rgba(52,45,38,0.75)';
+    const sz = hash2(k, 6, 301) < 0.2 ? 2 : 1;
+    g.fillRect(Math.round(x), Math.round(y), sz, sz);
+  }
+  return (SOOT.pic = { wash, layers, w: Wt, h: Ht });
+}
+function sootLevel(b) {
+  const S = CFG.charcoalSmoke, was = SOOT.lv.get(b.i) || { lv: 0, t: game.time }, dt = Math.max(0, game.time - was.t);
+  const lv = clamp(was.lv + (charcoalLoad(b) > 0.05 ? dt : -dt) / S.soot, 0, 1);
+  SOOT.lv.set(b.i, { lv, t: game.time });
+  return lv;
+}
+function drawCharcoalSoot(b, z) {
+  const lv = sootLevel(b), far = clamp((z - 1.5) / 2, 0, 1);
+  if (lv <= 0.005 || far <= 0) return;
+  const P = sootPic(), [sx, sy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
+  const x = sx - P.w * z / 2, y = sy + 0.95 * z - P.h * z / 2, smooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = z < 8;
+  ctx.globalAlpha = far * lv; ctx.drawImage(P.wash, x, y, P.w * z, P.h * z);
+  P.layers.forEach((L, k) => { const a = clamp(lv * 5 - k, 0, 1); if (a > 0) { ctx.globalAlpha = far * a; ctx.drawImage(L, x, y, P.w * z, P.h * z); } });
+  ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = smooth;
+}
+// the kiln doors flicker with the fire inside, brighter the harder it works
+function drawCharcoalGlow(b, z) {
+  const load = charcoalLoad(b);
+  if (load <= 0.01) return;
+  const p = z * CHARCOAL.px, [sx, sy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5), t = game.time;
+  ctx.globalCompositeOperation = 'lighter';
+  CHARCOAL.doors.forEach((x, k) => {
+    const f = 0.65 + 0.35 * Math.sin(t * 7 + k * 1.7) * Math.sin(t * 3.1 + k);
+    ctx.fillStyle = `rgba(255,120,40,${0.45 * f * (0.4 + 0.6 * load)})`;
+    ctx.fillRect(sx + (x - 1 - 56) * p, sy + (81 - 56) * p, 7 * p, 14 * p);
+  });
+  ctx.globalCompositeOperation = 'source-over';
+}
+// The smoke: out of the five stacks steeply (about the wood burner's angle), bending over to run level high above the
+// land, CFG.charcoalSmoke.length tiles downwind, where it fades away. Close up the puffs are the burners' chunky pixel
+// squares; higher up the trail, and everywhere as you zoom out, they melt into soft round puffs, lit on their sunny
+// side, so far out it is one soft dark streak. It fades out where the far icons do.
+let smokeBlobs = null;
+function charcoalBlobs() {
+  if (smokeBlobs) return smokeBlobs;
+  smokeBlobs = [];
+  for (let i = 0; i < 6; i++) {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), f = i / 5;
+    const r = Math.round(16 + f * 112), gg = Math.round(14 + f * 104), bl = Math.round(12 + f * 94);
+    const col = (k, a) => `rgba(${Math.min(255, Math.round(r * k + (k > 1 ? 40 : 0)))},${Math.min(255, Math.round(gg * k + (k > 1 ? 38 : 0)))},${Math.min(255, Math.round(bl * k + (k > 1 ? 34 : 0)))},${a})`;
+    const base = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    base.addColorStop(0, col(1, 1)); base.addColorStop(0.55, col(1, 0.6)); base.addColorStop(1, col(1, 0));
+    g.fillStyle = base; g.fillRect(0, 0, 64, 64);
+    g.globalCompositeOperation = 'source-atop';      // lit top right, shaded underneath
+    const hi = g.createRadialGradient(42, 20, 0, 42, 20, 26); hi.addColorStop(0, col(1.6, 0.7)); hi.addColorStop(1, col(1.6, 0));
+    g.fillStyle = hi; g.fillRect(0, 0, 64, 64);
+    const lo = g.createRadialGradient(24, 44, 0, 24, 44, 26); lo.addColorStop(0, col(0.45, 0.55)); lo.addColorStop(1, col(0.45, 0));
+    g.fillStyle = lo; g.fillRect(0, 0, 64, 64);
+    smokeBlobs.push(c);
+  }
+  return smokeBlobs;
+}
+function drawCharcoalPlume(b, z) {
+  const load = charcoalLoad(b), farFade = clamp((z - 1.6) / 2, 0, 1);
+  if (load <= 0.01 || farFade <= 0) return;
+  const S = CFG.charcoalSmoke, R = S.length * (0.55 + 0.45 * load), H = R * S.rise, life = Math.max(4, S.life * S.length / 10);
+  const n = Math.round(20 + S.length * 1.5), [sx, sy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
+  if (sx < -(R + 8) * z || sx > cw + 6 * z || sy < -6 * z || sy > ch + (H + 8) * z) return;   // (all of it off screen)
+  const t = game.time, step = z < 4 ? 3 : z < 8 ? 2 : 1, blobs = charcoalBlobs(), unit = Math.max(1, z / 12);
+  const pixW = clamp((z - 5) / 9, 0, 1), q = v => Math.round(v / unit) * unit, v0 = hash2(b.i % 9973, 7, 41);
+  CHARCOAL.mouths.forEach(([mx, my], m) => {
+    const X0 = sx + (mx - 56) * CHARCOAL.px * z, Y0 = sy + (my - 56) * CHARCOAL.px * z;
+    for (let j = 0; j < n; j += step) {
+      const u = (t / life + hash2(m, 3, 77) + v0 + j / n) % 1, f = Math.pow(u, 1.35), g = Math.pow(f, 1.15);
+      const sway = Math.sin(t * 0.09 + f * 7 + m * 0.2) * 0.35 * f + Math.sin(f * 11 + j * 1.7 + m) * 0.1 * (0.3 + 2 * f);
+      const x = X0 + R * g * z, y = Y0 + (-H * (1 - Math.pow(1 - g, 4)) + sway) * z;
+      const size = (0.16 + (0.09 * S.length - 0.16) * Math.pow(f, 0.85)) * (0.8 + 0.4 * hash2(j, m, 9)) * (1 + (step - 1) * 0.35), D = size * z;
+      if (x < -3 * D || x > cw + 3 * D || y < -3 * D || y > ch + 3 * D) continue;
+      const ss = clamp((f - 0.55) / 0.45, 0, 1);
+      const a = 0.8 * Math.min(1, f * 14) * (1 - 0.45 * f) * (1 - ss * ss * (3 - 2 * ss)) * (0.75 + 0.5 * hash2(j, m, 4)) * farFade * (0.35 + 0.65 * load) * (step > 1 ? 1.15 : 1);
+      if (a < 0.008) continue;
+      const fs = Math.pow(f, 0.6), shade = Math.min(5, Math.floor(fs * 6)), wp = pixW * (1 - clamp((f - 0.2) / 0.35, 0, 1));
+      if (wp < 1) {
+        ctx.globalAlpha = Math.min(1, a * (1 - wp) * 0.75);
+        ctx.drawImage(blobs[shade], x - D * 1.3, y - D * 1.3, D * 2.6, D * 2.6);
+      }
+      if (wp > 0) {                                  // the chunky pixel puffs, like the burners'
+        const r = Math.round(16 + fs * 112), gg = Math.round(14 + fs * 104), bl = Math.round(12 + fs * 94), s = Math.max(unit, q(D)), hs = q(s * 0.5) || unit;
+        ctx.globalAlpha = Math.min(1, a * wp); ctx.fillStyle = `rgb(${r},${gg},${bl})`;
+        ctx.fillRect(q(x - s / 2), q(y - s / 2), s, s);
+        ctx.globalAlpha = Math.min(1, a * wp * 0.75);
+        ctx.fillRect(q(x - s * 0.95), q(y - s * 0.1), q(s * 0.6) || unit, q(s * 0.6) || unit);
+        ctx.fillRect(q(x + s * 0.3), q(y - s * 0.8), q(s * 0.55) || unit, q(s * 0.55) || unit);
+        ctx.globalAlpha = Math.min(1, a * wp * 0.55); ctx.fillStyle = `rgb(${Math.min(255, r + 60)},${Math.min(255, gg + 56)},${Math.min(255, bl + 50)})`;
+        ctx.fillRect(q(x), q(y - s / 2), hs, hs);
+      }
+    }
+  });
+  ctx.globalAlpha = 1;
+}
+// every charcoal plant's smoke (and, below the detail zoom, its soot), over everything on the ground. A plant off screen
+// still draws its trail if any of it reaches the screen.
+function drawCharcoalSmoke(z) {
+  if (z < 1.6) return;
+  for (const b of game.buildings) {
+    if (b.type !== 'charcoal' || worldOf(b.i) !== HOME) continue;
+    if (z < CFG.detailZoom) drawCharcoalSoot(b, z);
+    drawCharcoalPlume(b, z);
+  }
+}
 // ---------- the nuclear plant: a landmark, drawn by code in its own sprite pixels ----------
 // Like a city, it stands on one tile but looks far bigger. On a concrete pad set back from the shore: two cooling
 // towers, a turbine hall with big wall fans, the reactor dome and a striped vent stack. The plant's own tile holds

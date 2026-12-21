@@ -37,9 +37,35 @@ function buildingCard(b) {
       line('d', `Running at ${Math.round(load * 100)}%`);
     } else if (c.res.wood < 1 && c.mw.need > c.mw.gen) { line('r', 'Out of wood: the fire is out'); bad = true; }
     else line('d', 'Idle: nothing needs its power right now');
+  } else if (b.type === 'charcoal' && c && c.mw) {
+    const per = c.pw.charcoals ? (c.mw.burnC || 0) / c.pw.charcoals : 0, load = per / CFG.power.charcoalWood;
+    if (per > 0.001) {
+      line('g', `Burning ${per.toFixed(2)} wood / sec for ${fmtNum(load * def.gen)} MW`);
+      line('d', `Running at ${Math.round(load * 100)}%`);
+    } else if (c.res.wood < 1 && c.mw.need > c.mw.gen) { line('r', 'Out of wood: the kilns are out'); bad = true; }
+    else line('d', 'Idle: nothing needs its power right now');
   } else if (b.type === 'solar') line('g', `Making ${genOn('solar', worldOf(b.i))} MW from the sun, for free`);
   else if (def.desc) line('d', descOf(b.type).split('. ')[0] + '.');
   return [rows.join(''), bad];
+}
+// ?smoke (or ?smoke=30): a slider in the corner to try lengths of the charcoal plants' smoke live. Drawing only, this
+// screen only, until reload: to keep a length, write it into CFG.charcoalSmoke.length in config.js.
+function smokeTuner(start) {
+  if (start >= 3) CFG.charcoalSmoke.length = Math.min(120, start);
+  const box = document.createElement('label');
+  box.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:50;display:flex;gap:8px;align-items:center;padding:6px 10px;border-radius:8px;background:rgba(15,18,24,0.88);color:#f2d98a;font:600 13px sans-serif';
+  const say = document.createElement('span'), r = document.createElement('input');
+  r.type = 'range'; r.min = 3; r.max = 120; r.step = 1; r.value = CFG.charcoalSmoke.length; r.style.width = '160px';
+  const show = () => { say.textContent = `Smoke ${CFG.charcoalSmoke.length} tiles`; };
+  r.oninput = () => { CFG.charcoalSmoke.length = +r.value; show(); };
+  show(); box.append(say, r); document.body.appendChild(box);
+}
+// wood a second one wood burner or charcoal plant of country c burns now (undefined for any other plant)
+function woodBurnOf(type, c) {
+  const M = c.mw || {};
+  if (type === 'burner') return c.pw.burners ? (M.burn || 0) / c.pw.burners : 0;
+  if (type === 'charcoal') return c.pw.charcoals ? (M.burnC || 0) / c.pw.charcoals : 0;
+  return undefined;
 }
 // open (or close, with null) a card
 function inspect(o) {
@@ -337,10 +363,10 @@ function cardBuilding(b, ui) {
       else if (c.staff < 0.999) warn(`${c.short} is short of workers: working at ${Math.round(c.staff * 100)}%`);
       break;
     }
-    case 'burner': case 'nuclear': case 'fusion': {
-      const nuke = b.type !== 'burner', fus = b.type === 'fusion', fuel = fus ? 'helium' : nuke ? 'uranium' : 'wood';
-      const per = fus ? (c.pw.fusions ? (M.burnHe || 0) / c.pw.fusions : 0) : nuke ? (c.pw.nukes ? (M.burnU || 0) / c.pw.nukes : 0) : (c.pw.burners ? M.burn / c.pw.burners : 0);
-      const load = per / (fus ? CFG.power.fusionHelium : nuke ? CFG.power.nukeUranium : CFG.power.burnerWood);
+    case 'burner': case 'charcoal': case 'nuclear': case 'fusion': {
+      const wood = b.type === 'burner' || b.type === 'charcoal', nuke = !wood, fus = b.type === 'fusion', fuel = fus ? 'helium' : nuke ? 'uranium' : 'wood';
+      const per = woodBurnOf(b.type, c) ?? (fus ? (c.pw.fusions ? (M.burnHe || 0) / c.pw.fusions : 0) : (c.pw.nukes ? (M.burnU || 0) / c.pw.nukes : 0));
+      const load = per / (fus ? CFG.power.fusionHelium : nuke ? CFG.power.nukeUranium : b.type === 'charcoal' ? CFG.power.charcoalWood : CFG.power.burnerWood);
       hero('Makes', `${fmtNum(load * def.gen)} / ${fmtNum(def.gen)} MW`, 'p');
       bar(load, 'power');
       if (per <= (nuke ? 0.0001 : 0.001)) {
@@ -612,10 +638,10 @@ function compactCard(o) {
         else if (c.staff < 0.999) stat('person', `${pct(c.staff)} workers`, 'r');
         break;
       }
-      case 'burner': case 'nuclear': case 'fusion': {
-        const nuke = b.type !== 'burner', fus = b.type === 'fusion', fuel = fus ? 'helium' : nuke ? 'uranium' : 'wood';
-        const per = fus ? (c.pw.fusions ? (M.burnHe || 0) / c.pw.fusions : 0) : nuke ? (c.pw.nukes ? (M.burnU || 0) / c.pw.nukes : 0) : (c.pw.burners ? M.burn / c.pw.burners : 0);
-        const load = per / (fus ? CFG.power.fusionHelium : nuke ? CFG.power.nukeUranium : CFG.power.burnerWood);
+      case 'burner': case 'charcoal': case 'nuclear': case 'fusion': {
+        const wood = b.type === 'burner' || b.type === 'charcoal', nuke = !wood, fus = b.type === 'fusion', fuel = fus ? 'helium' : nuke ? 'uranium' : 'wood';
+        const per = woodBurnOf(b.type, c) ?? (fus ? (c.pw.fusions ? (M.burnHe || 0) / c.pw.fusions : 0) : (c.pw.nukes ? (M.burnU || 0) / c.pw.nukes : 0));
+        const load = per / (fus ? CFG.power.fusionHelium : nuke ? CFG.power.nukeUranium : b.type === 'charcoal' ? CFG.power.charcoalWood : CFG.power.burnerWood);
         stat('bolt', `${fmtNum(load * def.gen)} / ${fmtNum(def.gen)} MW`, 'p');
         if (per <= (nuke ? 0.0001 : 0.001)) {
           if ((c.res[fuel] || 0) < (fus ? 0.01 : nuke ? 0.05 : 1)) stat('warn', `Out of ${fus ? 'helium-3' : fuel}`, 'r');
@@ -1970,6 +1996,7 @@ function updateHoverTip() {
   } else if (bdef.gen) {
     html += `<div class="g">+${genOn(type, worldOf(t.i))} MW power${TC ? ' for ' + TC.short : ''}</div>`;
     if (type === 'burner') html += `<div class="d">Burns up to ${CFG.power.burnerWood} wood/s, only as much as is needed</div>`;
+    if (type === 'charcoal') html += `<div class="d">Burns up to ${CFG.power.charcoalWood} wood/s, only as much as is needed. Needs the 8 tiles round it free</div>`;
     if (type === 'fusion') html += `<div class="d">Burns up to ${CFG.power.fusionHelium} helium-3/s, only as much as is needed${TC ? ` · ${TC.short} has ${fmtNum(TC.res.helium || 0)} helium-3` : ''}</div>`;
     if (type === 'nuclear') html += `<div class="d">Burns up to ${CFG.power.nukeUranium} uranium/s, only as much as is needed${TC ? ` · ${TC.short} has ${fmtNum(TC.res.uranium || 0)} uranium` : ''}.${worldOf(t.i).sheet.ground.sea ? ' Must be on the coast.' : ''}</div>`;
   } else if (bdef.on) {

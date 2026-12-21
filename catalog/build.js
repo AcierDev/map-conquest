@@ -23,7 +23,7 @@ const pngs = pngsIn(spriteDir), angles = pngsIn(path.join(spriteDir, 'angles'));
 for (const n of listed) if (!pngs.includes(n)) problems.push(`sprites.json lists "${n}" but there is no sprites/${n}.png`);
 
 // the script that draws a PNG (running it again overwrites a hand-painted one), or null
-const SCRIPTS = ['rocket_sprites', 'moon_town_sprites', 'pixel_sprites'].map(n => [`tools/${n}.py`, readText(path.join(ROOT, 'tools', n + '.py'))]);
+const SCRIPTS = ['rocket_sprites', 'moon_town_sprites', 'pixel_sprites', 'charcoal_sprite'].map(n => [`tools/${n}.py`, readText(path.join(ROOT, 'tools', n + '.py'))]);
 // (world_sprites.py recolours the Moon's for other worlds: its names are the Moon's without `moon`)
 const RECOLOURED = readText(path.join(ROOT, 'tools', 'world_sprites.py'));
 const DUSTY = new RegExp(`^(${Object.keys(WORLDS).filter(k => WORLDS[k].look.dusty).join('|')})`);

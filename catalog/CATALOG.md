@@ -16,6 +16,7 @@ A drawn look has no PNG: it is the `SHAPES` entry of that name. Running a sprite
 | [Helium-3 extractor](#extractor) | `extractor` | Mining |
 | [Wood burner](#burner) | `burner` | Power |
 | [Solar panel](#solar) | `solar` | Power |
+| [Charcoal power plant](#charcoal) | `charcoal` | Power |
 | [Nuclear plant](#nuclear) | `nuclear` | Power |
 | [Fusion plant](#fusion) | `fusion` | Power |
 | [Station](#station) | `station` | Transport |
@@ -192,6 +193,23 @@ Burns wood for 8 MW of power, up to 0.25 wood/s. It only burns what your country
 - **Pictures (tools/world_sprites.py):** Aries: build menu `ariesSolar` · Vulcan: build menu `vulcanSolar` · Athena: build menu `athenaSolar` · Hermes: build menu `hermesSolar` · Hephaestus: build menu `hephaestusSolar` · Triton: build menu `tritonSolar` · Amphitrite: build menu `amphitriteSolar`
 - **Drawing:** drawing.js: `drawDetail`
 - **Rules:** countries.js: `newPower`
+
+<a id="charcoal"></a>
+## Charcoal power plant
+
+A brick works that bakes wood into charcoal and burns it for 300 MW, enough for a Megacity, up to 6 wood/s, only as much as your country needs. A third less wood for its power than wood burners. It takes the tiles round it: nothing else can be built within 1 tile of it. Its smoke trails far downwind, and soot darkens the ground round it while it works.
+
+- **Defined in:** `ITEMS.charcoal` in `prototype/items.js`
+- **Unlocks at:** 1,000 people
+- **Cost:** 1000 wood, 800 stone, 300 iron
+- **On the Moon:** can't be built: no air, no wood
+- **On Aries:** can't be built: air too thin to burn wood
+- **Makes:** 300 MW
+- **Pictures (tools/charcoal_sprite.py):** Everywhere `charcoal`
+- **Drawing:** pictures.js: `drawCharcoalSoot`, `drawCharcoalSmoke`, `drawCharcoalGlow`
+- **Rules:** countries.js: `newPower` · economy.js: `charcoalClear`
+- **Settings:** `CFG.power.charcoalWood`, `CFG.charcoalSmoke`
+- **Note:** The picture is drawn by tools/charcoal_sprite.py. The smoke trail, the soot and the kiln doors' glow are drawn live; the smoke's length is CFG.charcoalSmoke.length (try it live with ?smoke).
 
 <a id="nuclear"></a>
 ## Nuclear plant
@@ -565,4 +583,4 @@ Small pictures in the top bar, on cards and in prices.
 
 The top-level keys of `CFG`, besides `buildings` (that is `ITEMS`; `weapons` is `WEAPONS`). The comment above each in `config.js` explains it.
 
-`continentScale`, `climateScale`, `iceWall`, `poles`, `waterFraction`, `mountainShare`, `desertShare`, `startPeople`, `startRadius`, `landCap`, `settlement`, `startResources`, `expeditionKit`, `vehicles`, `supply`, `growthRate`, `growthBase`, `tileCost`, `pushWorkPerSec`, `collectorReach`, `roadMax`, `roadLinks`, `truckSpeed`, `storage`, `prodPerTile`, `weapons`, `rocket`, `warship`, `power`, `hp`, `underFire`, `cityHp`, `airDefense`, `turret`, `mortarReserve`, `spaceShot`, `bridge`, `trainSpeed`, `shipSpeed`, `expeditionSpeed`, `drive`, `outpostRadius`, `settleGap`, `joinReach`, `orderMax`, `routeReach`, `railReach`, `railPerTile`, `sun`, `planets`, `tickHz`, `zoomMin`, `zoomMax`, `startZoom`, `detailZoom`, `cityZoom`
+`continentScale`, `climateScale`, `iceWall`, `poles`, `waterFraction`, `mountainShare`, `desertShare`, `startPeople`, `startRadius`, `landCap`, `settlement`, `startResources`, `expeditionKit`, `vehicles`, `supply`, `growthRate`, `growthBase`, `tileCost`, `pushWorkPerSec`, `collectorReach`, `roadMax`, `roadLinks`, `truckSpeed`, `storage`, `prodPerTile`, `weapons`, `rocket`, `warship`, `power`, `charcoalSmoke`, `hp`, `underFire`, `cityHp`, `airDefense`, `turret`, `mortarReserve`, `spaceShot`, `bridge`, `trainSpeed`, `shipSpeed`, `expeditionSpeed`, `drive`, `outpostRadius`, `settleGap`, `joinReach`, `orderMax`, `routeReach`, `railReach`, `railPerTile`, `sun`, `planets`, `tickHz`, `zoomMin`, `zoomMax`, `startZoom`, `detailZoom`, `cityZoom`

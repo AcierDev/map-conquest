@@ -220,6 +220,11 @@ function botThink(B) {
       if (unlocked('burner') && ((mw.need > 0 && mw.need >= mw.max - 0.5) || dark || forCity) && built(C, 'burner').length < (dark ? 16 : 4) && afford(C, CFG.buildings.burner.cost.base, 20)) {
         const s = botSpot(C, pid, 'burner', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'burner' });
       }
+      // past a handful of burners, still short: a charcoal power plant (300 MW), one more for every 8,000 people
+      if (unlocked('charcoal') && countryWorld(C) === HOME && ((mw.need > 0 && mw.need >= mw.max - 0.5) || dark || forCity) && built(C, 'burner').length >= 4
+          && built(C, 'charcoal').length < 1 + Math.floor(C.people / 8000) && afford(C, CFG.buildings.charcoal.cost.base, 20)) {
+        const s = botSpot(C, pid, 'charcoal', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'charcoal' });
+      }
       if (unlocked('solar') && mw.need > mw.max * 0.6 && built(C, 'solar').length < 2 + Math.floor(C.tiles / 1500) && afford(C, CFG.buildings.solar.cost.base, 40)) {
         const s = botSpot(C, pid, 'solar', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'solar' });
       }

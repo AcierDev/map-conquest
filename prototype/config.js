@@ -193,7 +193,11 @@ const CFG = {
       // or the first world it meets (the Moon's ground burns like Earth's; other worlds just glow).
       beam: { focus: 300, R: 4, spread: 0.012, ground: 2000, ship: 0.25, rocket: 1, min: 0.12, strong: 0.6, max: 6000 } },
     blastR: 90 },   // a fusion blast: a warship's reactor (or a fusion plant hit by a missile or a nuke) going off. A nuke's is 16.
-  power: { burnerWood: 0.25, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 },   // uranium a nuclear plant burns a second at full output
+  power: { burnerWood: 0.25, charcoalWood: 6, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 },   // uranium a nuclear plant burns a second at full output
+  // A charcoal power plant's smoke (drawing only: change freely). `length`: how far downwind it runs, in tiles; it climbs
+  // `rise` of that before it levels off, and each puff takes `life` seconds per 10 tiles of it. `soot`: seconds of work
+  // until the ground round it is fully black (it clears as slowly when the plant stops). Try lengths live with ?smoke.
+  charcoalSmoke: { length: 46, rise: 0.35, life: 8, soot: 120 },
   // weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground),
   // the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()).
   // A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land.

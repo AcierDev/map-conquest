@@ -109,9 +109,9 @@ async function tour() {
 
   // ------------------------------------------------ every building on the ground
   const H1 = {}, G1 = {};
-  for (const type of ['settlement', 'station', 'port', 'burner', 'solar', 'nuclear', 'cabin', 'camp', 'mortar', 'turret', 'airdef', 'silo', 'nuke', 'pad']) {
+  for (const type of ['settlement', 'station', 'port', 'burner', 'charcoal', 'solar', 'nuclear', 'cabin', 'camp', 'mortar', 'turret', 'airdef', 'silo', 'nuke', 'pad']) {
     H1[type] = await put(H, type);
-    if (!['burner', 'cabin', 'mortar', 'nuke'].includes(type)) G1[type] = await put(G, type);
+    if (!['burner', 'charcoal', 'cabin', 'mortar', 'nuke'].includes(type)) G1[type] = await put(G, type);
   }
   await order(H, 'rig on a camp', { t: 'build', i: H1.camp, type: 'rig' }, i => buildingAt(i).type === 'rig', [H1.camp]);
   await order(H, 'upgrade city', { t: 'upgrade', i: H1.settlement }, i => buildingAt(i).up >= 1, [H1.settlement]);
@@ -346,14 +346,14 @@ async function tour() {
 // A world too far to fly to by hand: both players send a rocket there at the same time, settle and build everything that goes
 // there. Each such world is a part of its own, beside the tour, so that the check takes no longer. `landed`: where they must have
 // landed on first; `not`: what can't be built there; `city`: what its city becomes in the end.
-const aries = () => farTrip('aries', { landed: ['moon'], not: ['dock', 'burner', 'cabin', 'camp', 'port'], city: 'Ariopolis' });
+const aries = () => farTrip('aries', { landed: ['moon'], not: ['dock', 'burner', 'charcoal', 'cabin', 'camp', 'port'], city: 'Ariopolis' });
 // Zeus's three moons: the whole journey to Athena, and from there short hops to its sisters (neither has ice, so no drill)
-const zeus = () => farTrip('athena', { landed: ['moon', 'aries', 'vulcan'], not: ['dock', 'burner', 'cabin', 'camp', 'port'], city: 'Athena Metropolis',
+const zeus = () => farTrip('athena', { landed: ['moon', 'aries', 'vulcan'], not: ['dock', 'burner', 'charcoal', 'cabin', 'camp', 'port'], city: 'Athena Metropolis',
   sisters: [{ key: 'hermes', city: 'Hermes Metropolis' }, { key: 'hephaestus', city: 'Hephaestus Metropolis' }] });
 // Poseidon's: the same journey, the longest there is. Any one of Zeus's moons opens the way
-const poseidon = () => farTrip('triton', { landed: ['moon', 'aries', 'vulcan', 'hermes'], not: ['dock', 'burner', 'cabin', 'camp', 'port'], city: 'Triton Metropolis',
+const poseidon = () => farTrip('triton', { landed: ['moon', 'aries', 'vulcan', 'hermes'], not: ['dock', 'burner', 'charcoal', 'cabin', 'camp', 'port'], city: 'Triton Metropolis',
   sisters: [{ key: 'amphitrite', city: 'Amphitrite Metropolis' }] });
-const vulcan = () => farTrip('vulcan', { landed: ['moon', 'aries'], not: ['dock', 'burner', 'cabin', 'camp', 'port', 'drill'], city: 'Vulcanopolis' });
+const vulcan = () => farTrip('vulcan', { landed: ['moon', 'aries'], not: ['dock', 'burner', 'charcoal', 'cabin', 'camp', 'port', 'drill'], city: 'Vulcanopolis' });
 async function farTrip(key, { landed, not, city, sisters = [] }) {
   const { R, H, G, order, put, until, same, stock, each, fly } = await begin();
   const H1 = { pad: await put(H, 'pad') }, G1 = { pad: await put(G, 'pad') };

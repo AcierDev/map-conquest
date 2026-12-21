@@ -625,6 +625,7 @@ function recomputeBuildings(landOnly) {      // (landOnly: only land changed han
     if (dep) for (const r in dep) c.pw.depot[r] = (c.pw.depot[r] || 0) + dep[r];
     if (def.use) c.pw.need += def.use;
     if (b.type === 'burner') c.pw.burners++;
+    if (b.type === 'charcoal') c.pw.charcoals++;
     if (b.type === 'solar') c.pw.solar += worldOf(b.i).power.sun;   // (counted in panels of home's sunlight)
     if (b.type === 'nuclear') c.pw.nukes++;
     if (b.type === 'fusion') c.pw.fusions++;
@@ -1042,6 +1043,8 @@ function canBuild(i, type) {
     if (!steps) return 'Something is already built here';
     if (!steps.length) return `This is already a ${CFG.buildings[have].name.toLowerCase()}`;
   }
+  const clear = charcoalClear(i, type);           // a charcoal power plant takes the 8 tiles round it
+  if (clear) return clear;
   if (type === 'dock') {                          // on open ground (the warship lies across it), with fusion
     if (forWorld(def.cantBuild, world)) return 'Star docks only go on the Moon';
     const x = i % W, y = (i / W) | 0, D = DOCK_SPAN;
@@ -1055,6 +1058,19 @@ function canBuild(i, type) {
   if (def.coast && !isCoastal(i) && worldOf(i).sheet.ground.sea) return `${def.name}s must be on the coast: sea water cools them`;
   const cant = forWorld(def.cantBuild, world);      // (most have said so more exactly by now)
   return cant ? `${def.name}s can't be built here: ${cant}` : null;
+}
+// A charcoal power plant stands 4 tiles across: it needs the 8 tiles round it free, and nothing else may go on them later.
+// (Through building[], so it costs 9 looks, not a pass over every building.)
+function charcoalClear(i, type) {
+  const x = i % W, y = (i / W) | 0, code = BLD_CODE.charcoal;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy || !inb(x + dx, y + dy)) continue;
+    const j = idx(x + dx, y + dy);
+    if (building[j] === code) return 'Too close to a charcoal power plant: nothing can be built on the tiles round it';
+    if (type === 'charcoal' && building[j]) return 'A charcoal power plant needs the 8 tiles round it free';
+  }
+  if (type === 'charcoal' && building[i]) return 'Something is already built here';
+  return null;
 }
 function planFor(i, type) {
   return (type === 'station' || type === 'port') && !canBuild(i, type) ? linkPlan(i, type) : null;

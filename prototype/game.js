@@ -44,7 +44,11 @@ function tick(dt) {
     // The cities draw only for the people living in that powered housing, so the wood burns as they fill up.
     const P = c.pw, B = CFG.buildings, S = CFG.settlement, solar = P.solar * B.solar.gen, burnMax = P.burners * B.burner.gen;
     // with no wood in stock, the burners can only burn what the loggers bring in
-    const burnCan = c.res.wood > 1 ? burnMax : Math.min(burnMax, (c.prod?.wood || 0) / CFG.power.burnerWood * B.burner.gen);
+    // charcoal power plants burn before the burners (a third less wood for each MW); with no wood in stock, the
+    // loggers' wood goes to them first and the burners get what is left
+    const charMax = (P.charcoals || 0) * B.charcoal.gen, CW = CFG.power.charcoalWood;
+    const charCan = c.res.wood > 1 ? charMax : Math.min(charMax, (c.prod?.wood || 0) / CW * B.charcoal.gen);
+    const burnCan = c.res.wood > 1 ? burnMax : Math.min(burnMax, Math.max(0, (c.prod?.wood || 0) - charCan / B.charcoal.gen * CW) / CFG.power.burnerWood * B.burner.gen);
     // nuclear plants come next (a little uranium goes a long way); with none in stock, only what the mines bring in
     const nukeMax = (P.nukes || 0) * B.nuclear.gen, U = CFG.power.nukeUranium;
     const nukeCan = (c.res.uranium || 0) > 0.05 ? nukeMax : Math.min(nukeMax, (c.prod?.uranium || 0) / U * B.nuclear.gen);
@@ -52,7 +56,7 @@ function tick(dt) {
     const fusMax = (P.fusions || 0) * B.fusion.gen, HE = CFG.power.fusionHelium;
     const fusCan = (c.res.helium || 0) > 0.01 ? fusMax : Math.min(fusMax, (c.prod?.helium || 0) / HE * B.fusion.gen);
     const need = P.need - idleDrillMW(c);          // the machines' power: every one, but ice drills with nothing to fill
-    const spare = Math.max(0, solar + fusCan + nukeCan + burnCan - need);
+    const spare = Math.max(0, solar + fusCan + nukeCan + charCan + burnCan - need);
     c.powCap = Math.min(P.capPow, spare * S.perMW);
     // power the cities use right now: the share of their powered housing that has people in it, of all it would draw full
     const cityMW = P.capReal > 0 ? clamp(c.people - c.capBase, 0, powPeople(c)) / P.capReal * P.capPow / S.perMW : 0;
@@ -64,21 +68,25 @@ function tick(dt) {
     let burnU = nukeMax ? fromNuke / B.nuclear.gen * U : 0;   // uranium per second
     if (burnU * dt > (c.res.uranium || 0)) { const k = burnU ? (c.res.uranium || 0) / (burnU * dt) : 0; burnU *= k; fromNuke *= k; }
     c.res.uranium = Math.max(0, (c.res.uranium || 0) - burnU * dt);
-    let fromBurn = Math.min(Math.max(0, need + cityMW - solar - fromFus - fromNuke), burnMax);
+    let fromChar = Math.min(Math.max(0, need + cityMW - solar - fromFus - fromNuke), charMax);
+    let burnC = charMax ? fromChar / B.charcoal.gen * CW : 0;   // the charcoal plants' wood per second
+    if (burnC * dt > c.res.wood) { const k = burnC ? c.res.wood / (burnC * dt) : 0; burnC *= k; fromChar *= k; }
+    c.res.wood -= burnC * dt;
+    let fromBurn = Math.min(Math.max(0, need + cityMW - solar - fromFus - fromNuke - fromChar), burnMax);
     let burn = burnMax ? fromBurn / B.burner.gen * CFG.power.burnerWood : 0;   // wood per second
     if (burn * dt > c.res.wood) { const k = burn ? c.res.wood / (burn * dt) : 0; burn *= k; fromBurn *= k; }
     c.res.wood -= burn * dt;
-    const made = solar + fromFus + fromNuke + fromBurn;
+    const made = solar + fromFus + fromNuke + fromChar + fromBurn;
     // rigs first: they take their power, and the other machines share what's left (no other machine: c.sat is the
     // rigs' share, so c.sat < 1 still means some machine is short)
     const rigNeed = (P.rigs || 0) * (B.rig.use || 0), restNeed = need - rigNeed;
     c.rsat = rigNeed > 0 ? Math.min(1, made / rigNeed) : 1;
     c.sat = restNeed > 1e-9 ? clamp((made - rigNeed) / restNeed, 0, 1) : c.rsat;
-    c.mw = { gen: Math.min(need + cityMW, made), max: solar + burnMax + nukeMax + fusMax, need: need + cityMW, burn, burnU, burnHe, nuke: fromNuke, fusion: fromFus,
+    c.mw = { gen: Math.min(need + cityMW, made), max: solar + burnMax + charMax + nukeMax + fusMax, need: need + cityMW, burn, burnC, burnU, burnHe, nuke: fromNuke, fusion: fromFus,
              machines: need, city: Math.max(0, Math.min(cityMW, made - need)),
              // (for the power bar: what it can make right now, fuel allowing, and what it needs to run every machine
              // and light all the cities' powered housing)
-             can: solar + fusCan + nukeCan + burnCan, want: need + P.capPow / S.perMW };
+             can: solar + fusCan + nukeCan + charCan + burnCan, want: need + P.capPow / S.perMW };
     c.cap = c.capBase + powPeople(c);
     if (c.tier + 1 < TITLE_TIERS.length && c.cap >= TITLE_TIERS[c.tier + 1].cap) retitle(c);
     c.store = {};                                  // how much of each resource this country can hold
@@ -89,7 +97,7 @@ function tick(dt) {
       const r = DEP_RES[t];
       const prod = (P.colDep[t] * c.staff + P.rigDep[t] * CFG.power.rigMult * (t === 'helium' ? c.sat : c.rsat)) * CFG.prodPerTile[t];   // (helium: the extractors; the rest: rigs)
       c.res[r] = (c.res[r] || 0) + Math.max(0, Math.min(prod * dt, c.store[r] - (c.res[r] || 0)));   // it only piles up as far as the country can store it
-      c.rates[r] = prod - (r === 'wood' ? burn : r === 'uranium' ? burnU : r === 'helium' ? burnHe : 0);
+      c.rates[r] = prod - (r === 'wood' ? burn + burnC : r === 'uranium' ? burnU : r === 'helium' ? burnHe : 0);
       (c.prod || (c.prod = {}))[r] = prod;
     }
     // fuel: ice drills make it as fast as their power allows and pipe it to the launch pads' tanks. No pad, nowhere to put it.
@@ -648,14 +656,15 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=410';
+    sc.src = 'arena.js?v=411';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=410';
+    sc.src = 'bot.js?v=411';
     document.body.appendChild(sc);
   }
+  if (params.has('smoke')) smokeTuner(+params.get('smoke'));   // ?smoke: a slider for the charcoal plants' smoke length
   window.addEventListener('beforeunload', saveGame);
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
   window.__game.genMs = Math.round(performance.now() - t0);

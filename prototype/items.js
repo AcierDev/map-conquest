@@ -187,6 +187,24 @@ const ITEMS = {
     pictures: { base: { card: 'solar', map: 'solar' }, moon: { card: 'moonSolar' } }, size: 1.15,
     find: { draw: ['drawDetail'], rules: ['newPower'] },
   },
+  // The big step up from wood burners: a brick works that bakes wood into charcoal and burns it. 300 MW (a Megacity
+  // needs 296), the work of 37 burners, from up to 6 wood a second: a third less wood for each MW than a burner.
+  // It stands 4 tiles across, so nothing else may be built on the 8 tiles round it (see canBuild).
+  charcoal: {
+    name: 'Charcoal power plant', short: 'Charcoal', group: 'Energy', code: 23, color: '#6b4535',
+    desc: 'A brick works that bakes wood into charcoal and burns it for 300 MW, enough for a Megacity, up to 6 wood/s, only as much as your country needs. A third less wood for its power than wood burners. It takes the tiles round it: nothing else can be built within 1 tile of it. Its smoke trails far downwind, and soot darkens the ground round it while it works.',
+    howTo: 'Big power from wood. Needs the 8 tiles round it free.',
+    unlock: 1000, cost: { base: { wood: 1000, stone: 800, iron: 300 } }, gen: 300,
+    cantBuild: { moon: 'No air, no wood', aries: 'Air too thin to burn wood' },
+    refusal: { moon: 'No charcoal plants on {world}: no trees, and no air to burn it in. Use solar or nuclear',
+      aries: 'No charcoal plants on {world}: no trees, and its air is too thin to burn wood. Use solar or nuclear' },
+    pictures: { base: { card: 'charcoal', map: 'charcoal' } }, size: 4.375,
+    find: {
+      draw: ['drawCharcoalSoot', 'drawCharcoalSmoke', 'drawCharcoalGlow'], rules: ['newPower', 'charcoalClear'],
+      settings: ['power.charcoalWood', 'charcoalSmoke'],
+      note: 'The picture is drawn by tools/charcoal_sprite.py. The smoke trail, the soot and the kiln doors\' glow are drawn live; the smoke\'s length is CFG.charcoalSmoke.length (try it live with ?smoke).',
+    },
+  },
   // Huge power from a little uranium, but it needs the sea to cool it. 2,400 MW: a Megalopolis needs (10,000 - 300) / 12.5
   // = 776 MW to fill, so one plant powers 3 of them with a little to spare (fusion is the step up).
   nuclear: {
