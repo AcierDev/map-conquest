@@ -340,6 +340,45 @@ function stepFlight(f, dt) {
 }
 // the world a rocket out in space is close to, close enough that its pull bends the path
 const nearWorld = f => NEAR.find(w => { const M = placeAt(w, game.time); return Math.hypot(f.x - M.x, f.y - M.y) < w.r * 4; });
+// ---------- the body a ship's speed is measured against (the flight card's SPEED) ----------
+// Each body holds sway out to its sphere of influence: its orbit's size x (its pull / its parent's pull)^0.4. Of those a ship
+// is inside, the smallest is the one it's flying round; inside none, it's the Sun's. Your world's reaches as far as anyone
+// flies by hand (CFG.rocket.flight.lost: past that a rocket is lost), as in flight the Sun pulls on nothing. The Sun's and a
+// gas giant's pull are what their worlds' years make them; every far world holds sway at least twice as far out as the
+// orbit a rocket waits in round it. Drawing only: nothing in flight uses this.
+let frameBodies = null;
+function speedBodies() {
+  if (frameBodies) return frameBodies;
+  const TAU2 = 4 * Math.PI * Math.PI, sunMu = TAU2 * SUN.dist ** 3 / SUN.year ** 2;
+  const giantMu = G => { const m = AWAY.find(w => w.round === G); return m ? TAU2 * m.orbitR ** 3 / m.period ** 2 : sunMu * 1e-3; };
+  const muOf = b => GIANT[b.key] === b ? giantMu(b) : pullOf(b);
+  const soi = (b, parentMu) => b.orbitR * Math.pow(muOf(b) / parentMu, 0.4);
+  frameBodies = [{ name: 'Earth', at: () => HOME_PLACE, reach: DISK.R * CFG.rocket.flight.lost }];
+  for (const G of Object.values(GIANT)) frameBodies.push({ name: G.name, at: t => placeAt(G, t), reach: soi(G, sunMu) });
+  for (const w of AWAY) {
+    const parentMu = w.round ? muOf(w.round) : sunMu;
+    frameBodies.push({ name: w.name, at: t => placeAt(w, t), reach: Math.max(soi(w, parentMu), 2 * holdR(w)) });
+  }
+  return frameBodies;
+}
+// { name, vx, vy } of the body ship f is measured against now
+function speedFrame(f) {
+  const t = game.time;
+  if (f.over) { const w = WORLD_N[f.over]; return { name: w === HOME ? 'Earth' : w.name, vx: 0, vy: 0 }; }   // (over its ground: acrossOf)
+  let best = null, bestR = Infinity, M = null;
+  for (const b of speedBodies()) {
+    if (b.reach >= bestR) continue;
+    const P = b.at(t);
+    if (Math.hypot(f.x - P.x, f.y - P.y) < b.reach) { best = b; bestR = b.reach; M = P; }
+  }
+  if (!best) { const S = sunAt(t); return { name: 'Sun', vx: S.vx, vy: S.vy }; }
+  return { name: best.name, vx: M.vx, vy: M.vy };
+}
+// how fast ship f goes, against that body (over a world's ground: across it)
+function relSpeed(f) {
+  const B = speedFrame(f);
+  return { name: B.name, v: f.landed ? 0 : f.over ? acrossOf(f) : Math.hypot(f.vx - B.vx, f.vy - B.vy) };
+}
 function endFlight(f) {
   f.done = true;
   if (game.flying === f) game.flying = null;
@@ -895,14 +934,14 @@ function flightHud() {
   if (!f) { el.style.display = 'none'; return; }
   el.style.display = 'block';
   el.style.width = TOUCH ? (hudFold ? 'auto' : 'min(420px, calc(100vw - 66px))') : small ? '180px' : hudMore ? '260px' : '244px';   // touch: a slim strip (the pad has the engine, throttle and fuel)
-  const F = flightCfg(f), r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy);
+  const F = flightCfg(f), r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy), rel = relSpeed(f);
   const bar = (v, col) => `<div style="height:6px;background:rgba(255,255,255,0.12);border-radius:3px;margin:2px 0 5px"><div style="height:100%;width:${(clamp(v, 0, 1) * 100).toFixed(0)}%;background:${col};border-radius:3px"></div></div>`;
   const alt = d => `${Math.round(d - DISK.R)}`;
   const st = flightStatus(f), stCol = f.orbit || f.hold ? '#7be08a' : st === 'Falling back' ? '#ff7a6b' : '#f2c14e';
   const air = airAt(r);
   const btn = (a, txt, gold) => `<button data-act="${a}" style="${hudBtnStyle(gold ? 'gold' : 'steel', small)}${a === 'more' ? ';flex:none' : ''}">${gold && a === 'park' ? '<span style="font-size:0.8em;margin-right:5px">&#9632;</span>' : ''}${txt}</button>`;
   const more = !hudMore || f.trip || f.hold ? '' : `<div style="border-top:1px solid rgba(255,255,255,0.1);margin-top:6px;padding-top:5px">
-    ${f.over ? '' : `<div>Speed <b>${Math.hypot(f.vx, f.vy).toFixed(1)}</b> tiles/s</div>`}${nearNote(f)}
+    ${f.over || rel.name === 'Earth' ? '' : `<div>Speed vs Earth <b>${Math.hypot(f.vx, f.vy).toFixed(1)}</b> tiles/s</div>`}${nearNote(f)}
     ${f.over ? `<div>Height <b>${Math.round(f.h)}</b> over ${awayOver(f) ? awayOver(f).the : 'the ground'}</div>
 `
     : `<div>Height <b>${alt(r)} tiles</b>${air > 0.001 ? ` · air ${Math.round(air * 100)}%` : ' · no air'}</div>
@@ -910,9 +949,9 @@ function flightHud() {
     <div>Periapsis <b style="color:${o.pe > DISK.R + F.atm ? '#7be08a' : '#ff9a8a'}">${o.pe < DISK.R ? 'under the rim' : alt(o.pe)}</b></div>
     <div style="opacity:0.6;font-size:11px">Orbit = periapsis above ${F.atm} (out of the air)</div>`}
     <div style="opacity:0.6;font-size:11px;margin-top:4px">${TOUCH ? `Round button: engine on / off · lever: throttle · ◀ ▶ turn${f.ship ? ' · LASER: aim, then Fire / Stop' : ''} · tap the name to fold this card · tap a rocket to fly it again` : 'Space engine on / off · E / Q throttle · A / D turn · Shift full throttle · Esc stop flying · click a rocket (or X) to fly it again'}</div></div>`;
-  const spd = f.landed ? 0 : f.over ? acrossOf(f) : Math.hypot(f.vx, f.vy);
+  const spd = rel.v;   // (against the body whose sway it's in: see speedFrame)
   const head = `<div style="font-size:${small ? 12 : 13}px;letter-spacing:0.04em">${vName(f).toUpperCase()} · <span style="color:${stCol}">${st.toUpperCase()}</span></div>
-    <div style="display:flex;align-items:baseline;gap:5px;margin-top:1px"><span style="font-size:10px;letter-spacing:0.12em;opacity:0.6">SPEED</span><b style="font:800 ${small ? 15 : 17}px 'Consolas','Courier New',monospace;color:#9fe3ff;text-shadow:0 0 6px rgba(95,196,240,0.5)">${spd.toFixed(1)}</b><span style="font-size:10px;opacity:0.6">tiles/s</span></div>`;
+    <div style="display:flex;align-items:baseline;gap:5px;margin-top:1px"><span style="font-size:10px;letter-spacing:0.12em;opacity:0.6;white-space:nowrap">SPEED vs ${rel.name.toUpperCase()}</span><b style="font:800 ${small ? 15 : 17}px 'Consolas','Courier New',monospace;color:#9fe3ff;text-shadow:0 0 6px rgba(95,196,240,0.5)">${spd.toFixed(1)}</b><span style="font-size:10px;opacity:0.6">tiles/s</span></div>`;
   const shipMore = TOUCH && f.ship ? `<div style="opacity:0.6;font-size:11px;margin-top:4px">Laser: sharpest ${LZ().beam.focus} tiles away; it spreads and weakens farther off · keeps ${Math.round(LZ().reserve * 100)}% helium-3 to fly home</div>` : '';
   // touch: the engine, throttle, fuel and laser are on the steering pad, so the card is one line with its buttons, plus
   // whatever the moment needs; tapping the name folds it to just the name (and the hull), tapping again opens it
