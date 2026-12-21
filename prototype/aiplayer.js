@@ -23,7 +23,9 @@ const BOT = {
   ironWant: [0.6, 1.5, 2.5, 3.5, 4],  // how much it wants iron, once wood and stone come in (another deposit: about 0.6 to 3.5)
   vehicles: [0, 1, 1, 1, 1],          // sends trucks and boats to stone, iron or wood it can't walk to
   arms: [0, 1, 1, 1, 1],              // turns iron into weapons
-  upgrade: [0, 0, 1, 1, 1],           // rigs, power, city levels
+  upgrade: [0, 0, 1, 1, 1],           // rigs and power
+  cityTop: [3, 3, 5, 6, 6],           // the highest level it raises a city to (3 City, 4 Metropolis, 6 Megalopolis)
+  cityLand: 2000,                     // tiles of its land per city it wants (more cities than that only when they pay)
   reach: 60,                          // how far past its border a push may aim
   names: ['Novice', 'Learner', 'Player', 'Veteran', 'Expert'],
 };
@@ -209,13 +211,10 @@ function botThink(B) {
       const t = free.reduce((a, b) => (mid(a) <= mid(b) ? a : b));
       if (can(t, type)) { cmd({ t: 'build', i: t, type }); break; }   // (one a think: spend, then look again)
     }
-    // 2) power and city levels (skill 3+): a burner when short, solar with iron to spare, raise the biggest city once the country is nearly full
+    // 2) power (skill 3+): a burner when short, solar with iron to spare. (City levels: step 4)
     const mw = C.mw || { need: 0, max: 0 };
     if (BOT.upgrade[S]) {
       const dark = C.pw && C.pw.capPow > 0 && poweredShare(C) < 0.95;
-      const towns = built(C, 'settlement');
-      const big = towns.reduce((a, b) => (!a || settlementCap(b) > settlementCap(a) ? b : a), null);
-      const step = big && upgradeStep(cityLevel(big), big.i);   // (on the Moon a Moon Metropolis can go on to a Moonopolis, once it's unlocked)
       if (unlocked('burner') && ((mw.need > 0 && mw.need >= mw.max - 0.5) || dark) && built(C, 'burner').length < (dark ? 16 : 4) && afford(C, CFG.buildings.burner.cost.base, 20)) {
         const s = botSpot(C, pid, 'burner', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'burner' });
       }
@@ -227,9 +226,6 @@ function botThink(B) {
       if (unlocked('solar') && mw.need > mw.max * 0.6 && built(C, 'solar').length < 2 + Math.floor(C.tiles / 1500) && afford(C, CFG.buildings.solar.cost.base, 40)) {
         const s = botSpot(C, pid, 'solar', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'solar' });
       }
-      // (each level doubles the homes that need no power, so a nearly full country always gains by upgrading; power is a boost on top)
-      if (step && !step.lock && C.people >= C.cap * 0.8 && afford(C, step.cost, 20 + save))
-        cmd({ t: 'upgrade', i: big.i });
       if (unlocked('rig') && mw.max - mw.need >= 4 && afford(C, CFG.buildings.rig.cost.base, 30)) {
         const camps = built(C, 'camp');
         const col = camps.find(b => depositOf[b.i] >= 0 && deposits[depositOf[b.i]].type === 'iron') || camps[0];
@@ -244,18 +240,37 @@ function botThink(B) {
       const want = (aiRule('turrets') ? ['turret', 'mortar', 'silo', 'airdef'] : ['mortar', 'silo', 'airdef']).find(t => unlocked(t) && built(C, t).length < Math.min(4, 1 + Math.floor(C.tiles / 600)) + extra && afford(C, CFG.buildings[t].cost.base, (foes.size ? 20 : 50) + save));
       if (want) { const s = botEdgeSpot(C, pid, want, BOT.look[S], face); if (s >= 0) cmd({ t: 'build', i: s, type: want }); }
     }
-    // 4) homes. A new settlement wherever a good patch of its land has none in reach. And when it needs homes (its
-    // people near the cap, or wood or stone near full: a full store is income thrown away): a Village made a Town (the
-    // same cost as a settlement, half again its homes, no power needed), else a settlement anywhere it may build one.
-    // Every skill does this; better ones look harder for the spot. (With none of that, it's boxed in: step 5 pushes.)
-    const nearFull = r => (C.res[r] || 0) >= storeOf(C, r) * 0.8;
-    const need = C.people >= C.cap * 0.85 || nearFull('wood') || nearFull('stone');
+    // 4) homes, as the game's owner builds them: a few cities, raised hard and early. Each level doubles a city's homes
+    // (and its storage), and from City up power adds far more, so a level is worth more than a new village for the
+    // same goods. It raises the city where a level buys the most homes for its price (bigger ones a little first, so a
+    // few grow tall), as soon as its people fill BOT.pushAt of its homes, up to its skill's top level (BOT.cityTop).
+    // A new settlement only where it pays: while it has fewer cities than its land calls for (one per BOT.cityLand
+    // tiles, on land no city reaches yet), when every city is as high as it goes and its people need homes, or
+    // with wood piling up that no level it wants takes. (With none of that, it's boxed in: step 5 pushes.)
+    const towns = built(C, 'settlement'), top = BOT.cityTop[S];
+    const lit = poweredShare(C);                  // (homes that need power count as far as its power reaches)
+    let up = null, upV = 0;
+    for (const b of towns) {
+      const lvl = cityLevel(b), step = lvl < top && upgradeStep(lvl, b.i);
+      if (!step || step.lock) continue;
+      if (Object.keys(step.cost).some(r => (C.res[r] || 0) < step.cost[r] && !((C.prod || {})[r] > 0))) continue;   // (none of it coming in: it would wait for ever)
+      const price = Object.values(step.cost).reduce((a, n) => a + n, 0);
+      const v = (step.base + step.pow * lit) / Math.max(1, price) * (1 + 0.08 * lvl);
+      if (v > upV || (v === upV && up && b.i < up.b.i)) { up = { b, step }; upV = v; }
+    }
+    const raised = up && C.people >= C.cap * BOT.pushAt[S] && afford(C, up.step.cost, 20 + save);
+    if (raised) cmd({ t: 'upgrade', i: up.b.i });
+    const nearFull = r => (C.res[r] || 0) >= storeOf(C, r) * 0.9;
+    // (wood piling up while it saves stone and iron for a big city: a Village made a Town takes it, before a new village does)
+    const village = !raised && nearFull('wood') && top > 1 && towns.find(b => cityLevel(b) === 1), vStep = village && upgradeStep(1, village.i);
+    if (vStep && !vStep.lock && vStep.cost.wood && afford(C, vStep.cost, 20 + save)) cmd({ t: 'upgrade', i: village.i });
     const canSettle = afford(C, CFG.buildings.settlement.cost.base, save) && freePeople(C) >= CFG.buildings.settlement.people + 10;
-    let s = canSettle ? botSettleSite(C, pid, BOT.look[S], false) : -1;
-    if (s < 0 && need) {
-      const v = built(C, 'settlement').find(b => cityLevel(b) === 1 && worldOf(b.i) === HOME), up = v && upgradeStep(1, v.i);
-      if (up && afford(C, up.cost, save)) { cmd({ t: 'upgrade', i: v.i }); s = -2; }
-      else if (canSettle) s = botSettleSite(C, pid, Math.max(30, BOT.look[S] * 2), true);
+    let s = -1;
+    if (canSettle) {
+      const few = towns.length < 1 + Math.floor(C.tiles / BOT.cityLand);
+      const spare = nearFull('wood') && !village && !(up && up.step.cost.wood) && towns.length < 2 + Math.floor(C.tiles / BOT.cityLand) * 2;
+      if (few || spare) s = botSettleSite(C, pid, BOT.look[S], false);
+      if (s < 0 && !up && C.people >= C.cap * 0.85) s = botSettleSite(C, pid, Math.max(30, BOT.look[S] * 2), true);
     }
     if (s >= 0) cmd({ t: 'build', i: s, type: 'settlement' });
     // 5) grow: a push toward the best free deposit in reach (iron first), or just outward
