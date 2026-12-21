@@ -1018,8 +1018,9 @@ function drawTownCentres(z) {
   const cs = housePx(z) * 1.5, cCalm = new Path2D(), cHit = new Path2D(), cDent = new Path2D(), sn = v => Math.round(v * dpr) / dpr;   // (cs: a ruin's square is a bit bigger than this)
   const dent = new Path2D();                       // damaged cities: the hit points they've lost, dark red from the top
   // the middle view: each city's own centre picture, small, over its pixel blob (as rigs and cabins show theirs there);
-  // it comes in with the other buildings' pictures and hands over to the full city where that takes over
-  const iconA = zIn(z, CFG.cityZoom, FAR_BAND) * (1 - zIn(z, CFG.detailZoom, FAR_BAND)), icons = [];
+  // it comes in as soon as a town shows its houses (so you can tell a Village from a Megalopolis on the map) and hands
+  // over to the full city where that takes over
+  const iconA = zIn(z, TOWN_DOT_BELOW) * (1 - zIn(z, CFG.detailZoom, FAR_BAND)), icons = [];
   const ruins = new Path2D(), cracks = new Path2D();   // ruins: a dark, broken square (from close up: their sprite)
   for (const b of game.buildings) {
     if (b.type === 'ruin') {
@@ -1074,7 +1075,7 @@ function drawTownCentres(z) {
     for (const b of icons) {
       const lvl = settlementLevel(b), ras = RAS[settleSprite(b, lvl)];
       if (!ras) continue;
-      const S = Math.max(citySpriteSize(b, lvl, z), 14), [sx, sy] = toScreen(...tileCenter(b.i));
+      const S = Math.max(citySpriteSize(b, lvl, z), 12 + lvl * 2.5), [sx, sy] = toScreen(...tileCenter(b.i));   // (zoomed out: bigger cities bigger)
       const y = sy - citySpriteLift(b, lvl) * z;
       ctx.drawImage(ras[S * dpr > 44 ? 0 : 1], sx - S / 2, y - S / 2, S, S);
     }
