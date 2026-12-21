@@ -884,7 +884,7 @@ function landMeters(f) {
 // the Back to ship button: shown while you fly and have dragged the view away from your ship
 function shipBackBtn() {
   let b = document.getElementById('ship-back');
-  const on = !!game.flying && flyFree === game.flying;
+  const on = false;   // (Back to ship lives at the bottom of the flight card now)
   if (!b) {
     if (!on) return;
     b = document.createElement('button'); b.id = 'ship-back';
@@ -916,6 +916,7 @@ function flightHud() {
       if (!b || !game.flying) return;
       e.preventDefault();
       if (b.dataset.act === 'park') parkRocket();
+      if (b.dataset.act === 'back') backToShip();
       if (b.dataset.act.startsWith('go:')) act({ t: 'cruise', id: game.flying.n, to: +b.dataset.act.slice(3) });
       if (b.dataset.act === 'down' && game.flying.hold) act(downCmd(game.flying));
       if (b.dataset.act === 'fold') { hudFold = !hudFold; try { localStorage.setItem('mc.flightFold', hudFold ? '1' : '0'); } catch (err) { /* private mode */ } el.dataset.html = ''; }
@@ -959,7 +960,8 @@ ${f.ship ? laserTip(f) : ''}${settleNote(f)}${tripNote(f, btn)}
     <div style="display:flex;justify-content:space-between;opacity:0.75"><span>${f.ship ? 'HELIUM-3' : 'FUEL'}</span><span>${Math.round(f.fuel / tankOf(f) * 100)}%</span></div>${f.ship ? fuelBarShip(f) : bar(f.fuel / tankOf(f), '#5fc4f0')}${landMeters(f)}
 ${f.ship ? laserHud(f, bar, btn) : ''}${settleNote(f)}${tripNote(f, btn)}
     <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Stop flying (Esc)', 'Stop flying'), true)}</div>${more}`;
-  setHudHTML(el, html);                            // (unchanged: leave the buttons alone, so a press lands)
+  const back = flyFree === f ? `<div style="display:flex;gap:6px;margin-top:6px">${btn('back', `<svg width="12" height="12" viewBox="0 0 14 14" style="vertical-align:-2px;margin-right:5px" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7" cy="7" r="2" fill="currentColor"/><path d="M7 0v3M7 11v3M0 7h3M11 7h3" stroke="currentColor" stroke-width="1.5"/></svg>${say('Back to ship (C)', 'Back to ship')}`, true)}</div>` : '';
+  setHudHTML(el, TOUCH && hudFold ? html : html + back);   // (unchanged: leave the buttons alone, so a press lands)
 }
 // the flight card's buttons: bevelled, lit from above, capitals; kind 'gold' (Stop flying), 'steel', or [border, glow, text, fill] for the laser
 function hudBtnStyle(kind, small, glow) {
