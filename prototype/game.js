@@ -614,7 +614,18 @@ function init() {
   resize();
   window.addEventListener('resize', resize);
   // let the "Generating world" screen paint before the heavy work starts
-  setTimeout(start, 40);
+  setTimeout(() => { try { start(); } catch (err) { startTrouble(err); } }, 40);
+}
+// The start stopped with an error: say what, and where (the file and line, from the error itself: a browser may give the
+// page's error handler only "Script error.", but caught here the error keeps its details). On the loading screen while
+// it is up; after that, in the red bar.
+function startTrouble(err) {
+  console.error(err);
+  const at = String((err && err.stack) || '').split('\n').map(l => l.match(/([\w-]+\.js)(?:\?[^:]*)?:(\d+)(?::(\d+))?/)).find(Boolean);
+  const msg = `${(err && err.message) || err}${at ? ` (${at[1]}:${at[2]}${at[3] ? ':' + at[3] : ''})` : ''}`;
+  const ld = $('loading');
+  if (!ld) return reportError(new Error(msg));
+  ld.innerHTML = `<div style="max-width:520px;padding:0 20px;text-align:center;line-height:1.5">The game couldn't start: ${msg.replace(/</g, '&lt;')}<br><span style="opacity:0.7;font-size:12px">Reload to try again. If it keeps happening, tell us these words.</span></div>`;
 }
 
 function start() {
