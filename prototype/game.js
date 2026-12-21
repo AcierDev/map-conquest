@@ -356,7 +356,7 @@ function saveGame() {
       rockets: game.buildings.filter(b => b.type === 'pad' && (b.rocket || b.paused)).map(b => [b.i, b.rocket ? b.rocket.iron : -1, b.rocket ? b.rocket.fuel : 0, b.paused ? 1 : 0]),
       flights: game.flights.filter(f => !f.done).map(f => [f.x, f.y, f.vx, f.vy, f.a, f.fuel, f.landed ? 1 : 0, f.everOrbit ? 1 : 0, f.n, f.throttle, f.pad ?? null, f.home ?? null,
         f.over || 0, f.h || 0, f.vh || 0, f.gx ?? null, f.gy ?? null, f.gvx || 0, f.gvy || 0, f.left ? 1 : 0, f.crew || 0, f.kit || null,
-        f.ship ? [f.sn, f.hp ?? 1, f.dock ?? null, f.heat || 0, f.hot ? 1 : 0] : null, f.player ?? 0, f.trip || null, f.hold || null]),
+        f.ship ? [f.sn, f.hp ?? 1, f.dock ?? null, f.heat || 0, f.hot ? 1 : 0] : null, f.player ?? 0, f.trip || null, f.hold || null, f.inf ? 1 : 0]),
       runs, cam: { x: cam.x, y: cam.y, zoom: cam.zoom, follow: cam.follow, offX: cam.offX, offY: cam.offY, a0: cam.a0 },
       players: game.players || null, bots: game.bots || null, botMood: game.botMood || null, settings: game.settings || null, peaks: game.peaks || null, rs: game.rs ?? null, cheaters: game.cheaters || null, nuked: game.nuked || null, boiled: game.boiled || null, landed: game.landed, shipN: game.shipN || 0,   // a shared world's players
     };
@@ -406,10 +406,10 @@ function loadGame(sv) {
     if (ready) nb.ready = ready;
     if (kept) for (const k of KEPT) if (kept[k] !== undefined) nb[k] = kept[k];
   }
-  game.flights = (sv.flights || []).map(([x, y, vx, vy, a, fuel, landed, everOrbit, n, throttle, pad, home, over, h, vh, gx, gy, gvx, gvy, left, crew, kit, sh, player, trip, hold]) => {
+  game.flights = (sv.flights || []).map(([x, y, vx, vy, a, fuel, landed, everOrbit, n, throttle, pad, home, over, h, vh, gx, gy, gvx, gvy, left, crew, kit, sh, player, trip, hold, inf]) => {
     return { x, y, vx, vy, a, fuel, throttle: throttle ?? 1, engine: false, pad, home, over, h, vh, gx, gy, gvx, gvy, crew: crew || 0, kit: kit || { wood: 0, stone: 0, iron: 0 },
       landed: !!landed, left: !!left, orbit: false, everOrbit: !!everOrbit, t: 10, trail: [[x, y]], n: n || ++rocketCount,
-      player: player ?? game.countries[home ?? -1]?.player ?? 0, ...(sh ? { ship: true, sn: sh[0], hp: sh[1], dock: sh[2], heat: sh[3] || 0, hot: !!sh[4] } : {}), ...(trip ? { trip } : {}), ...(hold ? { hold } : {}) };
+      player: player ?? game.countries[home ?? -1]?.player ?? 0, ...(sh ? { ship: true, sn: sh[0], hp: sh[1], dock: sh[2], heat: sh[3] || 0, hot: !!sh[4] } : {}), ...(trip ? { trip } : {}), ...(hold ? { hold } : {}), ...(inf ? { inf: true } : {}) };
   });
   rocketCount = Math.max(rocketCount, ...game.flights.map(f => f.n), 0);
   for (const [bi, iron, fuel, paused] of sv.rockets || []) {   // rockets being built or waiting on their pads
@@ -638,7 +638,8 @@ function start() {
   cam.x = spawn.x + 0.5; cam.y = spawn.y + 0.5;
   // a new world (not a saved one, not a friend's you're joining): its settings (world-settings.js: from the link, as the
   // owner's panel on the home page chose them), then its AI players
-  if (!RESUME && !params.has('join')) { game.settings = worldSettingsFrom(k => params.get(k)); spawnWorldBots(); }
+  let testShip = null;
+  if (!RESUME && !params.has('join')) { game.settings = worldSettingsFrom(k => params.get(k)); spawnWorldBots(); if (worldSetting('mode') === 1) testShip = startTestShip(); }
   if (RESUME) {
     try { loadGame(RESUME); }
     catch (e) {                                     // a save that won't load: keep it, and offer Retry / Download / New map
@@ -656,12 +657,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=415';
+    sc.src = 'arena.js?v=416';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=415';
+    sc.src = 'bot.js?v=416';
     document.body.appendChild(sc);
   }
   if (params.has('smoke')) smokeTuner(+params.get('smoke'));   // ?smoke: a slider for the charcoal plants' smoke length
@@ -674,6 +675,10 @@ function start() {
   else if (worldSettingsWords(game.settings || {}) && !params.has('join')) toast(`A new map with settings · ${worldSettingsWords(game.settings)}`);
   else if (!newPlayer) toast(`Map seed ${SEED} · this seed's far planet: ${SEED_PLANET.name}, a ${SEED_PLANET.kind === 'gas' ? 'gas giant' : 'rocky world'}${say(' (click it in space to visit)', '')}`);
 
+  if (testShip && ME === 0) {                      // Test flight: you start at its controls
+    takeRocket(testShip);
+    toast(`Test flight: Warship ${testShip.sn} is in low orbit over your land, and its helium-3 never runs out. ${say('Space: engine · E / Q: throttle · A / D: turn · L: laser', 'Tap the round Engine button, slide the throttle lever, ◀ ▶ turn')}. The rest of the game goes on as usual.`);
+  }
   NET.boot();                                      // a shared world (?host= / ?join=): connect (mp.js)
   if (perfOn()) startPerfMeter();
   const step = 1 / CFG.tickHz;

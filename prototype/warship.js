@@ -246,6 +246,7 @@ function stepDocks(c, dt) {
       }
       continue;
     }
+    if (k.inf) k.fuel = S.tank;                    // (a test flight's: never short)
     if (k.fuel < S.tank) {                         // on its dock: the tank fills from the country's helium-3
       const keep = heKeep(c), take = Math.min(S.refuel * dt, S.tank - k.fuel, Math.max(0, (c.res.helium || 0) - keep));
       if (take > 0) { k.fuel += take; c.res.helium -= take; b.useHe = dt > 0 ? take / dt : 0; }
@@ -285,13 +286,27 @@ function launchShip(b) {
   const gx = b.i % W + 0.5, gy = ((b.i / W) | 0) + 0.5, w = worldOf(b.i), M = placeAt(w, game.time), [x, y] = gridToWorldAt(w, gx, gy, M), C = countryAt(b.i);
   const f = { x, y, vx: M.vx, vy: M.vy, a: Math.atan2(y - M.y, x - M.x), fuel: k.fuel, throttle: 1, engine: false, landed: true, left: false, orbit: false, t: 0, trail: [[x, y]],
     n: ++rocketCount, over: w.num, h: 0, vh: 0, gx, gy, gvx: 0, gvy: 0, pad: null, home: C ? C.id : null, player: PID,
-    crew: 0, kit: { wood: 0, stone: 0, iron: 0 }, ship: true, sn: k.n, hp: k.hp ?? 1, dock: b.i };
+    crew: 0, kit: { wood: 0, stone: 0, iron: 0 }, ship: true, sn: k.n, hp: k.hp ?? 1, dock: b.i, ...(k.inf ? { inf: true } : {}) };
   b.ship = null;
   game.flights.push(f);
   if (PID !== ME) return;
   takeRocket(f);
   toast(`Warship ${f.sn} launched. ${say('Space: engine · E / Q: throttle · A / D: turn · fly to Earth and park in low orbit · land back on your star dock to refuel',
     'Tap the round Engine button, slide the throttle lever, ◀ ▶ turn. Fly to Earth and park in low orbit; land back on your star dock to refuel.')}`);
+}
+// Test flight (the world setting `mode`, world-settings.js): a new world starts with a warship of the first player's in low
+// orbit over their land, going round the way the world turns, engine off, its helium-3 never running out (`inf`: it stays
+// with the ship, in its dock too). Made once as the world is made, so it is part of the world: saved, and sent to whoever joins.
+function startTestShip() {
+  const F = CFG.rocket.flight, r = DISK.R + F.atm + CFG.rocket.cruise.above, C = game.countries.find(c => c.alive && c.player === 0);
+  const ang = Math.atan2(spawn.y + 0.5 - DISK.cy, spawn.x + 0.5 - DISK.cx), v = Math.sqrt(F.mu / r);
+  const x = DISK.cx + Math.cos(ang) * r, y = DISK.cy + Math.sin(ang) * r, vx = -Math.sin(ang) * v, vy = Math.cos(ang) * v;
+  game.shipN = (game.shipN || 0) + 1;
+  const f = { x, y, vx, vy, a: Math.atan2(vy, vx), fuel: CFG.warship.tank, throttle: 1, engine: false, landed: false, left: true, orbit: true, everOrbit: true,
+    t: 0, trail: [[x, y]], n: ++rocketCount, over: 0, h: 0, vh: 0, pad: null, home: C ? C.id : null, player: 0,
+    crew: 0, kit: { wood: 0, stone: 0, iron: 0 }, ship: true, sn: game.shipN, hp: 1, dock: null, inf: true };
+  game.flights.push(f);
+  return f;
 }
 // A warship touching down: too fast and it's wrecked; gently on your own empty star dock, it docks (and refuels
 // there); anywhere else, on land or water, it just sits down, ready to lift off again.
@@ -308,7 +323,7 @@ function shipTouch(f, w, kind, at) {
     const p1 = (f.player ?? 0) + 1;
     const d = game.buildings.find(b => b.type === 'dock' && owner[b.i] === p1 && !b.ship && worldOf(b.i) === w && Math.hypot(b.i % W + 0.5 - f.gx, ((b.i / W) | 0) + 0.5 - f.gy) <= CFG.warship.dockR);
     if (d) {
-      d.ship = { n: f.sn, built: 1, fuel: f.fuel, hp: f.hp ?? 1 };
+      d.ship = { n: f.sn, built: 1, fuel: f.fuel, hp: f.hp ?? 1, ...(f.inf ? { inf: true } : {}) };
       floatSpace(f.x, f.y - 6, 'DOCKED', '#ffb347');
       tell(f.player ?? 0, `Warship ${f.sn} is back in its star dock: it refuels there with helium-3.`);
       return endFlight(f);

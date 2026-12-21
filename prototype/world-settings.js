@@ -16,6 +16,9 @@
  * Nothing at the top level may use another file of the game.
  */
 const WORLD_SETTINGS = [
+  // Test flight: the game as usual, but you start flying a fusion warship in low orbit over home whose helium-3 never
+  // runs out (startTestShip in warship.js). For trying out flight. The panel shows this one as tabs at its top.
+  { key: 'mode', name: 'Game', def: 0, choices: [[0, 'Normal'], [1, 'Test flight']] },
   { key: 'ai', name: 'AI players', hint: 'How many computer players the new map starts with', min: 0, max: 100, def: 50 },
   { key: 'aiskill', name: 'AI strength', def: 1,
     choices: [[1, 'Novice'], [2, 'Learner'], [3, 'Player'], [4, 'Veteran'], [5, 'Expert'], [0, 'Mix']] },

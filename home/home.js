@@ -504,7 +504,11 @@ function wsetShow() {
   $('wset').title = words ? `New map settings: ${words}` : 'Settings for a new map';
   store.set('mc-world-settings', JSON.stringify(wset));
   if (P.hidden) return;
-  P.innerHTML = WORLD_SETTINGS.map(S => `<div class="row"><div class="nm"${S.hint ? ` title="${S.hint}"` : ''}>${S.name}</div>` + (S.choices
+  // the kind of game (`mode`) as tabs along the top, the other settings under them
+  const mode = WORLD_SETTINGS.find(S => S.key === 'mode');
+  P.innerHTML = `<div class="tabs">${mode.choices.map(([v, label]) => `<button data-k="mode" data-v="${v}"${wset.mode === v ? ' class="on"' : ''}>${label}</button>`).join('')}</div>`
+    + (wset.mode === 1 ? '<div class="tabnote">You start flying a fusion warship in low orbit over your land. Its helium-3 never runs out. The rest of the game goes on as usual.</div>' : '')
+    + WORLD_SETTINGS.filter(S => S !== mode).map(S => `<div class="row"><div class="nm"${S.hint ? ` title="${S.hint}"` : ''}>${S.name}</div>` + (S.choices
     ? `<div class="seg">${S.choices.map(([v, label]) => `<button data-k="${S.key}" data-v="${v}"${wset[S.key] === v ? ' class="on"' : ''}>${label}</button>`).join('')}</div>`
     : `<div class="num"><input type="range" data-k="${S.key}" min="${S.min}" max="${S.max}" value="${wset[S.key]}"><input type="number" data-k="${S.key}" min="${S.min}" max="${S.max}" value="${wset[S.key]}"></div>`) + '</div>').join('')
     + `<div class="foot"><span>${words ? 'Only for a new map.' : 'As the normal game. Only for a new map.'}</span><button id="wset-reset">Reset</button><button id="wset-done">Done</button></div>`;

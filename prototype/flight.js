@@ -305,6 +305,7 @@ function viewWorldAt(gx, gy) {
   applyFollow();
 }
 function stepFlight(f, dt) {
+  if (f.inf) f.fuel = tankOf(f);                  // a test flight's warship: its tank never runs down (startTestShip)
   if (f.trip || f.hold) return stepTrip(f, dt);   // flying itself, or waiting in orbit (cruise.js)
   const F = flightCfg(f), k = f.in || 0;          // its pilot's keys (see feedSteer)
   if (k & IN.max) f.throttle = 1;

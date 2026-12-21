@@ -55,6 +55,10 @@ input.need { border-color: #ff6b6b; animation: shake 0.3s; }
 .gear.on { color: var(--accent); }
 .wset { margin-top: 10px; padding: 10px; border-radius: 10px; background: rgba(0, 0, 0, 0.25); font-size: 13px; }
 .wset .row { margin-bottom: 9px; }
+.wset .tabs { display: flex; gap: 4px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.wset .tabs button { flex: 1; padding: 8px 7px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, 0.06); color: #c9bfe6; font-weight: 800; font-size: 13px; cursor: pointer; }
+.wset .tabs button.on { background: var(--accent); color: #1d1405; }
+.wset .tabnote { margin: -2px 0 10px; color: #e6ddff; font-size: 12.5px; line-height: 1.4; }
 .wset .nm { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #c9bfe6; margin-bottom: 4px; display: flex; justify-content: space-between; }
 .wset .seg { display: flex; flex-wrap: wrap; gap: 4px; }
 .wset .seg button { flex: 1 0 auto; padding: 6px 7px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, 0.08); color: #e6ddff; font-weight: 700; font-size: 12.5px; cursor: pointer; }
