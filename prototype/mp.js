@@ -166,12 +166,12 @@ const NET = (() => {
   // tile maps, the frontier and a few counters. Encoded as a graph, so things kept in two places stay one thing.
   const LOCAL = new Set(['active', 'sendPct', 'tool', 'bridgeStart', 'bars', 'useTick', 'seenTech', 'aiming', 'aimKind', 'lastBuilt',
     'selection', 'driving', 'flying', 'savedAt', 'over', 'unlocked', 'peakPop', 'population']);
-  const ARRAYS = () => ({ owner, countryOf, aiOf, building, bridgeAt, bridgeWide, bridgeEnd, depositOf });
+  const ARRAYS = () => ({ owner, countryOf, building, bridgeAt, bridgeWide, bridgeEnd, depositOf });
   function snapRoots() {
     const g = {};
     for (const k of Object.keys(game)) if (!LOCAL.has(k)) g[k] = game[k];
     return { game: g, arr: ARRAYS(), frontier, pfront,
-      vars: { rocketCount, pushId, expeditionId, netTimer, landTimer, aiTimer, aiFireTimer, settleSid,
+      vars: { rocketCount, pushId, expeditionId, netTimer, landTimer, fireTimer, settleSid,
         landFullAt, capitalTile, spawn, landRoot } };
   }
   function applyRoots(R) {
@@ -185,13 +185,13 @@ const NET = (() => {
     for (const i of R.pfront || []) pfront.add(i);   // players' shared borders (where one can push into another)
     const V = R.vars;
     rocketCount = V.rocketCount; pushId = V.pushId;
-    expeditionId = V.expeditionId; netTimer = V.netTimer; landTimer = V.landTimer; aiTimer = V.aiTimer; aiFireTimer = V.aiFireTimer;
+    expeditionId = V.expeditionId; netTimer = V.netTimer; landTimer = V.landTimer; fireTimer = V.fireTimer || 0;
     settleSid = V.settleSid; landFullAt = V.landFullAt; capitalTile = V.capitalTile; spawn = V.spawn; landRoot = V.landRoot;
     // this screen's own view: nothing driven or aimed, the HUD on one of its own countries, the land repainted
     game.driving = game.flying = null; game.aiming = false; game.over = false; game.bridgeStart = null; game.selection = [];
     clearLayers();
     findLived();
-    for (const [a, b] of LIVED) for (let t = a; t < b; t++) if (owner[t] || aiOf[t]) paintTerr(t);
+    for (const [a, b] of LIVED) for (let t = a; t < b; t++) if (owner[t]) paintTerr(t);
     resetSimCaches();
   }
   function encode(v) {
@@ -329,7 +329,7 @@ const NET = (() => {
   // Keep this million-word loop in signed 32-bit arithmetic with a local accumulator.
   function hashTiles() {
     let h = 2166136261 | 0;
-    for (const a of [owner, aiOf, building, countryOf]) {
+    for (const a of [owner, building, countryOf]) {
       const u = new Uint32Array(a.buffer, a.byteOffset, a.byteLength >> 2);
       for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619);
     }
@@ -341,7 +341,6 @@ const NET = (() => {
     const num = x => { f64[0] = +x || 0; word(f32[0]); word(f32[1]); };
     num(game.time); num(game.rs); num(game.buildings.length);
     for (const c of game.countries) { num(c.alive ? 1 : 0); num(c.people); num(c.tiles); for (const r in c.res) num(c.res[r]); }
-    for (const n of game.nations) { num(n.people); num(n.tiles); num(n.iron); num(n.hostile ? 1 : 0); }
     num((game.truces || []).length); num((game.offers || []).length);   // truces and open offers
     for (const e of game.expeditions) { num(e.x); num(e.y); num(e.n); }
     for (const p of game.pushes) { num(p.budget); num(p.work); }

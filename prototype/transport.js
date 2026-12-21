@@ -553,7 +553,7 @@ function buildBridge(st, i) {
   const br = { s: p.s, b: p.b, tiles: p.tiles, len: p.len };
   addBridge(br);
   noteBuilt('bridge');
-  // A bridge may land on another side's shore (a person's, an AI player's or a nation's): building it is no attack,
+  // A bridge may land on another side's shore (a person's or an AI player's): building it is no attack,
   // but from then on an advance of yours crosses it into their land as over a land border (see stepPush)
   const foe = rivalAt(p.b, C.player), free = !owner[p.b] && !foe, other = countryAt(p.b);
   if (free) claim(p.b, C.id);                      // a bridge to free land claims the tile it lands on
@@ -613,7 +613,7 @@ function launchVehicle(i, type, C, cost) {
 // The playtest bot's expedition: an autopilot trip in a straight line from the border nearest the target.
 function launchExpedition(tx, ty) {
   const t = idx(tx, ty);
-  if (owner[t] || !isLand(t) || aiOf[t]) return;
+  if (owner[t] || !isLand(t)) return;
   const src = activeCountry() || nearestCountryTo(tx, ty).country;
   if (!src) return;
   const tile = borderTileOf(src, tx, ty);
@@ -681,7 +681,7 @@ function driveStep(e, dt) {
 }
 // where this expedition would settle right now: under a truck, or the nearest shore for a boat.
 // { i, how: 'found' | 'take' | 'join' } or null when there's nowhere (deep water, a truce partner's land)
-// 'take': enemy land (a nation's or another player's): the colony takes the land around it, but not their buildings
+// 'take': enemy land (another player's): the colony takes the land around it, but not their buildings
 const enemyTile = (i, pid) => !!rivalAt(i, pid) && !truceAt(i, pid) && !building[i];
 function settleSite(e) {
   const cx = Math.floor(e.x), cy = Math.floor(e.y), R = e.kind === 'boat' ? CFG.drive.landReach : 0;

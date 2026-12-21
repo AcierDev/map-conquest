@@ -2038,7 +2038,7 @@ window.CATALOG = {
    "id": "mortar",
    "name": "Mortar",
    "group": "Weapons",
-   "about": "Fires by itself at the weapons and defenses of any nation you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell knocks 5 hit points off a city (a Village has 60, a Metropolis 240) and kills a few of its people. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.",
+   "about": "Fires by itself at the weapons and defenses of any player you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell knocks 5 hit points off a city (a Village has 60, a Metropolis 240) and kills a few of its people. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.",
    "facts": [
     [
      "Unlocks at",
@@ -2334,7 +2334,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "turret",
-     "value": "{ iron: 0.005, aiMaxLevel: 2, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 300 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 400, uranium: 10 } }] }"
+     "value": "{ iron: 0.005, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 300 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 400, uranium: 10 } }] }"
     }
    ],
    "table": {
@@ -4167,7 +4167,7 @@ window.CATALOG = {
   {
    "key": "landCap",
    "value": "{ grass: 0.5, desert: 0.2, mountain: 0.1, ice: 0.05 }",
-   "about": "Land still counts for each settlement's `reach` (how AI nations space out their settlements), but it houses nobody."
+   "about": "Land a settlement serves adds to its `base` (economy.js), but it houses nobody."
   },
   {
    "key": "settlement",
@@ -4240,11 +4240,6 @@ window.CATALOG = {
    "about": "Every resource can only be stockpiled so far, and cities hold the stock: a country stores `base` plus `city` x each of its cities' `store` (Village 1, Town 2, City 4 ...), plus what a launch pad's depot holds. Wood and stone are generous (enough for a long building spree); iron is tighter, because it is what war runs on, but its base is big, so even a small country can save the 2,000 iron of a nuclear plant by the time it unlocks (1,500 people: a City, two Towns and a Village store 1,300 + 100 x 9 = 2,200), while big empires' stores grow little faster than they did."
   },
   {
-   "key": "iron",
-   "value": "{ aiStart: 30, aiTrickle: 0.15 }",
-   "about": "AI nations keep iron under the same rule: they mine the iron in their land, plus a small trickle so none is ever unarmed."
-  },
-  {
    "key": "prodPerTile",
    "value": "{ forest: 0.1, stone: 0.12, iron: 0.1, uranium: 0.02, helium: 0.005 }",
    "about": "stone a bit richer: it's in almost everything // per owned, connected deposit tile, per second"
@@ -4270,14 +4265,9 @@ window.CATALOG = {
    "about": "uranium a nuclear plant burns a second at full output"
   },
   {
-   "key": "ai",
-   "value": "{ count: 7, minDist: 75, radius: [8, 14], tilesPerSettlement: 300, fill: [0.6, 0.9], growth: 0.5, maxLevel: 3, upgradeAt: 0.9, think: 2, expandAt: 0.75, expandShare: 0.05, maxTiles: 5000, settleGain: 40, tilesPerMortar: 500, maxMortars: 4, tilesPerSilo: 1200, maxSilos: 3, tilesPerAirDef: 900, maxAirDefs: 2, tilesPerTurret: 500, maxTurrets: 3, reloadMult: { shell: 1, missile: 1 }, attackAt: 0.6, raidShare: 0.25, raidEvery: 20, raidSpeed: 0.5, aggression: 0.02, bullyRatio: 1.5, boxedThinks: 8, warnSec: 30, siegeDist: 10, siegeFar: 30, siegeRatio: 2, memDecay: 0.977, boxedRatio: 0.8, ironGreed: 0.1, ironReach: 12 }",
-   "about": "AI nations. Their land costs the same to claim as anyone's; their cities defend the land in their zones (CFG.settlement). Their cities count as fully powered. A nation that is nearly full upgrades one of its cities, up to `maxLevel` (paying the upgrade's iron, the only goods it keeps); its first city starts as a Town."
-  },
-  {
    "key": "hp",
    "value": "{ other: 2, repairSec: 15 }",
-   "about": "weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground), the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()). A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land. A hit on a settlement kills `kill` (a share) of the people living there, and knocks `hpHit` hit points off the city (a city has its level's `hp` when healthy: see settlement.levels, so a big city takes more hits). A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%); everyone above that dies at once. The hit that takes it to 0% destroys it, and everyone still living there dies (a country or nation left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city out at once. A city hit in the last `underFire` seconds doesn't regrow its people or its hit points. hp: hits any other building can take before it is destroyed. Damage repairs itself, one hit every `repairSec`."
+   "about": "weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground), the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()). A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land. A hit on a settlement kills `kill` (a share) of the people living there, and knocks `hpHit` hit points off the city (a city has its level's `hp` when healthy: see settlement.levels, so a big city takes more hits). A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%); everyone above that dies at once. The hit that takes it to 0% destroys it, and everyone still living there dies (a country left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city out at once. A city hit in the last `underFire` seconds doesn't regrow its people or its hit points. hp: hits any other building can take before it is destroyed. Damage repairs itself, one hit every `repairSec`."
   },
   {
    "key": "underFire",
@@ -4296,8 +4286,8 @@ window.CATALOG = {
   },
   {
    "key": "turret",
-   "value": "{ iron: 0.005, aiMaxLevel: 2, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 300 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 400, uranium: 10 } }] }",
-   "about": "gun turret: fires at the front of an enemy push (any ground it took in its last step, or its marker) within `range` tiles, one push at a time, killing `pct` of that push's soldiers a second, and at least `kills` a second (so it holds off a big push as well as a small one), paying `iron` per soldier. Ground within reach of an enemy turret takes attackers `slow` x as long to take (the strongest turret in reach counts), so they stay under fire. A turret is upgraded in place: levels 2 and 3 cost `cost` and need `unlock` people in your empire. AI nations upgrade theirs up to `aiMaxLevel`."
+   "value": "{ iron: 0.005, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 300 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 400, uranium: 10 } }] }",
+   "about": "gun turret: fires at the front of an enemy push (any ground it took in its last step, or its marker) within `range` tiles, one push at a time, killing `pct` of that push's soldiers a second, and at least `kills` a second (so it holds off a big push as well as a small one), paying `iron` per soldier. Ground within reach of an enemy turret takes attackers `slow` x as long to take (the strongest turret in reach counts), so they stay under fire. A turret is upgraded in place: levels 2 and 3 cost `cost` and need `unlock` people in your empire."
   },
   {
    "key": "mortarReserve",

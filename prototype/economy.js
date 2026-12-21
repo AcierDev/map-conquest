@@ -29,7 +29,7 @@ const servStamp = new Uint8Array(N), servBy = new Int32Array(N);   // servBy: wh
 const nearD = new Uint16Array(N);          // scratch paper, while finding the nearest settlement or collector: how far that is
 let servN = 0;
 const nextStamp = (n, ...lists) => { if (n < 255) return n + 1; for (const l of lists) l.fill(0); return 1; };
-const sideOf = i => (owner[i] ? countryOf[i] + 1 : -aiOf[i]);        // whose land a tile is: +country, -nation, 0 nobody
+const sideOf = i => (owner[i] ? countryOf[i] + 1 : 0);              // whose land a tile is: country + 1, 0 nobody
 const landCapAt = i => CFG.landCap[landKey(i)] || 0;
 const isServed = i => servStamp[i] === servN;
 function eachInReach(i, fn, R = CFG.settlement.reach) {             // every tile within R (a settlement's reach, by default) of tile i
@@ -39,7 +39,7 @@ function eachInReach(i, fn, R = CFG.settlement.reach) {             // every til
     if (d2 <= R * R && inb(cx + dx, cy + dy)) fn(idx(cx + dx, cy + dy), d2);
   }
 }
-// Each owned land tile goes to the nearest settlement of the same country (or nation) within reach;
+// Each owned land tile goes to the nearest settlement of the same country within reach;
 // a settlement's `base` is the capacity of the land it ends up with.
 // the tiles within reach R of a tile, as offsets (made once per R): loops over these instead of a
 // callback per tile, since recomputeLand runs a few times a second while borders move
@@ -207,7 +207,7 @@ function levelLock(lvl, i) {
 // how much of its powered housing a country can fill right now (0..1): its cities share the spare power evenly
 const poweredShare = c => c && c.pw && c.pw.capPow > 0 ? clamp((c.powCap || 0) / c.pw.capPow, 0, 1) : 0;
 // how many people a city houses right now: its unpowered housing, plus the part of the rest its country can power.
-// An AI nation's cities count as fully powered.
+// A city on land nobody holds counts as fully powered.
 // A damaged city houses only its hit points' share of that (but never less than the shell floor); `whole`: as if healthy.
 function settlementCap(b, whole) {
   const lvl = cityLevel(b), k = whole ? 1 : hpShare(b);
@@ -278,10 +278,10 @@ function damageCity(b, frac, hit) {
   game.bldDirty = true;                            // it houses, stores and draws less now
   return died;
 }
-// who holds tile i: 'p<player>', 'n<nation>' or '' (free land). Ruins and loot remember this, not the country,
+// who holds tile i: 'p<player>' or '' (free land). Ruins and loot remember this, not the country,
 // whose id can change when a country splits or joins another.
-const holderOf = i => owner[i] ? 'p' + (owner[i] - 1) : aiOf[i] ? 'n' + (aiOf[i] - 1) : '';
-const holderName = h => h[0] === 'p' ? playerName(+h.slice(1)) : h[0] === 'n' ? (game.nations[+h.slice(1)] || {}).full || 'a nation' : 'nobody';
+const holderOf = i => owner[i] ? 'p' + (owner[i] - 1) : '';
+const holderName = h => h[0] === 'p' ? playerName(+h.slice(1)) : 'nobody';
 const RES_WORD = { wood: 'wood', stone: 'stone', iron: 'iron', uranium: 'uranium', helium: 'helium-3' };
 // a city becomes ruins: everyone left in it dies, and it houses, stores and guards nothing until someone else takes it
 function ruinCity(b) {
@@ -292,35 +292,33 @@ function ruinCity(b) {
   game.bldDirty = true;
 }
 // a city shelled down to 0% hit points (m: the shell or missile): everyone in it dies and it lies in ruins. Its
-// owner is told; losing a country's or a nation's last city is checkEliminations' to handle (next step).
+// owner is told; losing a country's last city is checkEliminations' to handle (next step).
 function razeCity(b, m) {
-  const i = b.i, c = countryAt(i), n = nationAt(i), died = Math.round(hurtCity(b, b.pop || 0)), name = cityName(b);
+  const i = b.i, c = countryAt(i), died = Math.round(hurtCity(b, b.pop || 0)), name = cityName(b);
   const how = m.w === 'missile' ? 'by missiles' : 'by shelling', [x, y] = tileCenter(i), pid = shotPlayer(m);
   ruinCity(b);
   floatText(x, y - 2.5, `${name} in ruins`, '#ff7a6b', false, [c && c.player, pid]);
   const dead = died ? `: ${fmtNum(died)} people died` : '';
   if (c) tell(c.player, `A ${name} in ${c.full} was destroyed ${how}${dead}. Its ruins house no one, and whoever takes that land gets it as a city, with a share of ${c.short}'s goods`, { alert: true, at: [x, y] });
-  if (n && pid >= 0) tell(pid, `You destroyed a ${name} of ${n.full}${dead}. Take its land and the ruins become your city, with a share of their iron`, { at: [x, y] });
 }
 // A city (or ruins) changing hands carries off its share of the loser's goods: the loser's stock split evenly over
-// all its cities and ruins in that country (a nation: its iron). They wait on the building as b.loot until the
+// all its cities and ruins in that country. They wait on the building as b.loot until the
 // next step hands them to whoever holds it then (takeSpoils).
 function plunderAt(b) {
-  const c = countryAt(b.i), n = c ? null : nationAt(b.i);
-  if (!c && !n) return;
-  const mine = c ? q => owner[q.i] && countryOf[q.i] === c.id : q => aiOf[q.i] === n.id + 1;
+  const c = countryAt(b.i);
+  if (!c) return;
+  const mine = q => owner[q.i] && countryOf[q.i] === c.id;
   const k = game.buildings.filter(q => (q.type === 'settlement' || q.type === 'ruin') && mine(q)).length || 1;
   const L = b.loot || (b.loot = {});
-  if (c) for (const r of CARGO_RES) { const v = (c.res[r] || 0) / k; if (v > 0) { c.res[r] -= v; L[r] = (L[r] || 0) + v; } }
-  else { const v = (n.iron || 0) / k; n.iron -= v; L.iron = (L.iron || 0) + v; }
+  for (const r of CARGO_RES) { const v = (c.res[r] || 0) / k; if (v > 0) { c.res[r] -= v; L[r] = (L[r] || 0) + v; } }
   b.lootFrom = holderOf(b.i);
 }
-// A country or nation that falls (land freed): its cities stay behind as ruins, and its whole stock is split
+// A country that falls (land freed): its cities stay behind as ruins, and its whole stock is split
 // between them, for whoever claims each one first.
 function leaveRuins(tiles) {
   const by = new Map();
   for (const i of tiles) {
-    const b = building[i] && buildingAt(i), w = b && (b.type === 'settlement' || b.type === 'ruin') && (countryAt(i) || nationAt(i));
+    const b = building[i] && buildingAt(i), w = b && (b.type === 'settlement' || b.type === 'ruin') && countryAt(i);
     if (!w) continue;
     let L = by.get(w);
     if (!L) by.set(w, L = []);
@@ -331,11 +329,10 @@ function leaveRuins(tiles) {
     for (const b of L) {
       if (b.type === 'settlement') ruinCity(b);
       const T = b.loot || (b.loot = {});
-      if (w.res) { for (const r of CARGO_RES) if (w.res[r] > 0) T[r] = (T[r] || 0) + w.res[r] / L.length; }
-      else if (w.iron > 0) T.iron = (T.iron || 0) + w.iron / L.length;
+      for (const r of CARGO_RES) if (w.res[r] > 0) T[r] = (T[r] || 0) + w.res[r] / L.length;
       b.lootFrom = from; b.lord = '';
     }
-    if (w.res) for (const r of CARGO_RES) w.res[r] = 0; else w.iron = 0;
+    for (const r of CARGO_RES) w.res[r] = 0;
   }
 }
 // Once a step: ruins whose land someone else now holds come back to life as their city, and loot lying on a city or
@@ -355,13 +352,12 @@ function takeSpoils(b, h, back, L) {
   if (back) { b.type = 'settlement'; building[b.i] = BLD_CODE.settlement; b.pop = 0; b.harm = 0; delete b.lord; b.bump = game.time; }
   const got = [], gone = [];
   if (L) {
-    const c = countryAt(b.i), n = c ? null : nationAt(b.i);
+    const c = countryAt(b.i);
     for (const r of CARGO_RES) {
       const v = L[r] || 0;
       if (v < 0.5) continue;
       gone.push(`${fmtNum(Math.floor(v))} ${RES_WORD[r]}`);
       if (c) { c.res[r] = (c.res[r] || 0) + v; got.push(`${fmtNum(Math.floor(v))} ${RES_WORD[r]}`); }
-      else if (n && r === 'iron') n.iron = (n.iron || 0) + v;
     }
     delete b.loot; delete b.lootFrom;
   }
@@ -425,7 +421,7 @@ function upgradeCity(b) {
   }
 }
 // ---------- people live in cities ----------
-// Each settlement keeps its own people (b.pop). The country (or nation) total, who.people, is still what most of the
+// Each settlement keeps its own people (b.pop). The country total, who.people, is still what most of the
 // game spends from and adds to; this keeps the two in step once a tick:
 // - people spent or lost from the total come out of every city in proportion to its people;
 // - people added to the total (growth, arrivals, troops coming home) move into the cities with room, except cities
@@ -437,7 +433,7 @@ function syncCityPop() {
   const by = new Map();
   for (const b of game.buildings) {
     if (b.type !== 'settlement') continue;
-    const w = countryAt(b.i) || nationAt(b.i);
+    const w = countryAt(b.i);
     if (!w) continue;
     let L = by.get(w);
     if (!L) by.set(w, L = []);
@@ -459,7 +455,7 @@ function syncCityPop() {
 }
 // k people of this city die (shelled, or fighting troops): off the city and its country's total. Returns how many.
 function hurtCity(b, k) {
-  const w = countryAt(b.i) || nationAt(b.i);
+  const w = countryAt(b.i);
   k = Math.min(k, b.pop || 0);
   if (k <= 0) return 0;
   b.pop -= k;
@@ -522,25 +518,22 @@ const POWERED = t => !!(ITEMS[t].on && ITEMS[t].use);   // collectors that run o
 const harvStamp = new Uint8Array(N);
 let harvN = 0;
 const isHarvested = i => harvStamp[i] === harvN;
-// can a collector of this type work tile t? `side` is whose land it stands on (see sideOf): yours or a nation's
+// can a collector of this type work tile t? `side` is whose land it stands on (see sideOf)
 const harvestable = (t, side, kinds) => depositOf[t] >= 0 && sideOf(t) === side && kinds.includes(deposits[depositOf[t]].type);
 // Every deposit tile goes to the nearest collector that can work it. For your countries the counts land in the
 // country's totals (people-run and rig-run separately) and on the collector itself (b.work, for the hover text).
-// Nations mine the same way; all that matters for them is how many iron tiles they work.
 // Which tiles every collector works. Only a deposit tile or a building changing hands (or a building coming or going)
 // changes that (game.bldDirty); when only other land moved, the step re-adds what each one already works (tallyHarvest)
 // instead of walking every collector's reach again: with a hundred AI players their borders move all the time.
 let harvList = null;
 function tallyHarvest() {
-  for (const q of game.nations) q.ironTiles = 0;
   for (const b of harvList) {
-    if (building[b.i] !== BLD_CODE[b.type] || (!owner[b.i] && !aiOf[b.i])) continue;   // (gone, or its land just burned off: a laser's sweep catches up a moment later)
-    const mine = owner[b.i], pw = mine ? game.countries[countryOf[b.i]]?.pw : null, into = mine ? (POWERED(b.type) ? pw?.rigDep : pw?.colDep) : null;
-    if (mine && !into) continue;
+    if (building[b.i] !== BLD_CODE[b.type] || !owner[b.i]) continue;   // (gone, or its land just burned off: a laser's sweep catches up a moment later)
+    const pw = game.countries[countryOf[b.i]]?.pw, into = POWERED(b.type) ? pw?.rigDep : pw?.colDep;
+    if (!into) continue;
     for (const kind in b.work) {
       const k = b.work[kind];
-      if (!k) continue;
-      if (mine) into[kind] += k; else if (kind === 'iron') game.nations[aiOf[b.i] - 1].ironTiles += k;
+      if (k) into[kind] += k;
     }
   }
 }
@@ -548,7 +541,6 @@ function recomputeHarvest() {
   harvN = nextStamp(harvN, harvStamp);
   const harvBy = scratch;                          // which collector works the tile (its place in the list)
   const list = harvList = game.buildings.filter(b => CFG.buildings[b.type].on && sideOf(b.i)), { dx, dy, d2, n } = reachDisk(CFG.collectorReach);
-  for (const q of game.nations) q.ironTiles = 0;
   for (let k = 0; k < list.length; k++) {
     const b = list[k], side = sideOf(b.i), kinds = CFG.buildings[b.type].on, cx = b.i % W, cy = (b.i / W) | 0;
     b.work = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
@@ -562,7 +554,7 @@ function recomputeHarvest() {
   }
   for (let k = 0; k < list.length; k++) {
     const b = list[k], cx = b.i % W, cy = (b.i / W) | 0;
-    const mine = owner[b.i], pw = mine ? game.countries[countryOf[b.i]].pw : null, into = mine ? (POWERED(b.type) ? pw.rigDep : pw.colDep) : null;
+    const pw = game.countries[countryOf[b.i]].pw, into = POWERED(b.type) ? pw.rigDep : pw.colDep;
     let d1 = 1e9, d2b = 1e9;
     b.spots = [];                                  // the two nearest tiles it works: where its workers stand (not saved)
     for (let j = 0; j < n; j++) {
@@ -575,7 +567,7 @@ function recomputeHarvest() {
       else if (d2[j] < d1) { d2b = d1; b.spots[1] = b.spots[0]; d1 = d2[j]; b.spots[0] = t; }
       else if (d2[j] < d2b) { d2b = d2[j]; b.spots[1] = t; }
       b.work[kind]++;
-      if (mine) into[kind]++; else if (kind === 'iron') game.nations[aiOf[b.i] - 1].ironTiles++;
+      into[kind]++;
     }
   }
 }
@@ -596,7 +588,7 @@ function recomputeBuildings(landOnly) {      // (landOnly: only land changed han
   recomputeLand();
   for (const c of game.countries) { c.capBase = 0; c.ownedDep = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }; c.pw = newPower(); c.geo.port = 0; }
   for (const b of game.buildings) {
-    if (!owner[b.i]) continue;                    // an AI nation's building
+    if (!owner[b.i]) continue;                    // (on no one's land: it does nothing)
     const def = CFG.buildings[b.type], c = game.countries[countryOf[b.i]];
     if (b.type === 'settlement') {               // housing that needs no power, and what its levels add on power
       const lvl = cityLevel(b), k = hpShare(b);    // a damaged city houses, powers and stores only its hit points' share
@@ -625,7 +617,6 @@ function recomputeBuildings(landOnly) {      // (landOnly: only land changed han
   for (const c of game.countries) { c.powCap = Math.min(c.powCap || 0, c.pw.capPow); c.cap = c.capBase + powPeople(c); }
   for (const c of game.countries) if (c.alive && c.tiles) retitle(c, !game.started);
   // (c.ownedDep used to be counted here over every deposit tile on the map; nothing reads it, so ownedDepOf(c) does it on demand)
-  recomputeNations();
   game.bldDirty = false;
 }
 
@@ -1001,7 +992,7 @@ function canBuild(i, type) {
   if (type === 'settlement') {
     if (building[i] === BLD_CODE.settlement) return `That's already a city: ${say('click', 'tap')} it to upgrade it`;
     const near = crowdingCity(i);
-    if (near) return `Too close to ${near.type === 'ruin' ? 'the ruins of a' : aiOf[near.i] ? nationAt(near.i).short + "'s" : 'your'} ${cityName(near).toLowerCase()}: cities need ${CFG.settlement.spacing} tiles between them`;
+    if (near) return `Too close to ${near.type === 'ruin' ? 'the ruins of a' : 'your'} ${cityName(near).toLowerCase()}: cities need ${CFG.settlement.spacing} tiles between them`;
   }
   const def = CFG.buildings[type];
   const world = worldAt(i), refusal = forWorld(def.refusal, world);
@@ -1128,7 +1119,7 @@ function tryBuild(i, type) {
 
 // ---------- what each collector is doing ----------
 // A cabin, camp or rig's own share of its country's output: the tiles it works times the yield, slowed by too few
-// people (cabins, camps) or too little power (rigs). An AI nation's collectors just work.
+// people (cabins, camps) or too little power (rigs).
 function outputOf(b) {
   if (!CFG.buildings[b.type].on || !b.work) return null;
   const c = owner[b.i] ? game.countries[countryOf[b.i]] : null, out = {};

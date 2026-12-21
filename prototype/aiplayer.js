@@ -10,7 +10,7 @@
  * How they expand, look for stone and iron, pick fights and make peace follows how the game's owner plays (from the
  * recording of a game of theirs, recorder.js): push early and often, while the cities are about half full.
  *
- * Part of the world, like the nations: every screen runs them in the same order with the shared dice (simRand), so a
+ * Part of the world: every screen runs them in the same order with the shared dice (simRand), so a
  * shared world stays in step. Their state lives in game.bots (saved and shared with the rest of game).
  * Added with addBot(skill) (the AI test world, arena.js, does this).
  */
@@ -56,8 +56,7 @@ function addBot(skill = 3, at, quiet) {
 }
 
 // ---------- a new world's AI players ----------
-// A new world starts with WORLD_BOTS AI players scattered over the map, in place of the old AI nations (whose code
-// stays only so old saves load as they were). Their spots and skills come from the world's seed. They start on grass
+// A new world starts with WORLD_BOTS AI players scattered over the map. Their spots and skills come from the world's seed. They start on grass
 // with room round them, on a big landmass (a small island only if nothing else is left), as far from each other as
 // they'll fit, and further still from where people start. Skills: mostly Learner, Player and Veteran.
 // (CROWD is the number the spacing and the thinking pace are tuned for: with more AI players than that, they start
@@ -78,7 +77,7 @@ function spawnWorldBots(N = worldBotCount()) {
   const free = (x, y) => {
     if (x < Rb || y < Rb || x >= W - Rb || y >= DISK_H - Rb || biome[idx(x, y)] !== GRASS) return false;
     for (let dy = -Rb; dy <= Rb; dy++) for (let dx = -Rb; dx <= Rb; dx++)
-      if (dx * dx + dy * dy <= Rb * Rb) { const i = idx(x + dx, y + dy); if (owner[i] || aiOf[i]) return false; }
+      if (dx * dx + dy * dy <= Rb * Rb) { const i = idx(x + dx, y + dy); if (owner[i]) return false; }
     return true;
   };
   const taken = game.countries.filter(c => c.alive && c.tiles).map(c => ({ x: c.lx, y: c.ly, person: true }));
@@ -178,11 +177,6 @@ function botThink(B) {
   // war and peace: truces asked and answered, a war it warned of, a push at a foe (see botWar)
   const foes = botWar(B, mine);
   // (a push into free land stops at anyone's border by itself: startPush's `calm`. One at a foe is checked in botWar)
-  // at war with a nation (skill 2+): ask it for a truce now and then, as you would. (It says yes when the war hurts
-  // it, or it isn't winning: see nationAnswer.) A refusal makes it wait before asking again.
-  if (S >= 1) for (const n of game.nations)
-    if (n.alive && atWar(n, pid) && !((game.truceCool['p' + pid + '>n' + n.id] || 0) > game.time))
-      botCmd(pid, { t: 'truce', to: 'n' + n.id });
   const rich = mine.reduce((a, C) => (!a || (C.res.stone || 0) + (C.res.wood || 0) > (a.res.stone || 0) + (a.res.wood || 0) ? C : a), null);
   // (while a colony has nothing to work with yet, home saves up: it ships only what it has above its own reserve, floorOf)
   const idleCol = mine.some(C => C !== rich && botLinked(C) && !((C.prod || {}).stone > 0 || (C.prod || {}).iron > 0)), save = idleCol ? CFG.supply.base.stone + 100 : 0;
@@ -360,19 +354,19 @@ function landPath(C, x, y) {
     const px = Math.floor(C.lx + (x - C.lx) * k / n), py = Math.floor(C.ly + (y - C.ly) * k / n);
     if (!inb(px, py)) return false;
     const i = idx(px, py);
-    if (!isLand(i) || aiOf[i] || (owner[i] && owner[i] !== C.player + 1)) return false;
+    if (!isLand(i) || (owner[i] && owner[i] !== C.player + 1)) return false;
   }
   return true;
 }
-// someone else's land within r tiles of (x, y)? A push's front is wide (its band: see stepPush), and pushing into a
-// nation's land or a city's reach is an attack: war. (16 directions at four distances)
+// someone else's land within r tiles of (x, y)? A push's front is wide (its band: see stepPush), and pushing into
+// another player's land or a city's reach is an attack: war. (16 directions at four distances)
 const pushBand = n => 4 + Math.sqrt(Math.max(0, n)) * 1.3 + 6;
 function foreignNear(C, x, y, r, foes) {          // (foes: players whose land doesn't count)
   for (const f of [0.25, 0.5, 0.75, 1]) for (let a = 0; a < 16; a++) {
     const px = Math.round(x + Math.cos(a * Math.PI / 8) * r * f), py = Math.round(y + Math.sin(a * Math.PI / 8) * r * f);
     if (!inb(px, py)) continue;
     const i = idx(px, py);
-    if (aiOf[i] || (owner[i] && owner[i] !== C.player + 1 && !(foes && foes.has(owner[i] - 1)))) return true;
+    if (owner[i] && owner[i] !== C.player + 1 && !(foes && foes.has(owner[i] - 1))) return true;
   }
   return false;
 }
@@ -404,12 +398,11 @@ function botSpot(C, pid, type, look) {
   return -1;
 }
 // a free tile for a weapon: on the side of the country that faces its foe (face: [x, y]), or else its nearest rival
-// (a nation, or another player)
+// (another player)
 function botEdgeSpot(C, pid, type, look, face) {
   let fx = 0, fy = 0, fd = Infinity;
   if (face) { fx = face[0]; fy = face[1]; fd = Math.max(1, Math.hypot(fx - C.lx, fy - C.ly)); }
   else {
-    if (countryWorld(C) === HOME) for (const n of game.nations) if (n.alive && n.tiles) { const d = Math.hypot(n.lx - C.lx, n.ly - C.ly); if (d < fd) { fd = d; fx = n.lx; fy = n.ly; } }
     for (const o of game.countries) if (o.alive && o.tiles && o.player !== pid && onOneWorld(o, C)) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < fd) { fd = d; fx = o.lx; fy = o.ly; } }
   }
   if (fd === Infinity) return botSpot(C, pid, type, look);
@@ -436,7 +429,7 @@ function botEdgeSpot(C, pid, type, look, face) {
 // and the more skilled look for one more often.
 // Before a war it warns its target (WAR.warnSec ahead), so you can offer a truce or get ready, and it leaves alone a
 // player who started less than WAR.newSec ago (a person: WAR.personSec, ten minutes), or one it made peace with less than WAR.peaceSec ago.
-// Its truce answers follow the nations' rule (nationAnswer), with its own losses in the war as the pain.
+// Its truce answers weigh its own losses in the war against how strong each side is (botWar, step 1).
 const MOODS = { peaceful: 'Peaceful', easy: 'Easy', hard: 'Hard' };
 const MOOD_TXT = { peaceful: 'they never start a war, and only their weapons fire back',
   easy: 'they fight back, and attack weaker neighbours when it looks worth it', hard: 'they attack sooner, push harder and make peace later' };
@@ -478,7 +471,7 @@ function botWar(B, mine) {
   const ratio = k => strengthOf('p' + k) / Math.max(1, strengthOf(me));   // (theirs over its own)
 
   const send = Math.min(85, WAR.send[S] + (mood === 'hard' ? 10 : 0));
-  // 1) truce offers to it: its answer, as a nation would give it
+  // 1) truce offers to it: its answer
   for (const o of game.offers.filter(q => q.to === pid)) {
     const k = o.from, r = ratio(k);
     let yes = true;
@@ -605,7 +598,7 @@ function warPath(C, x, y, k) {
     const px = Math.floor(C.lx + (x - C.lx) * s / n), py = Math.floor(C.ly + (y - C.ly) * s / n);
     if (!inb(px, py)) return false;
     const i = idx(px, py);
-    if (worldOf(i) !== on || biome[i] === OCEAN || aiOf[i] || (owner[i] && owner[i] !== C.player + 1 && owner[i] !== k + 1)) return false;
+    if (worldOf(i) !== on || biome[i] === OCEAN || (owner[i] && owner[i] !== C.player + 1 && owner[i] !== k + 1)) return false;
   }
   return true;
 }

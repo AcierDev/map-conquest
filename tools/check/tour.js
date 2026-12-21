@@ -151,7 +151,7 @@ async function tour() {
           let near = false;                                 // (well clear of home, for the same reason)
           for (let b = 0; b < 16 && !near; b++) for (const q of [15, 30, 45]) { const X = Math.round(x + q * Math.cos(b * Math.PI / 8)), Y = Math.round(y + q * Math.sin(b * Math.PI / 8)); if (inb(X, Y) && owner[idx(X, Y)] === pid + 1) near = true; }
           if (near) continue;
-          const i = idx(x, y), free = j => isLand(j) && !owner[j] && !aiOf[j];
+          const i = idx(x, y), free = j => isLand(j) && !owner[j];
           if (kind === 'boat' ? biome[i] === OCEAN && free(i + 1) && free(i + 3) : free(i)) return [x + 0.5, y + 0.5];
         }
         return null;
@@ -169,7 +169,7 @@ async function tour() {
       const x = i % W + dx * d, y = ((i / W) | 0) + dy * d;
       if (!inb(x, y)) break;
       const j = idx(x, y), p = isLand(j) && bridgePlan(i, j);
-      if (p && !p.why && p.b >= 0 && !aiOf[p.b]) return [i, j];
+      if (p && !p.why && p.b >= 0) return [i, j];
     }
     return null;
   });

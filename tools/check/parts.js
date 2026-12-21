@@ -90,9 +90,9 @@ function sane() {
 }
 
 // The whole hidden state, as one string for every little thing in it, leaving out what only the drawing keeps there:
-// smoke, and fields that drawing code writes on buildings, pushes and raids. (If a new field shows up here that only
+// smoke, and fields that drawing code writes on buildings and pushes. (If a new field shows up here that only
 // drawing code uses, add it to one of these lists, or start its name with _.)
-const DRAWN = { game: ['smoke', 'floats'], any: ['born', 'bump'], buildings: ['sprawl', 'topA', 'topT', 'hitFx'], pushes: ['mx', 'my'], raids: ['mx', 'my'] };
+const DRAWN = { game: ['smoke', 'floats'], any: ['born', 'bump'], buildings: ['sprawl', 'topA', 'topT', 'hitFx'], pushes: ['mx', 'my'] };
 function state(DRAWN) {
   const R = NET.debug.snapRoots(), out = {}, name = new Map();
   for (const b of game.buildings) name.set(b, `<building ${b.i}>`);
@@ -353,8 +353,7 @@ async function saves() {
   if (!files.length) throw new Error('There is no save in tools/check/saves to load. Make one: node tools/check.js --replace-saves');
   for (const f of files) {
     const text = fs.readFileSync(path.join(SAVES, f), 'utf8');
-    // (worlds from before version 301 hold AI nations, which nothing else here has: those are played on for longer)
-    try { points.push(...(await loadAndPlay(text, f, (JSON.parse(text).nations || []).length ? [20, 600, 3000, 9000] : [20, 600])).points); } catch (e) {
+    try { points.push(...(await loadAndPlay(text, f, [20, 600])).points); } catch (e) {
       if (!e.wontLoad) throw e;                           // (it loads, and then goes wrong: that is never intended)
       oldSaves.push(`${f}: ${e.name === 'Error' ? e.message : e.stack}`);
     }

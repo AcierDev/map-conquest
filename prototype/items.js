@@ -245,7 +245,7 @@ const ITEMS = {
   // ---------- weapons and defenses (what they fire is in WEAPONS, below) ----------
   mortar: {
     name: 'Mortar', group: 'Military', code: 12, color: '#8f7a52',
-    desc: 'Fires by itself at the weapons and defenses of any nation you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell knocks 5 hit points off a city (a Village has 60, a Metropolis 240) and kills a few of its people. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.',
+    desc: 'Fires by itself at the weapons and defenses of any player you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell knocks 5 hit points off a city (a Village has 60, a Metropolis 240) and kills a few of its people. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.',
     howTo: 'Shells enemies at war with you, by itself.',
     unlock: 300, cost: { base: { stone: 40, iron: 100 } }, weapon: 'shell',
     pictures: { base: { card: 'mortar', map: 'mortarBase', top: 'mortarTube', far: 'mortar' }, moon: { card: 'moonMortar' } },
@@ -369,6 +369,6 @@ const WEAPONS = {
   // not a weapon you fire: what a warship's reactor or a nuked fusion plant does. `noBlame`: no one started a war by it
   fusion:  { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 },   // shape 1: inShrapnel
   // nor this: a nuclear plant that is destroyed goes up like a nuclear bomb (same size and shape). Its blame goes to
-  // whoever destroyed it (m.player / m.ai, carried over from the shot), as if they had nuked it
+  // whoever destroyed it (m.player, carried over from the shot), as if they had nuked it
   meltdown: { name: 'Nuclear plant blast', radius: 16, wipe: true, noIntercept: true, shape: 1 },
 };

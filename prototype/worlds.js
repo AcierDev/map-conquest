@@ -28,14 +28,16 @@ const SAVED = (() => {
   unreadableSave = 'broken';
   try {
     const v = JSON.parse(raw);
-    if (v && v.v === SAVE_V && Number.isSafeInteger(v.seed)) { unreadableSave = null; return v; }
-    if (v && v.v < SAVE_V) unreadableSave = 'old';
+    // (a world from before AI players, still holding the old AI nations, is a save of an old version too)
+    const nations = v && Array.isArray(v.nations) && v.nations.length > 0;
+    if (v && v.v === SAVE_V && Number.isSafeInteger(v.seed) && !nations) { unreadableSave = null; return v; }
+    if (v && (v.v < SAVE_V || (v.v === SAVE_V && nations))) unreadableSave = 'old';
     if (v && v.v > SAVE_V) unreadableSave = 'new';
   } catch (e) { /* recovery screen */ }
   return null;
 })();
 const SEED = params.has('seed') ? (parseInt(params.get('seed'), 10) || 1) : SAVED ? SAVED.seed : ((Math.random() * 1e6) | 0);
-// ?arena: the AI test world (prototype/arena.js): a fresh world of AI nations only, to watch. Never saved, never shared.
+// ?arena: the AI test world (prototype/arena.js): a fresh world of AI players only, to watch. Never saved, never shared.
 const ARENA = params.has('arena');
 let arenaHold = ARENA;                             // (arena.js: paused; and held still until arena.js has set the world up)
 const RESUME = SAVED && SAVED.seed === SEED && !params.has('join') && !ARENA ? SAVED : null;   // (joining a friend's world: theirs, not yours)
@@ -121,7 +123,7 @@ function livedOn(w) {                      // someone takes land on this world
   }
 }
 // (after the maps were filled in from a save or from another screen)
-function findLived() { for (const w of AWAY) if (w.tiles.some(i => owner[i] || aiOf[i])) livedOn(w); }
+function findLived() { for (const w of AWAY) if (w.tiles.some(i => owner[i])) livedOn(w); }
 // the same for a spot (x, y), whole or not
 const worldXY = (x, y) => worldOf(Math.floor(y) * W + clamp(Math.floor(x), 0, W - 1));
 // Worlds are neighbours in the grid, but apart: whatever reaches out from a spot (a blast, a gun, air defense) must stay
@@ -150,7 +152,6 @@ const landmass = new Int32Array(ND).fill(-1);
 const owner = new Uint8Array(N);
 const depositOf = new Int16Array(N).fill(-1);
 const building = new Uint8Array(N);
-const aiOf = new Uint8Array(N);              // which AI nation owns each tile (0 = none; else nation id + 1)
 const bridgeAt = new Uint8Array(ND);         // how many bridges run over each water tile (rail follows these)
 const bridgeWide = new Uint8Array(ND);       // bridge tiles and the water right beside them: where a truck can drive
 const bridgeEnd = new Uint8Array(ND);        // land tiles a bridge lands on (one of its two ends)
@@ -182,7 +183,6 @@ const game = {
   bridges: [],                     // { s, b, tiles, len }: from shore tile s over the water `tiles` to land tile b
   bridgeStart: null,               // with the bridge tool: the tile of your coast the first click picked
   sendPct: 25, tool: null, netDirty: true,   // sendPct: every push sends a quarter of the free people (fixed: no send % buttons)
-  nations: [],                     // AI nations
   // the build bar, keys 1-5: three fixed slots, then your 2 latest other builds (a station and a port to start). What it
   // starts with is BUILD_BAR, in items.js. Every world has a bar of its own: building on one never touches another's.
   // By world: { slots, used }, `used` being when each recent slot was last built from (something new takes the older one)
@@ -191,8 +191,7 @@ const game = {
   seenTech: new Set(),    // unlocked buildings you've looked at in the E menu (the rest show NEW)
   missiles: [], blasts: [], scorch: [], tracers: [], smoke: [], aiming: false,
   spaceShots: [], ssN: 0,          // missiles and nukes fired out of the world into space (see fireIntoSpace)
-  raids: [],                       // waves of a nation's soldiers pushing into your land
-  truces: [],                      // 'a|b' for each pair of sides at truce (a side: 'p' + player id or 'n' + nation index)
+  truces: [],                      // 'a|b' for each pair of players at truce (a side: 'p' + player id)
   offers: [],                      // truces one player has offered another, waiting for an answer: { from, to, until }
   truceCool: {},                   // 'from>to': when `from` may offer `to` a truce again after a no
   pwar: {},                        // 'a|b' for each pair of players who've pushed into each other's land: their mortars fire at each other

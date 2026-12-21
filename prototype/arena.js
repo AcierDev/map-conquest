@@ -1,19 +1,19 @@
 /*
  * The AI test world: a fresh world with only the AI in it (a new world's AI players), to watch how they grow and fight.
  *
- *   index.html?arena            (&seed=7 for a given map, &speed=20 to start faster, &grow=N: how big a nation may grow)
+ *   index.html?arena            (&seed=7 for a given map, &speed=20 to start faster)
  *   await Arena.run(30)         from the console: fast-forward 30 game-minutes and get a report back
  *   Arena.report()              the report so far (also the Report button: it copies it)
  *
  * Your country is taken off the map at the start (its land goes back to free land), nothing is saved and nobody can
  * join (game.js and mp.js skip both for ?arena). It doesn't change the game's rules: it only steps the world faster
- * and reads what the nations do (aiFeed, filled by aiNote in countries.js).
+ * and reads what the AI players do (aiFeed, filled by aiNote in countries.js).
  */
 (() => {
   const P = new URLSearchParams(location.search);
   const STEP = 1 / CFG.tickHz;
   let speed = Math.max(0, Math.min(200, +P.get('speed') || 10)), paused = false;
-  const samples = [];                              // once a game-minute: every nation's numbers
+  const samples = [];                              // once a game-minute: every AI player's numbers
   const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   const big = v => v >= 1e4 ? Math.round(v / 1e3) + 'k' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'k' : String(Math.round(v));
 
@@ -25,16 +25,12 @@
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  // ---- nations stop growing at CFG.ai.maxTiles (5000 in a normal game: on this map they never meet). Here they keep
-  // growing until they run into each other (&grow=N to set the limit; &grow=0 keeps the game's own)
-  const grow = P.has('grow') ? +P.get('grow') : 60000;
-  if (grow > 0) CFG.ai.maxTiles = grow;
   // ---- no player: your country goes, and the screen stays a spectator's
-  for (const c of game.countries) if (c.alive && c.player === ME && c.tiles) { eliminate(null, ME, true); break; }
+  for (const c of game.countries) if (c.alive && c.player === ME && c.tiles) { eliminate(ME, true); break; }
   // AI players (aiplayer.js), started as small as you. A new world has its own (spawnWorldBots); &bots=1,3,5 adds more
-  // of those skills (an old world with nations: default one of each, 1 to 5; &bots=0 for none)
+  // of those skills (a world without any: default one of each, 1 to 5; &bots=0 for none)
   const botSkills = P.has('bots') ? P.get('bots').split(',').map(Number).filter(k => k >= 1 && k <= 5) : game.bots && game.bots.length ? [] : [1, 2, 3, 4, 5];
-  // (spread round the world, as far apart as the nations: the game's own start picker puts newcomers near the others)
+  // (spread round the world, far apart: the game's own start picker puts newcomers near the others)
   botSkills.forEach((k, j) => {
     const a = (j + simRand() * 0.5) / botSkills.length * Math.PI * 2, r = DISK.R * (0.35 + simRand() * 0.4);
     if (addBot(k, { x: Math.round(DISK.cx + Math.cos(a) * r), y: Math.round(DISK.cy + Math.sin(a) * r) }) < 0) addBot(k);
@@ -48,35 +44,22 @@
   cam.zoom = Math.max(0.2, Math.min(innerWidth / W, innerHeight / DISK_H) * 0.95);
 
   // ---- numbers
-  function stats(n) {
-    let cities = 0, arms = 0;
-    for (const b of game.buildings) {
-      if (aiOf[b.i] !== n.id + 1) continue;
-      if (b.type === 'settlement') cities++;
-      else if (isMilitary(b)) arms++;
-    }
-    const wars = Object.keys(n.war || {}).filter(k => atWar(n, k)).map(k => k[0] === 'n' ? k : 'p' + k);
-    return { id: n.id, name: n.short || n.full, alive: n.alive, people: Math.round(n.people), cap: Math.round(n.cap || 0), tiles: n.tiles,
-      cities, arms, iron: Math.round(n.iron || 0), wars, warn: n.warn ? sideKey(n.warn.p) : null, strength: n.alive ? Math.round(strengthOf('n' + n.id)) : 0 };
-  }
   function sample() {
     const m = Math.floor(game.time / 60);
     if (samples.length && samples[samples.length - 1].m >= m) return;
-    samples.push({ m, nations: game.nations.map(stats), bots: (game.bots || []).map(botStats) });
+    samples.push({ m, bots: (game.bots || []).map(botStats) });
   }
-  const sideLabel = s => s[0] === 'n' ? (game.nations[+s.slice(1)].short || game.nations[+s.slice(1)].full) : playerName(+s.slice(1));
   function report() {
     sample();
     const count = re => aiFeed.filter(e => re.test(e.text)).length;
     return {
       seed: SEED, minutes: +(game.time / 60).toFixed(1),
       counts: {
-        warnings: count(/massing troops/), wars: count(/^⚔/), raids: count(/ sends \d+ soldiers/), truces: count(/^Truce:/),
-        refused: count(/turns down/), wipedOut: game.nations.filter(n => !n.alive).length,
+        warnings: count(/massing troops/), wars: count(/^⚔/), truces: count(/^Truce:/),
+        refused: count(/turns down/), wipedOut: (game.bots || []).filter(B => !myCountries(B.pid).length).length,
       },
-      nations: game.nations.map(stats),
       players: (game.bots || []).map(botStats).map(b => ({ ...b, firstIron: b.firstIron == null ? null : fmt(b.firstIron) })),
-      timeline: samples.map(s => ({ m: s.m, people: s.nations.map(n => n.people), tiles: s.nations.map(n => n.tiles) })),
+      timeline: samples.map(s => ({ m: s.m, people: s.bots.map(b => b.people), tiles: s.bots.map(b => b.tiles) })),
       events: aiFeed.map(e => `${fmt(e.t)} ${e.text}`),
     };
   }
@@ -121,12 +104,10 @@
     #arena td,#arena th{padding:2px 4px;text-align:right;white-space:nowrap}
     #arena th{color:#9aa6b8;font-weight:500}
     #arena td:first-child,#arena th:first-child{text-align:left}
-    #arena tr.n,#arena tr.b{cursor:pointer}
-    #arena tr.n:hover,#arena tr.b:hover{background:rgba(255,255,255,.06)}
+    #arena tr.b{cursor:pointer}
+    #arena tr.b:hover{background:rgba(255,255,255,.06)}
     #arena tr.dead{opacity:.4}
     #arena .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-    #arena .st{color:#ffb4a8;white-space:normal;text-align:left;max-width:120px}
-    #arena .st.w{color:#ffd37a}
     #arena .feed div{padding:2px 0;border-top:1px solid rgba(255,255,255,.06);cursor:pointer}
     #arena .feed span{color:#9aa6b8;margin-right:6px}
     #arena.min .body{display:none}
@@ -139,8 +120,7 @@
   box.innerHTML = `<h3><b>AI test world · seed ${SEED} · <span id="ar-t"></span></b>
     <button id="ar-pause">❚❚</button>${SPEEDS.map(s => `<button data-s="${s}">${s}×</button>`).join('')}
     <button id="ar-rep" title="Copy a report of this world so far">Report</button><button id="ar-min" title="Hide or show">–</button></h3>
-    <div class="body"><table${game.nations.length ? '' : ' hidden'}><thead><tr><th>Nation</th><th>People</th><th>Land</th><th>Cities</th><th>Arms</th><th>Iron</th><th>War</th></tr></thead><tbody id="ar-rows"></tbody></table>
-    <table><thead><tr><th>AI player</th><th>Skill</th><th>People</th><th>Land</th><th>Cities</th><th>Arms</th><th title="Iron coming in per second">Iron/s</th><th title="When it first mined iron">1st iron</th></tr></thead><tbody id="ar-bots"></tbody></table>
+    <div class="body"><table><thead><tr><th>AI player</th><th>Skill</th><th>People</th><th>Land</th><th>Cities</th><th>Arms</th><th title="Iron coming in per second">Iron/s</th><th title="When it first mined iron">1st iron</th></tr></thead><tbody id="ar-bots"></tbody></table>
     <div class="feed" id="ar-feed"></div></div>`;
   const fly = at => { if (at && typeof flyToSpot === 'function') flyToSpot(at); };
   box.querySelector('#ar-pause').onclick = () => { paused = !paused; draw(); };
@@ -166,20 +146,11 @@
         <td>${s.ironRate}</td><td>${s.firstIron == null ? '–' : fmt(s.firstIron)}</td></tr>`;
     }).join('');
     for (const tr of box.querySelectorAll('tr[data-p]')) tr.onclick = () => { const c = myCountries(+tr.dataset.p)[0]; if (c) fly([c.lx, c.ly]); };
-    const rows = game.nations.map(stats).sort((a, b) => (b.alive - a.alive) || b.strength - a.strength);
-    box.querySelector('#ar-rows').innerHTML = rows.map(s => {
-      const n = game.nations[s.id];
-      const st = s.wars.length ? '⚔ ' + s.wars.map(sideLabel).join(', ') : s.warn ? '→ ' + sideLabel(s.warn) : '';
-      return `<tr class="n${s.alive ? '' : ' dead'}" data-n="${s.id}"><td><span class="sw" style="background:${n.hex}"></span>${s.name}</td>
-        <td>${s.alive ? big(s.people) : '–'}</td><td>${big(s.tiles)}</td><td>${s.cities}</td><td>${s.arms}</td><td>${s.iron}</td>
-        <td class="st${s.wars.length ? '' : ' w'}">${s.alive ? st : 'wiped out'}</td></tr>`;
-    }).join('');
-    for (const tr of box.querySelectorAll('tr.n')) tr.onclick = () => { const n = game.nations[+tr.dataset.n]; fly([n.lx, n.ly]); };
     if (feedShown !== aiFeed.length) {
       feedShown = aiFeed.length;
       const last = aiFeed.slice(-14).reverse();
       const feed = box.querySelector('#ar-feed');
-      feed.innerHTML = last.length ? last.map((e, j) => `<div data-j="${j}"><span>${fmt(e.t)}</span>${e.text}</div>`).join('') : `<div><span>–</span>Nothing yet: the ${game.nations.length ? 'nations' : 'AI players'} are growing.</div>`;
+      feed.innerHTML = last.length ? last.map((e, j) => `<div data-j="${j}"><span>${fmt(e.t)}</span>${e.text}</div>`).join('') : `<div><span>–</span>Nothing yet: the AI players are growing.</div>`;
       for (const d of feed.querySelectorAll('[data-j]')) d.onclick = () => fly(last[+d.dataset.j].at);
     }
   }

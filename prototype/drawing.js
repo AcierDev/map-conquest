@@ -385,7 +385,7 @@ function render() {
   labelLeft = Infinity;
 
 
-  // pushes and raids: the land just taken glows along its outer rim, one badge per front (see drawFronts)
+  // pushes: the land just taken glows along its outer rim, one badge per front (see drawFronts)
   drawFronts();
 
   // expeditions
@@ -451,18 +451,7 @@ function drawBorderLines(V, z) {
   };
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = idx(x, y);
-    if (!owner[i]) {
-      const a = aiOf[i];
-      if (!a) continue;
-      const q = paths['n' + a] || (paths['n' + a] = new Path2D());
-      let l = x === 0 || aiOf[i - 1] !== a, r = x === W - 1 || aiOf[i + 1] !== a, t = y === 0 || aiOf[i - W] !== a, d = y === H - 1 || aiOf[i + W] !== a;
-      if (truce && TRUCE_SEEN.n.has(a)) {          // edges facing your land, in a truce: green (yours draws the same line)
-        const tl = l && x > 0 && owner[i - 1] === me, tr = r && x < W - 1 && owner[i + 1] === me, tt = t && y > 0 && owner[i - W] === me, td = d && y < H - 1 && owner[i + W] === me;
-        if (tl || tr || tt || td) { edges(truce, x, y, tl, tr, tt, td); l = l && !tl; r = r && !tr; t = t && !tt; d = d && !td; }
-      }
-      edges(q, x, y, l, r, t, d);
-      continue;
-    }
+    if (!owner[i]) continue;
     const o = owner[i], p = o === 1 ? paths.blue : paths['p' + o] || (paths['p' + o] = new Path2D());   // each player's border in their colour
     let l = x === 0 || owner[i - 1] !== o, r = x === W - 1 || owner[i + 1] !== o, t = y === 0 || owner[i - W] !== o, d = y === H - 1 || owner[i + W] !== o;
     if (truce && (o === me || TRUCE_SEEN.p.has(o))) {   // your land against a truce partner's (or theirs against yours): green
@@ -486,7 +475,7 @@ function drawBorderLines(V, z) {
       let key = null;
       if (qx > -m && qy > -m && qx < cw + m && qy < ch + m) {
         const i = idx(Math.floor(gx), Math.floor(gy)), o = owner[i];
-        key = o ? (o === 1 ? 'blue' : 'p' + o) : aiOf[i] ? 'n' + aiOf[i] : null;
+        key = o ? (o === 1 ? 'blue' : 'p' + o) : null;
       }
       if (key !== run) {
         if (key) { const q = paths[key] || (paths[key] = new Path2D()); q.moveTo(qx, qy); }
@@ -498,7 +487,6 @@ function drawBorderLines(V, z) {
   ctx.lineWidth = lw;
   ctx.strokeStyle = '#1c62d6'; ctx.stroke(paths.blue);
   for (const key in paths) if (key[0] === 'p') { const c = playerCol(+key.slice(1) - 1); ctx.strokeStyle = `rgb(${c.map(v => Math.round(v * 0.8)).join(',')})`; ctx.stroke(paths[key]); }
-  for (const key in paths) if (key[0] === 'n') { ctx.strokeStyle = game.nations[+key.slice(1) - 1].hex; ctx.stroke(paths[key]); }
   if (truce) {                                     // a truce border: a soft mint glow under a bright mint line
     ctx.lineWidth = lw * 3.2; ctx.strokeStyle = 'rgba(118,255,178,0.22)'; ctx.stroke(truce);
     ctx.lineWidth = lw * 1.3; ctx.strokeStyle = 'rgb(118,255,178)'; ctx.stroke(truce);
@@ -666,7 +654,7 @@ function sprawlAhead() {                           // (while you're close in: a 
 }
 function townSig() {
   let h = 0;
-  for (const b of game.buildings) if (b.type === 'settlement') { sprawlOf(b); h = (Math.imul(h, 31) + b._n * 5 + b._lvl + owner[b.i] * 101 + aiOf[b.i] * 211) | 0; }   // (and whose it is: its dot's colour)
+  for (const b of game.buildings) if (b.type === 'settlement') { sprawlOf(b); h = (Math.imul(h, 31) + b._n * 5 + b._lvl + owner[b.i] * 101) | 0; }   // (and whose it is: its dot's colour)
   return h;
 }
 function drawFar(z) {
@@ -703,13 +691,13 @@ function drawFar(z) {
 }
 // a town's dot far out: its country's colour, darkened, so it sits quietly on its own territory
 function townDotCol(i) {
-  const c = owner[i] ? playerCol(owner[i] - 1) : aiOf[i] ? game.nations[aiOf[i] - 1].col : [110, 110, 110];
+  const c = owner[i] ? playerCol(owner[i] - 1) : [110, 110, 110];
   return `rgb(${(c[0] * 0.4) | 0},${(c[1] * 0.4) | 0},${(c[2] * 0.4) | 0})`;
 }
 // how big a town's dot is (a little bigger for bigger cities), and its colour (worked out again only when the town changes hands)
 const dotSize = (b, z) => clamp(1.6 + z * 0.8 + (cityLevel(b) - 1) * 0.4, 2, 4.5);
 function dotCol(b) {
-  const k = owner[b.i] * 1000 + aiOf[b.i];
+  const k = owner[b.i];
   if (b._dk !== k) { b._dk = k; b._dc = townDotCol(b.i); }
   return b._dc;
 }
@@ -760,7 +748,7 @@ function siloGroups(z) {
   const silos = [];
   for (const b of game.buildings) {
     if (b.type !== 'silo' && b.type !== 'nuke') continue;
-    const who = owner[b.i] ? owner[b.i] : aiOf[b.i] ? -aiOf[b.i] : 0;
+    const who = owner[b.i];
     if (!who) continue;
     silos.push({ b, who });
     sig = (Math.imul(sig, 31) + b.i * 7 + who * 13 + b.type.length) | 0;
@@ -826,7 +814,7 @@ function drawSiloIcons(z) {
   const s = 9 + clamp((z - A.full) / (CFG.cityZoom - A.full), 0, 1) * 3;   // a little bigger as you come in
   ctx.save(); ctx.globalAlpha = alpha;
   for (const g of siloGroups(z)) {
-    const c = g.who > 0 ? playerCol(g.who - 1) : game.nations[-g.who - 1]?.col;
+    const c = g.who > 0 ? playerCol(g.who - 1) : null;
     if (!c) continue;
     const [sx, sy] = toScreen(g.x, g.y);
     if (sx < -2 * s || sy < -2 * s || sx > cw + 2 * s || sy > ch + 2 * s) continue;
@@ -984,21 +972,20 @@ function drawSettlementHover(z) {
     if (d < bd) { bd = d; best = { b, sx, sy }; }
   }
   if (!best) return;
-  const b = best.b, foe = nationAt(b.i), who = foe || countryAt(b.i), cap = settlementCap(b), pop = b.pop || 0;
+  const b = best.b, who = countryAt(b.i), cap = settlementCap(b), pop = b.pop || 0;
   const r = ringGeom(b, z)[2] + 2;                 // just below the ring the pointer puts round it
-  const pw = !foe && owner[b.i] && poweredHousing(cityLevel(b)) > 0 ? ` (${pctShort(poweredShare(who))}% powered)` : '';
-  if (z >= CFG.cityZoom * 0.5 && b !== inspected && !mineOf(b)) reachRing(b.i, foe ? foe.hex : 'rgba(242,193,78,0.7)', z, [5, 6], zoneOf(b));   // the land it protects (yours: once you pick it)
-  pill(best.sx, best.sy + r + 16, `${cityName(b)}${pw} · ${fmtNum(pop)} / ${Math.round(cap)} people${b.harm > 0.005 ? ` · ${hpText(b)} hit points` : ''}${underFire(b) ? ` · under attack, not growing (${fireLeft(b)}s)` : ''}`, { dot: foe ? foe.hex : OWN_HEX, size: 11 });
+  const pw = owner[b.i] && poweredHousing(cityLevel(b)) > 0 ? ` (${pctShort(poweredShare(who))}% powered)` : '';
+  if (z >= CFG.cityZoom * 0.5 && b !== inspected && !mineOf(b)) reachRing(b.i, 'rgba(242,193,78,0.7)', z, [5, 6], zoneOf(b));   // the land it protects (yours: once you pick it)
+  pill(best.sx, best.sy + r + 16, `${cityName(b)}${pw} · ${fmtNum(pop)} / ${Math.round(cap)} people${b.harm > 0.005 ? ` · ${hpText(b)} hit points` : ''}${underFire(b) ? ` · under attack, not growing (${fireLeft(b)}s)` : ''}`, { dot: OWN_HEX, size: 11 });
 }
 
 // how far a building reaches, as a ring: [colour, dash, tiles, sandbags?], or null (collectors gather, weapons fire)
 function reachOf(b) {
-  const foe = aiOf[b.i];
   if (CFG.buildings[b.type].on) return ['#f2c14e', [5, 5], CFG.collectorReach];
-  if ((b.type === 'port' || b.type === 'station') && !foe && onLine(b.i, b.type)) return ['#7fc8ff', [3, 5], CFG.joinReach];   // a new one inside joins its line
-  if (b.type === 'mortar') return [foe ? 'rgba(255,122,107,0.9)' : '#f2c14e', [4, 5], CFG.weapons.shell.range];
-  if (b.type === 'turret') return [foe ? 'rgba(255,122,107,0.9)' : BAG_RING, [4, 5], turretRange(b), true];
-  if (b.type === 'airdef') return [foe ? 'rgba(120,200,255,0.9)' : '#f2c14e', [6, 5], CFG.airDefense.range];
+  if ((b.type === 'port' || b.type === 'station') && onLine(b.i, b.type)) return ['#7fc8ff', [3, 5], CFG.joinReach];   // a new one inside joins its line
+  if (b.type === 'mortar') return ['#f2c14e', [4, 5], CFG.weapons.shell.range];
+  if (b.type === 'turret') return [BAG_RING, [4, 5], turretRange(b), true];
+  if (b.type === 'airdef') return ['#f2c14e', [6, 5], CFG.airDefense.range];
   return null;
 }
 // a building's reach: yours once you pick it (its card is open); someone else's, which you can't pick, as you point at it
@@ -1067,7 +1054,7 @@ function textImage(text, weight, size, spacing, lw, color) {
   TEXT_IMG.set(key, im);
   return im;
 }
-const POP_SHOWN = new WeakMap();                    // country/nation -> the population text on its label right now
+const POP_SHOWN = new WeakMap();                    // country -> the population text on its label right now
 const stampText = (im, x, y) => ctx.drawImage(im.c, x - im.w / 2, y - im.h / 2, im.w, im.h);
 
 // A label's size follows the zoom, and a new image for every label at every step of a zoom was most of a zooming
@@ -1102,7 +1089,7 @@ function stampLabel(text, weight, size, spacing, lw, color, x, y) {
 // shrinks, then moves up or down inside its land, and only then hides. Far out only the names show; closer in, the
 // player and the people under them.
 const LABEL_MIN = 10;                              // the smallest name drawn (px)
-const LABEL_SPOT = new WeakMap();                  // country/nation -> { x, y, hw, hh, tiles, at }: the centre, and the room there (tiles)
+const LABEL_SPOT = new WeakMap();                  // country -> { x, y, hw, hh, tiles, at }: the centre, and the room there (tiles)
 // the spot deepest inside a piece of land: on a grid over it, the tile with the most room around it, a name being
 // about four times as wide as it is tall (screen-side only: worked out again every few seconds, a few a frame)
 function labelSpot(o, inside) {
@@ -1202,16 +1189,6 @@ function drawCountryLabels(z) {
       mine: !pc, side: pc ? 'p' + c.player : null, who: pc ? playerName(c.player).toUpperCase() : null,
       col: pc ? `rgb(${pc.map(v => Math.round(v * 0.4 + 150)).join(',')})` : c.id === game.active ? '#ffffff' : 'rgba(214,228,255,0.88)',
       whoCol: pc ? `rgb(${pc.map(v => Math.round(v * 0.5 + 128)).join(',')})` : null, popCol: '#f2c14e', max: 26 });
-  }
-  for (let k = 0; k < game.nations.length; k++) {
-    const n = game.nations[k];
-    if (!n.alive) continue;
-    const [r, g, b] = n.col;
-    if (n.tiles && consider(n, (x, y) => x >= 0 && y >= 0 && x < W && y < H && aiOf[y * W + x] === k + 1, {
-      side: 'n' + n.id, col: `rgb(${Math.min(255, r + 60)},${Math.min(255, g + 60)},${Math.min(255, b + 60)})`, popCol: 'rgba(255,255,255,0.85)', max: 22 })) continue;
-    // too small for its name: just the shield (if any), which opens its card too
-    const mk = n.tiles && truceMarkOf('n' + n.id);
-    if (mk) { const [fx, fy] = toScreen(n.lx, n.ly); truceMark(fx, fy - 16, 12, mk); LABEL_HITS.push({ side: 'n' + n.id, x0: fx - 20, x1: fx + 20, y0: fy - 38, y1: fy + 4 }); }
   }
   // the deepest spots, worked out a few a frame (ones with none yet first)
   todo.sort((a, b) => b[2] - a[2]);

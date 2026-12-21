@@ -733,7 +733,7 @@ function drawKiln(b, z) {
   }
 }
 function drawBurnerSmoke(b, size) {
-  let load = 1;                                    // an AI nation's burner just always runs
+  let load = 1;                                    // (one on nobody's land just always runs)
   if (owner[b.i]) {
     const c = game.countries[countryOf[b.i]], m = c && c.mw, cap = c && c.pw ? c.pw.burners * CFG.power.burnerWood : 0;
     load = m && cap ? Math.min(1, m.burn / cap) : 0;
@@ -1166,7 +1166,7 @@ function nukeSeaOf(b) {
   nukeSea.set(b, s);
   return s;
 }
-// how hard it's working, 0..1 (an AI nation's plant just always runs)
+// how hard it's working, 0..1 (one on nobody's land just always runs)
 function nukeLoad(b) {
   if (!owner[b.i]) return 1;
   const c = game.countries[countryOf[b.i]];

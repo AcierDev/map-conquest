@@ -185,7 +185,7 @@ function generateWorld() {
     if (inb(x, y) && biome[idx(x, y)] !== OCEAN) claim(idx(x, y), home.id);
   }
   placeBuilding(capitalTile, 'settlement');
-  spawnNations();
+  const oldSites = oldNationSites();               // (where the old AI nations' towns stood: uranium still keeps off them)
   for (const id of startDeps) {
     const d = deposits[id];
     if (!d) continue;
@@ -200,9 +200,9 @@ function generateWorld() {
     let made = 0, tries = 0;
     while (made < count && tries++ < count * 60) {
       const i = (rng() * ND) | 0;
-      if (!ok(biome[i]) || depositOf[i] >= 0 || building[i] || d2(i) < 70 ** 2) continue;
+      if (!ok(biome[i]) || depositOf[i] >= 0 || building[i] || oldSites.has(i) || d2(i) < 70 ** 2) continue;
       const before = deposits.length;
-      addDeposit('uranium', growBlob(i % W, (i / W) | 0, 5 + ((rng() * 5) | 0), j => ok(biome[j]) && depositOf[j] < 0 && !building[j]));
+      addDeposit('uranium', growBlob(i % W, (i / W) | 0, 5 + ((rng() * 5) | 0), j => ok(biome[j]) && depositOf[j] < 0 && !building[j] && !oldSites.has(j)));
       if (deposits.length > before) made++;
     }
     // v62: half as many again, a little closer in (50 tiles from the start, not 70). Added after the deposits above,
@@ -211,9 +211,9 @@ function generateWorld() {
     made = 0; tries = 0;
     while (made < extra && tries++ < extra * 60) {
       const i = (rng() * ND) | 0;
-      if (!ok(biome[i]) || depositOf[i] >= 0 || building[i] || d2(i) < 50 ** 2) continue;
+      if (!ok(biome[i]) || depositOf[i] >= 0 || building[i] || oldSites.has(i) || d2(i) < 50 ** 2) continue;
       const before = deposits.length;
-      addDeposit('uranium', growBlob(i % W, (i / W) | 0, 5 + ((rng() * 5) | 0), j => ok(biome[j]) && depositOf[j] < 0 && !building[j]));
+      addDeposit('uranium', growBlob(i % W, (i / W) | 0, 5 + ((rng() * 5) | 0), j => ok(biome[j]) && depositOf[j] < 0 && !building[j] && !oldSites.has(j)));
       if (deposits.length > before) made++;
     }
   }
@@ -729,7 +729,7 @@ function scarLand(cx, cy, R, k) {
   }
   return { tiles, fresh, deps };
 }
-// A nuclear bomb went off: the land it hit is no one's now (players' and nations' alike), so anyone can claim it
+// A nuclear bomb went off: the land it hit is no one's now (whoever held it), so anyone can claim it
 // again, at the price of mountains. Runs on every screen of a shared world, like the blast. Returns how many owned
 // tiles were lost and how many deposit tiles went.
 function falloutLand(cx, cy, R, k) {
@@ -738,7 +738,6 @@ function falloutLand(cx, cy, R, k) {
   let taken = 0;
   for (const i of tiles) {
     if (owner[i]) { owner[i] = 0; countryOf[i] = -1; game.ownedCount--; taken++; }
-    if (aiOf[i]) { aiOf[i] = 0; taken++; }
   }
   rebuildFrontiers();
   for (const i of tiles) {                         // the blasted land and the new borders around it
@@ -747,10 +746,9 @@ function falloutLand(cx, cy, R, k) {
     for (const [dx, dy] of DIRS4) {
       if (!inb(x + dx, y + dy)) continue;
       const n = idx(x + dx, y + dy);
-      if (owner[n] || aiOf[n]) paintTerr(n);
+      if (owner[n]) paintTerr(n);
     }
   }
-  scanNationTiles(); buildFronts(); recomputeNations();
   recomputeNetwork();                              // a country cut in two splits; one with no land left is gone
   game.landDirty = game.bldDirty = true;
   paintCrater(cx, cy, R, k);

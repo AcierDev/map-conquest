@@ -38,14 +38,14 @@
     (game.players || []).forEach((p, k) => { if (p && p.name && k !== ME && !isBot(k)) t = t.split(p.name).join(`player ${k + 1}`); });
     return t;
   };
-  const ownerAt = i => owner[i] ? who(owner[i] - 1) : aiOf[i] ? 'nation ' + aiOf[i] : '';
+  const ownerAt = i => owner[i] ? who(owner[i] - 1) : '';
   const radius = C => Math.sqrt(C.tiles / Math.PI);
   const round = (o, d = 0) => { const out = {}; for (const k in o || {}) if (typeof o[k] === 'number' && o[k]) out[k] = R(o[k], d); return out; };
   const GROUND = ['sea', 'grass', 'desert', 'mountain', 'ice', 'wall', 'space', 'lava'];
 
   function deposit(d, k, from) {                   // how far it is from the middle of `from`, and how much of it is whose
     let mine = 0, theirs = 0;
-    for (const t of d.tiles) { if (owner[t] === ME + 1) mine++; else if (owner[t] || aiOf[t]) theirs++; }
+    for (const t of d.tiles) { if (owner[t] === ME + 1) mine++; else if (owner[t]) theirs++; }
     return { k, type: d.type, x: R(d.cx), y: R(d.cy), size: d.tiles.length, mine, theirs, ...(from && { away: R(Math.hypot(d.cx - from.lx, d.cy - from.ly) - radius(from)) }) };
   }
   function situation() {

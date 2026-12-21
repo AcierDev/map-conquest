@@ -183,7 +183,7 @@ const ringFx = { hover: { x: 0, y: 0, w: 0, h: 0, a: 0, b: null, t0: 0 }, sel: {
 function ringGeom(o, z) {
   switch (kindOf(o)) {
     case 'rival': {                                // a rival: a ring on its biggest country's middle
-      const s = o.rival, big = s[0] === 'n' ? game.nations[+s.slice(1)] : myCountries(+s.slice(1)).reduce((a, c) => (!a || c.tiles > a.tiles ? c : a), null);
+      const s = o.rival, big = myCountries(+s.slice(1)).reduce((a, c) => (!a || c.tiles > a.tiles ? c : a), null);
       return big ? [big.lx, big.ly, clamp(Math.sqrt(big.tiles) * z * 0.5, 24, 120)] : [0, 0, 0];
     }
     case 'exp': { const [x, y] = shownPos(o); return [x, y, expSize() * 0.68]; }
@@ -340,7 +340,7 @@ function drawHold() {                              // the ring that fills while 
   ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText('Demolish', sx, sy - r - 8); ctx.fillStyle = '#ffb3a8'; ctx.fillText('Demolish', sx, sy - r - 8);
   ctx.restore();
 }
-// Touch: hold a finger on another country's name (a nation's or another player's) to open its card, to offer a truce,
+// Touch: hold a finger on another country's name (another player's) to open its card, to offer a truce,
 // break one or declare war. Its name lights up and a gold ring fills round your finger; when it's full the card opens
 // and lifting the finger does nothing more (no push). Lift early and it was a plain tap (which on the name opens the
 // card too, and elsewhere pushes as always); move and it's a pan. Screen-only: the card's buttons send the commands.

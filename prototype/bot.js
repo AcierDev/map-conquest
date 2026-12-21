@@ -125,7 +125,7 @@
       let best = null, bd = rad + 60;
       for (const d of G.deposits) {
         const i = d.tiles[0];
-        if (G.owner[i] || G.aiOf[i] || G.worldOf(i) !== G.HOME) continue;   // (another world's are out of reach on foot)
+        if (G.owner[i] || G.worldOf(i) !== G.HOME) continue;   // (another world's are out of reach on foot)
         const dd = Math.hypot(d.cx - C.lx, d.cy - C.ly);
         if (dd < bd) { bd = dd; best = d; }
       }
@@ -134,7 +134,7 @@
         const a = Math.random() * Math.PI * 2, x = Math.round(C.lx + Math.cos(a) * (rad + 15)), y = Math.round(C.ly + Math.sin(a) * (rad + 15));
         if (x < 0 || y < 0 || x >= W || y >= 1000) continue;
         const i = y * W + x;
-        if (isLand(i) && !G.owner[i] && !G.aiOf[i]) { tx = x; ty = y; }
+        if (isLand(i) && !G.owner[i]) { tx = x; ty = y; }
       }
       if (tx < 0) return;
       g.sendPct = 50; G.startPush(tx, ty);
@@ -151,7 +151,7 @@
     for (const d of G.deposits) {
       if (d.type !== 'iron') continue;
       const i = d.tiles[0];
-      if (G.owner[i] || G.aiOf[i] || G.worldOf(i) !== G.HOME) continue;
+      if (G.owner[i] || G.worldOf(i) !== G.HOME) continue;
       const dd = Math.hypot(d.cx - home.lx, d.cy - home.ly);
       if (dd < bd) { bd = dd; best = d; }
     }

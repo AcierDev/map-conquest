@@ -537,7 +537,7 @@ function laserHurt(f, g, d, dt, after) {
 // of it. A building that runs out of hit points is gone, a city (and everyone in it) when its hit points do. A strong
 // beam (CFG.warship.laser.beam.strong) burns a crater, the land no one's, like a nuke's; a weaker one leaves the land
 // to its owner and only scorches it for a while. It hits anyone: no war needed, truces don't stop it. The map's
-// borders, networks and nations catch up a moment later, all at once (flushLaser), so a long sweep stays quick.
+// borders and networks catch up a moment later, all at once (flushLaser), so a long sweep stays quick.
 function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
   const cx = Math.floor(x), cy = Math.floor(y), pid = f.player ?? 0, crater = I >= LZ().beam.strong, on = worldXY(x, y);
   const Z = game.lz || (game.lz = { at: game.time, before: everyone(), tiles: [], spots: [], lost: 0, cities: 0, wrecked: 0, hit: new Set(), x, y, pid });
@@ -561,13 +561,12 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
         Z.wrecked++; removeBuilding(i);
       }
     }
-    const who = nationAt(i) || countryAt(i);
+    const who = countryAt(i);
     if (who) Z.hit.add(who);
     if (biome[i] === OCEAN) water++;
   }
   if (crater) for (const i of scarLand(cx, cy, R).tiles) {
     if (owner[i]) { owner[i] = 0; countryOf[i] = -1; game.ownedCount--; }
-    if (aiOf[i]) aiOf[i] = 0;
     Z.tiles.push(i);
   }
   for (const e of game.expeditions) {              // anyone in its way: all of them in a crater, a share of them in a burn
@@ -579,7 +578,7 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
       tell(e.player ?? 0, 'Your expedition was burned up by a warship\'s laser.', { alert: true, at: [e.x, e.y] });
     } else { e.n -= k; Z.lost += k; }
   }
-  for (const w of [...game.raids, ...game.pushes]) {
+  for (const w of game.pushes) {
     if (w.done || w.lx == null || worldXY(w.lx, w.ly) !== on || !inBlast(cx, cy, R, Math.floor(w.lx) - cx, Math.floor(w.ly) - cy)) continue;
     const k = crater ? w.budget || 0 : Math.ceil((w.budget || 0) * I);
     Z.lost += Math.floor(k); w.budget = (w.budget || 0) - k;
@@ -600,7 +599,7 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
   if (plants.length) {                             // (the map catches up with the sweep first)
     flushLaser();
     for (const [px, py, t] of plants) {
-      if (t === 'nuclear') meltdown(px, py, 'A warship\'s laser hit a nuclear plant: it went up in a', { w: 'laser', ai: -1, player: pid });
+      if (t === 'nuclear') meltdown(px, py, 'A warship\'s laser hit a nuclear plant: it went up in a', { w: 'laser', player: pid });
       else fusionBlast(px, py, 'A warship\'s laser hit a fusion plant: it went up in a', on);
     }
   }
@@ -617,16 +616,14 @@ function flushLaser() {
     for (const [dx, dy] of DIRS4) {
       if (!inb(x + dx, y + dy)) continue;
       const n = idx(x + dx, y + dy);
-      if (owner[n] || aiOf[n]) paintTerr(n);
+      if (owner[n]) paintTerr(n);
     }
   }
-  scanNationTiles(); buildFronts(); recomputeNations();
   recomputeNetwork();
   game.landDirty = game.bldDirty = true;
   for (const [cx, cy, R] of Z.spots) paintCrater(cx, cy, R);
   for (const who of Z.hit) {
-    if (who.col) provoke(who, Z.pid);              // a nation it burned turns on whoever fired
-    else if (who.player != null && who.player !== Z.pid && game.time - (who.lasWarn ?? -99) > 15) {
+    if (who.player != null && who.player !== Z.pid && game.time - (who.lasWarn ?? -99) > 15) {
       who.lasWarn = game.time;
       tell(who.player, `${who.short} is being burned by a warship's laser!`, { alert: true, at: [Z.x, Z.y] });
     }

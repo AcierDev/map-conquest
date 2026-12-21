@@ -36,7 +36,7 @@ const CFG = {
   desertShare: 0.24,           // driest X% of land becomes desert
 
   startPeople: 100, startRadius: 8,
-  // Land still counts for each settlement's `reach` (how AI nations space out their settlements), but it houses nobody.
+  // Land a settlement serves adds to its `base` (economy.js), but it houses nobody.
   landCap: { grass: 0.5, desert: 0.2, mountain: 0.1, ice: 0.05 },
   // Cities. Every person lives in a city: a country's people are the sum of its cities' people (each settlement
   // keeps its own count, b.pop). A city's level sets how many it houses. Villages and Towns need no power; from City
@@ -112,8 +112,6 @@ const CFG = {
   // small country can save the 2,000 iron of a nuclear plant by the time it unlocks (1,500 people: a City, two Towns
   // and a Village store 1,300 + 100 x 9 = 2,200), while big empires' stores grow little faster than they did.
   storage: { wood: { base: 100, city: 300 }, stone: { base: 100, city: 300 }, iron: { base: 1300, city: 100 }, uranium: { base: 20, city: 20 }, helium: { base: 10, city: 10 } },
-  // AI nations keep iron under the same rule: they mine the iron in their land, plus a small trickle so none is ever unarmed.
-  iron: { aiStart: 30, aiTrickle: 0.15 },
   prodPerTile: { forest: 0.1, stone: 0.12, iron: 0.1, uranium: 0.02, helium: 0.005 },   // stone a bit richer: it's in almost everything   // per owned, connected deposit tile, per second
 
   // Everything you can build: one entry each, in items.js
@@ -196,32 +194,13 @@ const CFG = {
       beam: { focus: 300, R: 4, spread: 0.012, ground: 2000, ship: 0.25, rocket: 1, min: 0.12, strong: 0.6, max: 6000 } },
     blastR: 90 },   // a fusion blast: a warship's reactor (or a fusion plant hit by a missile or a nuke) going off. A nuke's is 16.
   power: { burnerWood: 0.25, rigMult: 3, nukeUranium: 0.05, fusionHelium: 0.04 },   // uranium a nuclear plant burns a second at full output
-  // AI nations. Their land costs the same to claim as anyone's; their cities defend the land in their zones (CFG.settlement).
-  // Their cities count as fully powered. A nation that is nearly full upgrades one of its cities, up to `maxLevel`
-  // (paying the upgrade's iron, the only goods it keeps); its first city starts as a Town.
-  ai: { count: 7, minDist: 75, radius: [8, 14], tilesPerSettlement: 300, fill: [0.6, 0.9], growth: 0.5, maxLevel: 3, upgradeAt: 0.9,
-        // v2: nations play the game. Every `think` seconds each one may build a weapon, found a settlement and claim land.
-        think: 2, expandAt: 0.75, expandShare: 0.05, maxTiles: 5000, settleGain: 40,
-        tilesPerMortar: 500, maxMortars: 4, tilesPerSilo: 1200, maxSilos: 3, tilesPerAirDef: 900, maxAirDefs: 2, tilesPerTurret: 500, maxTurrets: 3,
-        // Their weapons hold fire at peace, as yours do; at war they fire only at the player they're at war with.
-        reloadMult: { shell: 1, missile: 1 },      // they pay for every shot in iron, as you do, so they reload as fast as you
-        // War is with one player at a time, for a reason. Attacking a nation is war at once. Otherwise a nation whose border
-        // touches yours warns you first ("massing troops on your border") and attacks `warnSec` later, if it is boxed in
-        // (`boxedThinks` thinks with nowhere to grow) or at least `bullyRatio` times stronger than you (then with a chance of
-        // `aggression` a think). At war it sends waves into your land: `raidShare` of its people every `raidEvery` seconds
-        // while it is at least `attackAt` full. A wave follows the same rules as one of your pushes (a wide front, at
-        // `raidSpeed` x the pace), aimed at your land across the border; only a city within `siegeDist` tiles of the front
-        // (`siegeFar` if the nation is `siegeRatio` times stronger) is marched on directly. `memDecay`: each think, a
-        // nation's memory of a war (what it lost and took, see warStat) fades by this much (about a minute's half-life).
-        attackAt: 0.6, raidShare: 0.25, raidEvery: 20, raidSpeed: 0.5, aggression: 0.02, bullyRatio: 1.5, boxedThinks: 8,
-        warnSec: 30, siegeDist: 10, siegeFar: 30, siegeRatio: 2, memDecay: 0.977, boxedRatio: 0.8, ironGreed: 0.1, ironReach: 12 },
   // weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground),
   // the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()).
   // A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land.
   // A hit on a settlement kills `kill` (a share) of the people living there, and knocks `hpHit` hit points off the
   // city (a city has its level's `hp` when healthy: see settlement.levels, so a big city takes more hits). A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%);
   // everyone above that dies at once. The hit that takes it to 0% destroys it, and everyone still living there dies
-  // (a country or nation left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city
+  // (a country left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city
   // out at once. A city hit in the last `underFire` seconds doesn't regrow its people or its hit points.
   // hp: hits any other building can take before it is destroyed. Damage repairs itself, one hit every `repairSec`.
   hp: { other: 2, repairSec: 15 },
@@ -236,8 +215,8 @@ const CFG = {
   // tiles, one push at a time, killing `pct` of that push's soldiers a second, and at least `kills` a second (so it
   // holds off a big push as well as a small one), paying `iron` per soldier. Ground within reach of an enemy turret
   // takes attackers `slow` x as long to take (the strongest turret in reach counts), so they stay under fire. A turret is upgraded in place: levels 2 and 3
-  // cost `cost` and need `unlock` people in your empire. AI nations upgrade theirs up to `aiMaxLevel`.
-  turret: { iron: 0.005, aiMaxLevel: 2, levels: [
+  // cost `cost` and need `unlock` people in your empire.
+  turret: { iron: 0.005, levels: [
     { name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 },
     { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 300 } },
     { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 400, uranium: 10 } }] },

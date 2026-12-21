@@ -35,7 +35,7 @@ Plain HTML, CSS and JavaScript, no build step and no dependencies to install. Gi
 | `prototype/recorder.js` | Records every order with the situation behind it, for designing AI players. Only on a device that opened the owner's private link (`#rec=KEY` on the home page) |
 | `prototype/aiplayer.js` | The computer players |
 | `prototype/arena.js` | AI-only test world (`?arena`) |
-| `prototype/bot.js`, `warbot.js` | Playtest bots, not part of normal play |
+| `prototype/bot.js` | A playtest bot, not part of normal play |
 | `prototype/style.css`, `index.html` | The game's page |
 | `prototype/sprites/` | Pictures. Its README explains how to add one |
 | `index.html`, `home/` | The home page |

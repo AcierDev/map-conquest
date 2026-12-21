@@ -13,7 +13,7 @@ if (loadTrouble) throw new Error(`The game doesn't start: ${loadTrouble}`);
 // ======================================================================
 // simulation tick
 // ======================================================================
-let netTimer = 0, landTimer = 0, aiTimer = 0, aiFireTimer = 0;
+let netTimer = 0, landTimer = 0, fireTimer = 0;
 function tick(dt) {
   game.time += dt;
   netTimer += dt;
@@ -30,8 +30,7 @@ function tick(dt) {
 
   // settlements under fire don't regrow: each side only grows on the share of its capacity that isn't being shelled
   for (const c of game.countries) c.fireCap = 0;
-  for (const n of game.nations) n.fireCap = 0;
-  for (const b of game.buildings) if (underFire(b)) { const who = countryAt(b.i) || nationAt(b.i); if (who) who.fireCap += settlementCap(b); }
+  for (const b of game.buildings) if (underFire(b)) { const who = countryAt(b.i); if (who) who.fireCap += settlementCap(b); }
   const growing = who => who.cap > 0 ? clamp(1 - who.fireCap / who.cap, 0, 1) : 1;
 
   // every country produces into its own stockpile and regrows its own people
@@ -125,8 +124,6 @@ function tick(dt) {
 
   for (const p of game.pushes) stepPush(p, dt);
   gunStep(dt);
-  for (const r of game.raids) stepRaid(r, dt);
-  game.raids = game.raids.filter(r => !r.done);
   for (const p of game.pushes) if (p.done && p.budget > 0) { const c = liveCountry(p.country); if (c) c.people += p.budget; }
   game.pushes = game.pushes.filter(p => !p.done);
   for (const e of game.expeditions) stepExpedition(e, dt);
@@ -164,27 +161,13 @@ function tick(dt) {
   for (const f of game.fallout || []) f.t += dt / 120;   // the glow of a nuclear crater fades over two minutes
   if (game.fallout) game.fallout = game.fallout.filter(f => f.t < 1);
   if (game.flash) game.flash = Math.max(0, game.flash - dt / 1.2);
-  aiTimer += dt; aiFireTimer += dt;
-  if (aiFireTimer > 0.5) {
-    aiFireTimer = 0; aiFire(); yourMortars();
+  fireTimer += dt;
+  if (fireTimer > 0.5) {
+    fireTimer = 0; yourMortars();
     for (const b of game.buildings) if (b.dmg) b.dmg = Math.max(0, b.dmg - 0.5 / CFG.hp.repairSec);   // damage mends slowly
   }
-  if (aiTimer > CFG.ai.think) { aiTimer = 0; for (const n of game.nations) aiThink(n); }
   if (game.bots && game.bots.length) botsStep(dt);  // AI players (aiplayer.js): they play countries like you do
   stepTruces();
-  // AI nations mine iron (the tiles their camps work, plus a trickle) into the same kind of capped store as yours
-  for (const n of game.nations) {
-    if (!n.alive) continue;
-    const have = n.iron ?? CFG.iron.aiStart, cap = n.ironCap || CFG.storage.iron.base;
-    n.ironRate = (n.ironTiles || 0) * CFG.prodPerTile.iron + CFG.iron.aiTrickle;
-    n.iron = Math.max(have, Math.min(cap, have + n.ironRate * dt));
-  }
-  // AI nations regrow toward their capacity
-  for (const n of game.nations) {
-    if (!n.alive || n.people >= n.cap) { n.growth = 0; continue; }
-    n.growth = (CFG.growthRate * n.people * (1 - n.people / n.cap) + CFG.growthBase) * CFG.ai.growth * growing(n);
-    n.people = Math.min(n.cap, n.people + n.growth * dt);
-  }
   syncCityPop();                                   // every city's own people, in step with the totals
   for (const L of game.links) {
     const speed = linkSpeed(L);
@@ -233,7 +216,7 @@ function resetSimCaches() {
 // ---------- saving ----------
 let noSave = false;
 // Cheats, for playing around, from the link: ?cheat (unlimited resources, every building unlocked) and
-// ?garrison=500000 (that many more people in your biggest city; with &nation=Name in that nation's instead).
+// ?garrison=500000 (that many more people in your biggest city; with &nation=Name in that country's instead).
 // They run as a command like any other, so in a shared world every screen applies them (see cheatAs).
 const isCheater = pid => !!(game.cheaters && game.cheaters.includes(pid));
 function cheatAs(pid, cmd) {
@@ -260,16 +243,7 @@ function cheatAs(pid, cmd) {
       if (spot >= 0) { placeBuilding(spot, 'nuke'); done.push(`a nuclear silo in ${C.short} (K to aim)`); }
     }
   }
-  if (n > 0 && key && key !== 'me' && !pc) {
-    const nat = game.nations.find(q => q.alive && (q.full.toLowerCase().includes(key) || q.short.toLowerCase().includes(key)));
-    const city = nat && biggest(allCities().filter(b => aiOf[b.i] === nat.id + 1));
-    if (!city) done.push(nat ? `${nat.full} has no city` : `no nation called "${cmd.nation}" here (nations: ${game.nations.filter(q => q.alive).map(q => q.short).join(', ')})`);
-    else {
-      city.garrison = (city.garrison || 0) + n; recomputeNations();
-      city.pop = (city.pop || 0) + n; nat.people = Math.min(nat.cap, nat.people + n);
-      done.push(`${fmtNum(n)} more people in ${nat.full}'s ${cityName(city)}`);
-    }
-  }
+  if (n > 0 && key && key !== 'me' && !pc) done.push(`no country called "${cmd.nation}" here`);
   let home = null;
   if (cmd.fresh) {                                 // &fresh: a small new country of yours on free land far from everyone
     home = foundHome(pid);
@@ -326,22 +300,21 @@ function keptState(b) {
   for (const k of KEPT) if (b[k]) (out || (out = {}))[k] = k === 'rocket' ? { iron: b.rocket.iron, fuel: b.rocket.fuel } : k === 'ship' ? { ...b.ship } : b[k];
   return out;
 }
-// territory as runs of one code per tile: 0 = nobody, +k = country k-1 (its player is saved with it), -k = AI nation k-1.
+// territory as runs of one code per tile: 0 = nobody, +k = country k-1 (its player is saved with it).
 // A tight loop over a million tiles is nearly all of the save's cost, so stretches of 16 unclaimed tiles are skipped in one
-// go (read 4 at a time through 32-bit views of the two ownership maps): the runs come out exactly as a tile-by-tile scan's.
+// go (read 4 at a time through a 32-bit view of the ownership map): the runs come out exactly as a tile-by-tile scan's.
 function territoryRuns() {
-  const runs = [], o = owner, co = countryOf, ai = aiOf;
+  const runs = [], o = owner, co = countryOf;
   const o32 = o.BYTES_PER_ELEMENT === 1 && o.byteOffset % 4 === 0 ? new Uint32Array(o.buffer, o.byteOffset, N >> 2) : null;
-  const a32 = ai.BYTES_PER_ELEMENT === 1 && ai.byteOffset % 4 === 0 ? new Uint32Array(ai.buffer, ai.byteOffset, N >> 2) : null;
   let prev = 0, count = 0;
   for (let i = 0; i < N;) {
-    if (!prev && o32 && a32 && (i & 3) === 0 && i + 16 <= N) {
+    if (!prev && o32 && (i & 3) === 0 && i + 16 <= N) {
       const k = i >> 2;
-      if (!(o32[k] | o32[k + 1] | o32[k + 2] | o32[k + 3] | a32[k] | a32[k + 1] | a32[k + 2] | a32[k + 3])) { count += 16; i += 16; continue; }
+      if (!(o32[k] | o32[k + 1] | o32[k + 2] | o32[k + 3])) { count += 16; i += 16; continue; }
     }
     const end = Math.min(N, i + 16);
     for (; i < end; i++) {
-      const v = o[i] ? co[i] + 1 : 0 - ai[i];
+      const v = o[i] ? co[i] + 1 : 0;
       if (v === prev) { count++; continue; }
       if (count) runs.push(prev, count);
       prev = v; count = 1;
@@ -353,7 +326,7 @@ function territoryRuns() {
 function saveGame() {
   if (noSave || !game.started) return;
   try {
-    // territory as runs of one code per tile: 0 = nobody, +k = country k-1 (its player is saved with it), -k = AI nation k-1
+    // territory as runs of one code per tile: 0 = nobody, +k = country k-1 (its player is saved with it)
     // (a tight loop over a million tiles: this is nearly all of the save's cost, so keep it lean)
     const runs = territoryRuns();
     // people and supplies still out on a push or expedition go back home in the save
@@ -365,8 +338,6 @@ function saveGame() {
       sendPct: game.sendPct, unlocked: [...game.unlocked], bars: game.bars, useTick: game.useTick, seenTech: [...game.seenTech],
       countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, world: c.world, ask: c.ask, askCost: c.askCost, askPpl: c.askPpl || 0, used: c.used, orders: c.orders || null, alive: c.alive, mergedInto: c.mergedInto,
         people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
-      nations: game.nations.map(n => ({ people: n.people, alive: n.alive, hostile: !!n.hostile, war: n.war || {}, ws: n.ws || null, warn: n.warn || null,
-        brokeAt: n.brokeAt || null, nukedAt: n.nukedAt || null, want: n.want || null, iron: n.iron ?? CFG.iron.aiStart, hitBy: n.hitBy || null })),
       truces: game.truces, truceCool: game.truceCool, truceBroken: game.truceBroken, pwar: game.pwar,
       buildings: game.buildings.map(b => { const x = keptState(b); return x ? [b.i, b.type, b.ready || 0, x] : [b.i, b.type, b.ready || 0]; }),
       links: game.links.map(L => ({ kind: L.kind, a: L.a, b: L.b, path: L.path, t: L.t, dir: L.dir, cargo: L.cargo || null, to: L.to ?? -1, out: L.out || null, wait: L.wait, next: L.next ?? null, left: L.left })),
@@ -396,13 +367,12 @@ function loadGame(sv) {
   let tiles = 0;
   for (let k = 0; k < sv.runs.length; k += 2) {
     const v = sv.runs[k], n = sv.runs[k + 1];
-    if (!Number.isInteger(n) || n <= 0 || !Number.isInteger(v) || v > sv.countries.length || v < -game.nations.length) throw new Error('save has a broken territory run');
+    if (!Number.isInteger(n) || n <= 0 || !Number.isInteger(v) || v > sv.countries.length || v < 0) throw new Error('save has a broken territory run');
     tiles += n;
   }
   if (!Number.isFinite(sv.time) || tiles > N || tiles % W || !sv.countries.length || !Array.isArray(sv.links) || !Array.isArray(sv.buildings) ||
       sv.buildings.some(b => !Array.isArray(b) || !Number.isInteger(b[0]) || b[0] < 0 || b[0] >= N || !CFG.buildings[b[1]])) throw new Error('save does not fit this version');
-  if (Array.isArray(sv.nations) && !sv.nations.length) game.nations.length = 0;   // (a world with AI players, no nations)
-  owner.fill(0); countryOf.fill(-1); aiOf.fill(0); building.fill(0); frontier.clear(); pfront.clear();
+  owner.fill(0); countryOf.fill(-1); building.fill(0); frontier.clear(); pfront.clear();
   game.buildings = []; game.stations.length = 0; game.ports.length = 0; game.countries = []; game.ownedCount = 0;
   for (const sc of sv.countries) {
     const c = newCountry({ people: sc.people, res: sc.res, player: sc.player || 0 });
@@ -413,16 +383,12 @@ function loadGame(sv) {
     if (sc.askPpl) c.askPpl = sc.askPpl;
     if (sc.orders) c.orders = sc.orders;
   }
-  game.nations.forEach((n, k) => { const sn = sv.nations[k]; if (sn) { n.people = sn.people; n.alive = sn.alive; n.hostile = !!sn.hostile;
-    n.war = sn.war || {};
-    n.ws = sn.ws || {}; n.warn = sn.warn || null; n.want = sn.want || null; n.brokeAt = sn.brokeAt || {}; n.nukedAt = sn.nukedAt || {};
-    if (sn.iron != null) n.iron = sn.iron; if (sn.hitBy) n.hitBy = sn.hitBy; } });
   game.truces = Array.isArray(sv.truces) ? sv.truces : []; game.truceCool = sv.truceCool || {}; game.truceBroken = sv.truceBroken || {}; game.pwar = sv.pwar || {}; game.offers = [];
   let i = 0;
   for (let k = 0; k < sv.runs.length; k += 2) {
     const v = sv.runs[k], n = sv.runs[k + 1];
     for (let j = 0; j < n; j++, i++) {
-      if (v > 0) { owner[i] = game.countries[v - 1].player + 1; countryOf[i] = v - 1; game.ownedCount++; } else if (v < 0) aiOf[i] = -v;
+      if (v > 0) { owner[i] = game.countries[v - 1].player + 1; countryOf[i] = v - 1; game.ownedCount++; }
     }
   }
   findLived();
@@ -482,11 +448,9 @@ function loadGame(sv) {
   else if (Array.isArray(sv.peaks)) game.peaks = sv.peaks;   // a solo world keeps each player's peak too
   game.botMood = ['peaceful', 'easy', 'hard'].includes(sv.botMood) ? sv.botMood : 'easy';   // how keen AI players are on war
   game.bots = Array.isArray(sv.bots) ? sv.bots : [];   // computer players (aiplayer.js) carry on where they were
-  scanNationTiles();
-  buildFronts();
   recomputeNetwork();
   clearLayers();
-  for (const [a, b] of LIVED) for (let t = a; t < b; t++) if (owner[t] || aiOf[t]) paintTerr(t);
+  for (const [a, b] of LIVED) for (let t = a; t < b; t++) if (owner[t]) paintTerr(t);
   // (a world whose last country has fallen still loads: you can watch it, or rejoin a shared one)
   if (sv.cam) { Object.assign(cam, sv.cam); applyFollow(); }   // (the camera lock on the Moon or a planet too)
   game.savedAt = game.time;
@@ -531,7 +495,7 @@ function newGame() {
 //   build {i, type} · bridge {s, i} · push {x, y, pct} · halt {} (stop your advances) · fire {x, y} · paste {x, y, items} · upgrade {i}
 //   cruise {id, to} (rocket, world number) · descend {id, x, y} · shuttle {i, to} (pad, the pad it supplies)
 //   pad {i} · supply {i, n} (n = null: stop) · expand {n} (station number) · settle {id} (expedition) · demolish {i}
-//   truce {to} · truceAns {from, yes} · untruce {to} (to: 'n' + nation index or 'p' + player id) · addbot {skill} (host)
+//   truce {to} · truceAns {from, yes} · untruce {to} (to: 'p' + player id) · addbot {skill} (host)
 // ======================================================================
 // Nothing that goes wrong in one command, or in one step, may stop the world: it is reported and the world goes on. In a
 // shared world every screen runs the same command on the same world, so it goes wrong at the same point on all of them.
@@ -610,7 +574,7 @@ function applyAs(pid, cmd) {
         return f && (f.player ?? 0) === PID ? setThrottle(f, cmd.v) : undefined;
       }
       case 'war': return declareWar(cmd.to);        // declare war on a player ('p1'): mortars open fire
-      case 'truce': return offerTruce(cmd.to);   // offer a truce to a nation ('n3') or a player ('p1')
+      case 'truce': return offerTruce(cmd.to);   // offer a truce to a player ('p1')
       case 'truceAns': return Number.isInteger(cmd.from) ? answerTruce(cmd.from, !!cmd.yes) : undefined;
       case 'untruce': return breakTruce(cmd.to);
       case 'join': return joinPlayer(PID, cmd);   // (only the host makes these: mp.js drops one sent by a guest)
@@ -663,8 +627,8 @@ function start() {
   makeStars();
   iconFill();
   cam.x = spawn.x + 0.5; cam.y = spawn.y + 0.5;
-  // a new world (not a saved one, not a friend's you're joining): AI players instead of the old nations
-  if (!RESUME && !params.has('join')) { dropNations(); spawnWorldBots(); }
+  // a new world (not a saved one, not a friend's you're joining): its AI players
+  if (!RESUME && !params.has('join')) spawnWorldBots();
   if (RESUME) {
     try { loadGame(RESUME); }
     catch (e) {                                     // a save that won't load: keep it, and offer Retry / Download / New map
@@ -682,12 +646,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=401';
+    sc.src = 'arena.js?v=402';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=401';
+    sc.src = 'bot.js?v=402';
     document.body.appendChild(sc);
   }
   window.addEventListener('beforeunload', saveGame);
@@ -752,7 +716,7 @@ function start() {
 }
 
 // handy for debugging/testing in the browser console
-window.__game = { RFX, shuttleAt, padWorld, launchRocket, predictPath, placeAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, moonColony: (x = MOON.gx, y = MOON.gy, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, sunPos, followSun, lockWorld, groundUnder, WORLD, HOME, AWAY, worldOf, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, aiOf, nationAt, defenseAt, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, aiTake, stepRaid, tryIntercept, gunStep, yourMortars, underFire, isMilitary, aiThink, aiFire, provoke, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing, feedLaser, toggleLaser, fusionBlast, laserState: () => ({ laserMode, laserHeld }) };
+window.__game = { RFX, shuttleAt, padWorld, launchRocket, predictPath, placeAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, moonColony: (x = MOON.gx, y = MOON.gy, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, sunPos, followSun, lockWorld, groundUnder, WORLD, HOME, AWAY, worldOf, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, tryIntercept, gunStep, yourMortars, underFire, isMilitary, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing, feedLaser, toggleLaser, fusionBlast, laserState: () => ({ laserMode, laserHeld }) };
 init();
 
 // ?perf=test: the meter below only sees the game's own code. What a phone's graphics need comes later, out of its sight. So

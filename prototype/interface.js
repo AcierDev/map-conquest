@@ -6,8 +6,8 @@
 
 // The hover card for a building: what it is and what it's doing right now. [html, bad]
 function buildingCard(b) {
-  const def = CFG.buildings[b.type], foe = nationAt(b.i), c = owner[b.i] ? game.countries[countryOf[b.i]] : null;
-  const rows = [`<div class="t">${def.name}${foe ? ` · ${foe.full}` : ''}</div>`], line = (cls, s) => rows.push(`<div class="${cls}">${s}</div>`);
+  const def = CFG.buildings[b.type], c = owner[b.i] ? game.countries[countryOf[b.i]] : null;
+  const rows = [`<div class="t">${def.name}</div>`], line = (cls, s) => rows.push(`<div class="${cls}">${s}</div>`);
   let bad = false;
   const verb = def.doing;
   if (verb) {
@@ -131,7 +131,7 @@ function patchKids(a, b) {
   });
   for (let k = an.length - 1; k >= bn.length; k--) a.removeChild(an[k]);
 }
-// a rival's card: a nation or another player, with Offer truce or Break truce
+// a rival's card: another player, with Offer truce or Break truce
 const RIVALS = {};
 const rivalObj = s => RIVALS[s] || (RIVALS[s] = { rival: s });
 SVG.truce = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-15 -15 30 30" width="64" height="64"><path d="M0 -11 L9 -7.5 V0 Q8.5 7.5 0 12 Q-8.5 7.5 -9 0 V-7.5 Z" fill="#3fae5a" stroke="#1d5a2c" stroke-width="1.8" stroke-linejoin="round"/><path d="M-4 0.5 L-1 3.8 L4.5 -3" fill="none" stroke="#eafbe9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -151,14 +151,14 @@ function cardRival(o, ui) {
   return r;
 }
 function cardRivalRows(o, { row, note, button, warn, hero }) {
-  const s = o.rival, me = 'p' + ME, nat = s[0] === 'n', n = nat ? game.nations[+s.slice(1)] : null;
-  const name = nat ? n.full : playerName(+s.slice(1)), at = inTruce(me, s);
+  const s = o.rival, me = 'p' + ME;
+  const name = playerName(+s.slice(1)), at = inTruce(me, s);
   const ys = strengthOf(me), ts = strengthOf(s);
   const broke = !at && game.truceBroken[tkey(me, s)];
-  const war = !nat && !at && !!game.pwar[tkey(me, s)];
-  hero('Status', at ? 'Truce' : broke ? 'Truce broken' : nat ? (atWar(n, ME) ? 'At war' : n.warn && n.warn.p === ME ? 'Massing troops' : 'At peace') : war ? 'At war' : 'Rival', at ? 'g' : broke || war || (nat && (atWar(n, ME) || (n.warn && n.warn.p === ME))) ? 'r' : '');
+  const war = !at && !!game.pwar[tkey(me, s)];
+  hero('Status', at ? 'Truce' : broke ? 'Truce broken' : war ? 'At war' : 'Rival', at ? 'g' : broke || war ? 'r' : '');
   if (broke) row('Broken by', broke === me ? 'you' : Cap(sideName(broke)), 'r');
-  if (nat) row('People', fmtNum(n.people)); else row('People', fmtNum(myCountries(+s.slice(1)).reduce((a, c) => a + c.people, 0)));
+  row('People', fmtNum(myCountries(+s.slice(1)).reduce((a, c) => a + c.people, 0)));
   row('Strength', `you ${fmtNum(ys)} · them ${fmtNum(ts)}`, ys >= ts ? 'g' : 'r');
   if (at) {
     note('Neither of you can attack the other while the truce holds.');
@@ -170,16 +170,13 @@ function cardRivalRows(o, { row, note, button, warn, hero }) {
     if (ask) warn(`Waiting for ${name} to answer: ${Math.ceil(ask.until - game.time)} s`);
     const sent = !ask && wait <= 0 && performance.now() - (o.sentAt || 0) < 2000;   // pressed, the answer not back yet
     button(ask ? 'Truce offered' : wait > 0 ? `Offer truce (wait ${Math.ceil(wait)} s)` : sent ? 'Offering truce…' : 'Offer truce', 'truce', !ask && wait <= 0 && !sent);
-    if (!nat && !war) button('Declare war', 'war');
+    if (!war) button('Declare war', 'war');
     else if (war) note('At war: your mortars fire at their weapons and cities in range, and theirs at yours.');
     const T = CFG.truce, mins = v => v % 60 ? `${v} seconds` : `${v / 60} minute${v === 60 ? '' : 's'}`;
-    note(!nat ? `${name} gets ${T.answerSec} seconds to say yes or no.`
-      : (n && atWar(n, ME) ? `At war, a nation accepts once the war has cost it enough. It refuses while it's winning (${T.winRatio} times your strength, and taking more land than it loses) or breaking into one of your cities.`
-        : `At peace, a nation almost always accepts: it refuses only if it is ${T.crush} times stronger than you.`)
-      + ` It won't talk at all for ${mins(T.trustSec)} after you break a truce with it, or ${mins(T.nukeSec)} after your nuclear bomb. After a no, wait ${mins(T.coolSec)} to ask again.`);
+    note(`${name} gets ${T.answerSec} seconds to say yes or no. After a no, wait ${mins(T.coolSec)} to ask again.`);
   }
   o.wasAt = at;
-  return [Cap(name), at ? 'truce' : broke ? 'trucebroken' : 'truce', nat ? 'Nation' : 'Player'];
+  return [Cap(name), at ? 'truce' : broke ? 'trucebroken' : 'truce', 'Player'];
 }
 // a truce offer from another player: Accept / Decline, small at the side of the screen it was made to (and in Messages)
 let truceAsked = '', truceDone = '';
@@ -553,7 +550,7 @@ function compactVehicle(e) {
   if ((e.player ?? 0) !== ME) return { stats: S.join(''), btn: '' };
   const site = settleSite(e), here = idx(Math.floor(e.x), Math.floor(e.y)), into = site && site.how === 'join' ? countryAt(site.i) : null;
   if (!site) stat('warn', truceAt(here, ME) ? `Truce with ${esc(sideName(rivalAt(here, ME)))}` : rivalAt(here, ME) ? 'Their building' : e.kind === 'boat' ? 'No land beside' : 'Drive to land', 'r');
-  else if (site.how === 'take') stat('warn', `Takes ${esc(aiOf[site.i] ? nationAt(site.i).short : sideName(rivalAt(site.i, ME)))}'s land`, 'r');
+  else if (site.how === 'take') stat('warn', `Takes ${esc(sideName(rivalAt(site.i, ME)))}'s land`, 'r');
   else if (into) stat('check', `Joins ${esc(into.short)}`, 'p');
   else stat('check', 'Free land', 'g');
   const btn = game.driving === e
@@ -1194,8 +1191,8 @@ const EVENT_TIPS = [
     text: () => `Hold your finger on a country's name on the map to open its card: offer a truce, or declare war. A quick tap on their land attacks.`,
     done: e => tips.nameHeld || game.time - e.at > 20 },
 ];
-// at war with anyone (another player, or a nation)?
-const tipAtWar = () => Object.keys(game.pwar || {}).some(k => game.pwar[k] && k.split('|').includes('p' + ME)) || game.nations.some(n => n.alive && atWar(n, ME));
+// at war with another player?
+const tipAtWar = () => Object.keys(game.pwar || {}).some(k => game.pwar[k] && k.split('|').includes('p' + ME));
 // your own building's card is open (one you could demolish)
 const ownCardOpen = () => { const o = inspected; return !!o && kindOf(o) === 'building' && !o.rival && o.type !== 'ruin' && isMine(o.i); };
 // one tip per thing you can place: what it's for and how to put it down (`howTo` in items.js; some read differently on a phone)
@@ -1838,9 +1835,7 @@ function updateHoverTip() {
   if (b === LAVA) info += ' · nobody can hold it, build on it or cross it';
   if (onBridge(t.i)) info += ' · bridge';
   if (isLand(t.i)) {
-    const foe = nationAt(t.i);
-    info += foe ? ` · ${foe.full} (AI)${truceNP(foe.id, ME) ? ' · truce' : ' · click its name: truce'} · ${fmtNum(foe.people)} people · ${Math.floor(foe.iron || 0)} / ${Math.round(foe.ironCap || 0)} iron · ${tileCost(t.i).toFixed(1)} people/tile to take${defenseAt(t.i) >= 0.5 ? ` · defended by ${fmtNum(defenseAt(t.i))} people of its city` : ''}`
-      : ` · ${tileCost(t.i)} people/tile`;
+    info += ` · ${tileCost(t.i)} people/tile`;
     if (depositOf[t.i] >= 0) info += ` · ${deposits[depositOf[t.i]].type}`;
     if (building[t.i] === BLD_CODE.settlement) {
       const sb = buildingAt(t.i);
@@ -1888,14 +1883,14 @@ function updateHoverTip() {
   if (centreAim()) { tip.style.display = 'none'; return; }
   if (game.aiming) {
     const kind = game.aimKind || 'missile', nuke = kind === 'nuke';
-    const { inR, ready } = pickWeapon(t.x, t.y, kind), o = ready || inR[0], foe = nationAt(t.i), mine = isMine(t.i), rival = !foe && !mine && countryAt(t.i);
+    const { inR, ready } = pickWeapon(t.x, t.y, kind), o = ready || inR[0], mine = isMine(t.i), rival = !mine && countryAt(t.i);
     // your own cities anywhere in the blast, not just under the aim point (a target next to one still hits it)
     const ownBlast = ownCitiesInBlast(t.x, t.y, kind);
     const cost = o ? Object.entries(shotCost(o.Wp, o.b.i)).map(([r, n]) => `${n} ${r}`).join(' · ') : '';
     placeTip(`<div class="t">${o ? 'Fire a ' + o.Wp.name.toLowerCase() : 'Fire'}: click</div>
       <div class="${ready ? 'g' : 'r'}">${ready ? `${Math.round(o.d)} tiles from your ${CFG.buildings[o.b.type].name.toLowerCase()}` : o ? `Reloading: ${Math.ceil(o.b.ready - game.time)}s` : `Out of range (${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles)`}</div>
       ${nuke ? `<div class="r">Destroys everything within ${CFG.weapons.nuke.radius} tiles: cities, people, buildings. Air defense can't stop it.</div>` : ''}
-      ${foe ? `<div class="d">Target: ${foe.full} · ${fmtNum(foe.people)} people${atWar(foe, ME) ? '' : ' · not at war with you yet'}</div>` : mine ? `<div class="r">That's your own land!</div>` : rival ? `<div class="d">Target: ${rival.full} (${playerName(rival.player)}) · ${fmtNum(rival.people || 0)} people</div>` : ''}
+      ${mine ? `<div class="r">That's your own land!</div>` : rival ? `<div class="d">Target: ${rival.full} (${playerName(rival.player)}) · ${fmtNum(rival.people || 0)} people</div>` : ''}
       ${ownBlast ? `<div class="r">Your own ${ownBlast} inside the blast!</div>` : ''}
       ${o ? `<div class="d">Cost: ${cost} · blast radius ${o.Wp.radius}</div>` : ''}
       <div class="d">${nuke ? 'K' : 'F'} or Esc to stop aiming${!nuke && silosOf('nuke').length ? ' · K for a nuclear bomb' : ''}</div>`, !ready);
@@ -1995,7 +1990,7 @@ function updateHoverTip() {
   } else if (bdef.weapon) {
     const Wp = CFG.weapons[bdef.weapon];
     html += `<div class="g">Reaches ${Wp.range} tiles · reloads in ${Wp.reload}s · blast radius ${Wp.radius}</div>`;
-    html += `<div class="d">Each shot costs ${Object.entries(shotCost(Wp, t.i)).map(([r, n]) => `${n} ${r}`).join(' and ')}${bdef.use ? ` · uses ${bdef.use} MW` : ''}. ${bdef.weapon === 'missile' ? say('Press F to aim.', 'Tap Fire to aim.') : bdef.weapon === 'nuke' ? say('Press K to aim.', 'Tap Nuke to aim.') : 'Fires by itself at nations you are at war with.'}</div>`;
+    html += `<div class="d">Each shot costs ${Object.entries(shotCost(Wp, t.i)).map(([r, n]) => `${n} ${r}`).join(' and ')}${bdef.use ? ` · uses ${bdef.use} MW` : ''}. ${bdef.weapon === 'missile' ? say('Press F to aim.', 'Tap Fire to aim.') : bdef.weapon === 'nuke' ? say('Press K to aim.', 'Tap Nuke to aim.') : 'Fires by itself at players you are at war with.'}</div>`;
   } else if (type === 'drill') {
     html += `<div class="g">+${bdef.fuel} fuel/s on full power · uses ${bdef.use} MW</div>`;
     html += `<div class="d">${TC && TC.pw.pads ? `Joins the nearest pipe or launch pad within ${bdef.reach} tiles by itself` : 'No launch pad in this country yet: the fuel needs one to go to'}</div>`;

@@ -17,11 +17,11 @@ function plantGoesUp(i, lead, m) {
 }
 const isPlant = b => b.type === 'fusion' || b.type === 'nuclear';
 const plantWord = b => b.type === 'nuclear' ? 'nuclear plant' : 'fusion plant';
-// A destroyed nuclear plant's blast. Whoever destroyed it gets the blame (wars, a nation's grudge), as for a nuclear
-// bomb they fired: a shot's player or nation carries over, a warship's laser is its player's, a fusion blast (no one's) none.
+// A destroyed nuclear plant's blast. Whoever destroyed it gets the blame, as for a nuclear bomb they fired: a shot's
+// player carries over, a warship's laser is its player's, a fusion blast (no one's) none.
 function meltdown(x, y, lead, m) {
-  const ai = m && m.ai >= 0 ? m.ai : -1, pid = !m || ai >= 0 || CFG.weapons[m.w]?.noBlame ? -1 : m.w === 'laser' ? m.player : shotPlayer(m);
-  explode(x, y, { w: 'meltdown', x0: x, y0: y, x1: x, y1: y, ai, player: pid, lead: lead || '' });
+  const pid = !m || CFG.weapons[m.w]?.noBlame ? -1 : m.w === 'laser' ? m.player : shotPlayer(m);
+  explode(x, y, { w: 'meltdown', x0: x, y0: y, x1: x, y1: y, player: pid, lead: lead || '' });
 }
 // w: the world it goes off on, with (x, y) in the grid
 function fusionBlast(x, y, lead, w = HOME) {
@@ -29,7 +29,7 @@ function fusionBlast(x, y, lead, w = HOME) {
   CFG.weapons.fusion.radius = R;
   const k = DISK.R - 2, r = Math.hypot(x - DISK.cx, y - DISK.cy);   // (from just off the rim: on the rim)
   if (w === HOME && r > k) { x = DISK.cx + (x - DISK.cx) * k / r; y = DISK.cy + (y - DISK.cy) * k / r; }
-  explode(x, y, { w: 'fusion', x0: x, y0: y, x1: x, y1: y, ai: -1, lead: lead || '' });
+  explode(x, y, { w: 'fusion', x0: x, y0: y, x1: x, y1: y, lead: lead || '' });
   const cx = Math.floor(x), cy = Math.floor(y);
   if (w.sheet.ground.sea) {
     (game.boiled || (game.boiled = [])).push([cx, cy, R, 1]);
@@ -126,7 +126,7 @@ function fireIntoSpace(tx, ty, kind, goal) {
   b.aim = [sx + p.dx * 10, sy + p.dy * 10]; b.fire = game.time;
   const w = CFG.buildings[b.type].weapon, pid = owner[b.i] - 1;
   game.ssN = (game.ssN || 0) + 1;
-  const m = { n: game.ssN, w, ai: -1, player: pid, x0: sx, y0: sy, dx: p.dx, dy: p.dy, d1: p.d1, age: 0, s: 0, goal: goal ? [goal[0], goal[1], p.L] : null };
+  const m = { n: game.ssN, w, player: pid, x0: sx, y0: sy, dx: p.dx, dy: p.dy, d1: p.d1, age: 0, s: 0, goal: goal ? [goal[0], goal[1], p.L] : null };
   (game.spaceShots || (game.spaceShots = [])).push(m);
   const nuke = w === 'nuke', big = nuke ? 24 : 12, seed = (sx * 31 + sy * 17 + game.time * 7) | 0;
   for (let j = 0; j < big; j++) {                  // the launch billow, as for any silo shot
@@ -221,7 +221,7 @@ function shotHitsWorld(m, x, y, w, M) {
 function shotLands(m, gx, gy) {
   m.done = true;
   if (!awayAt(gx, gy)) return;
-  const shot = { x0: m.x0, y0: m.y0, x1: gx + 0.5, y1: gy + 0.5, t: 1, dur: 1, w: m.w, ai: m.ai, player: m.player };
+  const shot = { x0: m.x0, y0: m.y0, x1: gx + 0.5, y1: gy + 0.5, t: 1, dur: 1, w: m.w, player: m.player };
   tryIntercept(shot);
   if (shot.done) return;
   explode(gx + 0.5, gy + 0.5, shot);
@@ -485,7 +485,7 @@ $('launchdone').addEventListener('click', () => setAiming(false));
 function drawMyTargets(z) {
   const R = CFG.weapons.missile.radius, spots = [];
   for (const m of game.missiles) {
-    if (m.done || m.ai >= 0 || m.w !== 'missile' || shotPlayer(m) !== ME) continue;
+    if (m.done || m.w !== 'missile' || shotPlayer(m) !== ME) continue;
     const sp = spots.find(q => Math.hypot(q.x - m.x1, q.y - m.y1) <= R);
     if (sp) sp.n++; else spots.push({ x: m.x1, y: m.y1, n: 1 });
   }
@@ -524,19 +524,13 @@ function tryIntercept(m) {
   const A = CFG.airDefense, shooter = shotPlayer(m), tx = Math.floor(m.x1), ty = Math.floor(m.y1), w = worldXY(tx, ty);
   for (const b of game.buildings) {
     if (b.type !== 'airdef' || (b.ready || 0) > game.time) continue;
-    // a nation's battery stops players' shots; a player's stops nations' and other players' (never its own player's,
-    // even if the launcher changed hands while the shot was in the air)
-    if (aiOf[b.i] ? m.ai >= 0 : !owner[b.i] || owner[b.i] === shooter + 1) continue;
+    // a player's battery stops other players' shots (never its own player's, even if the launcher changed hands
+    // while the shot was in the air)
+    if (!owner[b.i] || owner[b.i] === shooter + 1) continue;
     if (worldOf(b.i) !== w || tileDist(b.i, tx, ty) > A.range) continue;
-    if (aiOf[b.i]) {
-      const n = game.nations[aiOf[b.i] - 1];
-      if ((n.iron || 0) < A.cost.iron) continue;
-      n.iron -= A.cost.iron; b.rd = A.reload;
-    } else {
-      const C = countryAt(b.i);
-      if (!C || C.res.iron < A.cost.iron) continue;
-      C.res.iron -= A.cost.iron; b.rd = A.reload / Math.max(0.25, C.sat); b.stops = (b.stops || 0) + 1;
-    }
+    const C = countryAt(b.i);
+    if (!C || C.res.iron < A.cost.iron) continue;
+    C.res.iron -= A.cost.iron; b.rd = A.reload / Math.max(0.25, C.sat); b.stops = (b.stops || 0) + 1;
     b.ready = game.time + b.rd;
     const f = flight(m, m.t), gx = f.x, gy = f.y;
     b.aim = [gx, gy]; b.fire = game.time;          // its launcher swings to face the shot
@@ -549,26 +543,25 @@ function tryIntercept(m) {
     return;
   }
 }
-// Your mortars pick their own targets: the nearest weapon or defense of a nation at war with you, or of a player you're
-// at war with (either of you has pushed into the other's land, and no truce since), then its settlements.
-// They hold fire below the iron reserve.
+// Your mortars pick their own targets: the nearest weapon or defense of a player you're at war with (either of you
+// has pushed into the other's land, and no truce since), then its settlements. They hold fire below the iron reserve.
 function yourMortars() {
   const Wp = CFG.weapons.shell;
   let theirs = null;
-  // the players at war with another player right now: anyone else's mortars have nothing to aim at (when no nation
-  // is left, as in a new world), so they don't look through every building on the map
-  const nations = game.nations.some(n => n.alive), fighting = new Set();
+  // the players at war with another player right now: anyone else's mortars have nothing to aim at, so they don't
+  // look through every building on the map
+  const fighting = new Set();
   for (const key in game.pwar) if (game.pwar[key]) for (const s of key.split('|')) fighting.add(+s.slice(1));
   for (const b of game.buildings) {
     if (b.type !== 'mortar' || !owner[b.i] || (b.ready || 0) > game.time) continue;
-    if (!nations && !fighting.has(owner[b.i] - 1)) continue;
+    if (!fighting.has(owner[b.i] - 1)) continue;
     const C = countryAt(b.i);
     if (!C || C.res.iron < shotCost(Wp, b.i).iron + CFG.mortarReserve) continue;
-    theirs = theirs || game.buildings.filter(q => (isMilitary(q) || q.type === 'settlement') && (aiOf[q.i] ? game.nations[aiOf[q.i] - 1].hostile : !!owner[q.i]));   // (per player below)
+    theirs = theirs || game.buildings.filter(q => (isMilitary(q) || q.type === 'settlement') && !!owner[q.i]);   // (per player below)
     const bx = b.i % W, by = (b.i / W) | 0;
     let tgt = null, best = Wp.range, city = null, bestC = Wp.range;
     for (const q of theirs) {
-      if (aiOf[q.i] ? !atWar(game.nations[aiOf[q.i] - 1], C.player) : owner[q.i] - 1 === C.player || !game.pwar[tkey('p' + C.player, 'p' + (owner[q.i] - 1))] || inTruce('p' + C.player, 'p' + (owner[q.i] - 1))) continue;   // a truce, or a player you're not at war with: hold fire
+      if (owner[q.i] - 1 === C.player || !game.pwar[tkey('p' + C.player, 'p' + (owner[q.i] - 1))] || inTruce('p' + C.player, 'p' + (owner[q.i] - 1))) continue;   // a truce, or a player you're not at war with: hold fire
       if (!sameWorld(q.i, b.i)) continue;
       const d = tileDist(q.i, bx, by);
       if (d <= Wp.range && truceInBlast(...tileCenter(q.i), 'shell', 'p' + C.player)) continue;
@@ -583,8 +576,8 @@ function yourMortars() {
   }
 }
 // Gun turrets: each one guns down the soldiers of one enemy push at a time whose front (the ground it took in its last
-// step) is within its range, paying a little iron per soldier. Yours shoot nations' waves, and other players' pushes
-// that have been taking your land; a nation's shoot any player's push. A truce holds their fire.
+// step) is within its range, paying a little iron per soldier. Yours shoot other players' pushes that have been
+// taking your land. A truce holds their fire.
 const turLv = b => CFG.turret.levels[Math.min(b.lvl || 0, CFG.turret.levels.length - 1)];
 const turretRange = b => turLv(b).range;
 // soldiers a second a turret of level L kills in a push of `n` soldiers: a share of them, and at least L.kills
@@ -602,31 +595,26 @@ function gunStep(dt) {
   for (const b of game.buildings) {
     if (b.type !== 'turret') continue;
     const bx = b.i % W + 0.5, by = ((b.i / W) | 0) + 0.5, L = turLv(b);
-    const P = owner[b.i] ? owner[b.i] - 1 : null, k = aiOf[b.i] ? aiOf[b.i] - 1 : null;
-    if (P == null && k == null) continue;
+    if (!owner[b.i]) continue;
+    const P = owner[b.i] - 1;
     let tgt = null;
-    for (const w of game.raids) {                  // a nation's wave against this turret's side
-      if (w.done || w.budget <= 0 || w.n === k || (P != null ? w.p !== P || truceNP(w.n, P) : w.p !== 'n' + k)) continue;
-      if (frontNear(w, bx, by, L.range)) { tgt = w; break; }
-    }
-    if (!tgt) for (const w of game.pushes) {
+    for (const w of game.pushes) {
       if (w.done || w.budget <= 0) continue;
       const wp = liveCountry(w.country)?.player;
       if (wp == null) continue;
-      if (P != null ? wp === P || !(w.vs && w.vs.includes(P)) || inTruce('p' + wp, 'p' + P) : truceNP(k, wp)) continue;
+      if (wp === P || !(w.vs && w.vs.includes(P)) || inTruce('p' + wp, 'p' + P)) continue;
       if (frontNear(w, bx, by, L.range)) { tgt = w; break; }
     }
     if (!tgt) continue;
     const kill = Math.min(tgt.budget, turretRate(L, tgt.budget) * dt), cost = kill * T.iron;
-    if (P != null) { const C = countryAt(b.i); if (!C || C.res.iron < cost) continue; C.res.iron -= cost; b.killed = (b.killed || 0) + kill; }
-    else { const n = game.nations[k]; if (!n.alive || (n.iron || 0) < cost) continue; n.iron -= cost; }
+    const C = countryAt(b.i); if (!C || C.res.iron < cost) continue; C.res.iron -= cost; b.killed = (b.killed || 0) + kill;
     tgt.budget -= kill;
     // one number a second: the soldiers this turret shot in that second
     if (b.fire == null || game.time - b.fire > 0.5) { b.acc = 0; b.accT = game.time; }   // (a new burst starts its own count)
     b.fire = game.time; b.aim = [tgt.lx ?? bx, tgt.ly ?? by];
     b.acc = (b.acc || 0) + kill;
     if (game.time - (b.accT ?? game.time) >= 1 - 1e-6 || tgt.budget <= 0) {
-      if (tgt.lx != null && b.acc >= 1) floatText(tgt.lx, tgt.ly - 1.2, `-${Math.round(b.acc)}`, P != null ? '#7bd389' : '#ff7a6b', false, [P, tgt.p ?? liveCountry(tgt.country)?.player]);
+      if (tgt.lx != null && b.acc >= 1) floatText(tgt.lx, tgt.ly - 1.2, `-${Math.round(b.acc)}`, '#7bd389', false, [P, liveCountry(tgt.country)?.player]);
       b.acc = 0; b.accT = game.time;
     }
   }
@@ -635,12 +623,12 @@ function gunStep(dt) {
 // strongest turret in reach counting (0: no turret reaches it). (guns = the turrets, gathered once per step)
 const turretsNow = () => game.buildings.filter(b => b.type === 'turret');
 function underGuns(i, guns) {
-  const side = aiOf[i] ? -aiOf[i] : owner[i];
+  const side = owner[i];
   if (!side) return 0;
   const x = i % W + 0.5, y = ((i / W) | 0) + 0.5;
   let slow = 0;
   for (const b of guns) {
-    if ((aiOf[b.i] ? -aiOf[b.i] : owner[b.i]) !== side || !sameWorld(b.i, i)) continue;
+    if (owner[b.i] !== side || !sameWorld(b.i, i)) continue;
     const L = turLv(b), R = L.range;
     if (L.slow > slow && (b.i % W + 0.5 - x) ** 2 + (((b.i / W) | 0) + 0.5 - y) ** 2 <= R * R) slow = L.slow;
   }
@@ -660,13 +648,13 @@ function upgradeTurret(b) {
   ringBurst(x, y, nx.range, '#f2c14e');
   floatText(x, y - 2, `Now a ${nx.name}: ${turretPower(nx)}, ${nx.range} tiles`, '#f2c14e');
 }
-// who fired a shot: its launcher's player when it went up (kept even if the launcher's tile is lost); -1 for a nation's.
+// who fired a shot: its launcher's player when it went up (kept even if the launcher's tile is lost).
 // (Shots saved before this was kept fall back to whoever owns the launch tile.)
-const shotPlayer = m => m.ai >= 0 ? -1 : m.player ?? (owner[idx(Math.floor(m.x0), Math.floor(m.y0))] - 1);
-function launchShot(b, x1, y1, w, nation = null) {
+const shotPlayer = m => m.player ?? (owner[idx(Math.floor(m.x0), Math.floor(m.y0))] - 1);
+function launchShot(b, x1, y1, w) {
   const Wp = CFG.weapons[w], [x0, y0] = tileCenter(b.i);
   b.aim = [x1, y1]; b.fire = game.time;            // a mortar's tube swings to face it (drawDefence)
-  game.missiles.push({ x0, y0, x1, y1, t: 0, dur: Math.max(Wp.minDur || 0.6, Math.hypot(x1 - x0, y1 - y0) / Wp.speed), w, ai: nation ? nation.id : -1, player: owner[b.i] - 1 });
+  game.missiles.push({ x0, y0, x1, y1, t: 0, dur: Math.max(Wp.minDur || 0.6, Math.hypot(x1 - x0, y1 - y0) / Wp.speed), w, player: owner[b.i] - 1 });
   // the launch kicks up smoke round the launcher: a big billow under a missile, a puff from a mortar's tube
   const big = isRocketShot(w), n = big ? (w === 'nuke' ? 24 : 12) : 4, seed = (x0 * 31 + y0 * 17 + game.time * 7) | 0;
   for (let j = 0; j < n; j++) {
@@ -738,7 +726,7 @@ function removeBuilding(i) {
   }
   game.links = game.links.filter(L => L.a !== i && L.b !== i);
 }
-const everyone = () => game.countries.reduce((a, c) => a + (c.alive ? c.people : 0), 0) + game.nations.reduce((a, n) => a + n.people, 0);
+const everyone = () => game.countries.reduce((a, c) => a + (c.alive ? c.people : 0), 0);
 // A city that is captured loses whoever still lives there (taking its land meant fighting them all first): they come
 // off its old owner's total, and it starts empty for its new owner, whose people move in as it has room.
 function loseSettlement(i) {
@@ -776,8 +764,6 @@ function truceInBlast(x, y, w, side) {
 }
 function explodeOnce(x, y, m) {
   const Wp = CFG.weapons[m.w], R = Wp.radius, cx = Math.floor(x), cy = Math.floor(y), on = worldXY(x, y), before = everyone();
-  const foe = m.ai >= 0 ? game.nations[m.ai] : null;
-  const hit = new Map();                           // nation or country -> tiles hit
   let wrecked = 0, damaged = 0, citiesGone = 0;
   for (const i of blastTiles(cx, cy, Wp)) {
     if (building[i] && Wp.wipe) {                  // a nuclear bomb: everything here is gone, cities and their people too
@@ -802,14 +788,6 @@ function explodeOnce(x, y, m) {
         } else damaged++;
       }
     }
-    const who = nationAt(i) || countryAt(i);
-    if (who) hit.set(who, (hit.get(who) || 0) + 1);
-  }
-  if (foe) for (const [who, k] of hit) if (who.col && who !== foe && who.alive && atWar(who, 'n' + foe.id)) warStat(who, 'n' + foe.id).pain += k;   // a nation shelling its enemy
-  if (!foe && !Wp.noBlame) for (const [who, k] of hit) if (who.col) {   // you shelled a nation: that's war
-    const pid = shotPlayer(m);
-    if (Wp.wipe && pid >= 0) (who.nukedAt || (who.nukedAt = {}))[pid] = game.time;   // (it won't talk peace for a while)
-    provoke(who, pid, k);
   }
   // a warship over the world (landed or flying low) caught in it: a nuke or fusion blast destroys it, a missile damages it
   let caught = 0;
@@ -824,15 +802,15 @@ function explodeOnce(x, y, m) {
     if (e.done || worldXY(e.x, e.y) !== on || (Wp.wipe ? !inBlast(cx, cy, R, Math.floor(e.x) - cx, Math.floor(e.y) - cy, Wp.shape) : Math.hypot(e.x - x, e.y - y) > R + 0.8)) continue;
     e.done = true; lost += Math.floor(e.n);
     if (game.driving === e) game.driving = null;
-    tell(e.player ?? 0, foe ? `Your expedition was destroyed by ${foe.full}!` : 'Your expedition was caught in the blast.', { alert: true, at: [e.x, e.y] });
+    tell(e.player ?? 0, 'Your expedition was caught in the blast.', { alert: true, at: [e.x, e.y] });
   }
   if (Wp.wipe) {                                   // soldiers caught in it: an attack whose front is in the blast is wiped out
-    for (const w of [...game.raids, ...game.pushes]) {
+    for (const w of game.pushes) {
       if (w.done || w.lx == null || worldXY(w.lx, w.ly) !== on || !inBlast(cx, cy, R, Math.floor(w.lx) - cx, Math.floor(w.ly) - cy, Wp.shape)) continue;
       lost += Math.floor(w.budget || 0); w.budget = 0; w.done = true;
     }
   }
-  recomputeBuildings();                            // lost settlements: nations lose the people who lived there
+  recomputeBuildings();                            // lost settlements: their people are gone
   const waste = Wp.wipe ? falloutLand(cx, cy, R, Wp.shape) : null;   // a nuclear bomb: the land is no one's, and scarred for good
   const killed = Math.round(before - everyone()) + lost;
   if (Wp.wipe) {
@@ -970,10 +948,7 @@ function drawMissiles(z) {
     ctx.strokeStyle = `rgba(255,255,255,${1 - tr.t})`; ctx.lineWidth = 1; ctx.stroke();
   }
   if (game.aiming) {
-    // their air defense: shots aimed inside this area get knocked down (one shape for all of them)
     const ring = (b, R) => { const [sx, sy] = toScreen(...tileCenter(b.i)); return [sx, sy, R * z]; };
-    if (game.aimKind !== 'nuke') unionRings(game.buildings.filter(b => b.type === 'airdef' && aiOf[b.i]).map(b => ring(b, CFG.airDefense.range)),
-      { color: 'rgba(120,200,255,0.85)', dash: [3, 5], width: 2, fill: 'rgba(120,200,255,0.07)' });
     // your reach: every silo's range merged into one outline, one per weapon kind
     const byKind = {};
     for (const b of silosOf()) { const kind = CFG.buildings[b.type].weapon; (byKind[kind] = byKind[kind] || []).push(ring(b, CFG.weapons[kind].range)); }
@@ -1029,12 +1004,12 @@ function drawMissiles(z) {
     const ang = Math.atan2(qy - py, qx - px);
     const k = clamp(z / 9, 0.75, 2.4) * (nuke ? 1.6 : big ? 1 : 0.8) * (1 + 0.4 * s);   // it looms larger high up, nearer the eye
     // where it will land: a ring that fills in as it comes down, flashing in the last moments
-    const [tx, ty] = toScreen(m.x1, m.y1), rr = Math.max(7, Wp.radius * z), foe = m.ai >= 0;
+    const [tx, ty] = toScreen(m.x1, m.y1), rr = Math.max(7, Wp.radius * z);
     const blink = mt > 0.8 && Math.floor(game.time * 8) % 2 === 0;
     if (nuke) drawNukeWarning(m, mt, tx, ty, z);   // a nuke: hazard ring, quickening pulse, countdown
-    else if (m.w === 'missile' && !foe && shotPlayer(m) === ME) {}   // yours: drawMyTargets marks it
+    else if (m.w === 'missile' && shotPlayer(m) === ME) {}   // yours: drawMyTargets marks it
     else {
-      ctx.lineWidth = blink ? 2.5 : 1.5; ctx.strokeStyle = foe ? 'rgba(255,90,70,0.95)' : 'rgba(255,122,107,0.7)';
+      ctx.lineWidth = blink ? 2.5 : 1.5; ctx.strokeStyle = 'rgba(255,122,107,0.7)';
       ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(tx, ty, rr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
       ctx.beginPath(); ctx.arc(tx, ty, rr * mt, 0, Math.PI * 2); ctx.fillStyle = `rgba(255,90,70,${0.08 + 0.17 * mt})`; ctx.fill();
     }
@@ -1254,7 +1229,7 @@ function drawRocket(m, mt, hx, hy, gx, gy, s, ang, z) {
     ctx.fillStyle = `rgba(0,0,0,${0.3 * (1 - 0.55 * s) * skinA})`; ctx.fill();
     const k = clamp(z / 9, 0.8, 2.6) * (nuke ? 1.35 : 1) * (1 + 0.4 * s);
     ctx.save(); ctx.globalAlpha = skinA; ctx.translate(hx, hy); ctx.rotate(ang); ctx.scale(k, k);
-    if (nuke) skinNuke(fl, blink); else skinMissile(m.ai >= 0 ? game.nations[m.ai].hex : '#2f7de1', fl);
+    if (nuke) skinNuke(fl, blink); else skinMissile('#2f7de1', fl);
     ctx.restore();
   }
 }
