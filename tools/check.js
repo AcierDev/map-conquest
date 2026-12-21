@@ -6,6 +6,7 @@
 // a minute. See tools/check/README.md for what it covers and what it can't.
 //
 //   node tools/check.js                 everything
+//   node tools/check.js --quick         a small fix: only the short parts, about 30 seconds (the full check before big changes)
 //   node tools/check.js tour saves      only these parts
 //   node tools/check.js --record        the rules were changed on purpose: take today's game as the right one
 //   node tools/check.js --add-save      also keep a save made by today's game, to prove later versions still load it
@@ -19,6 +20,8 @@ const ABOUT = {
   zeus: 'the three moons of Zeus', poseidon: 'the moons of Poseidon', long: 'a world of AI players for 10 minutes', longAgain: 'the same world on a phone, not drawn', together: 'a friend joins a shared world', tour: 'every order, weapon and vehicle, the Moon, save and load', aries: 'a far world: cruise, land, settle, build, shuttles', vulcan: 'another, with lava and no fuel',
   saves: 'saves from older versions load', again: 'the first world once more, on a phone', newWorlds: 'the ground and ores of new worlds', trouble: 'senseless orders, errors, and players who leave or lose', names: 'nothing missing, and what unlocks when', arena: 'the AI test world runs', catalog: 'the catalog matches', version: 'one version number for all files',
 };
+// --quick: the short parts, for a small fix (the long games of AI players, the far worlds and multiplayer are left out)
+const QUICK = ['version', 'catalog', 'names', 'arena', 'again', 'newWorlds'];
 
 // ---------------------------------------------------------------- one part, in a process of its own
 if (process.argv[2] === '--part') {
@@ -73,7 +76,7 @@ const newFields = (was, now) => now.flatMap((p, i) => Object.keys(p['every field
 async function main() {
   const args = process.argv.slice(2), all = Object.keys(ABOUT), replace = args.includes('--replace-saves');
   if (replace || args.includes('--add-save')) return keepSave(replace);
-  const record = args.includes('--record'), picked = args.filter(a => !a.startsWith('-')), unknown = [...picked.filter(a => !all.includes(a)), ...args.filter(a => a.startsWith('-') && a !== '--record')];
+  const record = args.includes('--record'), picked = args.includes('--quick') ? QUICK : args.filter(a => !a.startsWith('-')), unknown = [...picked.filter(a => !all.includes(a)), ...args.filter(a => a.startsWith('-') && a !== '--record' && a !== '--quick')];
   if (unknown.length) { console.error(`Unknown: ${unknown.join(', ')}. Parts: ${all.join(', ')}. Flags: --record, --add-save, --replace-saves (these on their own)`); process.exit(2); }
   const todo = picked.length ? all.filter(p => picked.includes(p)) : all, t0 = Date.now();
   // half the processors or so, at low priority, so the computer stays usable

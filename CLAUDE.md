@@ -80,7 +80,7 @@ In code, ask the world, not "is it the Moon?": `worldOf(tile).power.sun`, never 
 
 ## Check your work
 
-Run `node tools/check.js` first (about a minute and a half, offline). It plays the real game and says whether a change broke it, put screens out of step, lost something from saves or changed how the game plays. After an intended rules change, run it with `--record` and commit the new baseline. It can't see how things look: [tools/check/README.md](tools/check/README.md).
+For a small fix, run `node tools/check.js --quick` (about 30 seconds: the short parts only). Run the full `node tools/check.js` (about two minutes, offline) for bigger changes: new rules, AI players, multiplayer, saves, other worlds. It plays the real game and says whether a change broke it, put screens out of step, lost something from saves or changed how the game plays. After an intended rules change, run it with `--record` and commit the new baseline. It can't see how things look: [tools/check/README.md](tools/check/README.md).
 
 Serve the repo root with `python -m http.server 8000` and open `http://localhost:8000/prototype/`. Opened as a plain file, the pictures don't load.
 
