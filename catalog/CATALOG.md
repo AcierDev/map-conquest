@@ -386,16 +386,16 @@ Press F, then click a target up to 110 tiles away. Each missile costs 10 wood an
 <a id="nuke"></a>
 ## Nuclear silo
 
-Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 30 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city's share of its country's goods burns with it. Air defense can't stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.
+Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 20 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city's share of its country's goods burns with it. Air defense can't stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.
 
 - **Defined in:** `ITEMS.nuke` in `prototype/items.js`
 - **Unlocks at:** 2,500 people
-- **Cost:** 500 iron, 100 uranium
+- **Cost:** 400 iron, 60 uranium
 - **Uses:** 15 MW
 - **Range:** 220 tiles
 - **Reload:** 45 seconds
 - **Blast:** 16 tiles
-- **Each shot:** 200 iron, 30 uranium
+- **Each shot:** 200 iron, 20 uranium
 - **Drawn looks:** Everywhere `nuke` · Moon: build menu `moonNuke` · Aries: build menu `ariesNuke` · Vulcan: build menu `vulcanNuke` · Athena: build menu `athenaNuke` · Hermes: build menu `hermesNuke` · Hephaestus: build menu `hephaestusNuke` · Triton: build menu `tritonNuke` · Amphitrite: build menu `amphitriteNuke`
 - **Drawing:** drawing.js: `drawDetail`, `drawFarIcons`
 - **Rules:** weapons.js: `fireCmd`, `fireMissile`, `nukeBlast`

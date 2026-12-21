@@ -302,9 +302,9 @@ const ITEMS = {
   },
   nuke: {
     name: 'Nuclear silo', short: 'Nuke silo', group: 'Military', code: 18, color: '#4a5a3a',
-    desc: 'Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 30 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city\'s share of its country\'s goods burns with it. Air defense can\'t stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.',
+    desc: 'Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 20 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city\'s share of its country\'s goods burns with it. Air defense can\'t stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.',
     howTo: () => `${say('Press K, then click', 'Tap Nuke, then tap')} a target. Wipes out everything nearby, yours too.`,
-    unlock: 2500, cost: { base: { iron: 500, uranium: 100 } }, use: 15, weapon: 'nuke', aimed: true,
+    unlock: 2500, cost: { base: { iron: 400, uranium: 60 } }, use: 15, weapon: 'nuke', aimed: true,
     pictures: { base: { card: 'nuke', map: 'nuke' }, moon: { card: 'moonNuke' } },
     find: {
       draw: ['drawDetail', 'drawFarIcons'], rules: ['fireCmd', 'fireMissile', 'nukeBlast'], settings: ['weapons.nuke', 'spaceShot'],
@@ -386,7 +386,7 @@ const WEAPONS = {
              cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } },   // no wood on the Moon; damage 999: one missile wrecks any building but a city (turrets and air defense too)
   // a nuclear bomb: `wipe` destroys every building in the blast, cities included, and kills everyone living there;
   // `noIntercept`: air defense can't touch it
-  nuke:    { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 30 } } },
+  nuke:    { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 20 } } },
   // not a weapon you fire: what a warship's reactor or a nuked fusion plant does. `noBlame`: no one started a war by it
   fusion:  { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 },   // shape 1: inShrapnel
   // nor this: a nuclear plant that is destroyed goes up like a nuclear bomb (same size and shape). Its blame goes to
