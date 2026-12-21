@@ -254,8 +254,8 @@ const ITEMS = {
   },
   turret: {
     name: 'Gun turret', short: 'Turret', group: 'Military', code: 14, color: '#6f7a4a',
-    desc: 'Guns down enemy soldiers pushing into your land within 10 tiles of it, by itself: 50 a second, for a little iron. Enough of them stop a wave dead.',
-    howTo: () => `Guns down enemy soldiers pushing into your land, ${CFG.turret.levels[0].kills} a second. Upgrade it on its card.`,
+    desc: 'Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, and the ground in its reach slows them to a crawl. Two of them stop a big push dead.',
+    howTo: () => `Guns down ${Math.round(CFG.turret.levels[0].pct * 100)}% of an enemy push every second while it is in reach, and slows it to a crawl there. Upgrade it on its card.`,
     unlock: 400, cost: { base: { stone: 20, iron: 50 } }, gun: true,
     pictures: { base: { card: 'turret', map: 'turretBase', top: 'turretGun', far: 'turret' }, moon: { card: 'moonTurret' } },
     top: { rest: -Math.PI / 6, turn: 6, kick: 0.05, burst: true },

@@ -2177,7 +2177,7 @@ window.CATALOG = {
    "id": "turret",
    "name": "Gun turret",
    "group": "Weapons",
-   "about": "Guns down enemy soldiers pushing into your land within 10 tiles of it, by itself: 50 a second, for a little iron. Enough of them stop a wave dead.",
+   "about": "Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, and the ground in its reach slows them to a crawl. Two of them stop a big push dead.",
    "facts": [
     [
      "Unlocks at",
@@ -2285,7 +2285,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "turret",
-     "value": "{ iron: 0.05, slow: 2, aiMaxLevel: 2, levels: [{ name: 'Gun turret', kills: 50, range: 10 }, { name: 'Heavy turret', kills: 100, range: 12, unlock: 800, cost: { iron: 300 } }, { name: 'Fortress turret', kills: 1000, range: 14, unlock: 1500, cost: { iron: 400, uranium: 10 } }] }"
+     "value": "{ iron: 0.005, aiMaxLevel: 2, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 300 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 400, uranium: 10 } }] }"
     }
    ],
    "table": {
@@ -2293,13 +2293,17 @@ window.CATALOG = {
     "rows": [
      {
       "name": "Gun turret",
-      "kills": 50,
-      "range": 10
+      "pct": 0.5,
+      "kills": 500,
+      "slow": 25,
+      "range": 14
      },
      {
       "name": "Heavy turret",
-      "kills": 100,
-      "range": 12,
+      "pct": 0.65,
+      "kills": 1500,
+      "slow": 40,
+      "range": 17,
       "unlock": 800,
       "cost": {
        "iron": 300
@@ -2307,8 +2311,10 @@ window.CATALOG = {
      },
      {
       "name": "Fortress turret",
-      "kills": 1000,
-      "range": 14,
+      "pct": 0.8,
+      "kills": 5000,
+      "slow": 60,
+      "range": 20,
       "unlock": 1500,
       "cost": {
        "iron": 400,
@@ -4241,8 +4247,8 @@ window.CATALOG = {
   },
   {
    "key": "turret",
-   "value": "{ iron: 0.05, slow: 2, aiMaxLevel: 2, levels: [{ name: 'Gun turret', kills: 50, range: 10 }, { name: 'Heavy turret', kills: 100, range: 12, unlock: 800, cost: { iron: 300 } }, { name: 'Fortress turret', kills: 1000, range: 14, unlock: 1500, cost: { iron: 400, uranium: 10 } }] }",
-   "about": "gun turret: fires at the front of an enemy push (any ground it took in its last step, or its marker) within `range` tiles, killing `kills` soldiers a second, one push at a time, paying `iron` per soldier. Ground within reach of an enemy turret takes attackers `slow` x as long to take, so they stay under fire. A turret is upgraded in place: levels 2 and 3 cost `cost` and need `unlock` people in your empire. AI nations upgrade theirs up to `aiMaxLevel`."
+   "value": "{ iron: 0.005, aiMaxLevel: 2, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 300 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 400, uranium: 10 } }] }",
+   "about": "gun turret: fires at the front of an enemy push (any ground it took in its last step, or its marker) within `range` tiles, one push at a time, killing `pct` of that push's soldiers a second, and at least `kills` a second (so it holds off a big push as well as a small one), paying `iron` per soldier. Ground within reach of an enemy turret takes attackers `slow` x as long to take (the strongest turret in reach counts), so they stay under fire. A turret is upgraded in place: levels 2 and 3 cost `cost` and need `unlock` people in your empire. AI nations upgrade theirs up to `aiMaxLevel`."
   },
   {
    "key": "mortarReserve",

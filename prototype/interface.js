@@ -385,15 +385,15 @@ function cardBuilding(b, ui) {
     case 'turret': {
       const firing = b.fire != null && game.time - b.fire < 0.6, L = turLv(b), nx = CFG.turret.levels[(b.lvl || 0) + 1];
       hero('Status', firing ? 'Firing' : 'Watching', firing ? 'r' : 'g');
-      row('Guns down', `${L.kills} soldiers a second`);
+      row('Guns down', turretPower(L));
       row('Reach', `${L.range} tiles`);
       row('Soldiers stopped', `${Math.floor(b.killed || 0)}`);
-      note(`Enemy soldiers take twice as long to cross ground in its reach. ${CFG.turret.iron} iron per soldier.`);
+      note(`Enemy soldiers crawl through its reach: ground there takes them ${L.slow} times as long. ${CFG.turret.iron} iron per soldier.`);
       if (isMine(b.i) && nx) {
-        if (peakOf(PID) < nx.unlock) note(`${nx.name} (${nx.kills} a second, ${nx.range} tiles) unlocks at ${fmtNum(nx.unlock)} people`);
+        if (peakOf(PID) < nx.unlock) note(`${nx.name} (${turretPower(nx)}, ${nx.range} tiles) unlocks at ${fmtNum(nx.unlock)} people`);
         else {
           const miss = missingFor(nx.cost, c);
-          button(miss ? `Need ${fmtNum(Math.ceil(nx.cost[miss] - (c.res[miss] || 0)))} more ${miss} for a ${nx.name}` : `Upgrade to ${nx.name}: ${nx.kills} a second, ${nx.range} tiles (${listRes(nx.cost, Object.keys(nx.cost))})`, 'upgrade');
+          button(miss ? `Need ${fmtNum(Math.ceil(nx.cost[miss] - (c.res[miss] || 0)))} more ${miss} for a ${nx.name}` : `Upgrade to ${nx.name}: ${turretPower(nx)}, ${nx.range} tiles (${listRes(nx.cost, Object.keys(nx.cost))})`, 'upgrade');
         }
       }
       break;
@@ -662,7 +662,7 @@ function compactCard(o) {
       case 'turret': {
         const firing = b.fire != null && game.time - b.fire < 0.6, L = turLv(b), nx = CFG.turret.levels[(b.lvl || 0) + 1];
         stat(firing ? 'warn' : 'check', firing ? 'Firing' : 'Watching', firing ? 'r' : 'g');
-        stat('range', `${L.kills}/s · ${L.range} tiles`);
+        stat('range', `${Math.round(L.pct * 100)}%/s · ${L.range} tiles`);
         stat('person', `${Math.floor(b.killed || 0)} stopped`);
         if (mine && nx) {
           if (peakOf(PID) < nx.unlock) stat('clock', `${nx.name} at ${fmtNum(nx.unlock)} people`, 'd');
@@ -1986,8 +1986,8 @@ function updateHoverTip() {
     }
   } else if (bdef.gun) {
     const T = CFG.turret, L0 = T.levels[0];
-    html += `<div class="g">Guns down enemy soldiers within ${L0.range} tiles: ${L0.kills} a second</div>`;
-    html += `<div class="d">Fires by itself at an attack's front · soldiers cross its reach twice as slowly · ${T.iron} iron per soldier · upgrades to ${T.levels.slice(1).map(l => `${l.name} (${l.kills}/s)`).join(' and ')}</div>`;
+    html += `<div class="g">Guns down enemy soldiers within ${L0.range} tiles: ${turretPower(L0)}</div>`;
+    html += `<div class="d">Fires by itself at an attack's front · soldiers cross its reach ${L0.slow} times as slowly · ${T.iron} iron per soldier · upgrades to ${T.levels.slice(1).map(l => `${l.name} (${Math.round(l.pct * 100)}%/s)`).join(' and ')}</div>`;
   } else if (bdef.defense) {
     const A = CFG.airDefense;
     html += `<div class="g">Covers everything within ${A.range} tiles</div>`;

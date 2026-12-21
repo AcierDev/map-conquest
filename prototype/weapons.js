@@ -587,6 +587,10 @@ function yourMortars() {
 // that have been taking your land; a nation's shoot any player's push. A truce holds their fire.
 const turLv = b => CFG.turret.levels[Math.min(b.lvl || 0, CFG.turret.levels.length - 1)];
 const turretRange = b => turLv(b).range;
+// soldiers a second a turret of level L kills in a push of `n` soldiers: a share of them, and at least L.kills
+const turretRate = (L, n) => Math.max(L.kills, L.pct * n);
+// how a level's firepower reads on cards: "25% of an attack a second (at least 500)"
+const turretPower = L => `${Math.round(L.pct * 100)}% of an attack a second (at least ${fmtNum(L.kills)})`;
 // is a push's front within R tiles of (bx, by)?
 function frontNear(w, bx, by, R) {
   const R2 = R * R, on = worldXY(bx, by);
@@ -613,11 +617,11 @@ function gunStep(dt) {
       if (frontNear(w, bx, by, L.range)) { tgt = w; break; }
     }
     if (!tgt) continue;
-    const kill = Math.min(tgt.budget, L.kills * dt), cost = kill * T.iron;
+    const kill = Math.min(tgt.budget, turretRate(L, tgt.budget) * dt), cost = kill * T.iron;
     if (P != null) { const C = countryAt(b.i); if (!C || C.res.iron < cost) continue; C.res.iron -= cost; b.killed = (b.killed || 0) + kill; }
     else { const n = game.nations[k]; if (!n.alive || (n.iron || 0) < cost) continue; n.iron -= cost; }
     tgt.budget -= kill;
-    // one number a second: the soldiers this turret shot in that second (-50 a gun turret, -100 heavy, -1000 fortress)
+    // one number a second: the soldiers this turret shot in that second
     if (b.fire == null || game.time - b.fire > 0.5) { b.acc = 0; b.accT = game.time; }   // (a new burst starts its own count)
     b.fire = game.time; b.aim = [tgt.lx ?? bx, tgt.ly ?? by];
     b.acc = (b.acc || 0) + kill;
@@ -627,19 +631,20 @@ function gunStep(dt) {
     }
   }
 }
-// ground within reach of a turret of the side that holds tile i: attackers take `slow` x as long to take it
-// (guns = the turrets, gathered once per step)
+// ground within reach of a turret of the side that holds tile i: attackers take `slow` x as long to take it, the
+// strongest turret in reach counting (0: no turret reaches it). (guns = the turrets, gathered once per step)
 const turretsNow = () => game.buildings.filter(b => b.type === 'turret');
 function underGuns(i, guns) {
   const side = aiOf[i] ? -aiOf[i] : owner[i];
-  if (!side) return false;
+  if (!side) return 0;
   const x = i % W + 0.5, y = ((i / W) | 0) + 0.5;
+  let slow = 0;
   for (const b of guns) {
     if ((aiOf[b.i] ? -aiOf[b.i] : owner[b.i]) !== side || !sameWorld(b.i, i)) continue;
-    const R = turretRange(b);
-    if ((b.i % W + 0.5 - x) ** 2 + (((b.i / W) | 0) + 0.5 - y) ** 2 <= R * R) return true;
+    const L = turLv(b), R = L.range;
+    if (L.slow > slow && (b.i % W + 0.5 - x) ** 2 + (((b.i / W) | 0) + 0.5 - y) ** 2 <= R * R) slow = L.slow;
   }
-  return false;
+  return slow;
 }
 // raise a gun turret one level, paid by its country (iron, and uranium for a fortress)
 function upgradeTurret(b) {
@@ -653,7 +658,7 @@ function upgradeTurret(b) {
   b.lvl = lv + 1; b.bump = game.time;
   const [x, y] = tileCenter(b.i);
   ringBurst(x, y, nx.range, '#f2c14e');
-  floatText(x, y - 2, `Now a ${nx.name}: ${nx.kills} soldiers a second, ${nx.range} tiles`, '#f2c14e');
+  floatText(x, y - 2, `Now a ${nx.name}: ${turretPower(nx)}, ${nx.range} tiles`, '#f2c14e');
 }
 // who fired a shot: its launcher's player when it went up (kept even if the launcher's tile is lost); -1 for a nation's.
 // (Shots saved before this was kept fall back to whoever owns the launch tile.)

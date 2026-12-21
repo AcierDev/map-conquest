@@ -312,7 +312,7 @@ Fires by itself at the weapons and defenses of any nation you are at war with, u
 <a id="turret"></a>
 ## Gun turret
 
-Guns down enemy soldiers pushing into your land within 10 tiles of it, by itself: 50 a second, for a little iron. Enough of them stop a wave dead.
+Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, and the ground in its reach slows them to a crawl. Two of them stop a big push dead.
 
 - **Defined in:** `ITEMS.turret` in `prototype/items.js`
 - **Unlocks at:** 400 people

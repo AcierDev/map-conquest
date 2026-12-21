@@ -1223,7 +1223,7 @@ function stepRaid(r, dt) {
       continue;
     }
     if (c.cost > r.budget) continue;
-    const work = c.cost / CFG.tileCost.grass * (guns.length && underGuns(c.f, guns) ? CFG.turret.slow : 1);
+    const work = c.cost / CFG.tileCost.grass * ((guns.length && underGuns(c.f, guns)) || 1);
     if (work > r.work) break;
     r.work -= work; r.budget -= c.cost; r.hit.push(c.f);
     if (nat) { aiCapture(n, c.f); if (foeN.alive) { const s = warStat(foeN, key); s.lost++; s.pain++; } }
@@ -1545,7 +1545,7 @@ function stepPush(p, dt) {
     cands.push({ i: m.i, s: (m.d - minD) / band * 1.2 - m.on * 0.45 + pushRand() });
   }
   cands.sort((a, b) => a.s - b.s);
-  const fought = new Set(), guns = turretsNow(), slow = CFG.turret.slow;
+  const fought = new Set(), guns = turretsNow();
   let guarded = 0;
   const took = [];
   p.hit = [];                                      // the front this step: what turrets in reach shoot at
@@ -1570,7 +1570,7 @@ function stepPush(p, dt) {
       if (p.work < 1 || p.budget < 0.5) break;
       continue;
     }
-    const cost = tileCost(c.i), work = cost / grassCost * (guns.length && underGuns(c.i, guns) ? slow : 1);
+    const cost = tileCost(c.i), work = cost / grassCost * ((guns.length && underGuns(c.i, guns)) || 1);
     if (cost > p.budget) continue;
     if (work > p.work) break;
     p.work -= work; p.budget -= cost;
