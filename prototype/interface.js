@@ -786,7 +786,7 @@ function iconFill() {
   document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = SVG[el.dataset.icon]; });
 }
 // The build bar: 5 slots on keys 1-5, the same on a phone. The first three are always Settlement, Logger's cabin
-// and Miner's camp. The last two are your 2 latest builds of anything else: something new takes the slot you
+// and Miner's camp (the Mining rig instead, once you've built your first). The last two are your 2 latest builds of anything else: something new takes the slot you
 // built from less recently, so the other one keeps its key. Empty, a slot opens the build menu.
 const SLOT_KEYS = ['1', '2', '3', '4', '5'];
 // what can go on a world's bar (nothing that can't be built there), and that bar
@@ -816,9 +816,16 @@ const newCount = types => types.filter(isNewTech).length;
 function noteBuilt(type, i = -1) {
   if (!CFG.buildings[type] || PID !== ME) return;   // (a friend's build in a shared world: their bar, not this screen's)
   if (isNewTech(type)) { game.seenTech.add(type); renderNewBadges(); }
-  const { slots, used, fixed, world } = barOf(worldAt(i));
-  if (!fixed.includes(type) && fitsBar(type, world)) {
-    let k = slots.indexOf(type);
+  const { slots, used, world } = barOf(worldAt(i));
+  // your first mining rig takes the miner's camp's slot for good (the camp is still in the menu, and goes on a recent
+  // slot when you build one)
+  if (type === 'rig' && slots[2] === 'camp') {
+    slots[2] = 'rig';
+    for (const k of [3, 4]) if (slots[k] === 'rig') slots[k] = forWorld(BUILD_BAR, world).start.find(t => !slots.includes(t)) || null;
+  }
+  const at = slots.indexOf(type);
+  if ((at < 0 || at > 2) && fitsBar(type, world)) {
+    let k = at;
     if (k < 3) k = !slots[3] ? 3 : !slots[4] ? 4 : used[3] <= used[4] ? 3 : 4;
     slots[k] = type;
     used[k] = ++game.useTick;

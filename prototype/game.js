@@ -441,6 +441,7 @@ function loadGame(sv) {
   game.bars = {};
   for (const w in sv.bars || {}) if (forWorld(BUILD_BAR, w)) {
     const { slots, used, fixed } = barOf(w), kept = sv.bars[w], start = forWorld(BUILD_BAR, w).start;
+    if (kept.slots[2] === 'rig') slots[2] = 'rig';   // (the rig took the camp's slot: see noteBuilt)
     slots[3] = slots[4] = null;
     for (const k of [3, 4]) { const t = kept.slots[k]; if (t && fitsBar(t, w) && !slots.includes(t)) { slots[k] = t; used[k] = kept.used[k] || 0; } }
     for (const k of [3, 4]) if (!slots[k]) slots[k] = start.find(t => !slots.includes(t)) || null;
@@ -660,12 +661,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=450';
+    sc.src = 'arena.js?v=451';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=450';
+    sc.src = 'bot.js?v=451';
     document.body.appendChild(sc);
   }
   if (params.has('smoke')) smokeTuner(+params.get('smoke'));   // ?smoke: a slider for the charcoal plants' smoke length
