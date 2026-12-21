@@ -53,7 +53,7 @@ The files are plain scripts that share all their top-level names, loaded in the 
 1. In `prototype/items.js`, copy the entry most like the new one and change it. Anything that differs by world is written by world, `cost: { base: {...}, moon: {...} }`; a world that isn't mentioned uses the one it copies. Give it the next free `code`, and never change the code of an item that exists: saved games use it.
 2. Draw its picture (`prototype/sprites/README.md`) and name it under `pictures`, or name one that exists.
 3. If it does something no other item does, write that in the file it belongs to and name the functions under `find`. A collector (`on`), a store (`store`) or an upgrade (`from`) needs no code. A new kind of power plant, weapon or vehicle does.
-4. Run `node catalog/build.js` (it says what the entry lacks), then `node tools/check.js`. Add a building to the two lists in `tools/check/tour.js` that the test builds (home and Moon). The check then reports the new item as a difference: if that is all it reports, run it with `--record`.
+4. Run `node catalog/build.js` (it says what the entry lacks). Add a building to the two lists in `tools/check/tour.js` that the test builds (home and Moon).
 
 The computer players don't build a new item until `aiplayer.js` is told when to.
 
@@ -65,7 +65,7 @@ The computer players don't build a new item until `aiplayer.js` is told when to.
 4. In `prototype/items.js`, an item costs, looks and works on the new world as on the one it copies. Write only differences, under the world's name. For pictures, give the sheet's `look` a `dusty` (the colours of its houses and of the plates under its buildings): the game then wears the Moon's pictures recoloured, and loads them once somebody lives there. Make them with one line in `WORLDS` of `tools/world_sprites.py`, list them in `prototype/sprites/sprites.json`, and add the world's name to `DUSTY` in `catalog/notes.js`.
 5. A moon of a gas giant says `around: 'zeus'` (or `'poseidon'`: see `GIANT` in `worlds.js`) and its own `period` (below zero: it goes round backwards). `needs.landedOn` may be a list: any one of them opens the way. Small moons can share `layMoon` in `ground.js`.
 6. If it is a planet in `sky.js` today, take its old picture, `BODY` entry and lock key out there.
-7. Run the check. A new world draws its own random numbers, so your world and the Moon must come out unchanged. (If the map got more rows, every fingerprint of the whole map changes: compare the old rows alone.) Then give it a journey in `tools/check/tour.js`, with `farTrip()` or as one of the `sisters` of a trip there is, and record.
+7. Give it a journey in `tools/check/tour.js`, with `farTrip()` or as one of the `sisters` of a trip there is. (When the owner asks for a check: a new world draws its own random numbers, so the other worlds must come out unchanged.)
 
 Ground that nobody can stand on (Vulcan's lava) needs only the sheet's `lava`: it counts as no one's land, can't be built on or crossed, and a rocket that comes down on it is lost. Keep a world's solid ground in one piece, as `makeVulcanGround` does, or a colony can be cut off. A world with no `ice` in its `ores` makes no rocket fuel: `makesFuel(w)` is what the messages, pads and shuttles ask. Ground that glows hands back `light` from its maker.
 
@@ -73,7 +73,7 @@ In code, ask the world, not "is it the Moon?": `worldOf(tile).power.sun`, never 
 
 ## Rules that are easy to break
 
-1. **Bump the version.** Before a change to any file of the game goes live, run `node tools/bump.js`, or players keep the old file. It raises the one number that all the files carry (`?v=N` in `prototype/index.html`); never raise one by hand. `node tools/check.js` says when it's due. Players on different versions can't share a world. Files in `home/` have the same in the root `index.html`. PNGs don't need it.
+1. **Bump the version.** Before a change to any file of the game goes live, run `node tools/bump.js`, or players keep the old file. It raises the one number that all the files carry (`?v=N` in `prototype/index.html`); never raise one by hand. Players on different versions can't share a world. Files in `home/` have the same in the root `index.html`. PNGs don't need it.
 2. **Keep every screen in step.** In multiplayer each screen runs the whole simulation itself. Anything that changes the world goes through `act({ t: ... })` into `applyCommand`, and must come out the same on every screen: use `simRand`, not `Math.random`; game time, not the clock; and a fixed order when looping. Drawing and interface code must never change the world.
 3. **Removing or renaming something?** Search all of `prototype/*.js`: every file uses names of the others, `mp.js` too, and a test in the arena won't show that multiplayer broke.
 4. **Sprite scripts overwrite PNGs.** With `pixel_sprites.py`, name the ones you want (`python tools/pixel_sprites.py rig silo`). The other scripts redraw all of theirs, so check `git diff --stat` after.
@@ -81,7 +81,7 @@ In code, ask the world, not "is it the Moon?": `worldOf(tile).power.sun`, never 
 
 ## Check your work
 
-For a small fix, run `node tools/check.js --quick` (about 30 seconds: the short parts only). Run the full `node tools/check.js` (about two minutes, offline) for bigger changes: new rules, AI players, multiplayer, saves, other worlds. It plays the real game and says whether a change broke it, put screens out of step, lost something from saves or changed how the game plays. After an intended rules change, run it with `--record` and commit the new baseline. It can't see how things look: [tools/check/README.md](tools/check/README.md).
+**Don't run `node tools/check.js` unless the owner asks for it.** It is slow (several minutes), and the owner tests changes on the live site. When asked: `--quick` runs the short parts only, the full run plays the real game and says whether a change broke it, put screens out of step, lost something from saves or changed how the game plays, and `--record` saves the result as the new baseline (one run: it reports breakage too). Differences left by earlier changes that nobody recorded are expected. It can't see how things look: [tools/check/README.md](tools/check/README.md).
 
 Serve the repo root with `python -m http.server 8000` and open `http://localhost:8000/prototype/`. Opened as a plain file, the pictures don't load.
 
