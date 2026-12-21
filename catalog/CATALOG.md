@@ -206,7 +206,7 @@ Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/
 - **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonNuclear`
 - **Pictures (tools/world_sprites.py):** Aries: build menu `ariesNuclear` · Vulcan: build menu `vulcanNuclear` · Athena: build menu `athenaNuclear` · Hermes: build menu `hermesNuclear` · Hephaestus: build menu `hephaestusNuclear` · Triton: build menu `tritonNuclear` · Amphitrite: build menu `amphitriteNuclear`
 - **Painted by code:** On the map · Moon: on the map
-- **Drawing:** pictures.js: `drawNuclear`, `paintNukeBody`, `drawMoonNuclear`, `paintMoonNukeBody`
+- **Drawing:** pictures.js: `drawNuclear`, `paintNukeBody`, `drawMoonNuclear`, `paintMoonNukeBody` · drawing.js: `drawFarIcons`
 - **Rules:** pictures.js: `nukeLoad` · weapons.js: `meltdown`
 - **Settings:** `CFG.power.nukeUranium`, `WEAPONS.meltdown`, `CFG.supply.nuke`
 - **Note:** On the map it is painted by code, not from a PNG: change the paint functions. Steam, fans and glow are added live.
@@ -224,7 +224,7 @@ Makes 24,000 MW from helium-3, ten nuclear plants' worth, up to 0.04 helium-3/s,
 - **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonFusion`
 - **Pictures (tools/world_sprites.py):** Aries: build menu `ariesFusion` · Vulcan: build menu `vulcanFusion` · Athena: build menu `athenaFusion` · Hermes: build menu `hermesFusion` · Hephaestus: build menu `hephaestusFusion` · Triton: build menu `tritonFusion` · Amphitrite: build menu `amphitriteFusion`
 - **Painted by code:** On the map
-- **Drawing:** pictures.js: `drawFusion`, `paintFusionBody`
+- **Drawing:** pictures.js: `drawFusion`, `paintFusionBody` · drawing.js: `drawFarIcons`
 - **Rules:** pictures.js: `fusionLoad` · weapons.js: `fusionBlast`
 - **Settings:** `CFG.power.fusionHelium`, `WEAPONS.fusion`, `CFG.supply.fusion`
 - **Note:** On the map it is painted by code, not from a PNG. The little sun and the lasers are added live, so they are missing from the picture here.
@@ -305,7 +305,7 @@ Fires by itself at the weapons and defenses of any player you are at war with, u
 - **Pictures (tools/moon_town_sprites.py):** Build menu `mortar` · Moon: build menu `moonMortar`
 - **Pictures (tools/pixel_sprites.py):** On the map `mortarBase` · On the map: turning top `mortarTube`
 - **Pictures (tools/world_sprites.py):** Aries: build menu `ariesMortar` · Vulcan: build menu `vulcanMortar` · Athena: build menu `athenaMortar` · Hermes: build menu `hermesMortar` · Hephaestus: build menu `hephaestusMortar` · Triton: build menu `tritonMortar` · Amphitrite: build menu `amphitriteMortar`
-- **Drawing:** pictures.js: `drawDefence`
+- **Drawing:** pictures.js: `drawDefence` · drawing.js: `drawFarIcons`
 - **Rules:** weapons.js: `yourMortars`, `launchShot`
 - **Settings:** `WEAPONS.shell`, `CFG.mortarReserve`
 
@@ -320,7 +320,7 @@ Guns down enemy soldiers pushing into your land near it, by itself: half of an a
 - **Pictures (tools/moon_town_sprites.py):** Build menu `turret` · Village `turret` · Moon: build menu `moonTurret`
 - **Pictures (tools/pixel_sprites.py):** Village `turretBase` · Town `turretBase2` · City and up `turretBase3` · Village `turretGun` · Town `turretGun2` · City and up `turretGun3` · Town `turret2` · City and up `turret3`
 - **Pictures (tools/world_sprites.py):** Aries: build menu `ariesTurret` · Vulcan: build menu `vulcanTurret` · Athena: build menu `athenaTurret` · Hermes: build menu `hermesTurret` · Hephaestus: build menu `hephaestusTurret` · Triton: build menu `tritonTurret` · Amphitrite: build menu `amphitriteTurret`
-- **Drawing:** pictures.js: `drawDefence`
+- **Drawing:** pictures.js: `drawDefence` · drawing.js: `drawFarIcons`
 - **Rules:** weapons.js: `upgradeTurret`, `turretsNow`, `turretRange`
 - **Settings:** `CFG.turret`
 - **Levels (`CFG.turret.levels`):** Gun turret → Heavy turret → Fortress turret
@@ -338,7 +338,7 @@ Shoots down shells and missiles aimed at anything within 14 tiles of it. Each in
 - **Pictures (tools/pixel_sprites.py):** Build menu `airdef` · On the map `airdefBase` · On the map: turning top `airdefTop`
 - **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonAirdef`
 - **Pictures (tools/world_sprites.py):** Aries: build menu `ariesAirdef` · Vulcan: build menu `vulcanAirdef` · Athena: build menu `athenaAirdef` · Hermes: build menu `hermesAirdef` · Hephaestus: build menu `hephaestusAirdef` · Triton: build menu `tritonAirdef` · Amphitrite: build menu `amphitriteAirdef`
-- **Drawing:** pictures.js: `drawDefence`
+- **Drawing:** pictures.js: `drawDefence` · drawing.js: `drawFarIcons`
 - **Rules:** weapons.js: `tryIntercept`
 - **Settings:** `CFG.airDefense`
 
@@ -359,7 +359,7 @@ Press F, then click a target up to 110 tiles away. Each missile costs 10 wood an
 - **Pictures (tools/pixel_sprites.py):** Everywhere `silo`
 - **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonSilo`
 - **Pictures (tools/world_sprites.py):** Aries: build menu `ariesSilo` · Vulcan: build menu `vulcanSilo` · Athena: build menu `athenaSilo` · Hermes: build menu `hermesSilo` · Hephaestus: build menu `hephaestusSilo` · Triton: build menu `tritonSilo` · Amphitrite: build menu `amphitriteSilo`
-- **Drawing:** drawing.js: `drawDetail`, `drawSiloIcons`
+- **Drawing:** drawing.js: `drawDetail`, `drawFarIcons`
 - **Rules:** weapons.js: `fireCmd`, `fireMissile`, `fireIntoSpace`
 - **Settings:** `WEAPONS.missile`, `CFG.spaceShot`
 
@@ -377,7 +377,7 @@ Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 i
 - **Blast:** 16 tiles
 - **Each shot:** 200 iron, 50 uranium
 - **Drawn looks:** Everywhere `nuke` · Moon: build menu `moonNuke` · Aries: build menu `ariesNuke` · Vulcan: build menu `vulcanNuke` · Athena: build menu `athenaNuke` · Hermes: build menu `hermesNuke` · Hephaestus: build menu `hephaestusNuke` · Triton: build menu `tritonNuke` · Amphitrite: build menu `amphitriteNuke`
-- **Drawing:** drawing.js: `drawDetail`, `drawSiloIcons`
+- **Drawing:** drawing.js: `drawDetail`, `drawFarIcons`
 - **Rules:** weapons.js: `fireCmd`, `fireMissile`, `nukeBlast`
 - **Settings:** `WEAPONS.nuke`, `CFG.spaceShot`
 - **Note:** The code uses "nuke" for both the building and its bomb: the building is ITEMS.nuke, the bomb is WEAPONS.nuke. Its Moon card is this picture recoloured in pictures.js (SVG.moonNuke).

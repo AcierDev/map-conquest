@@ -1519,7 +1519,8 @@ window.CATALOG = {
     "drawNuclear",
     "paintNukeBody",
     "drawMoonNuclear",
-    "paintMoonNukeBody"
+    "paintMoonNukeBody",
+    "drawFarIcons"
    ],
    "code": [
     "nukeLoad",
@@ -1638,7 +1639,8 @@ window.CATALOG = {
    ],
    "draw": [
     "drawFusion",
-    "paintFusionBody"
+    "paintFusionBody",
+    "drawFarIcons"
    ],
    "code": [
     "fusionLoad",
@@ -2154,7 +2156,8 @@ window.CATALOG = {
    "fx": [],
    "live": [],
    "draw": [
-    "drawDefence"
+    "drawDefence",
+    "drawFarIcons"
    ],
    "code": [
     "yourMortars",
@@ -2324,7 +2327,8 @@ window.CATALOG = {
    "fx": [],
    "live": [],
    "draw": [
-    "drawDefence"
+    "drawDefence",
+    "drawFarIcons"
    ],
    "code": [
     "upgradeTurret",
@@ -2480,7 +2484,8 @@ window.CATALOG = {
    "fx": [],
    "live": [],
    "draw": [
-    "drawDefence"
+    "drawDefence",
+    "drawFarIcons"
    ],
    "code": [
     "tryIntercept"
@@ -2612,7 +2617,7 @@ window.CATALOG = {
    "live": [],
    "draw": [
     "drawDetail",
-    "drawSiloIcons"
+    "drawFarIcons"
    ],
    "code": [
     "fireCmd",
@@ -2726,7 +2731,7 @@ window.CATALOG = {
    "live": [],
    "draw": [
     "drawDetail",
-    "drawSiloIcons"
+    "drawFarIcons"
    ],
    "code": [
     "fireCmd",
@@ -4062,6 +4067,7 @@ window.CATALOG = {
   "paintNukeBody": "pictures.js",
   "drawMoonNuclear": "pictures.js",
   "paintMoonNukeBody": "pictures.js",
+  "drawFarIcons": "drawing.js",
   "nukeLoad": "pictures.js",
   "meltdown": "weapons.js",
   "drawFusion": "pictures.js",
@@ -4077,7 +4083,6 @@ window.CATALOG = {
   "turretsNow": "weapons.js",
   "turretRange": "weapons.js",
   "tryIntercept": "weapons.js",
-  "drawSiloIcons": "drawing.js",
   "fireCmd": "weapons.js",
   "fireMissile": "weapons.js",
   "fireIntoSpace": "weapons.js",

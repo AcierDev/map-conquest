@@ -196,7 +196,7 @@ const ITEMS = {
     unlock: 1500, cost: { base: { iron: 2000, uranium: 100 } }, gen: 2400, coast: true,
     pictures: { base: { card: 'nuclear', far: 'nuclear' }, moon: { card: 'moonNuclear' } },
     find: {
-      painted: { base: 'nuclear', moon: 'moonNuclear' }, draw: ['drawNuclear', 'paintNukeBody', 'drawMoonNuclear', 'paintMoonNukeBody'],
+      painted: { base: 'nuclear', moon: 'moonNuclear' }, draw: ['drawNuclear', 'paintNukeBody', 'drawMoonNuclear', 'paintMoonNukeBody', 'drawFarIcons'],
       rules: ['nukeLoad', 'meltdown'], settings: ['power.nukeUranium', 'weapons.meltdown', 'supply.nuke'],
       note: 'On the map it is painted by code, not from a PNG: change the paint functions. Steam, fans and glow are added live.',
     },
@@ -212,7 +212,7 @@ const ITEMS = {
     unlock: 2000, landing: 'moon', cost: { base: { iron: 2000, helium: 100 } }, gen: 24000,
     pictures: { base: { card: 'fusion', far: 'fusion' }, moon: { card: 'moonFusion' } },
     find: {
-      painted: { base: 'fusion' }, draw: ['drawFusion', 'paintFusionBody'], rules: ['fusionLoad', 'fusionBlast'],
+      painted: { base: 'fusion' }, draw: ['drawFusion', 'paintFusionBody', 'drawFarIcons'], rules: ['fusionLoad', 'fusionBlast'],
       settings: ['power.fusionHelium', 'weapons.fusion', 'supply.fusion'],
       note: 'On the map it is painted by code, not from a PNG. The little sun and the lasers are added live, so they are missing from the picture here.',
     },
@@ -250,7 +250,7 @@ const ITEMS = {
     unlock: 300, cost: { base: { stone: 40, iron: 100 } }, weapon: 'shell',
     pictures: { base: { card: 'mortar', map: 'mortarBase', top: 'mortarTube', far: 'mortar' }, moon: { card: 'moonMortar' } },
     top: { rest: -0.91, turn: 9, kick: 0.12 },
-    find: { draw: ['drawDefence'], rules: ['yourMortars', 'launchShot'], settings: ['weapons.shell', 'mortarReserve'] },
+    find: { draw: ['drawDefence', 'drawFarIcons'], rules: ['yourMortars', 'launchShot'], settings: ['weapons.shell', 'mortarReserve'] },
   },
   turret: {
     name: 'Gun turret', short: 'Turret', group: 'Military', code: 14, color: '#6f7a4a',
@@ -261,7 +261,7 @@ const ITEMS = {
       far: ['turret', 'turret2', 'turret3'] }, moon: { card: 'moonTurret' } },   // one for each level
     top: { rest: -Math.PI / 6, turn: 6, kick: 0.05, burst: true },
     find: {
-      draw: ['drawDefence'], rules: ['upgradeTurret', 'turretsNow', 'turretRange'], settings: ['turret'], levels: 'turret.levels',
+      draw: ['drawDefence', 'drawFarIcons'], rules: ['upgradeTurret', 'turretsNow', 'turretRange'], settings: ['turret'], levels: 'turret.levels',
       note: 'Each level has its own picture, dug in deeper: a sandbag pit, two walls of sandbags, a concrete fort. A soft green glow breathes under the Fortress turret, by code. Its reach is a dashed ring of sandbags.',
     },
   },
@@ -272,7 +272,7 @@ const ITEMS = {
     unlock: 500, cost: { base: { stone: 100, iron: 400 } }, use: 2, defense: true,
     pictures: { base: { card: 'airdef', map: 'airdefBase', top: 'airdefTop', far: 'airdef' }, moon: { card: 'moonAirdef' } },
     top: { rest: -0.61, turn: 12, kick: 0.08 },
-    find: { draw: ['drawDefence'], rules: ['tryIntercept'], settings: ['airDefense'] },
+    find: { draw: ['drawDefence', 'drawFarIcons'], rules: ['tryIntercept'], settings: ['airDefense'] },
   },
   silo: {
     name: 'Missile silo', short: 'Missile', group: 'Military', code: 11, color: '#6c7480',
@@ -280,7 +280,7 @@ const ITEMS = {
     howTo: () => `${say('Press F, then click', 'Tap Fire, then tap')} a target to fire a missile.`,
     unlock: 600, cost: { base: { stone: 100, iron: 400 } }, use: 3, weapon: 'missile', aimed: true,
     pictures: { base: { card: 'silo', map: 'silo' }, moon: { card: 'moonSilo' } },
-    find: { draw: ['drawDetail', 'drawSiloIcons'], rules: ['fireCmd', 'fireMissile', 'fireIntoSpace'], settings: ['weapons.missile', 'spaceShot'] },
+    find: { draw: ['drawDetail', 'drawFarIcons'], rules: ['fireCmd', 'fireMissile', 'fireIntoSpace'], settings: ['weapons.missile', 'spaceShot'] },
   },
   nuke: {
     name: 'Nuclear silo', short: 'Nuke silo', group: 'Military', code: 18, color: '#4a5a3a',
@@ -289,7 +289,7 @@ const ITEMS = {
     unlock: 2500, cost: { base: { iron: 500, uranium: 100 } }, use: 15, weapon: 'nuke', aimed: true,
     pictures: { base: { card: 'nuke', map: 'nuke' }, moon: { card: 'moonNuke' } },
     find: {
-      draw: ['drawDetail', 'drawSiloIcons'], rules: ['fireCmd', 'fireMissile', 'nukeBlast'], settings: ['weapons.nuke', 'spaceShot'],
+      draw: ['drawDetail', 'drawFarIcons'], rules: ['fireCmd', 'fireMissile', 'nukeBlast'], settings: ['weapons.nuke', 'spaceShot'],
       note: 'The code uses "nuke" for both the building and its bomb: the building is ITEMS.nuke, the bomb is WEAPONS.nuke. Its Moon card is this picture recoloured in pictures.js (SVG.moonNuke).',
     },
   },

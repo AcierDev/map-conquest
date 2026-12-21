@@ -369,7 +369,7 @@ function render() {
   drawVehicles(z);
   drawFlights(z);
   drawLasers(z);
-  if (z < CFG.cityZoom) drawSiloIcons(z);   // over the towns: an AI's silo stands right by its city
+  if (z < CFG.cityZoom) drawFarIcons(z);    // plants, weapons and silos, over the towns: an AI's silo stands right by its city
   drawLowPower(z);                                 // your buildings and cities short of power
   drawBuildPreview(z);
   drawReachHover(z);
@@ -714,11 +714,15 @@ function paintTownDots(g, z, off) {                // your world's, into the far
 }
 // Each settlement on top of the far layer. Far out: a small dot (a little bigger for bigger cities), red and
 // blinking while it's being shelled. Closer: its centre pixel on top of its houses, pale gold or red.
-// Everyone's missile and nuclear silos, zoomed out: a small dark disc ringed in the owner's colour, with a rocket
-// (missile silo) or the radiation sign (nuclear silo). From the zoom where the buildings stop showing their own
-// pictures down to about when most of the world is on screen; then they fade, gone by SILO_ICON.gone, so the whole
-// world isn't covered in them. Screen-only.
-const SILO_ICON = { gone: 0.85, full: 1.35, merge: 26 };   // merge: silos closer than this many pixels share an icon
+// Everyone's important buildings, zoomed out: power plants (nuclear, fusion), weapons (mortar, gun turret, air
+// defense) and silos (missile, nuclear). Each is a small dark disc ringed in the owner's colour, with the building's
+// own far picture in it (its `far` in items.js, so a new picture there shows here too), or for the silos a drawn
+// rocket or radiation sign. From the zoom where the buildings stop showing their own pictures out to where the whole
+// planet first fits on the screen: there they fade, so the planet isn't buried under them (on a phone as on a
+// computer: measured by the screen). Your own and everybody else's: you see where the enemy's guns and plants are.
+// Screen-only.
+const FAR_ICON = { gone: 1.05, full: 1.5, merge: 26 };   // gone, full: the planet this many screens across; merge: same-kind buildings closer than this many pixels share an icon
+const FAR_ICON_RANK = { nuke: 0, silo: 1, fusion: 2, nuclear: 3, airdef: 4, turret: 5, mortar: 6 };   // which buildings get one, most important first
 function siloSymMissile(g, r) {                    // a rocket pointing up: white body, red nose and fins, a flame
   g.save(); g.scale(r / 10, r / 10);
   g.fillStyle = '#f4f6f8'; g.strokeStyle = '#1b1f26'; g.lineWidth = 1;
@@ -737,39 +741,57 @@ function siloSymNuke(g, r) {                       // the radiation sign, black 
   }
   g.beginPath(); g.arc(0, 0, a, 0, Math.PI * 2); g.fill();
 }
-// Players build silos in clumps, so silos of one owner and one kind that sit close together on screen share one
-// icon with a count in its corner. Grouped in tiles (radius SILO_ICON.merge pixels at this zoom), so turning or
-// sliding the view changes nothing; the groups are worked out again only when the zoom moves by about a tenth,
-// a silo comes, goes or changes hands, or every couple of seconds.
-const SILO_GROUPS = { zb: NaN, sig: 0, at: -1e9, list: [] };
-function siloGroups(z) {
-  const G = SILO_GROUPS, zb = Math.round(Math.log(z) / Math.log(1.1)), now = performance.now();
+// Players build in clumps, so buildings of one owner and one kind that sit close together on screen share one
+// icon with a count in its corner, and split up again as you zoom in. Grouped in tiles (radius FAR_ICON.merge pixels
+// at this zoom), so turning or sliding the view changes nothing; the groups are worked out again only when the zoom
+// moves by about a tenth, a building comes, goes or changes hands, or every couple of seconds.
+const FAR_GROUPS = { zb: NaN, sig: 0, at: -1e9, list: [] };
+function farIconGroups(z) {
+  const G = FAR_GROUPS, zb = Math.round(Math.log(z) / Math.log(1.1)), now = performance.now();
   let sig = 0;
-  const silos = [];
+  const marks = [];
   for (const b of game.buildings) {
-    if (b.type !== 'silo' && b.type !== 'nuke') continue;
+    if (FAR_ICON_RANK[b.type] === undefined) continue;
     const who = owner[b.i];
     if (!who) continue;
-    silos.push({ b, who });
-    sig = (Math.imul(sig, 31) + b.i * 7 + who * 13 + b.type.length) | 0;
+    marks.push({ b, who });
+    sig = (Math.imul(sig, 31) + b.i * 7 + who * 13 + b.type.charCodeAt(0) + b.type.length) | 0;
   }
   if (zb === G.zb && sig === G.sig && now - G.at < 2000) return G.list;
-  const R = SILO_ICON.merge / Math.pow(1.1, zb), R2 = R * R, list = [];
-  for (const { b, who } of silos) {
+  const R = FAR_ICON.merge / Math.pow(1.1, zb), R2 = R * R, list = [];
+  for (const { b, who } of marks) {
     const [x, y] = tileCenter(b.i);
     let g = null;
     for (const o of list) if (o.who === who && o.type === b.type && (o.x - x) ** 2 + (o.y - y) ** 2 <= R2) { g = o; break; }
-    if (g) { g.sx += x; g.sy += y; g.n++; g.x = g.sx / g.n; g.y = g.sy / g.n; }
-    else list.push({ who, type: b.type, x, y, sx: x, sy: y, n: 1 });
+    if (g) { g.sx += x; g.sy += y; g.n++; g.x = g.sx / g.n; g.y = g.sy / g.n; g.l = Math.max(g.l, pictureLevel(b)); }
+    else list.push({ who, type: b.type, i: b.i, l: pictureLevel(b), x, y, sx: x, sy: y, n: 1 });   // (l: the strongest level in it, for its picture)
   }
-  // an owner's missile group and nuke group on the same spot: pushed apart so both icons show
-  for (const m of list) if (m.type === 'silo') for (const k of list) {
-    if (k.type !== 'nuke' || k.who !== m.who) continue;
-    let dx = k.x - m.x, dy = k.y - m.y, d = Math.hypot(dx, dy);
-    if (d >= R * 0.9) continue;
-    if (d < 1e-6) { dx = 1; dy = 0; d = 1; }
-    const push = (R * 0.9 - d) / 2 / d;
+  // Icons on the same spot (an owner's plant beside their turrets, two countries' guns across a border): nudged
+  // apart a little, so each shows. Where there's no room even then (the whole planet from far out, crowded with
+  // countries), the more important one stays and the other gives way until you come closer: yours before anyone
+  // else's, then silos, plants and guns, in FAR_ICON_RANK's order, then the bigger group.
+  const gap = R * 0.9, room = gap * 0.6;
+  for (const g of list) { g.ox = g.x; g.oy = g.y; g.hide = false; }
+  for (let pass = 0; pass < 3; pass++) for (let p = 0; p < list.length; p++) for (let q = p + 1; q < list.length; q++) {
+    const m = list[p], k = list[q];
+    let dx = k.x - m.x, dy = k.y - m.y;
+    if (dx > gap || dx < -gap || dy > gap || dy < -gap) continue;
+    let d = Math.hypot(dx, dy);
+    if (d >= gap) continue;
+    if (d < 1e-6) { const a = (p * 2.39996 + q) % 6.283; dx = Math.cos(a); dy = Math.sin(a); d = 1; }   // (a fixed direction: the same every time)
+    const push = (gap - d) / 2 / d;
     k.x += dx * push; k.y += dy * push; m.x -= dx * push; m.y -= dy * push;
+    for (const g of [k, m]) {                      // (never far from where the buildings are)
+      const ex = g.x - g.ox, ey = g.y - g.oy, e = Math.hypot(ex, ey);
+      if (e > room) { g.x = g.ox + ex * room / e; g.y = g.oy + ey * room / e; }
+    }
+  }
+  const mine = g => g.who > 0 && g.who - 1 === ME ? 0 : 1;
+  const order = list.slice().sort((a, b) => mine(a) - mine(b) || FAR_ICON_RANK[a.type] - FAR_ICON_RANK[b.type] || b.n - a.n);
+  const shown = [], near = gap * 0.7;
+  for (const g of order) {
+    if (shown.some(o => Math.abs(o.x - g.x) < near && Math.abs(o.y - g.y) < near && (o.x - g.x) ** 2 + (o.y - g.y) ** 2 < near * near)) g.hide = true;
+    else shown.push(g);
   }
   G.zb = zb; G.sig = sig; G.at = now; G.list = list;
   return list;
@@ -808,12 +830,23 @@ function drawLowPower(z) {
     ctx.restore();
   }
 }
-function drawSiloIcons(z) {
-  const A = SILO_ICON, alpha = clamp((z - A.gone) / (A.full - A.gone), 0, 1);
+// a building's own far picture inside its icon's ring (the picture's card, if its far one hasn't loaded yet), into g
+function farIconPicture(g, type, i, s, l = 0) {
+  let img = SPR[pictureFor(type, worldAt(i), 'far', SPR, l)];
+  if (!img || !img.complete || !img.naturalWidth) img = SPR[ITEMS[type].pictures.base.card];
+  if (!img || !img.complete || !img.naturalWidth) return;
+  const r = s * 0.72, k = s * 1.5;                 // (inside the ring, on a pale ground: the dark guns stand out)
+  g.save(); g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fillStyle = '#dfe5da'; g.fill(); g.clip();
+  g.imageSmoothingEnabled = true; g.drawImage(img, -k / 2, -k / 2, k, k); g.restore();
+}
+function drawFarIcons(z) {
+  const A = FAR_ICON, fit = Math.min(cw, ch) / DISK_H;   // (the zoom at which the planet just fits)
+  const alpha = clamp((z / fit - A.gone) / (A.full - A.gone), 0, 1);
   if (alpha <= 0) return;
-  const s = 9 + clamp((z - A.full) / (CFG.cityZoom - A.full), 0, 1) * 3;   // a little bigger as you come in
+  const s = 10 + clamp((z - 1.35) / (CFG.cityZoom - 1.35), 0, 1) * 3;   // a little bigger as you come in
   ctx.save(); ctx.globalAlpha = alpha;
-  for (const g of siloGroups(z)) {
+  for (const g of farIconGroups(z)) {
+    if (g.hide) continue;
     const c = g.who > 0 ? playerCol(g.who - 1) : null;
     if (!c) continue;
     const [sx, sy] = toScreen(g.x, g.y);
@@ -821,8 +854,10 @@ function drawSiloIcons(z) {
     ctx.save(); ctx.translate(sx, sy);
     ctx.fillStyle = 'rgba(12,16,24,0.92)'; ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = `rgb(${c[0]},${c[1]},${c[2]})`; ctx.lineWidth = s * 0.26; ctx.beginPath(); ctx.arc(0, 0, s * 0.84, 0, Math.PI * 2); ctx.stroke();
-    if (g.type === 'nuke') siloSymNuke(ctx, s * 0.66); else siloSymMissile(ctx, s * 0.66);
-    if (g.n > 1) {                                 // how many silos this icon stands for, in its top-right corner
+    if (g.type === 'nuke') siloSymNuke(ctx, s * 0.66);
+    else if (g.type === 'silo') siloSymMissile(ctx, s * 0.66);
+    else farIconPicture(ctx, g.type, g.i, s, g.l);
+    if (g.n > 1) {                                 // how many buildings this icon stands for, in its top-right corner
       const t = String(g.n), fs = Math.round(s * 0.95), bx = s * 0.8, by = -s * 0.8;
       ctx.font = `800 ${fs}px 'Segoe UI', Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const w = Math.max(fs * 1.25, ctx.measureText(t).width + fs * 0.6), h = fs * 1.25;

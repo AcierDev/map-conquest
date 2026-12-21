@@ -646,12 +646,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=402';
+    sc.src = 'arena.js?v=403';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=402';
+    sc.src = 'bot.js?v=403';
     document.body.appendChild(sc);
   }
   window.addEventListener('beforeunload', saveGame);
