@@ -135,14 +135,35 @@ const earthSphere = () => DISK.R * CFG.rocket.flight.sphere;
 const inEarthSphere = (x, y) => (x - DISK.cx) ** 2 + (y - DISK.cy) ** 2 < earthSphere() ** 2;
 const bodyAt = (b, t) => b === SUN_B ? sunAt(t) : placeAt(b, t);
 const bodyName = b => b === HOME ? 'Earth' : b.name;
-const pullOfBody = b => b === SUN_B ? SUN_MU : pullOf(b);
+const pullOfBody = b => sphereOfB(b).mu;
+const parentOf = b => b === HOME || !b.round ? SUN_B : b.round;   // what it goes round (the Moon: your world; a planet: the Sun)
+// The planets out round the Sun (Aries, Vulcan, the gas giants), each with a sphere of influence of its own (speedBodies). Inside
+// one, it and the moons round it pull, as your world and the Moon do at home; arriving over the ground of one you can land on is
+// as arriving over the Moon's. A gas giant has no ground: flying into one is the end of a ship.
+const FAR_PLANETS = [...AWAY.filter(w => !w.round), ...Object.values(GIANT)];
+const moonsOf = b => AWAY.filter(w => w.round === b);
+const isGiant = b => !!b && GIANT[b.key] === b;
+// the planet whose sphere of influence (x, y) is in at time t (out of your world's), or null
+function planetAt(x, y, t) {
+  const S = sunAt(t), d = Math.hypot(x - S.x, y - S.y);
+  for (const b of FAR_PLANETS) {
+    const R = sphereOfB(b).reach;
+    if (Math.abs(d - b.orbitR) > R) continue;       // (nowhere near its circle round the Sun)
+    const M = placeAt(b, t);
+    if ((x - M.x) ** 2 + (y - M.y) ** 2 < R * R) return b;
+  }
+  return null;
+}
+// whose pull (x, y) is in at time t, by planet: your world (with the Moon), another planet (with its moons), or the Sun
+const pullZone = (x, y, t) => inEarthSphere(x, y) ? HOME : planetAt(x, y, t) || SUN_B;
 // Your world's sphere is big beside its distance from the Sun (a tenth of it), so where a ship leaves it would matter more than
 // how fast: leaving on the far side would fling it far out for nothing, on the Sun's side drop it in. So crossing the edge, its
 // speed round the Sun is evened out to what it would be at your world's own distance from the Sun (dir 1 going out, -1 coming
 // back in: the same crossing both ways undoes itself). Then how hard you burned is what decides where it goes, as in KSP.
-function evenOut(s, t, dir) {
+// (R: the distance from the Sun of the world whose sphere it crosses: the same goes for every planet's)
+function evenOut(s, t, dir, R = SUN.dist) {
   const S = sunAt(t), ux = s.vx - S.vx, uy = s.vy - S.vy, u2 = ux * ux + uy * uy, r = Math.hypot(s.x - S.x, s.y - S.y);
-  const n2 = u2 + dir * 2 * SUN_MU * (1 / r - 1 / SUN.dist);
+  const n2 = u2 + dir * 2 * SUN_MU * (1 / r - 1 / R);
   if (n2 <= 0 || u2 <= 0) return;
   const k = Math.sqrt(n2 / u2);
   s.vx = S.vx + ux * k; s.vy = S.vy + uy * k;
@@ -190,11 +211,17 @@ function flyStep(s, h, t, tx, ty, tl) {
     return null;
   }
   if (!inEarthSphere(s.x, s.y)) {                  // past your world's sphere of influence: only the Sun pulls
-    const S = sunAt(t), dx = s.x - S.x, dy = s.y - S.y, r = Math.max(1, Math.hypot(dx, dy)), g = SUN_MU / (r * r * r), w2 = (2 * Math.PI / SUN.year) ** 2;
-    // (less the pull that keeps your world on its circle round the Sun, as the picture is drawn round your world)
-    s.vx += (tx - dx * g - w2 * (S.x - DISK.cx)) * h; s.vy += (ty - dy * g - w2 * (S.y - DISK.cy)) * h;
-    s.x += s.vx * h; s.y += s.vy * h;
+    const b = planetAt(s.x, s.y, t);
+    if (b) return flyNearPlanet(s, b, h, t, tx, ty);   // (unless it's in another planet's)
+    // (worked out from the Sun, then put back in the picture, which is drawn round your world: the Sun moves in it.
+    // Half the pull before the move and half after: with the long steps the path ahead takes round the Sun, all at once ran off)
+    const S = sunAt(t), S1 = sunAt(t + h), dx = s.x - S.x, dy = s.y - S.y, r = Math.max(1, Math.hypot(dx, dy)), g = SUN_MU / (r * r * r);
+    let ux = s.vx - S.vx + (tx - dx * g) * h / 2, uy = s.vy - S.vy + (ty - dy * g) * h / 2;
+    const ex = dx + ux * h, ey = dy + uy * h, r1 = Math.max(1, Math.hypot(ex, ey)), g1 = SUN_MU / (r1 * r1 * r1);
+    ux += (tx - ex * g1) * h / 2; uy += (ty - ey * g1) * h / 2;
+    s.x = S1.x + ex; s.y = S1.y + ey; s.vx = S1.vx + ux; s.vy = S1.vy + uy;
     if (inEarthSphere(s.x, s.y)) evenOut(s, t + h, -1);   // (back into your world's pull)
+    else { const nb = planetAt(s.x, s.y, t + h); if (nb) evenOut(s, t + h, -1, nb.orbitR); }   // (into another planet's)
     return r < SUN.r ? 'sun' : null;
   }
   // out in space: every world near yours pulls (NEAR), and there's air just over your world's rim
@@ -217,10 +244,42 @@ function flyStep(s, h, t, tx, ty, tl) {
   for (const o of NEAR) {
     const M2 = placeAt(o, t + h), ex = s.x - M2.x, ey = s.y - M2.y;
     if (ex * ex + ey * ey >= (o.r - 0.75) ** 2) continue;               // else: over its ground
-    const rvx = s.vx - M2.vx, rvy = s.vy - M2.vy, rd = Math.max(1e-6, Math.hypot(ex, ey));
-    s.over = o.num; s.h = CFG.rocket.glide.h; s.vh = 0;
-    const lx = ex * M2.c + ey * M2.s, ly = -ex * M2.s + ey * M2.c, ux = rvx * M2.c + rvy * M2.s, uy = -rvx * M2.s + rvy * M2.c;
-    s.gx = o.gx + lx; s.gy = o.gy + ly; s.gvx = ux + M2.w * ly; s.gvy = uy - M2.w * lx;
+    comeOver(s, o, M2);
+    return null;
+  }
+  return null;
+}
+// from space, over world o's ground (o at M2, from placeAt): gliding in its own frame from here
+function comeOver(s, o, M2) {
+  const ex = s.x - M2.x, ey = s.y - M2.y, rvx = s.vx - M2.vx, rvy = s.vy - M2.vy;
+  s.over = o.num; s.h = CFG.rocket.glide.h; s.vh = 0;
+  const lx = ex * M2.c + ey * M2.s, ly = -ex * M2.s + ey * M2.c, ux = rvx * M2.c + rvy * M2.s, uy = -rvx * M2.s + rvy * M2.c;
+  s.gx = o.gx + lx; s.gy = o.gy + ly; s.gvx = ux + M2.w * ly; s.gvy = uy - M2.w * lx;
+}
+// a step in far planet b's sphere of influence: it and its moons pull. Returns 'giant' (with s.into) when it flies into a gas giant.
+function flyNearPlanet(s, b, h, t, tx, ty) {
+  const bodies = [b, ...moonsOf(b)], M0 = placeAt(b, t), M = placeAt(b, t + h), R = sphereOfB(b).reach;
+  // (worked out from the planet, which carries it along, then put back in the picture: the planet moves in it)
+  // (half the pull before the move and half after, as round the Sun)
+  const pull = (x, y, tt, C) => {                   // its pull and its moons' on (x, y) from the planet's middle (at C) at time tt
+    let ax = tx, ay = ty;
+    for (const o of bodies) {
+      const P = o === b ? C : placeAt(o, tt), mx = P.x - C.x - x, my = P.y - C.y - y, md = Math.max(1, Math.hypot(mx, my)), gm = pullOfBody(o) / (md * md);
+      ax += mx / md * gm; ay += my / md * gm;
+    }
+    return [ax, ay];
+  };
+  const dx = s.x - M0.x, dy = s.y - M0.y, [ax, ay] = pull(dx, dy, t, M0);
+  let ux = s.vx - M0.vx + ax * h / 2, uy = s.vy - M0.vy + ay * h / 2;
+  const ex = dx + ux * h, ey = dy + uy * h, [bx, by] = pull(ex, ey, t + h, M);
+  ux += bx * h / 2; uy += by * h / 2;
+  s.x = M.x + ex; s.y = M.y + ey; s.vx = M.vx + ux; s.vy = M.vy + uy;
+  if ((s.x - M.x) ** 2 + (s.y - M.y) ** 2 >= R * R) { evenOut(s, t + h, 1, b.orbitR); return null; }   // out of its pull: round the Sun again
+  for (const o of bodies) {
+    const M2 = o === b ? M : placeAt(o, t + h), ex = s.x - M2.x, ey = s.y - M2.y;
+    if (ex * ex + ey * ey >= (o.r - 0.75) ** 2) continue;
+    if (isGiant(o)) { s.into = o; return 'giant'; }
+    comeOver(s, o, M2);                             // over its ground
     return null;
   }
   return null;
@@ -329,7 +388,7 @@ function stepFlight(f, dt) {
   if (k & IN.up) f.throttle = Math.min(1, f.throttle + F.throttleRate * dt);
   if (k & IN.down) f.throttle = Math.max(0, f.throttle - F.throttleRate * dt);
   f.a += ((k & IN.right ? 1 : 0) - (k & IN.left ? 1 : 0)) * F.turn * dt;
-  const n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n, tank = tankOf(f), wasHome = f.over || inEarthSphere(f.x, f.y);
+  const n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n, tank = tankOf(f), zone0 = f.over ? null : pullZone(f.x, f.y, game.time - dt);
   for (let j = 0; j < n && !f.done; j++) {
     f.m = rocketMass(f);
     const w = awayOver(f);
@@ -348,15 +407,23 @@ function stepFlight(f, dt) {
       tell(f.player ?? 0, `${vName(f)} flew into the Sun and burned up.`);
       return f.ship ? shipDies(f, 'flew into the Sun') : endFlight(f);
     }
+    if (ev === 'giant') {                          // into a gas giant: crushed in its clouds
+      const g = f.into; f.into = null;
+      tell(f.player ?? 0, `${vName(f)} fell into ${g.the}'s clouds and was crushed.`);
+      return f.ship ? shipDies(f, `fell into ${g.the}`) : endFlight(f);
+    }
     if (was && !f.over) {
       f.left = true;
-      if (farWorld(WORLD_N[was])) {                // clear of a far world: up into orbit round it (a warship has no business there)
-        if (f.ship) return endFlight(f);
+      if (farWorld(WORLD_N[was])) {                // clear of a far world: a rocket climbs up into orbit round it by itself;
+        if (f.ship) { flightView(f); continue; }   // a warship flies on by hand
         startTrip(f, WORLD_N[was], CFG.rocket.cruise.up);
         return flightView(f);
       }
     }
-    if (awayOver(f) && was !== f.over) { f.trail = []; floatAt(f, 6, `OVER ${awayOver(f).the.toUpperCase()}`, '#cfd6e0'); }
+    if (awayOver(f) && was !== f.over) {
+      f.trail = []; floatAt(f, 6, `OVER ${awayOver(f).the.toUpperCase()}`, '#cfd6e0');
+      if (farWorld(awayOver(f))) flightView(f);    // (the view locks onto that world, as a cruise's does)
+    }
     // (no ship is lost for flying far from home any more: it keeps going until you turn it round)
   }
   if (f.landed || f.done) return;
@@ -366,10 +433,12 @@ function stepFlight(f, dt) {
     if (!last || Math.hypot(f.x - last[0], f.y - last[1]) > 3) { f.trail.push([f.x, f.y]); if (f.trail.length > 1500) f.trail.shift(); }
   }
   if (f.over) { f.orbit = false; return; }
-  const isHome = inEarthSphere(f.x, f.y);
-  if (wasHome && !isHome) { floatSpace(f.x, f.y - 6, 'ROUND THE SUN', '#ffd38a'); tell(f.player ?? 0, `${vName(f)} is out of Earth's pull: it now goes round the Sun.`); }
-  else if (!wasHome && isHome) floatSpace(f.x, f.y - 6, "INTO EARTH'S PULL", '#9fe3ff');
-  if (!isHome) { f.orbit = false; return; }       // (round the Sun: not an orbit of your world)
+  const zone = pullZone(f.x, f.y, game.time);
+  if (zone0 && zone !== zone0) {                   // out of one planet's pull, or into one
+    if (zone === SUN_B) { floatSpace(f.x, f.y - 6, 'ROUND THE SUN', '#ffd38a'); tell(f.player ?? 0, `${vName(f)} is out of ${theName(zone0)}'s pull: it now goes round the Sun.`); }
+    else { floatSpace(f.x, f.y - 6, `INTO ${bodyName(zone).toUpperCase()}'S PULL`, '#9fe3ff'); if (zone !== HOME) tell(f.player ?? 0, `${vName(f)} is in ${theName(zone)}'s pull.`); }
+  }
+  if (zone !== HOME) { f.orbit = false; return; }  // (round the Sun or another planet: not an orbit of your world)
   if (nearWorld(f)) { f.orbit = false; return; }   // (by the Moon its pull bends the path: not an orbit of your world)
   const o = orbitOf(f.x, f.y, f.vx, f.vy), r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), safe = DISK.R + F.atm;
   const inOrbit = !o.escape && r > safe && o.pe > safe;
@@ -385,22 +454,32 @@ const nearWorld = f => NEAR.find(w => { const M = placeAt(w, game.time); return 
 // is inside, the smallest is the one it's flying round; inside none, it's the Sun's. Your world's is set by hand
 // (CFG.rocket.flight.sphere: by the formula it wouldn't hold the Moon). The Sun's and a
 // gas giant's pull are what their worlds' years make them; every far world holds sway at least twice as far out as the
-// orbit a rocket waits in round it.
-let frameBodies = null;
+// orbit a rocket waits in round it, and 4 times its radius. Inside one, only it and its moons pull a ship (flyNearPlanet).
+let frameBodies = null, sphereInfo = null;          // sphereInfo: by body (and the Sun): { reach, mu }
 function speedBodies() {
   if (frameBodies) return frameBodies;
   const TAU2 = 4 * Math.PI * Math.PI, sunMu = SUN_MU;
   const giantMu = G => { const m = AWAY.find(w => w.round === G); return m ? TAU2 * m.orbitR ** 3 / m.period ** 2 : sunMu * 1e-3; };
   const muOf = b => GIANT[b.key] === b ? giantMu(b) : pullOf(b);
   const soi = (b, parentMu) => b.orbitR * Math.pow(muOf(b) / parentMu, 0.4);
+  sphereInfo = new Map([[SUN_B, { reach: Infinity, mu: sunMu }], [HOME, { reach: earthSphere(), mu: pullOf(HOME) }]]);
   frameBodies = [{ name: 'Earth', at: () => HOME_PLACE, reach: earthSphere(), w: HOME }];
-  for (const G of Object.values(GIANT)) frameBodies.push({ name: G.name, at: t => placeAt(G, t), reach: soi(G, sunMu), w: G });
+  // A gas giant's by the formula is huge (a third of the way to the Sun): it reaches twice as far as its farthest moon.
+  for (const G of Object.values(GIANT)) {
+    const reach = Math.max(Math.min(soi(G, sunMu), 2 * Math.max(G.r, ...moonsOf(G).map(m => m.orbitR))), 4 * G.r);
+    frameBodies.push({ name: G.name, at: t => placeAt(G, t), reach, w: G });
+    sphereInfo.set(G, { reach, mu: muOf(G) });
+  }
+  // A small world's by the formula can be smaller than the world itself: every far one's reaches at least 4 times its radius.
   for (const w of AWAY) {
-    const parentMu = w.round ? muOf(w.round) : sunMu;
-    frameBodies.push({ name: w.name, at: t => placeAt(w, t), reach: Math.max(soi(w, parentMu), 2 * holdR(w)), w, near: NEAR.includes(w) });
+    const parentMu = w.round ? muOf(w.round) : sunMu, near = NEAR.includes(w);
+    const reach = Math.max(soi(w, parentMu), 2 * holdR(w), near ? 0 : 4 * w.r);
+    frameBodies.push({ name: w.name, at: t => placeAt(w, t), reach, w, near });
+    sphereInfo.set(w, { reach, mu: pullOf(w) });
   }
   return frameBodies;
 }
+const sphereOfB = b => { if (!sphereInfo) speedBodies(); return sphereInfo.get(b); };
 // the neighbour of yours (the Moon) whose sphere of influence (x, y) is in at time t, or null: the path ahead is drawn round it there
 function nearSphere(x, y, t) {
   let best = null, bestR = Infinity;
@@ -452,7 +531,11 @@ function flightStatus(f) {
   if (f.trip) return f.trip.spot ? 'Going down' : f.trip.dur <= CFG.rocket.cruise.up ? 'Climbing to orbit' : `On its way to ${theName(tripWorld(f))}`;
   if (w) return `Over ${w.the}`;
   if (f.over) return 'Over your land';
-  if (!inEarthSphere(f.x, f.y)) return orbitRound(SUN_B, f.x, f.y, f.vx, f.vy, game.time).escape ? 'Leaving the Sun behind' : 'Going round the Sun';
+  if (!inEarthSphere(f.x, f.y)) {                  // round the Sun, or another planet
+    const b = sphereAt(f.x, f.y, game.time), o = orbitRound(b, f.x, f.y, f.vx, f.vy, game.time);
+    if (b === SUN_B) return o.escape ? 'Leaving the Sun behind' : 'Going round the Sun';
+    return !o.escape && o.pe > b.r ? `In orbit round ${b.the}` : `Near ${b.the}`;
+  }
   const sph = !f.over && nearSphere(f.x, f.y, game.time), so = sph && orbitRound(sph, f.x, f.y, f.vx, f.vy, game.time);
   if (so && !so.escape && so.pe > sph.r) return `In orbit round ${sph.the}`;   // (going round the Moon, clear of its ground)
   if (near) return `Near ${near.the}`;
@@ -468,10 +551,17 @@ function flightStatus(f) {
 // the Sun stood where it is now (your world moves on round it meanwhile), so an orbit round the Sun is a closed loop round it.
 // Points over another world are placed on it where it will be then (`ghost`, with the world itself as `of`), or, flying over
 // it now, given as its tiles (`grid`: that world).
+// Its stretches: your world's sphere, the Moon's, the Sun's, another planet's (Aries, a gas giant), a giant's moon's.
 // `encs`: every sphere it comes into, and when (`soi`: the first), `exits`: where it leaves one (`exit`: the first),
 // `close`: its closest pass over the world of `soi`, `ghosts`: bodies where they will be ({ x, y, of, t, leave }: the world
 // it leaves for the Sun, or one it comes to), `sunOrbit`: the shape of its orbit round the Sun (orbitRound).
-function sphereAt(x, y, t) { return inEarthSphere(x, y) ? nearSphere(x, y, t) || HOME : SUN_B; }
+function sphereAt(x, y, t) {
+  if (inEarthSphere(x, y)) return nearSphere(x, y, t) || HOME;
+  const b = planetAt(x, y, t);
+  if (!b) return SUN_B;
+  for (const m of moonsOf(b)) { const M = placeAt(m, t); if (Math.hypot(x - M.x, y - M.y) < sphereOfB(m).reach) return m; }
+  return b;
+}
 function predictPath(f) {
   const s = { x: f.x, y: f.y, vx: f.vx, vy: f.vy, over: f.over || 0, h: f.h || 0, vh: f.vh || 0, gx: f.gx, gy: f.gy, gvx: f.gvx, gvy: f.gvy, landed: false, m: rocketMass(f), ship: !!f.ship };
   const pts = [], grid = awayOver(s), now = game.time, S0 = sunAt(now), encs = [], exits = [], ghosts = [];
@@ -499,7 +589,7 @@ function predictPath(f) {
   const put = () => pts.push(spot());
   const done = (end, more) => ({ pts, end, entry, grid, ghost, soi: encs[0] || null, encs, exit: exits[0] || null, exits, ghosts, close, sunOrbit, t: t - now, ...more });
   for (let k = 0; k < 6000; k++) {
-    const h = s.over ? 0.1 : ref === SUN_B ? 1.5 : 0.2, was = s.over;   // (round the Sun everything is slow and far: bigger steps)
+    const h = s.over ? 0.1 : ref === SUN_B ? 1.5 : ref && ref !== HOME && !NEAR.includes(ref) ? 0.1 : 0.2, was = s.over;   // (round the Sun everything is slow and far: bigger steps; by a small far world, smaller)
     const ev = flyStep(s, h, t, 0, 0, 0);
     t += h;
     if (awayOver(s) && was !== s.over && !grid) ghost = anchor && anchor.of === awayOver(s) ? anchor : drawnAt(awayOver(s), t);
@@ -509,11 +599,12 @@ function predictPath(f) {
     if (!was && s.over) { put(); entry = { first: pts.length - 1, t: t - now, to: awayOver(s) }; continue; }
     if (entry && was && !s.over) { put(); return done('skip'); }   // too fast: back out to space
     if (ev === 'sun') { put(); return done('sun'); }
+    if (ev === 'giant') { put(); return done('giant', { into: s.into }); }
     if (!s.over && !grid) {                        // into a sphere of influence, or out of one
       const sw = sphereAt(s.x, s.y, t);
       if (sw !== ref) {
         put();                                     // (its last point round the body it leaves)
-        const out = sw === SUN_B || (sw === HOME && ref !== SUN_B);   // out to the one round it (Moon to Earth, Earth to Sun)
+        const out = sw === parentOf(ref);          // out to what it goes round (the Moon to Earth, Earth or Aries to the Sun)
         if (out) { exits.push({ first: pts.length - 1, t: t - now, from: ref }); if (encs[0] && encs[0].to === ref) closing = false; }
         if (sw === SUN_B && !sunRoot) {            // from here on, drawn round the Sun as it is now
           sunRoot = true;
@@ -786,11 +877,10 @@ const drawRocketImg = size => {
   ctx.imageSmoothingEnabled = sm;
 };
 let flyPred = null;   // (the path drawn for the rocket you fly: only for the camera, never part of the game)
-// The spheres of influence that matter to a ship you fly: faint dashed rings round your world and the Moon (past your world's,
-// only the Sun pulls), each named at its top
+// The spheres of influence, for a ship you fly: faint dashed rings round every world (outside all of them only the Sun
+// pulls), each named at its top
 function drawSpheres(z) {
   for (const b of speedBodies()) {
-    if (b.w !== HOME && !b.near) continue;
     const P = b.w === HOME ? HOME_PLACE : frameOf(b.w), [cx, cy] = toScreenRaw(P.x, P.y), r = b.reach * z;
     if (r < 25) continue;
     orbitRing(cx, cy, r, 'rgba(159,227,255,0.28)', 6);
@@ -832,6 +922,8 @@ function drawFlights(z) {
         const [gx, gy] = toScreen(G.x, G.y), gr = Math.max(G.of.r * z, 3);
         ctx.setLineDash([6, 6]); ctx.strokeStyle = 'rgba(207,214,224,0.55)'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+        const sr = !G.leave && sphereOfB(G.of) ? sphereOfB(G.of).reach * z : 0;   // (and how far its pull reaches, then)
+        if (sr >= 25) orbitRing(gx, gy, sr, 'rgba(159,227,255,0.18)', 6);
         if (G.leave && gr < 60) {                   // (so the jump to where the path goes on round the Sun makes sense)
           ctx.font = "600 10px 'Segoe UI', Arial, sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineWidth = 3;
           ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText(`${bodyName(G.of)} as you leave it`, gx, gy + gr + 4);
@@ -893,13 +985,13 @@ function drawFlights(z) {
       }
       // where the path runs out (heading far from your world, or past how far ahead it's worked out): an X, and how long until then
       // (or into the Sun: a red X)
-      if (mine && !f.over && (P.end === 'more' || P.end === 'sun') && P.pts.length > 1) {
-        const [cx, cy] = at(...P.pts[P.pts.length - 1]), q = 6, sun = P.end === 'sun';
+      if (mine && !f.over && (P.end === 'more' || P.end === 'sun' || P.end === 'giant') && P.pts.length > 1) {
+        const [cx, cy] = at(...P.pts[P.pts.length - 1]), q = 6, sun = P.end !== 'more';
         for (const [w, col] of [[5, 'rgba(4,6,12,0.85)'], [2.5, sun ? '#ff7a6b' : '#ffc07a']]) {
           ctx.lineWidth = w; ctx.strokeStyle = col; ctx.beginPath();
           ctx.moveTo(cx - q, cy - q); ctx.lineTo(cx + q, cy + q); ctx.moveTo(cx + q, cy - q); ctx.lineTo(cx - q, cy + q); ctx.stroke();
         }
-        label(sun ? [[`Into the Sun in ${mmss(P.t)}`, '#ff7a6b'], ['nothing comes back from there', '#cfd6e0', true]]
+        label(sun ? [[`Into ${P.end === 'giant' ? P.into.the : 'the Sun'} in ${mmss(P.t)}`, '#ff7a6b'], ['nothing comes back from there', '#cfd6e0', true]]
           : [[`Path ahead: ${mmss(P.t)}`, '#ffc07a'], ['it goes on past here', '#cfd6e0', true]], cx + q + 8, cy, 'left');
       }
       if (land && P.pts.length) {                   // an X where it will touch down
@@ -914,12 +1006,14 @@ function drawFlights(z) {
         ctx.fillStyle = '#ffa64d'; ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
         label([['Flies past, back out to space', '#ffc07a'], ['slow down to stay over it', '#cfd6e0', true]], cx + 10, cy, 'left');
       }
-      // mark the high and low points: of its orbit round the Sun (the one it is on, or will be on once out of your world's
-      // pull: drawn round the Sun as it is now, as the path is), else round the Moon inside its sphere of influence, else round your world
-      const sunO = !f.over && !P.grid && P.sunOrbit, sph = sunO ? SUN_B : !f.over && !P.grid ? nearSphere(f.x, f.y, game.time) : null;
-      const C = sunO ? sunAt(game.time) : sph ? frameOf(sph) : { x: DISK.cx, y: DISK.cy }, cR = sph ? sph.r : DISK.R;
-      const o = sunO || (sph ? orbitRound(sph, f.x, f.y, f.vx, f.vy, game.time) : orbitOf(f.x, f.y, f.vx, f.vy));
-      if (mine && !f.over && o.e > 0.02 && (sunO || Math.hypot(f.x - C.x, f.y - C.y) > cR)) {
+      // mark the high and low points: round the far planet (or its moon) it's in the pull of; else of its orbit round the Sun
+      // (the one it is on, or will be on once out of your world's pull: drawn round the Sun as it is now, as the path is);
+      // else round the Moon inside its sphere of influence; else round your world
+      const cur = !f.over && !P.grid ? sphereAt(f.x, f.y, game.time) : null, own = cur && cur !== HOME && cur !== SUN_B ? cur : null;
+      const sph = own && !NEAR.includes(own) ? own : !f.over && !P.grid && P.sunOrbit ? SUN_B : own;
+      const C = sph ? bodyAt(sph, game.time) : { x: DISK.cx, y: DISK.cy }, cR = sph ? sph.r : DISK.R;
+      const o = sph === SUN_B ? P.sunOrbit : sph ? orbitRound(sph, f.x, f.y, f.vx, f.vy, game.time) : orbitOf(f.x, f.y, f.vx, f.vy);
+      if (mine && !f.over && o.e > 0.02 && (sph === SUN_B || Math.hypot(f.x - C.x, f.y - C.y) > cR)) {
         const ux = o.ex / o.e, uy = o.ey / o.e;
         const marks = o.pe > cR ? [['Pe', o.pe, 1]] : [];   // (a low point under the rim: it comes down first, shown by re-entry)
         if (!o.escape) marks.push(['Ap', o.ap, -1]);
@@ -990,7 +1084,9 @@ function drawShipDamage(f, sx, sy, len) {
 function nearNote(f) {
   if (f.over) return '';
   let w = null, M = null, d = DISK.R * 3.6;
-  for (const o of NEAR) { const P = placeAt(o, game.time), e = Math.hypot(f.x - P.x, f.y - P.y) - o.r; if (e <= d) { w = o; M = P; d = e; } }
+  const pl = inEarthSphere(f.x, f.y) ? null : planetAt(f.x, f.y, game.time), near = pl ? [pl, ...moonsOf(pl)] : NEAR;   // (or by a far planet)
+  if (pl) d = Infinity;
+  for (const o of near) { const P = placeAt(o, game.time), e = Math.hypot(f.x - P.x, f.y - P.y) - o.r; if (e <= d) { w = o; M = P; d = e; } }
   if (!w) return '';
   return `<div>${w.name} <b>${Math.max(0, Math.round(d))}</b> away · <b>${Math.hypot(f.vx - M.vx, f.vy - M.vy).toFixed(1)}</b> tiles/s to it</div>`;
 }
@@ -1028,7 +1124,7 @@ function rocketAlarms() {
     else {                                         // the first of: into the Moon's pull, over a world's rim, touching down
       if (P.soi && P.soi.t > 0.5) { t = P.soi.t; what = `comes into ${theName(P.soi.to)}'s pull`; short = bodyName(P.soi.to); }
       if (P.entry && P.entry.t > 0.5 && (t == null || P.entry.t < t)) { t = P.entry.t; what = P.entry.to ? `reaches ${P.entry.to.the}` : 'comes back down over home'; short = P.entry.to ? P.entry.to.name : 'Re-entry'; }
-      if (P.end === 'sun' && (t == null || P.t < t)) { t = P.t; what = 'is about to fly into the Sun'; short = 'Sun'; }
+      if ((P.end === 'sun' || P.end === 'giant') && (t == null || P.t < t)) { const g = P.end === 'giant' ? P.into : SUN_B; t = P.t; what = `is about to fly into ${g.the}`; short = g.name; }
       if (P.end === 'land' && (t == null || P.t < t)) { t = P.t; what = P.kind === 'ok' ? 'touches down' : 'is about to hit the ground too fast'; short = P.kind === 'ok' ? 'Landing' : 'Crash'; }
     }
     if (t == null || t > ALARM_S) continue;
