@@ -67,10 +67,13 @@ function drawRoads(z, ranges = viewRanges()) {
   const visible = roads.filter(r => inView(r, ranges, 3));   // (only the roads on screen, and the trucks on them)
   const w = Math.max(1.3, z * 0.22);
   ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
-  for (const pass of z < CFG.detailZoom ? [1] : [0, 1]) {   // a dark edge first, then the pale road on top (zoomed out: flat on the map, like the houses' pixels, no edge)
+  // a dark edge first, then the pale road on top (zoomed out: flat on the map, like the houses' pixels, no edge; the
+  // edge comes in gradually as the detail view does)
+  const sprites = zIn(z, CFG.detailZoom), edge = zNew(sprites);
+  for (const pass of edge > 0 ? [0, 1] : [1]) {
     ctx.beginPath();
     for (const r of visible) if (r.on.look.roads) r.pts.forEach((q, k) => { const [sx, sy] = toScreen(q[0] + 0.5, q[1] + 0.5); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
-    ctx.strokeStyle = pass ? 'rgba(216,200,160,0.92)' : 'rgba(50,42,30,0.55)'; ctx.lineWidth = pass ? w : w + 1.6; ctx.stroke();
+    ctx.strokeStyle = pass ? 'rgba(216,200,160,0.92)' : `rgba(50,42,30,${0.55 * edge})`; ctx.lineWidth = pass ? w : w + 1.6; ctx.stroke();
   }
   drawTracks(z, visible);
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
@@ -90,17 +93,21 @@ function drawRoads(z, ranges = viewRanges()) {
       if (sx < -20 || sy < -20 || sx > cw + 20 || sy > ch + 20) continue;
       const kind = turningSkin('truck', r.on.key);   // on the Moon: a crawler on tracks, kicking up dust
       if (!r.on.look.roads && dusty) kickDust(r.on, lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5, Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0), dt);
-      if (z >= CFG.detailZoom && ANG[kind]) {
+      const pic = (ANG[kind] || RAS.truck) ? sprites : 0;   // (a dot far out, its picture close up; between, the one fades into the other)
+      if (pic < 1) {
+        const p = Math.max(2, z * 0.42);   // (a plain dot, no frame: flat on the map like the houses)
+        ctx.globalAlpha = zOld(pic); ctx.fillStyle = r.mine ? '#f2c14e' : '#ffffff'; ctx.fillRect(sx - p / 2, sy - p / 2, p, p);
+      }
+      ctx.globalAlpha = zNew(pic);
+      if (pic > 0 && ANG[kind]) {
         const a = Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0);
         drawAngled(kind, sx, sy, z * 1.15, screenAngle(lerp(x0, x1, f) + 0.5, lerp(y0, y1, f) + 0.5, a));
-      } else if (z >= CFG.detailZoom && RAS.truck) {
+      } else if (pic > 0) {
         const a = Math.atan2(y1 - y0, x1 - x0) + (back ? Math.PI : 0), size = z * 1.15;
         ctx.save(); ctx.translate(sx, sy); ctx.rotate(a); if (Math.cos(a) < -0.5) ctx.scale(1, -1);
         ctx.drawImage(RAS.truck[1], -size / 2, -size / 2, size, size); ctx.restore();
-      } else {
-        const p = Math.max(2, z * 0.42);   // (a plain dot, no frame: flat on the map like the houses)
-        ctx.fillStyle = r.mine ? '#f2c14e' : '#ffffff'; ctx.fillRect(sx - p / 2, sy - p / 2, p, p);
       }
+      ctx.globalAlpha = 1;
     }
   }
 }
@@ -852,7 +859,13 @@ function strokeRoute(path, kind, z, ghost = false) {
     tracePath(path);
     ctx.setLineDash([6, 6]); ctx.lineWidth = 3; ctx.strokeStyle = '#7bd389'; ctx.stroke(); ctx.setLineDash([]);
   } else if (kind === 'rail') {
-    if (z >= PIXEL_BORDER_BELOW) {
+    const close = zIn(z, PIXEL_BORDER_BELOW);      // (far out a plain line, close up sleepers and rails: between, the one fades into the other)
+    if (close < 1) {
+      tracePath(path);
+      ctx.globalAlpha = zOld(close); ctx.lineWidth = 2.5; ctx.strokeStyle = '#3d2e24'; ctx.stroke();
+    }
+    ctx.globalAlpha = zNew(close);
+    if (close > 0) {
       tracePath(path);   // sleepers
       ctx.lineCap = 'butt';
       ctx.setLineDash([Math.max(1.5, z * 0.13), Math.max(3, z * 0.3)]);
@@ -860,10 +873,8 @@ function strokeRoute(path, kind, z, ghost = false) {
       ctx.setLineDash([]);
       tracePath(path);   // rail
       ctx.lineWidth = Math.max(1.5, z * 0.16); ctx.strokeStyle = '#59616a'; ctx.stroke();
-    } else {
-      tracePath(path);
-      ctx.lineWidth = 2.5; ctx.strokeStyle = '#3d2e24'; ctx.stroke();
     }
+    ctx.globalAlpha = 1;
   } else {
     tracePath(path);
     ctx.setLineDash([5, 7]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.stroke(); ctx.setLineDash([]);
@@ -881,10 +892,12 @@ function drawBridge(s, b, z, ghost = null) {
     seg(); ctx.setLineDash([6, 6]); ctx.lineWidth = Math.max(3, z * 0.8); ctx.strokeStyle = ghost; ctx.stroke(); ctx.setLineDash([]);
     return;
   }
-  if (z < PIXEL_BORDER_BELOW) {                    // map view: a plain stone line
-    seg(); ctx.lineWidth = Math.max(1.5, z * 0.9); ctx.strokeStyle = '#8b8376'; ctx.stroke();
-    return;
+  const close = zIn(z, PIXEL_BORDER_BELOW);        // map view: a plain stone line; close up its piers and stones (between, the one fades into the other)
+  if (close < 1) {
+    ctx.globalAlpha = zOld(close); seg(); ctx.lineWidth = Math.max(1.5, z * 0.9); ctx.strokeStyle = '#8b8376'; ctx.stroke(); ctx.globalAlpha = 1;
+    if (close <= 0) return;
   }
+  ctx.globalAlpha = zNew(close);
   const w = z * 0.8, len = Math.hypot(bx - ax, by - ay) / z;
   seg(z * 0.18, z * 0.3); ctx.lineWidth = w; ctx.strokeStyle = 'rgba(10,30,50,0.3)'; ctx.stroke();   // shadow
   ctx.fillStyle = '#4f4a44';
@@ -896,6 +909,7 @@ function drawBridge(s, b, z, ghost = null) {
   seg(); ctx.lineWidth = w; ctx.strokeStyle = '#b3aa9b'; ctx.stroke();                                // deck
   seg(); ctx.setLineDash([Math.max(1, z * 0.06), Math.max(2, z * 0.42)]);                             // joints between the stones
   ctx.lineWidth = w * 0.9; ctx.strokeStyle = '#958c7e'; ctx.stroke(); ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
 }
 function drawBridges(z) { for (const br of game.bridges) drawBridge(br.s, br.b, z); }
 

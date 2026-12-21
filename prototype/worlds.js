@@ -336,7 +336,9 @@ function drawAway(w, z) {
   clipAway(w);
   ctx.translate(sx, sy); ctx.rotate(Math.atan2(F.s, F.c) + cam.rot);   // (it turns as it goes round, and its tiles with it)
   const h = w.size / 2 * z, image = c => ctx.drawImage(c, -h, -h, h * 2, h * 2);
-  image(w.layers ? heldPic(w, z < PIXEL_BORDER_BELOW) : groundPic(w));
+  image(w.layers ? heldPic(w, false) : groundPic(w));
+  const lineIn = zIn(z, PIXEL_BORDER_BELOW);       // its border in pixels far out (the lines come in closer: drawBorderLines)
+  if (w.layers && lineIn < 1) { ctx.globalAlpha *= zOld(lineIn); image(w.layers.border.c); }
   ctx.restore();
   // sunlight comes from the actual sun, so the day/night shadow swings round as it goes round (phases)
   const [ssx, ssy] = toScreen(...sunPos().slice(0, 2));

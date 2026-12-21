@@ -184,7 +184,7 @@ function drawWorkers(b, z) {
 // camera + rendering
 // ======================================================================
 const canvas = $('game');
-const ctx = canvas.getContext('2d');
+let ctx = canvas.getContext('2d');                // (for a moment it may point at another picture: see withAlpha)
 let cw = 0, ch = 0, dpr = 1;
 // follow: null, or a world's key ('moon') to lock the camera onto that world (its reference frame);
 // offX/offY = where you're looking, in that world's own coordinates; rot = camera rotation (radians)
@@ -265,6 +265,30 @@ function drawWorldImage(img) {
 }
 const tileCenter = i => [i % W + 0.5, ((i / W) | 0) + 0.5];
 const HELD_BELOW = 1.5;                           // below this zoom your world, with who holds it, is one ready-made picture (heldPic)
+// Zooming through a change of look (a town's dot becoming its houses, the pixel border becoming lines, the middle
+// view becoming the detail view) blends the two looks over a band of zoom instead of switching at once. Zoom is a
+// ratio, so a switch at zoom `at` blends from at/k to at*k. zIn: how far in that band you are, 0 to 1, eased.
+// zNew / zOld: how strongly the closer and the farther look show there: the new one comes in over the first half,
+// the old one goes over the second, so the picture never thins out in the middle.
+const zEase = u => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+const zIn = (z, at, k = 1.25) => zEase(0.5 + Math.log(z / at) / (2 * Math.log(k)));
+const zNew = u => zEase(u * 2), zOld = u => 1 - zEase(u * 2 - 1);
+// draw something whole into a spare picture, then lay that on the screen at alpha a (drawn straight at alpha a,
+// its own overlapping parts would show through each other)
+let ALPHA_C = null;
+function withAlpha(a, draw) {
+  if (a <= 0.004) return;
+  if (a >= 0.996) { draw(); return; }
+  const C = ALPHA_C || (ALPHA_C = document.createElement('canvas'));
+  if (C.width !== canvas.width || C.height !== canvas.height) { C.width = canvas.width; C.height = canvas.height; }
+  const real = ctx, g = C.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, C.width, C.height); g.setTransform(real.getTransform());
+  for (const k of ['imageSmoothingEnabled', 'lineCap', 'lineJoin', 'lineWidth', 'font', 'textAlign', 'textBaseline', 'fillStyle', 'strokeStyle']) g[k] = real[k];
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  ctx = g;
+  try { draw(); } finally { ctx = real; }
+  real.save(); real.setTransform(1, 0, 0, 1, 0, 0); real.globalAlpha *= a; real.drawImage(C, 0, 0); real.restore();
+}
 const fitZoom = () => Math.min(cw / W, (ch - 200) / DISK_H) * 0.96;
 
 function pill(x, y, text, { bg = 'rgba(20,26,37,0.9)', fg = '#eef2f8', border = null, dot = null, size = 12, bold = 700 } = {}) {
@@ -326,13 +350,20 @@ function render() {
   // other worlds' are), just inside the outermost tiles so no gap shows
   { const [dx, dy] = toScreenRaw(DISK.cx, DISK.cy); ctx.save(); ctx.beginPath(); ctx.arc(dx, dy, (DISK.R - 0.75) * z, 0, Math.PI * 2); ctx.clip(); }
   const L = layersOf(HOME);
-  if (z < HELD_BELOW) drawWorldImage(heldPic(HOME, true, 250));   // from far out: one ready-made picture, kept up to date four times a second
-  else {
+  const lineIn = zIn(z, PIXEL_BORDER_BELOW);       // (the border: pixels far out, lines close in, both between)
+  if (z < HELD_BELOW) {                            // from far out: one ready-made picture, kept up to date four times a second
+    const held = heldPic(HOME, true, 250), crisp = zIn(z, HELD_BELOW / 1.15, 1.15);
+    drawWorldImage(held);                          // (smoothed: less shimmer far out...)
+    if (crisp > 0) {                               // (...turning crisp as you come in, so the live layers take over without a jump)
+      ctx.imageSmoothingEnabled = false; ctx.globalAlpha = crisp; drawWorldImage(held);
+      ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true;
+    }
+  } else {
     if (L.fill.dirty || L.border.dirty) HOME.heldAs = null;   // (what changes meanwhile isn't in that picture)
     drawWorldImage(groundPic(HOME));
     flushLayer(L.fill); flushLayer(L.border);
     drawWorldImage(L.fill.c);
-    if (z < PIXEL_BORDER_BELOW) drawWorldImage(L.border.c);
+    if (lineIn < 1) { ctx.globalAlpha = zOld(lineIn); drawWorldImage(L.border.c); ctx.globalAlpha = 1; }
   }
   ctx.restore();
   ctx.imageSmoothingEnabled = true;
@@ -341,7 +372,7 @@ function render() {
   const ranges = viewRanges();
   for (const V of ranges) {
     if (V.w !== HOME) clipAway(V.w);   // (border lines and flashes stop at a world's round edge)
-    if (z >= PIXEL_BORDER_BELOW) drawBorderLines(V, z);
+    if (lineIn > 0) { ctx.globalAlpha = zNew(lineIn); drawBorderLines(V, z); ctx.globalAlpha = 1; }
     drawClaimFlash(z, V.x0, V.y0, V.x1, V.y1);
     if (V.w !== HOME) ctx.restore();
   }
@@ -353,15 +384,19 @@ function render() {
   // rail lines (sea routes aren't drawn: the ships sailing them are enough)
   for (const L of game.links) if (L.kind === 'rail') drawRail(L.path, z, ranges);
 
-  if (z >= CFG.detailZoom) { for (const V of ranges) drawDetail(V, z); sprawlAhead(); }
-  else {
-    // middle view: buildings as solid squares; map view: station/port icons (deposits show as their own coloured
-    // ground). Either way the settlements as clusters of house pixels. All from the cached far layer; another
-    // world's buildings are drawn fresh, on it wherever it is.
+  // Around CFG.detailZoom the two blend: the detail view's sprites come in over the houses' pixels, then those go.
+  const dIn = zIn(z, CFG.detailZoom);
+  if (dIn < 1) {
+    // middle view: buildings as their sprites, shrunk; map view: station/port icons (deposits show as their own
+    // coloured ground). Either way the settlements as clusters of house pixels. All from the cached far layer;
+    // another world's buildings are drawn fresh, on it wherever it is.
+    ctx.globalAlpha = zOld(dIn);
     if (ranges.some(V => V.w === HOME)) drawFar(z);   // (looking at another world, there is nothing of home's to draw)
     drawTownCentres(z);
-    for (const V of ranges) if (V.w !== HOME) paintFar(ctx, z, 0, farTier(z), V.w);
+    for (const V of ranges) if (V.w !== HOME) paintFar(ctx, z, 0, V.w);
+    ctx.globalAlpha = 1;
   }
+  if (dIn > 0) { withAlpha(zNew(dIn), () => { for (const V of ranges) drawDetail(V, z); }); sprawlAhead(); }
 
   drawCharcoalSmoke(z);                            // (its smoke trails far over everything on the ground)
   drawRingFx(z);
@@ -370,7 +405,7 @@ function render() {
   drawVehicles(z);
   drawFlights(z);
   drawLasers(z);
-  if (z < CFG.cityZoom) drawFarIcons(z);    // plants, weapons and silos, over the towns: an AI's silo stands right by its city
+  if (z < CFG.cityZoom * FAR_BAND) drawFarIcons(z);   // plants, weapons and silos, over the towns: an AI's silo stands right by its city
   drawLowPower(z);                                 // your buildings and cities short of power
   drawBuildPreview(z);
   drawReachHover(z);
@@ -562,12 +597,14 @@ const FAR_MARK = 1.5;                             // below this zoom a port, sta
 //   cityZoom and up    the houses' own sprites
 const TOWN_DOT_BELOW = 2.5;
 const FARL = { c: null, z: 0, rot: 0, tier: -1, sig: 0, dpr: 0, cw: 0, ch: 0, M: 0, ax: 0, ay: 0, at: 0, miss: false,
-  tsig: 0, tAt: -1e9, zSeen: 0, zAt: 0 };
+  tsig: 0, tAt: -1e9, zSeen: 0, zAt: 0, o: null, oz: 1, oax: 0, oay: 0, fadeAt: -1e9 };   // (o: the picture before, fading out)
 // how big a house was drawn zoomed out (now each is its whole tile): still sizes a ruin's square at zoom z
 const housePx = z => Math.max(z * 0.82, 1.7);
 // the far layer's contents, into g in screen coordinates: everything up to m pixels past the screen's edges.
 // Returns true if an icon wasn't loaded yet (so it's redrawn shortly).
-const farTier = z => (z >= CFG.cityZoom ? 2 : z >= FAR_MARK ? 1 : 0);
+const farTier = z => (z >= CFG.cityZoom ? 2 : z >= FAR_MARK ? 1 : 0);   // (which look: the far layer is painted again when it changes)
+const FAR_BAND = 1.2;                              // the map view's markers and the middle view's sprites blend over cityZoom / 1.2 to cityZoom * 1.2 (FAR_MARK's two markers alike)
+const FAR_FADE = 180;                              // ms: a fresh far layer fades in over the one it replaces (sharpening once the zoom stops, a new building)
 // a building in the middle view, into g: its real look at its real size, just smaller (the big plants their bodies,
 // without the animation). True when drawn; false when its picture hasn't loaded yet; null when it has none.
 function farSprite(g, b, z) {
@@ -585,11 +622,13 @@ function farSprite(g, b, z) {
   g.save(); g.imageSmoothingEnabled = true; g.drawImage(ras[S * dpr > 44 ? 0 : 1], sx - S / 2, sy - S / 2, S, S); g.restore();
   return true;
 }
-function paintFar(g, z, m, tier, on = HOME) {
+function paintFar(g, z, m, on = HOME) {
   const zc = z * cam.cos, zs = z * cam.sin, hw = cw / 2, hh = ch / 2, ox = cam.x - 0.5, oy = cam.y - 0.5;   // toScreen, inlined
   const off = (sx, sy, r) => sx < -m - r || sy < -m - r || sx > cw + m + r || sy > ch + m + r;
   let miss = false;
-  if (tier === 2) {                                // middle view: each building as its own sprite, shrunk (a square until it loads)
+  const a0 = g.globalAlpha, sIn = zIn(z, CFG.cityZoom, FAR_BAND), mIn = zIn(z, FAR_MARK, FAR_BAND);
+  if (sIn > 0) {                                   // middle view: each building as its own sprite, shrunk (a square until it loads)
+    g.globalAlpha = a0 * zNew(sIn);
     const sq = {};
     for (const b of game.buildings) {
       if (b.type === 'settlement' || worldOf(b.i) !== on) continue;
@@ -602,7 +641,9 @@ function paintFar(g, z, m, tier, on = HOME) {
       (sq[b.type] || (sq[b.type] = new Path2D())).rect(sx + z * 0.12, sy + z * 0.12, z * 0.76, z * 0.76);
     }
     for (const t in sq) { g.fillStyle = ITEMS[t].color; g.fill(sq[t]); }
-  } else {                                         // map view: stations, ports and pads
+  }
+  if (sIn < 1) {                                   // map view: stations, ports and pads (far out a dot, then an icon)
+    const mA = a0 * zOld(sIn), dotA = mA * zOld(mIn), iconA = mA * zNew(mIn);
     const edge = new Path2D(), core = {};
     const kilns = new Path2D(), embers = new Path2D();   // charcoal plants: a dark square with a glowing ember dot
     for (const b of game.buildings) {
@@ -615,20 +656,26 @@ function paintFar(g, z, m, tier, on = HOME) {
       if (b.type !== 'station' && b.type !== 'port' && b.type !== 'pad' || worldOf(b.i) !== on) continue;
       const [sx, sy] = toScreen(...tileCenter(b.i));
       if (off(sx, sy, 10)) continue;
-      if (tier === 0) {                            // far out: a dark square with a dot of its colour
+      if (dotA > 0) {                              // far out: a dark square with a dot of its colour
         edge.rect(sx - 3.5, sy - 3.5, 7, 7);
         (core[b.type] || (core[b.type] = new Path2D())).rect(sx - 2, sy - 2, 4, 4);
-        continue;
       }
+      if (iconA <= 0) continue;
+      g.globalAlpha = iconA;
       g.beginPath(); g.arc(sx, sy, 8, 0, Math.PI * 2); g.fillStyle = 'rgba(20,26,37,0.85)'; g.fill();
       if (SPR[b.type].complete) g.drawImage(SPR[b.type], sx - 8, sy - 8, 16, 16); else miss = true;
     }
+    g.globalAlpha = dotA;
     g.fillStyle = 'rgba(20,26,37,0.9)'; g.fill(edge);
     for (const t in core) { g.fillStyle = ITEMS[t].color; g.fill(core[t]); }
+    g.globalAlpha = mA;
     g.fillStyle = 'rgba(14,12,12,0.95)'; g.fill(kilns); g.fillStyle = '#ff8a3d'; g.fill(embers);
   }
+  g.globalAlpha = a0;
   if (z < 0.15) return miss;                       // from orbit the whole disk is only a few pixels
-  if (z < TOWN_DOT_BELOW) { if (on === HOME) paintTownDots(g, z, off); return miss; }   // far out a town is a dot
+  const hIn = zIn(z, TOWN_DOT_BELOW);              // far out a town is a dot; around TOWN_DOT_BELOW it gives way to its houses
+  if (hIn < 1 && on === HOME) { g.globalAlpha = a0 * zOld(hIn); paintTownDots(g, z, off); g.globalAlpha = a0; }
+  if (hIn <= 0) return miss;
   // Every house is one map pixel: its whole tile, one colour, no frame, lined up with the ground's own pixels (to the
   // screen's real pixels, so a phone stays sharp). A town is a soft blob of them: grey concrete in the middle, warm
   // brick at the edge (CITY_BLOB). Every house goes into one shape per colour, filled once at the end.
@@ -648,7 +695,9 @@ function paintFar(g, z, m, tier, on = HOME) {
       fill(ruin ? RUIN_PX[0] : blobCol(h, bx, by, far)).rect(x0, y0, x1 - x0, y1 - y0);
     }
   }
+  g.globalAlpha = a0 * zNew(hIn);
   for (const c in fills) { g.fillStyle = c; g.fill(fills[c]); }
+  g.globalAlpha = a0;
   return miss;
 }
 // A town's houses zoomed out, by how far each is from its centre: the middle is built up (grey concrete), the edge is
@@ -684,6 +733,13 @@ function townSig() {
   for (const b of game.buildings) if (b.type === 'settlement') { sprawlOf(b); h = (Math.imul(h, 31) + b._n * 5 + b._lvl + owner[b.i] * 101) | 0; }   // (and whose it is: its dot's colour)
   return h;
 }
+function placeFar(c, cz, ax, ay, z) {             // a far-layer picture painted at zoom cz, moved and scaled to the camera
+  const r = z / cz, smooth = ctx.imageSmoothingEnabled;
+  let [px, py] = toScreenRaw(ax, ay);
+  if (r === 1) { px = Math.round(px * dpr) / dpr; py = Math.round(py * dpr) / dpr; ctx.imageSmoothingEnabled = false; }   // pixel for pixel
+  ctx.drawImage(c, px, py, c.width / dpr * r, c.height / dpr * r);
+  ctx.imageSmoothingEnabled = smooth;
+}
 function drawFar(z) {
   const now = performance.now(), rot = cam.rot || 0, tier = farTier(z);
   if (z !== FARL.zSeen) { FARL.zSeen = z; FARL.zAt = now; }
@@ -693,28 +749,36 @@ function drawFar(z) {
   let ok = FARL.c && FARL.dpr === dpr && FARL.cw === cw && FARL.ch === ch && FARL.rot === rot && FARL.tier === tier
     && (FARL.sig === sig || now - FARL.at < (z < 1 ? 1000 : 250))   // (with a lot being built, at most four redraws a second, and one from far out)
     && !(FARL.miss && now - FARL.at > 250)
-    && !(r !== 1 && now - FARL.zAt > 120);         // the zoom has settled at a new level: redraw it sharp
+    && !(r !== 1 && now - FARL.zAt > 120)          // the zoom has settled at a new level: redraw it sharp
+    && !(Math.abs(Math.log(r)) > 0.3 && now - FARL.at > 120);   // mid-zoom, stretched by a third: redraw it (its blends move on with the zoom)
   if (ok) {                                        // (mid-zoom the picture is stretched, until the zoom stops)
     [px, py] = toScreenRaw(FARL.ax, FARL.ay);
     const w = FARL.c.width / dpr * r, h = FARL.c.height / dpr * r;
     ok = r > 0.4 && r < 2 && px <= 0.5 && py <= 0.5 && px + w >= cw - 0.5 && py + h >= ch - 0.5;
   }
   if (!ok) {
+    // keep the picture on screen to fade from (not if the camera turned or the screen changed: it no longer fits)
+    if (FARL.c && FARL.dpr === dpr && FARL.cw === cw && FARL.ch === ch && FARL.rot === rot) {
+      [FARL.o, FARL.c] = [FARL.c, FARL.o];
+      Object.assign(FARL, { oz: FARL.z, oax: FARL.ax, oay: FARL.ay, fadeAt: now });
+    } else FARL.fadeAt = -1e9;
     const M = Math.round(Math.max(cw, ch) * 0.25), w = Math.ceil((cw + 2 * M) * dpr), h = Math.ceil((ch + 2 * M) * dpr);
     if (!FARL.c) FARL.c = document.createElement('canvas');
     const g = FARL.c.getContext('2d');
     if (FARL.c.width !== w || FARL.c.height !== h) { FARL.c.width = w; FARL.c.height = h; }
     else { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); }
     g.setTransform(dpr, 0, 0, dpr, M * dpr, M * dpr);
-    FARL.miss = paintFar(g, z, M, tier);
+    FARL.miss = paintFar(g, z, M);
     [FARL.ax, FARL.ay] = toWorldRaw(-M, -M);
     Object.assign(FARL, { z, rot, tier, sig, dpr, cw, ch, M, at: now });
-    r = 1; px = -M; py = -M;
   }
-  const smooth = ctx.imageSmoothingEnabled;
-  if (r === 1) { px = Math.round(px * dpr) / dpr; py = Math.round(py * dpr) / dpr; ctx.imageSmoothingEnabled = false; }   // pixel for pixel
-  ctx.drawImage(FARL.c, px, py, FARL.c.width / dpr * r, FARL.c.height / dpr * r);
-  ctx.imageSmoothingEnabled = smooth;
+  const a0 = ctx.globalAlpha, f = (now - FARL.fadeAt) / FAR_FADE;
+  if (f < 1 && FARL.o) {                           // the last picture going, the new one coming in
+    ctx.globalAlpha = a0 * zOld(f); placeFar(FARL.o, FARL.oz, FARL.oax, FARL.oay, z);
+    ctx.globalAlpha = a0 * zNew(f);
+  }
+  placeFar(FARL.c, FARL.z, FARL.ax, FARL.ay, z);
+  ctx.globalAlpha = a0;
 }
 // a town's dot far out: its country's colour, darkened, so it sits quietly on its own territory
 function townDotCol(i) {
@@ -827,8 +891,10 @@ function farIconGroups(z) {
 // so a new player can't miss it. Amber: getting some of the power it needs. Red, softly pulsing and bobbing: next to
 // none. Shown from the middle view in. Drawing only.
 function drawLowPower(z) {
-  if (z < CFG.cityZoom * 0.5) return;
-  const t = performance.now() / 1000, beat = 0.5 + 0.5 * Math.sin(t * 5);
+  const fade = zIn(z, CFG.cityZoom * 0.55, 1.1);   // (fading in from half the middle view's zoom)
+  if (fade <= 0) return;
+  const t = performance.now() / 1000, beat = 0.5 + 0.5 * Math.sin(t * 5), a0 = ctx.globalAlpha;
+  ctx.globalAlpha = a0 * fade;
   for (const b of game.buildings) {
     const city = b.type === 'settlement';
     if (!city && !(CFG.buildings[b.type]?.use > 0)) continue;
@@ -856,6 +922,7 @@ function drawLowPower(z) {
     ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = Math.max(1, k * 0.06); ctx.stroke();
     ctx.restore();
   }
+  ctx.globalAlpha = a0;
 }
 // a building's own far picture inside its icon's ring (the picture's card, if its far one hasn't loaded yet), into g
 function farIconPicture(g, type, i, s, l = 0) {
@@ -868,7 +935,7 @@ function farIconPicture(g, type, i, s, l = 0) {
 }
 function drawFarIcons(z) {
   const A = FAR_ICON, fit = Math.min(cw, ch) / DISK_H;   // (the zoom at which the planet just fits)
-  const alpha = clamp((z / fit - A.gone) / (A.full - A.gone), 0, 1);
+  const alpha = clamp((z / fit - A.gone) / (A.full - A.gone), 0, 1) * zOld(zIn(z, CFG.cityZoom, FAR_BAND)) * ctx.globalAlpha;
   if (alpha <= 0) return;
   const s = 10 + clamp((z - 1.35) / (CFG.cityZoom - 1.35), 0, 1) * 3;   // a little bigger as you come in
   ctx.save(); ctx.globalAlpha = alpha;
@@ -899,25 +966,26 @@ function drawFarIcons(z) {
 function drawTownCentres(z) {
   if (z < 0.15) return;
   const zc = z * cam.cos, zs = z * cam.sin, hw = cw / 2, hh = ch / 2, ox = cam.x - 0.5, oy = cam.y - 0.5;
-  const dots = z < TOWN_DOT_BELOW, hit = new Path2D(), byCol = {};
-  const cs = housePx(z) * 1.5, cCalm = new Path2D(), sn = v => Math.round(v * dpr) / dpr;   // (cs: a ruin's square is a bit bigger than this)
+  // far out a dot, closer its centre pixel on its houses; around TOWN_DOT_BELOW the one fades into the other
+  const hIn = zIn(z, TOWN_DOT_BELOW), dots = hIn < 1, near = hIn > 0, hit = new Path2D(), byCol = {}, a0 = ctx.globalAlpha;
+  const cs = housePx(z) * 1.5, cCalm = new Path2D(), cHit = new Path2D(), cDent = new Path2D(), sn = v => Math.round(v * dpr) / dpr;   // (cs: a ruin's square is a bit bigger than this)
   const dent = new Path2D();                       // damaged cities: the hit points they've lost, dark red from the top
   const ruins = new Path2D(), cracks = new Path2D();   // ruins: a dark, broken square (from close up: their sprite)
   for (const b of game.buildings) {
     if (b.type === 'ruin') {
-      if (!dots && z >= CFG.cityZoom) continue;
+      if (!dots && z >= CFG.cityZoom * FAR_BAND) continue;
       const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy;
       let cx = dx * zc - dy * zs + hw, cy = dx * zs + dy * zc + hh;
       if (b.i >= HOME_END) [cx, cy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
       if (cx < -20 || cy < -20 || cx > cw + 20 || cy > ch + 20) continue;
-      const d = dots ? clamp(2 + z * 0.8 + (cityLevel(b) - 1) * 0.4, 2.5, 5) : cs * 1.25, x = Math.round(cx - d / 2), y = Math.round(cy - d / 2);
+      const d = lerp(clamp(2 + z * 0.8 + (cityLevel(b) - 1) * 0.4, 2.5, 5), cs * 1.25, hIn), x = Math.round(cx - d / 2), y = Math.round(cy - d / 2);   // (from its dot's size to its square's)
       ruins.rect(x, y, d, d);
       if (d >= 4) { cracks.moveTo(x + d * 0.15, y + d * 0.2); cracks.lineTo(x + d * 0.5, y + d * 0.55); cracks.lineTo(x + d * 0.4, y + d * 0.9); cracks.moveTo(x + d * 0.5, y + d * 0.55); cracks.lineTo(x + d * 0.88, y + d * 0.4); }
       continue;
     }
     if (b.type !== 'settlement') continue;
     const fire = underFire(b), away = b.i >= HOME_END;
-    if (dots && !fire && !away && !(b.harm > 0.02)) continue;   // (its dot is in the far layer)
+    if (!near && !fire && !away && !(b.harm > 0.02)) continue;   // (its dot is in the far layer)
     const dx = b.i % W - ox, dy = ((b.i / W) | 0) - oy;
     let cx = dx * zc - dy * zs + hw, cy = dx * zs + dy * zc + hh;
     if (b.i >= HOME_END) [cx, cy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
@@ -927,24 +995,30 @@ function drawTownCentres(z) {
       if (fire) hit.rect(x - 0.5, y - 0.5, d + 1, d + 1);
       else if (away) { const c = dotCol(b); (byCol[c] || (byCol[c] = new Path2D())).rect(x, y, d, d); }
       if (b.harm > 0.02) dent.rect(x - 0.5, y - 0.5, d + 1, (d + 1) * Math.max(0.35, b.harm));
-      continue;
     }
+    if (!near) continue;
     const sx = sn(cx - z / 2), sy = sn(cy - z / 2), s = Math.max(1 / dpr, sn(cx + z / 2) - sx);   // its own map pixel, no frame
-    (fire ? hit : cCalm).rect(sx, sy, s, s);
-    if (b.harm > 0.02) dent.rect(sx, sy, s, s * b.harm);
+    (fire ? cHit : cCalm).rect(sx, sy, s, s);
+    if (b.harm > 0.02) cDent.rect(sx, sy, s, s * b.harm);
   }
+  ctx.globalAlpha = a0 * zOld(zIn(z, CFG.cityZoom, FAR_BAND));   // (a ruin's square gives way to its sprite in the far layer)
   ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(20,16,14,0.95)'; ctx.stroke(ruins);
   ctx.fillStyle = '#5a524b'; ctx.fill(ruins);
   ctx.strokeStyle = '#211b18'; ctx.stroke(cracks);
+  ctx.globalAlpha = a0;
   if (dots) {
+    ctx.globalAlpha = a0 * zOld(hIn);
     for (const c in byCol) { ctx.fillStyle = c; ctx.fill(byCol[c]); }
     ctx.fillStyle = `rgba(255,122,107,${0.6 + 0.4 * Math.sin(performance.now() / 160)})`; ctx.fill(hit);
     ctx.fillStyle = 'rgba(110,22,18,0.85)'; ctx.fill(dent);
-    return;
   }
-  ctx.fillStyle = '#f2d98a'; ctx.fill(cCalm);
-  ctx.fillStyle = '#ff7a6b'; ctx.fill(hit);
-  ctx.fillStyle = 'rgba(110,22,18,0.9)'; ctx.fill(dent);
+  if (near) {
+    ctx.globalAlpha = a0 * zNew(hIn);
+    ctx.fillStyle = '#f2d98a'; ctx.fill(cCalm);
+    ctx.fillStyle = '#ff7a6b'; ctx.fill(cHit);
+    ctx.fillStyle = 'rgba(110,22,18,0.9)'; ctx.fill(cDent);
+  }
+  ctx.globalAlpha = a0;
 }
 function reachRing(i, color, z, dash = [7, 6], R = CFG.settlement.reach, bags = false) {
   const [sx, sy] = toScreen(...tileCenter(i));

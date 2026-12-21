@@ -503,9 +503,12 @@ canvas.addEventListener('mouseleave', () => { mouse.in = false; });
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
   cam.anim = null;
-  // the wheel sets where the zoom is going; stepZoom glides there over a few frames
-  const from = zoomGoal && zoomGoal.last === cam.zoom ? zoomGoal.z : cam.zoom;
-  zoomGoal = { z: clamp(from * Math.exp(-e.deltaY * 0.0022), CFG.zoomMin, CFG.zoomMax), sx: e.clientX, sy: e.clientY, last: cam.zoom };
+  // the wheel sets where the zoom is going; stepZoom glides there over a few frames (a click while it's still
+  // gliding carries on from where it was going, at the speed it already has)
+  const on = zoomGoal && zoomGoal.last === cam.zoom, from = on ? zoomGoal.z : cam.zoom;
+  // (a mouse wheel's click is about 100: the zoom moves a fifth; one line or page at a time on some mice)
+  const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 300 : 1);
+  zoomGoal = { z: clamp(from * Math.exp(-dy * 0.0022), CFG.zoomMin, CFG.zoomMax), sx: e.clientX, sy: e.clientY, last: cam.zoom, v: on ? zoomGoal.v || 0 : 0 };
 }, { passive: false });
 let zoomGoal = null;
 function stepZoom(dt) {
@@ -513,9 +516,14 @@ function stepZoom(dt) {
   if (!g) return;
   if (g.last !== cam.zoom || cam.anim) { zoomGoal = null; return; }   // something else moved the zoom: it wins
   const [bx, by] = toWorldRaw(g.sx, g.sy);
-  const k = 1 - Math.exp(-dt * 16);                // about 90% of the way in 0.15 s
-  const near = Math.abs(Math.log(g.z / cam.zoom)) < 0.002;
-  cam.zoom = near ? g.z : cam.zoom * Math.pow(g.z / cam.zoom, k);
+  // A spring with just enough damping not to overshoot, on the zoom's logarithm (each step the same ratio): it
+  // speeds up gently instead of jumping off, and slows to a stop; wheel clicks in a row keep its speed, so a long
+  // scroll is one smooth glide. About 90% of the way in 0.16 s.
+  const W = 24, e0 = Math.log(cam.zoom / g.z), v0 = g.v || 0, c = v0 + W * e0, f = Math.exp(-W * dt);
+  const e1 = (e0 + c * dt) * f;
+  g.v = (v0 - W * c * dt) * f;
+  const near = Math.abs(e1) < 0.0015 && Math.abs(g.v) < 0.05;
+  cam.zoom = near ? g.z : clamp(g.z * Math.exp(e1), CFG.zoomMin, CFG.zoomMax);
   const [ax, ay] = toWorldRaw(g.sx, g.sy);
   nudgeCam(bx - ax, by - ay);
   if (near) zoomGoal = null; else g.last = cam.zoom;
@@ -1416,7 +1424,7 @@ function stepCamAnim(dt) {
   const a = cam.anim;
   if (!a) return;
   a.t = Math.min(1, a.t + dt / (a.dur || 0.7));
-  const e = a.t < 0.5 ? 2 * a.t * a.t : 1 - (-2 * a.t + 2) ** 2 / 2;   // ease in-out
+  const e = a.t * a.t * a.t * (a.t * (a.t * 6 - 15) + 10);   // ease in and out, with no jolt at either end
   cam.x = a.x0 + (a.x1 - a.x0) * e; cam.y = a.y0 + (a.y1 - a.y0) * e;
   cam.zoom = a.z0 * Math.pow(a.z1 / a.z0, e) * (a.hop ? Math.exp(-a.hop * Math.sin(Math.PI * e)) : 1);
   if (a.t >= 1) cam.anim = null;

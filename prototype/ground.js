@@ -981,8 +981,9 @@ function depChunk(cx, cy, s, ver) {
 function heliumGlitter(d, z) {
   const [sx, sy] = toScreen(d.cx + 0.5, d.cy + 0.5), r = Math.max(2, Math.sqrt(d.tiles.length) * 1.6 * z);
   if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) return;
-  if (z < CFG.detailZoom) {
-    const a = 0.16 + 0.1 * Math.sin(game.time * 1.7 + d.cx), g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+  const far = zOld(zIn(z, CFG.detailZoom));       // (the shimmer fades as the detail view comes in)
+  if (far > 0) {
+    const a = (0.16 + 0.1 * Math.sin(game.time * 1.7 + d.cx)) * far, g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
     g.addColorStop(0, `rgba(230,236,255,${a})`); g.addColorStop(1, 'rgba(230,236,255,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
   }
@@ -1000,11 +1001,12 @@ function drawUraniumGlow(z) {
   for (const d of deposits) {
     if (d.type === 'helium' && d.tiles.length) { heliumGlitter(d, z); continue; }
     if (d.type !== 'uranium' || !d.tiles.length || !worldOf(d.tiles[0]).look.uraniumGlows) continue;   // (a nuked deposit has no tiles left)
-    const [sx, sy] = toScreen(d.cx + 0.5, d.cy + 0.5), close = z >= CFG.detailZoom, r = Math.max(2, Math.sqrt(d.tiles.length) * (close ? 1.2 : 2.4) * z);   // (no bigger minimum: zooming out, it shrinks with the map)
+    const close = zIn(z, CFG.detailZoom);         // (smaller and fainter close up, easing over as the detail view comes in)
+    const [sx, sy] = toScreen(d.cx + 0.5, d.cy + 0.5), r = Math.max(2, Math.sqrt(d.tiles.length) * lerp(2.4, 1.2, close) * z);   // (no bigger minimum: zooming out, it shrinks with the map)
     if (sx < -r || sy < -r || sx > cw + r || sy > ch + r) continue;
-    const pulse = (0.5 + 0.5 * Math.sin(game.time * 2.4 + d.cx * 0.37)) * (close ? 0.6 : 1);
+    const pulse = (0.5 + 0.5 * Math.sin(game.time * 2.4 + d.cx * 0.37)) * lerp(1, 0.6, close);
     const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
-    const a0 = close ? 0.18 : 0.35;
+    const a0 = lerp(0.35, 0.18, close);
     g.addColorStop(0, `rgba(150,255,100,${a0 + 0.25 * pulse})`); g.addColorStop(0.5, `rgba(110,240,80,${a0 / 2 + 0.12 * pulse})`); g.addColorStop(1, 'rgba(80,220,60,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
     if (z < 3) continue;
