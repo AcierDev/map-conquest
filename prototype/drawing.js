@@ -531,7 +531,7 @@ function drawDetail(V, z) {
     if (b.type === 'station' && RAS.stationHouse) { drawRailStation(b, z, k); continue; }
     if (b.type === 'pad' && RAS.padDeck) continue;   // (drawn with its rocket: see drawRockets)
     if (b.type === 'dock') continue;               // (drawn with its warship: see drawDocks)
-    drawSprite(skinOf(b.type, b.i), x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * spriteTiles(b.type));
+    drawSprite(skinOf(b.type, b.i, pictureLevel(b)), x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * spriteTiles(b.type));
   }
   for (const b of near) {                         // workers out on the tiles, then smoke on top of everything
     const x = b.i % W, y = (b.i / W) | 0;
@@ -586,7 +586,7 @@ function farSprite(g, b, z) {
     g.save(); g.imageSmoothingEnabled = true; g.translate(G.bx, G.by); g.scale(G.p * f, G.p); g.drawImage(body, -NUKE.ox, -NUKE.oy); g.restore();
     return true;
   }
-  const ruin = b.type === 'ruin', name = ruin ? ruinSprite(b) : skinOf(b.type, b.i), ras = RAS[name];
+  const ruin = b.type === 'ruin', name = ruin ? ruinSprite(b) : skinOf(b.type, b.i, pictureLevel(b)), ras = RAS[name];
   if (!ras) return SHAPES[name] ? false : null;
   const lvl = ruin && settlementLevel(b), S = b.type === 'pad' ? z * 4 : ruin ? citySpriteSize(b, lvl, z) : Math.max(z * spriteTiles(b.type), 12);   // (never so small it can't be made out)
   const [tx, ty] = tileCenter(b.i), [sx, sy] = toScreen(tx, ty - (ruin ? citySpriteLift(b, lvl) : 0));
@@ -897,11 +897,18 @@ function drawTownCentres(z) {
   ctx.fillStyle = '#ff7a6b'; ctx.fill(hit);
   ctx.fillStyle = 'rgba(110,22,18,0.9)'; ctx.fill(dent);
 }
-function reachRing(i, color, z, dash = [7, 6], R = CFG.settlement.reach) {
+function reachRing(i, color, z, dash = [7, 6], R = CFG.settlement.reach, bags = false) {
   const [sx, sy] = toScreen(...tileCenter(i));
   ctx.beginPath(); ctx.arc(sx, sy, (R + 0.5) * z, 0, Math.PI * 2);
+  if (bags) {                                      // a turret's: the ground it holds shaded, a dashed line of sandbags round it
+    ctx.fillStyle = color === BAG_RING ? 'rgba(111,122,74,0.13)' : 'rgba(255,122,107,0.08)'; ctx.fill();
+    ctx.setLineDash([9, 6]); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(78,62,36,0.85)'; ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.stroke(); ctx.setLineDash([]);
+    return;
+  }
   ctx.setLineDash(dash); ctx.lineWidth = 1.8; ctx.strokeStyle = color; ctx.stroke(); ctx.setLineDash([]);
 }
+const BAG_RING = '#e3c58d';                        // (the light top of a sandbag)
 // Many overlapping range circles drawn as ONE shape: the area they cover together, filled once, and only the
 // outer edge stroked (each circle's arcs that no other circle covers). circles = [[sx, sy, r], ...] on screen.
 function unionRings(circles, { color, dash = [7, 6], width = 1.8, fill = null }) {
@@ -984,13 +991,13 @@ function drawSettlementHover(z) {
   pill(best.sx, best.sy + r + 16, `${cityName(b)}${pw} · ${fmtNum(pop)} / ${Math.round(cap)} people${b.harm > 0.005 ? ` · ${hpText(b)} hit points` : ''}${underFire(b) ? ` · under attack, not growing (${fireLeft(b)}s)` : ''}`, { dot: foe ? foe.hex : OWN_HEX, size: 11 });
 }
 
-// how far a building reaches, as a ring: [colour, dash, tiles], or null (collectors gather, weapons fire)
+// how far a building reaches, as a ring: [colour, dash, tiles, sandbags?], or null (collectors gather, weapons fire)
 function reachOf(b) {
   const foe = aiOf[b.i];
   if (CFG.buildings[b.type].on) return ['#f2c14e', [5, 5], CFG.collectorReach];
   if ((b.type === 'port' || b.type === 'station') && !foe && onLine(b.i, b.type)) return ['#7fc8ff', [3, 5], CFG.joinReach];   // a new one inside joins its line
   if (b.type === 'mortar') return [foe ? 'rgba(255,122,107,0.9)' : '#f2c14e', [4, 5], CFG.weapons.shell.range];
-  if (b.type === 'turret') return [foe ? 'rgba(255,122,107,0.9)' : '#f2c14e', [4, 5], turretRange(b)];
+  if (b.type === 'turret') return [foe ? 'rgba(255,122,107,0.9)' : BAG_RING, [4, 5], turretRange(b), true];
   if (b.type === 'airdef') return [foe ? 'rgba(120,200,255,0.9)' : '#f2c14e', [6, 5], CFG.airDefense.range];
   return null;
 }
@@ -998,12 +1005,12 @@ function reachOf(b) {
 function drawReachHover(z) {
   if (game.tool || game.aiming || blueprint) return;
   const sel = kindOf(inspected) === 'building' && inspected.type !== 'settlement' ? inspected : null, ro = sel && reachOf(sel);
-  if (ro) reachRing(sel.i, ro[0], z, ro[1], ro[2]);
+  if (ro) reachRing(sel.i, ro[0], z, ro[1], ro[2], ro[3]);
   if (!mouse.in || pointingAtBody()) return;
   const t = hoverTile();
   if (!t || !building[t.i] || building[t.i] === BLD_CODE.settlement) return;   // (drawSettlementHover rings a city's zone)
   const b = buildingAt(t.i), r = b && b !== sel && !mineOf(b) && reachOf(b);
-  if (r) reachRing(t.i, r[0], z, r[1], r[2]);
+  if (r) reachRing(t.i, r[0], z, r[1], r[2], r[3]);
 }
 
 function drawSelection(z) {
@@ -1351,7 +1358,7 @@ function drawBuildPreview(z) {
     for (const i of type === 'port' ? game.ports : game.stations)
       if (isMine(i) && Math.abs(i % W - t.x) < 40 && Math.abs(((i / W) | 0) - t.y) < 40 && onLine(i, type)) reachRing(i, '#7fc8ff', z, [3, 5], CFG.joinReach);
   if (type === 'mortar') reachRing(t.i, '#7bd389', z, [4, 5], CFG.weapons.shell.range);
-  if (type === 'turret') reachRing(t.i, '#7bd389', z, [4, 5], CFG.turret.levels[0].range);
+  if (type === 'turret') reachRing(t.i, BAG_RING, z, [4, 5], CFG.turret.levels[0].range, true);
   if (type === 'dock') drawDockSpan(t.i, z);
   if (CFG.buildings[type].defense) {              // what it would cover, and what your other air defenses already do
     unionRings(game.buildings.filter(b => b.type === 'airdef' && owner[b.i]).map(b => ringAt(b.i, CFG.airDefense.range, z)),

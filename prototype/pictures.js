@@ -305,7 +305,9 @@ function pictureFor(type, world, place, loaded = RAS, l = 0) {
   return name;
 }
 // a building from further away, and while you place it: its whole picture
-const skinOf = (type, i) => pictureFor(type, worldAt(i), 'far') || pictureFor(type, worldAt(i), 'map') || ITEMS[type].pictures.base.card;
+const skinOf = (type, i, l = 0) => pictureFor(type, worldAt(i), 'far', RAS, l) || pictureFor(type, worldAt(i), 'map', RAS, l) || ITEMS[type].pictures.base.card;
+// which of its pictures a building wears (`map`, `top`, `far` may be one for each level): a turret's grow with it
+const pictureLevel = b => (b.type === 'turret' && b.lvl) || 0;
 // a vehicle's turning pictures (see ANG): on the Moon a truck is a crawler on tracks
 const turningSkin = (type, world) => pictureFor(type, world, 'turning', ANG) || type;
 // a settlement's centre at level l (0-based): a village to a capital, home or Moon look
@@ -581,30 +583,10 @@ function defenceAngle(b) {
   }
   return b.topA;
 }
-// a Fortress turret's look: the turret's own pictures washed in glowing green (made once from whichever
-// picture is loaded, the PNG or the drawing, and made again if that picture changes)
-const glowCache = {};
-function glowOf(name) {
-  const src = RAS[name];
-  if (!src) return name;
-  const key = name + '@glow', g = glowCache[name];
-  if (!g || g.src !== src) {
-    glowCache[name] = { src };
-    RAS[key] = src.map(c => {
-      const d = document.createElement('canvas'); d.width = c.width; d.height = c.height;
-      const x = d.getContext('2d');
-      x.drawImage(c, 0, 0);
-      x.globalCompositeOperation = 'color'; x.fillStyle = '#2bff6e'; x.fillRect(0, 0, d.width, d.height);       // green, keeping its shading
-      x.globalCompositeOperation = 'lighter'; x.fillStyle = 'rgba(30,110,50,0.55)'; x.fillRect(0, 0, d.width, d.height);   // and lit from within
-      x.globalCompositeOperation = 'destination-in'; x.drawImage(c, 0, 0);                                        // only where the picture is
-      return d;
-    });
-    if (PIXEL_ART.has(name)) PIXEL_ART.add(key);
-  }
-  return key;
-}
 function drawDefence(b, z) {
-  const P = ITEMS[b.type].top, w = worldAt(b.i), base = pictureFor(b.type, w, 'map'), top = pictureFor(b.type, w, 'top');
+  const P = ITEMS[b.type].top, w = worldAt(b.i), l = pictureLevel(b);
+  const pick = place => { const n = pictureFor(b.type, w, place, RAS, l); return RAS[n] ? n : pictureFor(b.type, w, place); };   // (a level's picture not in yet: the first one)
+  const base = pick('map'), top = pick('top');
   const [x, y] = tileCenter(b.i), size = z * spriteTiles(b.type), a = defenceAngle(b) + cam.rot;
   const fort = b.type === 'turret' && (b.lvl || 0) >= 2;
   if (fort) {                                      // a soft green glow under it that breathes, and flares while it fires
@@ -614,21 +596,13 @@ function drawDefence(b, z) {
     grd.addColorStop(0, `rgba(90,255,150,${(hot ? 0.75 : 0.45) * pulse})`); grd.addColorStop(1, 'rgba(90,255,150,0)');
     ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(gx, gy, R, 0, Math.PI * 2); ctx.fill();
   }
-  drawSprite(fort ? glowOf(base) : base, x, y, size);
+  drawSprite(base, x, y, size);
   const since = game.time - (b.fire == null ? -9 : b.fire);
   let kick = 0;
   if (P.burst) { if (since < 0.15) kick = (game.time * 16) % 1 < 0.5 ? 1 : 0.35; }
   else if (since < 0.3) kick = (1 - since / 0.3) ** 2;
   const [sx, sy] = toScreen(x, y), back = kick * P.kick * size;
-  drawTurnedSprite(fort ? glowOf(top) : top, sx - Math.cos(a) * back, sy - Math.sin(a) * back, size, a);
-  if (b.type === 'turret' && b.lvl && z >= 6) {    // an upgraded turret: gold chevrons under it, one per level above 1
-    const w = Math.max(3, size * 0.16);
-    ctx.fillStyle = b.lvl >= 2 ? '#7dffa8' : '#f2c14e'; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1;
-    for (let k = 0; k < b.lvl; k++) {
-      const cx = sx + (k - (b.lvl - 1) / 2) * w * 1.6, cy = sy + size * 0.42;
-      ctx.beginPath(); ctx.moveTo(cx - w * 0.7, cy - w * 0.3); ctx.lineTo(cx, cy + w * 0.4); ctx.lineTo(cx + w * 0.7, cy - w * 0.3); ctx.lineTo(cx + w * 0.7, cy - w * 0.9); ctx.lineTo(cx, cy - w * 0.2); ctx.lineTo(cx - w * 0.7, cy - w * 0.9); ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-  }
+  drawTurnedSprite(top, sx - Math.cos(a) * back, sy - Math.sin(a) * back, size, a);
 }
 
 // The houses around a settlement are drawn, not built: more of them (and bigger ones) as it grows.

@@ -243,7 +243,7 @@ function boxGeom(o, z) {
     if (o.type === 'station' && z >= CFG.detailZoom && RAS.stationHouse) { const G = stationGeom(o, z, popScale(o)); const [x, y] = toWorld(G.hx - 2 * u, G.hy - G.u * 0.2 + 5 * u); return [x, y, 23 * u, 15 * u]; }
     if (o.type === 'dock' && z >= CFG.detailZoom) { const d = shipUnit(z); return [cx, cy - 4.5 * d / z, 57 * d, 29.5 * d]; }   // its deck, control tower and warship, as drawDock draws them (further out: its picture)
     if (o.type === 'pad') { const r = rocketSize(z); return [cx, cy - 0.25, r * 0.47, r * 0.46]; }
-    const name = skinOf(o.type, o.i);
+    const name = skinOf(o.type, o.i, pictureLevel(o));
     if (RAS[name]) return fitted(name, cx, cy, Math.max(z * spriteTiles(o.type), 12));
   }
   const h = Math.max(0.6 * z, 9);

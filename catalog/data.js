@@ -2201,16 +2201,65 @@ window.CATALOG = {
      "madeBy": "tools/moon_town_sprites.py"
     },
     {
-     "label": "On the map",
+     "label": "Village",
      "name": "turretBase",
      "file": "prototype/sprites/turretBase.png",
      "size": 32,
      "madeBy": "tools/pixel_sprites.py"
     },
     {
-     "label": "On the map: turning top",
+     "label": "Town",
+     "name": "turretBase2",
+     "file": "prototype/sprites/turretBase2.png",
+     "size": 32,
+     "madeBy": "tools/pixel_sprites.py"
+    },
+    {
+     "label": "City and up",
+     "name": "turretBase3",
+     "file": "prototype/sprites/turretBase3.png",
+     "size": 32,
+     "madeBy": "tools/pixel_sprites.py"
+    },
+    {
+     "label": "Village",
      "name": "turretGun",
      "file": "prototype/sprites/turretGun.png",
+     "size": 32,
+     "madeBy": "tools/pixel_sprites.py"
+    },
+    {
+     "label": "Town",
+     "name": "turretGun2",
+     "file": "prototype/sprites/turretGun2.png",
+     "size": 32,
+     "madeBy": "tools/pixel_sprites.py"
+    },
+    {
+     "label": "City and up",
+     "name": "turretGun3",
+     "file": "prototype/sprites/turretGun3.png",
+     "size": 32,
+     "madeBy": "tools/pixel_sprites.py"
+    },
+    {
+     "label": "Village",
+     "name": "turret",
+     "file": "prototype/sprites/turret.png",
+     "size": 32,
+     "madeBy": "tools/moon_town_sprites.py"
+    },
+    {
+     "label": "Town",
+     "name": "turret2",
+     "file": "prototype/sprites/turret2.png",
+     "size": 32,
+     "madeBy": "tools/pixel_sprites.py"
+    },
+    {
+     "label": "City and up",
+     "name": "turret3",
+     "file": "prototype/sprites/turret3.png",
      "size": 32,
      "madeBy": "tools/pixel_sprites.py"
     },
@@ -2323,7 +2372,7 @@ window.CATALOG = {
      }
     ]
    },
-   "note": "All three levels use the same picture. Upgrades add gold chevrons, and the Fortress turret a green glow, by code."
+   "note": "Each level has its own picture, dug in deeper: a sandbag pit, two walls of sandbags, a concrete fort. A soft green glow breathes under the Fortress turret, by code. Its reach is a dashed ring of sandbags."
   },
   {
    "id": "airdef",

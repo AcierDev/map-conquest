@@ -317,14 +317,14 @@ Guns down enemy soldiers pushing into your land near it, by itself: half of an a
 - **Defined in:** `ITEMS.turret` in `prototype/items.js`
 - **Unlocks at:** 400 people
 - **Cost:** 20 stone, 50 iron
-- **Pictures (tools/moon_town_sprites.py):** Build menu `turret` · Moon: build menu `moonTurret`
-- **Pictures (tools/pixel_sprites.py):** On the map `turretBase` · On the map: turning top `turretGun`
+- **Pictures (tools/moon_town_sprites.py):** Build menu `turret` · Village `turret` · Moon: build menu `moonTurret`
+- **Pictures (tools/pixel_sprites.py):** Village `turretBase` · Town `turretBase2` · City and up `turretBase3` · Village `turretGun` · Town `turretGun2` · City and up `turretGun3` · Town `turret2` · City and up `turret3`
 - **Pictures (tools/world_sprites.py):** Aries: build menu `ariesTurret` · Vulcan: build menu `vulcanTurret` · Athena: build menu `athenaTurret` · Hermes: build menu `hermesTurret` · Hephaestus: build menu `hephaestusTurret` · Triton: build menu `tritonTurret` · Amphitrite: build menu `amphitriteTurret`
 - **Drawing:** pictures.js: `drawDefence`
 - **Rules:** weapons.js: `upgradeTurret`, `turretsNow`, `turretRange`
 - **Settings:** `CFG.turret`
 - **Levels (`CFG.turret.levels`):** Gun turret → Heavy turret → Fortress turret
-- **Note:** All three levels use the same picture. Upgrades add gold chevrons, and the Fortress turret a green glow, by code.
+- **Note:** Each level has its own picture, dug in deeper: a sandbag pit, two walls of sandbags, a concrete fort. A soft green glow breathes under the Fortress turret, by code. Its reach is a dashed ring of sandbags.
 
 <a id="airdef"></a>
 ## Air defense

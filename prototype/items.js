@@ -257,11 +257,12 @@ const ITEMS = {
     desc: 'Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, and the ground in its reach slows them to a crawl. Two of them stop a big push dead.',
     howTo: () => `Guns down ${Math.round(CFG.turret.levels[0].pct * 100)}% of an enemy push every second while it is in reach, and slows it to a crawl there. Upgrade it on its card.`,
     unlock: 400, cost: { base: { stone: 20, iron: 50 } }, gun: true,
-    pictures: { base: { card: 'turret', map: 'turretBase', top: 'turretGun', far: 'turret' }, moon: { card: 'moonTurret' } },
+    pictures: { base: { card: 'turret', map: ['turretBase', 'turretBase2', 'turretBase3'], top: ['turretGun', 'turretGun2', 'turretGun3'],
+      far: ['turret', 'turret2', 'turret3'] }, moon: { card: 'moonTurret' } },   // one for each level
     top: { rest: -Math.PI / 6, turn: 6, kick: 0.05, burst: true },
     find: {
       draw: ['drawDefence'], rules: ['upgradeTurret', 'turretsNow', 'turretRange'], settings: ['turret'], levels: 'turret.levels',
-      note: 'All three levels use the same picture. Upgrades add gold chevrons, and the Fortress turret a green glow, by code.',
+      note: 'Each level has its own picture, dug in deeper: a sandbag pit, two walls of sandbags, a concrete fort. A soft green glow breathes under the Fortress turret, by code. Its reach is a dashed ring of sandbags.',
     },
   },
   airdef: {
