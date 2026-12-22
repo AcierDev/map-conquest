@@ -6,7 +6,7 @@
 
 
 // ======================================================================
-// select + copy/paste (left-drag a box over solar panels or burners: the copy follows the mouse, a click places it,
+// select + copy/paste (left-drag a box over solar panels, burners or ice drills: the copy follows the mouse, a click places it,
 // as often as you like; C or Ctrl+V places it too, right-click or Esc lets go).
 // Phones: Menu → Select, then one finger draws the box (once). The copy then sits on the map beside what you picked:
 // drag it with a finger (a drag anywhere else still moves the map), Place builds it where it sits, Cancel puts it away.
@@ -25,7 +25,7 @@ function finishSelection(ax, ay, bx, by) {
   };
   const sel = game.buildings.filter(b => CFG.buildings[b.type].copyable && inBox(b));
   const touch = selectMode; selectMode = false;
-  if (!sel.length) { clearSelection(); return toast('Nothing to copy in that box (solar panels and burners can be copied)'); }
+  if (!sel.length) { clearSelection(); return toast('Nothing to copy in that box (solar panels, burners and ice drills can be copied)'); }
   setTool(null);
   game.selection = sel.map(b => b.i);
   let mnx = Infinity, mny = Infinity, mxx = -Infinity, mxy = -Infinity;
@@ -50,7 +50,7 @@ function startSelect() {
   $('bottom').dataset.tab = '';                    // (the menu folds away, so the map is free to draw on)
   for (const t of $('mtabs').children) t.classList.remove('on');
   selectMode = true;
-  toast('Drag a box over solar panels or burners to copy them');
+  toast('Drag a box over solar panels, burners or ice drills to copy them');
 }
 // the tile the copy would go on: where it sits (phones), else under the mouse
 const pasteSpot = () => blueprint && blueprint.at ? { ...blueprint.at, i: idx(blueprint.at.x, blueprint.at.y) } : mouse.in ? hoverTile() : null;
@@ -76,7 +76,7 @@ function pastePlan(tx, ty, items = blueprint.items) {
 }
 
 function pasteAt(tx, ty, items) {
-  if (!Array.isArray(items) || !items.length) return toast('Select some solar panels or burners first: hold left click and drag a box over them');
+  if (!Array.isArray(items) || !items.length) return toast('Select some solar panels, burners or ice drills first: hold left click and drag a box over them');
   if (!Number.isInteger(tx) || !Number.isInteger(ty)) return;
   const plan = pastePlan(tx, ty, items);
   const before = empireCap();
@@ -93,7 +93,7 @@ function pasteAt(tx, ty, items) {
   if (placed) recomputeBuildings();
   const blocked = plan.tiles.length - plan.fit;
   let msg = placed ? `Pasted ${placed} of ${plan.tiles.length}` : 'Nothing pasted';
-  if (blocked) msg += ` · ${blocked} blocked (needs your own clear land)`;
+  if (blocked) msg += ` · ${blocked} blocked (needs your own clear land${items.some(it => it && it.type === 'drill') ? '; ice drills need ice' : ''})`;
   if (short) msg += ` · ran out of ${short}`;
   toast(msg);
   if (placed) {

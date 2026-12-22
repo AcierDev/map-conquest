@@ -331,7 +331,7 @@ const ITEMS = {
     name: 'Ice drill', group: 'Resources', code: 15, color: '#7fb8d8',
     desc: 'Only on polar ice, or the ice of another world (the Moon, Aries, Athena, Triton and Amphitrite have it). Drills ice into icy rocket fuel: 0.5 fuel/s on full power, and it draws a hungry 100 MW. Its pipe lays itself onto the nearest pipe or launch pad within 30 tiles, so your drills join into one network to your pads; with no pad on its network, it waits.',
     howTo: 'Goes on ice: at the poles, or on a world that has some, like the Moon. Makes rocket fuel for a launch pad.',
-    unlock: 800, cost: { base: { stone: 20, iron: 25 } }, use: 100, fuel: 0.5, reach: 30,
+    unlock: 800, cost: { base: { stone: 20, iron: 25 } }, use: 100, fuel: 0.5, reach: 30, copyable: true,
     cantBuild: forWorlds(noIceOn, 'No ice'),
     refusal: forWorlds(noIceOn, 'No ice drills on {world}: it has no ice. Shuttles to it fuel at the pad they come from'),
     pictures: { base: { card: 'drill', map: 'drill' }, moon: { card: 'moonDrill' } },
