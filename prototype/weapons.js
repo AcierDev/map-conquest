@@ -345,7 +345,7 @@ function drawSpaceAim(st, z, mx, my) {
       ctx.setLineDash([5, 7]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(220,228,240,0.6)';
       ctx.beginPath(); ctx.arc(gx, gy, Math.max(rr, 6), 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
       if (nuke) drawHazardTarget(tx, ty, z, st.ok);
-      else { const r = Math.max(9, (CFG.weapons.missile.radius + 0.5) * z); ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(tx, ty, r, 0, Math.PI * 2); ctx.stroke(); }
+      else { const r = Math.max(9, CFG.weapons.missile.radius * z); ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(tx, ty, r, 0, Math.PI * 2); ctx.stroke(); }
       if (mx != null) { ctx.setLineDash([2, 5]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(220,228,240,0.7)'; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([]); }
       pill(tx, ty - Math.max(18, (nuke ? CFG.weapons.nuke.radius : 4) * z) - 12, `${w.name} here in ${Math.round(p.T)} s`, { fg: '#dfe4ee', size: 11 });
     }
@@ -482,7 +482,7 @@ function drawMyTargets(z) {
     const sp = spots.find(q => Math.hypot(q.x - m.x1, q.y - m.y1) <= R);
     if (sp) sp.n++; else spots.push({ x: m.x1, y: m.y1, n: 1 });
   }
-  const r = Math.max(9, (R + 0.5) * z * 0.8);
+  const r = Math.max(9, R * z * 0.9);
   for (const sp of spots) {
     const [sx, sy] = toScreen(sp.x, sp.y);
     if (sx < -r * 2 || sx > cw + r * 2 || sy < -r * 2 || sy > ch + r * 2) continue;
@@ -760,23 +760,18 @@ function explode(x, y, m) {
   const was = boomQ; boomQ = [];
   try { explodeOnce(x, y, m); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
 }
-// A missile's blast is a little wider than what it lands on (on its tile or right next to it): a weapon or any other building
-// and the 2 tiles round it (a big plant, 3), a city as wide as its picture and `past` tiles more, so bigger for bigger
-// cities. On open ground: the missile's own radius. Worked out from the map as it is, so every screen agrees.
-const MISSILE_R = { building: 2, big: 3, bigTypes: ['charcoal', 'nuclear', 'fusion'], city: 2.5, past: 1, wall: 2 };
+// A missile's blast is the same wherever it lands (WEAPONS.missile.radius, the circle you aim with): every weapon and other
+// building in it is destroyed, every city damaged. Only a city whose picture is wider than that (on its tile or right next
+// to it) makes it wider: the picture and a tile more. Worked out from the map as it is, so every screen agrees.
 const NEAR8 = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 function missileR(x, y) {
-  const cx = Math.floor(x), cy = Math.floor(y);
+  const cx = Math.floor(x), cy = Math.floor(y), R = CFG.weapons.missile.radius;
   for (const [dx, dy] of NEAR8) {
-    if (!inb(cx + dx, cy + dy) || !building[idx(cx + dx, cy + dy)]) continue;
+    if (!inb(cx + dx, cy + dy) || building[idx(cx + dx, cy + dy)] !== BLD_CODE.settlement) continue;
     const b = buildingAt(idx(cx + dx, cy + dy));
-    if (!b) continue;
-    if (b.type === 'settlement') return Math.max(MISSILE_R.city, citySpriteSize(b, settlementLevel(b), 1) / 2 + MISSILE_R.past);
-    if (b.type === 'ruin') return MISSILE_R.city;
-    return MISSILE_R.bigTypes.includes(b.type) ? MISSILE_R.big : MISSILE_R.building;
+    if (b) return Math.max(R, citySpriteSize(b, settlementLevel(b), 1) / 2 + 1);
   }
-  if (wallNear(cx, cy) >= 0) return MISSILE_R.wall;
-  return CFG.weapons.missile.radius;
+  return R;
 }
 const blastR = (w, x, y) => w === 'missile' ? missileR(x, y) : CFG.weapons[w].radius;
 // The tiles a blast covers. The truce check at launch uses the same footprint as the impact, so aiming just
@@ -1081,7 +1076,7 @@ function drawMissiles(z) {
     if (cs && cs.space) drawSpaceAim(cs, z, null, null);
     if (centreAim() && aimKindNow() === 'nuke') { const s = cs, [x, y] = aimScreen(); drawHazardTarget(x, y, z, s.ok); }
     else if (centreAim()) {                        // a crosshair fixed in the middle of the screen, turning slowly
-      const s = launchState(), [x, y] = aimScreen(), [gx, gy] = toWorld(x, y), r = Math.max(14, (missileR(gx, gy) + 0.5) * z), col = s.ok ? '#ff4b3a' : 'rgba(210,210,210,0.8)', rot = performance.now() / 1600;
+      const s = launchState(), [x, y] = aimScreen(), [gx, gy] = toWorld(x, y), r = Math.max(14, missileR(gx, gy) * z), col = s.ok ? '#ff4b3a' : 'rgba(210,210,210,0.8)', rot = performance.now() / 1600;
       ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
       ctx.lineWidth = 3; for (let j = 0; j < 4; j++) { const a = rot + j * Math.PI / 2; ctx.beginPath(); ctx.arc(x, y, r + 7, a, a + 0.7); ctx.stroke(); }
       ctx.lineWidth = 2; ctx.beginPath();
@@ -1094,7 +1089,7 @@ function drawMissiles(z) {
     const t = A && !ST && inb(A.x, A.y) ? A : null;
     if (t) {
       const { inR, ready } = pickWeapon(t.x, t.y, game.aimKind || 'missile'), o = ready || inR[0];
-      const [sx, sy] = toScreen(t.x + 0.5, t.y + 0.5), r = Math.max(8, ((o ? blastR(game.aimKind || 'missile', t.x, t.y) : 1.5) + 0.5) * z);
+      const [sx, sy] = toScreen(t.x + 0.5, t.y + 0.5), r = Math.max(8, blastR(game.aimKind || 'missile', t.x, t.y) * z);
       if (game.aimKind === 'nuke') drawHazardTarget(sx, sy, z, !!ready);
       else {
         ctx.lineWidth = 2; ctx.strokeStyle = ready ? '#ff7a6b' : 'rgba(255,122,107,0.45)';
