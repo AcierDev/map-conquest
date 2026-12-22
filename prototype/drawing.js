@@ -384,6 +384,7 @@ function render() {
   drawUraniumGlow(z);
   // rail lines (sea routes aren't drawn: the ships sailing them are enough)
   for (const L of game.links) if (L.kind === 'rail') drawRail(L.path, z, ranges);
+  drawWalls(z, ranges);                            // (over the roads and rail: they go through at a gate)
 
   // Around CFG.detailZoom the two blend: the detail view's sprites come in over the houses' pixels, then those go.
   const dIn = zIn(z, CFG.detailZoom);
@@ -1513,6 +1514,7 @@ function drawBridgeStart(i, z) {
 function drawBuildPreview(z) {
   if (game.tool) drawWorkedTiles(game.tool, z);
   if (game.tool === 'bridge' && game.bridgeStart != null && !mouse.in) return drawBridgeStart(game.bridgeStart, z);   // (a phone between drags)
+  if (game.tool === 'wall') return drawWallGhost(z);
   if (!game.tool || !mouse.in) return;
   const t = hoverTile();
   if (!t) return;

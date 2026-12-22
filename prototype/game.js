@@ -217,6 +217,7 @@ const simTick = dt => guarded(() => asPlayer(SYS, () => game.lobby ? undefined :
 function resetSimCaches() {
   if (deposits.length !== baseDeps + (game.extraDeps || []).length) layExtraDeps();   // (a shared world just joined: the deposits laid in it so far, and its craters)
   scarCraters();
+  findWalls();
   landFull = true;
   planCache = { key: null, val: null };
   recomputeBuildings();
@@ -355,6 +356,7 @@ function saveGame() {
       missiles: game.missiles.filter(m => !m.done),
       spaceShots: (game.spaceShots || []).filter(m => !m.done), ssN: game.ssN || 0,
       bridges: game.bridges.map(br => [br.s, br.b, br.len, br.tiles]),
+      walls: [...wallTiles].map(i => [i, wallAt[i]]),   // (its tile, and how many more missiles it takes)
       rockets: game.buildings.filter(b => b.type === 'pad' && (b.rocket || b.paused)).map(b => [b.i, b.rocket ? b.rocket.iron : -1, b.rocket ? b.rocket.fuel : 0, b.paused ? 1 : 0]),
       flights: game.flights.filter(f => !f.done).map(f => [f.x, f.y, f.vx, f.vy, f.a, f.fuel, f.landed ? 1 : 0, f.everOrbit ? 1 : 0, f.n, f.throttle, f.pad ?? null, f.home ?? null,
         f.over || 0, f.h || 0, f.vh || 0, f.gx ?? null, f.gy ?? null, f.gvx || 0, f.gvy || 0, f.left ? 1 : 0, f.crew || 0, f.kit || null,
@@ -431,6 +433,9 @@ function loadGame(sv) {
   game.routes = Array.isArray(sv.routes) ? sv.routes : [];
   clearBridges();
   for (const [s, b, len, tiles] of sv.bridges || []) addBridge({ s, b, len, tiles });
+  wallAt.fill(0);
+  for (const [i, left] of Array.isArray(sv.walls) ? sv.walls : []) if (Number.isInteger(i) && i >= 0 && i < N && isLand(i) && !building[i]) wallAt[i] = clamp(left | 0, 1, CFG.wall.hits);
+  findWalls();
   for (const [a, b] of LIVED) for (let t = a; t < b; t++) {
     if (!owner[t]) continue;
     const x = t % W, y = (t / W) | 0;
@@ -508,7 +513,7 @@ function newGame() {
 // commands: everything a player does to the world goes through applyCommand as a plain object, so the same
 // action can come from this screen or (with multiplayer) from another player's screen over the network.
 // Checks that a player's own screen can't be trusted with (is that city, pad or station theirs?) live here.
-//   build {i, type} · bridge {s, i} · push {x, y, pct} · halt {} (stop your advances) · fire {x, y} · paste {x, y, items} · upgrade {i}
+//   build {i, type} · bridge {s, i} · wall {s, i} · unwall {i, all} · push {x, y, pct} · halt {} (stop your advances) · fire {x, y} · paste {x, y, items} · upgrade {i}
 //   cruise {id, to} (rocket, world number) · descend {id, x, y} · shuttle {i, to} (pad, the pad it supplies)
 //   pad {i} · supply {i, n} (n = null: stop) · expand {n} (station number) · settle {id} (expedition) · demolish {i}
 //   truce {to} · truceAns {from, yes} · untruce {to} (to: 'p' + player id) · addbot {skill} (host)
@@ -529,9 +534,11 @@ function applyAs(pid, cmd) {
   return asPlayer(pid, () => {
     const b = Number.isInteger(cmd.i) ? buildingAt(cmd.i) : null, own = !!b && isMine(b.i);
     switch (cmd.t) {
-      case 'build': return Object.hasOwn(CFG.buildings, cmd.type) ? tryBuild(cmd.i, cmd.type) : undefined;
+      case 'build': return Object.hasOwn(CFG.buildings, cmd.type) && !CFG.buildings[cmd.type].span ? tryBuild(cmd.i, cmd.type) : undefined;
       case 'clearOrders': { const C = liveCountry(cmd.c); if (C && C.player === PID) C.orders = null; return; }
       case 'bridge': return buildBridge(cmd.s, cmd.i);
+      case 'wall': return buildWall(cmd.s, cmd.i);
+      case 'unwall': return removeWall(cmd.i, !!cmd.all);
       case 'push': return startPush(cmd.x, cmd.y, clamp(+cmd.pct || 25, 1, 100));
       case 'halt': return haltPushes();
       case 'cheat': return cheatAs(PID, cmd);
@@ -674,12 +681,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=460';
+    sc.src = 'arena.js?v=461';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=460';
+    sc.src = 'bot.js?v=461';
     document.body.appendChild(sc);
   }
   if (params.has('smoke')) smokeTuner(+params.get('smoke'));   // ?smoke: a slider for the charcoal plants' smoke length

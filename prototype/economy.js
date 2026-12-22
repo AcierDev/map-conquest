@@ -1082,6 +1082,7 @@ const hasCamps = i => !forWorld(CFG.buildings.camp.cantBuild, worldAt(i));   // 
 function canBuild(i, type) {
   if (!isLand(i)) return biome[i] === OCEAN ? "Can't build on water" : biome[i] === WALL ? "Can't build on the ice wall" : biome[i] === LAVA ? "Can't build on lava" : "That's outer space";
   if (!isMine(i)) return 'Must be inside your territory';
+  if (wallAt[i]) return 'A wall stands here: remove it first';
   const want = CFG.buildings[type].vehicle;
   if (want) return building[i] === BLD_CODE[want] ? null
     : `Click one of your ${want}s: a ${CFG.buildings[type].name.toLowerCase()} rolls out from there`;
@@ -1122,7 +1123,8 @@ function canBuild(i, type) {
     const near = game.buildings.find(b => Math.abs(b.i % W - x) <= D.w && Math.abs(((b.i / W) | 0) - y) <= D.h);
     if (near) return `Needs open ground: the warship lies across the dock, so nothing else can stand in the ${2 * D.w + 1} x ${2 * D.h + 1} tiles round it`;
     for (let dy = -D.h; dy <= D.h; dy++) for (let dx = -D.w; dx <= D.w; dx++)
-      if (!inb(x + dx, y + dy) || owner[idx(x + dx, y + dy)] !== owner[i]) return `Needs a clear patch of your own land ${2 * D.w + 1} tiles across and ${2 * D.h + 1} deep: grow your ${WORLD[world].name} land first`;
+      if (inb(x + dx, y + dy) && wallAt[idx(x + dx, y + dy)]) return 'Needs open ground: a wall is in the way';
+      else if (!inb(x + dx, y + dy) || owner[idx(x + dx, y + dy)] !== owner[i]) return `Needs a clear patch of your own land ${2 * D.w + 1} tiles across and ${2 * D.h + 1} deep: grow your ${WORLD[world].name} land first`;
     if (!game.buildings.some(b => b.type === 'fusion' && owner[b.i] === owner[i])) return 'Build a fusion plant first: a star dock runs on fusion';
   }
   if (type === 'port' && !isCoastal(i)) return 'Ports must be on the coast';
@@ -1138,7 +1140,7 @@ function charcoalClear(i, type) {
     if (!dx && !dy || !inb(x + dx, y + dy)) continue;
     const j = idx(x + dx, y + dy);
     if (building[j] === code) return 'Too close to a charcoal power plant: nothing can be built on the tiles round it';
-    if (type === 'charcoal' && building[j]) return 'A charcoal power plant needs the 8 tiles round it free';
+    if (type === 'charcoal' && (building[j] || wallAt[j])) return 'A charcoal power plant needs the 8 tiles round it free';
   }
   if (type === 'charcoal' && building[i]) return 'Something is already built here';
   return null;
@@ -1187,6 +1189,7 @@ const empireCap = () => game.countries.reduce((a, c) => a + (c.alive && c.player
 function placeBuilding(i, type) {
   const old = buildingAt(i);
   if (old) { old.type = type; building[i] = BLD_CODE[type]; return; }   // upgrade in place
+  wallOff(i);                                      // (a new player's first city, on no one's wall)
   building[i] = BLD_CODE[type];
   game.buildings.push({ i, type });
   if (type === 'station') game.stations.push(i);

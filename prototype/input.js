@@ -103,7 +103,7 @@ function pasteAt(tx, ty, items) {
 }
 // ---------- pointing and picking: a ring glides to whatever you point at; clicking one of yours opens its card ----------
 // Anything can be picked: a building, a truck or boat you drove out, a train or cargo ship on its route, a bridge.
-const kindOf = o => !o ? null : o.rival ? 'rival' : o.type ? 'building' : o.throttle !== undefined ? 'flight' : o.trail && o.kit ? 'exp' : o.path && o.dir !== undefined ? 'link' : o.tiles && o.s !== undefined ? 'bridge' : null;
+const kindOf = o => !o ? null : o.rival ? 'rival' : o.wall ? 'wall' : o.type ? 'building' : o.throttle !== undefined ? 'flight' : o.trail && o.kit ? 'exp' : o.path && o.dir !== undefined ? 'link' : o.tiles && o.s !== undefined ? 'bridge' : null;
 const expSize = () => clamp(cam.zoom * 2.6, 26, 60);
 // what's at a screen point: a vehicle first (they move over everything), then the building on the tile (zoomed in,
 // or a station/port/pad icon from far out), then a bridge under the pointer, else the nearest settlement within reach
@@ -157,6 +157,10 @@ function pickAt(x, y) {
     if (u < 0.04 || u > 0.96) continue;            // the shores themselves are land, not the bridge
     if (Math.hypot(x - (ax + vx * u), y - (ay + vy * u)) < Math.max(8, z * 0.65)) return br;
   }
+  if (z >= WALL_CLOSE && inb(tx, ty)) {             // a wall (a fingertip: right beside it will do)
+    const at = TOUCH ? wallNear(tx, ty) : wallAt[idx(tx, ty)] ? idx(tx, ty) : -1;
+    if (at >= 0 && (at === idx(tx, ty) || owner[at] === owner[idx(tx, ty)])) return wallObj(at);
+  }
   let best = null, bd = Math.max(18, z * 1.6);
   for (const b of game.buildings) {
     if (b.type !== 'settlement') continue;
@@ -187,13 +191,14 @@ function stillThere(o) {
     case 'flight': return game.flights.includes(o) && !o.done;
     case 'link': return game.links.includes(o);
     case 'bridge': return game.bridges.includes(o);
+    case 'wall': return wallAt[o.i] > 0;
     case 'rival': return sideAlive(o.rival);
   }
   return false;
 }
 const mineOf = o => {                              // routes and bridges are anyone's to look at; buildings and vehicles only yours
   const k = kindOf(o);
-  return k === 'building' ? asPlayer(ME, () => isMine(o.i)) : k === 'exp' || k === 'flight' ? (o.player ?? 0) === ME : true;
+  return k === 'building' || k === 'wall' ? asPlayer(ME, () => isMine(o.i)) : k === 'exp' || k === 'flight' ? (o.player ?? 0) === ME : true;
 };
 let inspected = null;                              // whatever's card is open
 const ringFx = { hover: { x: 0, y: 0, w: 0, h: 0, a: 0, b: null, t0: 0 }, sel: { x: 0, y: 0, w: 0, h: 0, a: 0, b: null, t0: 0 }, t: performance.now() };
@@ -213,6 +218,7 @@ function ringGeom(o, z) {
     }
   }
   const [cx, cy] = tileCenter(o.i);
+  if (o.wall) return [cx, cy, Math.max(0.9 * z, 12)];
   if (o.type === 'nuclear' && z >= CFG.detailZoom) { const G = nukeGeom(o, z); return [...toWorld(G.bx, G.by - 24 * G.p), 52 * G.p]; }
   if (o.type === 'fusion' && z >= CFG.detailZoom) { const G = fusionGeom(o, z); return [...toWorld(G.bx, G.by - 40 * G.p), 46 * G.p]; }
   if (o.type === 'station' && z >= CFG.detailZoom && RAS.stationHouse) { const G = stationGeom(o, z, popScale(o)); return [...toWorld(G.hx, G.hy - G.u * 0.2), Math.max(0.8 * z, 12)]; }
@@ -394,9 +400,9 @@ window.addEventListener('mousemove', e => {
   const dx = e.clientX - mouse.sx, dy = e.clientY - mouse.sy;
   if (!mouse.dragged && Math.hypot(dx, dy) > 5) {
     mouse.dragged = true; cancelHold();
-    if (mouse.down === 0 && game.tool === 'bridge') {   // the bridge tool: a left drag from your coast draws the bridge
+    if (mouse.down === 0 && isSpan(game.tool)) {   // the bridge tool: a left drag from your coast draws the bridge (a wall: from anywhere on your land)
       const t = tileAtScreen(mouse.sx, mouse.sy);
-      if (game.bridgeStart == null && t && isMine(t.i)) game.bridgeStart = t.i;
+      if ((game.bridgeStart == null || game.tool === 'wall') && t && isMine(t.i)) game.bridgeStart = t.i;
       mouse.bridge = game.bridgeStart != null;
       return;
     }
@@ -420,9 +426,12 @@ window.addEventListener('mouseup', e => {
   if (wasSel) { finishSelection(mouse.sx, mouse.sy, e.clientX, e.clientY); return; }
   if (wasBridge && btn === 0) {                    // let go of a dragged bridge: built if it can be, else the first end stays
     const t = hoverTile(), st = game.bridgeStart;
-    if (!t || st == null || game.tool !== 'bridge' || t.i === st) return;
-    const p = bridgePlan(st, t.i);
-    return p.why ? toast(p.why) : bridgeClick(t.i);
+    if (!t || st == null || !isSpan(game.tool) || t.i === st) return;
+    const p = spanPlan(st, t.i);
+    if (p.why) return toast(p.why);
+    spanClick(t.i);
+    if (game.tool === 'wall') game.bridgeStart = null;   // (the next wall starts wherever you drag from)
+    return;
   }
   if (wasDrag || e.target !== canvas) return;
   if (btn === 0 && closeRivalCard(e.clientX, e.clientY)) return;
@@ -473,7 +482,7 @@ function clickAt(btn, x, y) {
   if (!t) return;
   if (game.over) { if (ARENA) return; const d = $('died'); if (d) d.classList.remove('min'); else youDied(); return; }
   if (btn === 0) {
-    if (game.tool === 'bridge') bridgeClick(t.i);
+    if (isSpan(game.tool)) spanClick(t.i);
     else if (game.tool) act({ t: 'build', i: t.i, type: game.tool });
     else if ((pb = pickAt(x, y)) && mineOf(pb)) {   // anything of yours: open its card
       inspect(pb);
@@ -492,7 +501,7 @@ function clickAt(btn, x, y) {
       else if (c && c.id !== game.active) { game.active = c.id; toast(`Viewing ${c.full}`); }
     } else { tips.pushed = true; tips.pushes++; act({ t: 'push', x: t.x, y: t.y, pct: game.sendPct }); }
   } else if (btn === 2) {
-    if (game.tool === 'bridge' && game.bridgeStart != null) game.bridgeStart = null;   // pick another start
+    if (isSpan(game.tool) && game.bridgeStart != null) game.bridgeStart = null;   // pick another start
     else if (game.tool) setTool(null);
     else if (rivalAt(t.i) && !TOUCH) inspect(rivalObj(rivalAt(t.i)));   // a rival's land (right-click): its card, to offer a truce
     else if (!owner[t.i]) toast(`Expeditions leave from a station or port: ${say('click', 'tap')} one and launch.`);
@@ -760,7 +769,7 @@ function closeRivalCard(x, y) {
 function touchTap(x, y) {
   if (game.aiming && !centreAim()) { const sh = shipAt(x, y); if (sh) { tch.pending = null; act({ t: 'fire', ship: sh.n, w: game.aimKind || 'missile' }); return; } }
   const [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy);
-  if (game.tool === 'bridge') { tch.pending = null; clickAt(0, x, y); mouse.in = false; return; }   // (a bridge is dragged: see bridgeDown)
+  if (isSpan(game.tool)) { tch.pending = null; clickAt(0, x, y); mouse.in = false; return; }   // (a bridge is dragged: see bridgeDown)
   if ((game.tool || (game.aiming && !centreAim())) && inb(tx, ty)) {
     const p = tch.pending;
     if (!p || p.tool !== (game.tool || 'aim') || Math.hypot(tx - p.x, ty - p.y) > Math.max(1, 28 / cam.zoom)) {
@@ -819,8 +828,9 @@ function copyUp(d, e, cancelled) {
 let bdrag = null;                                  // { id, sx, sy, fx, fy, moved, fresh }
 const tileAtScreen = (x, y) => { const [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy); return inb(tx, ty) ? { x: tx, y: ty, i: idx(tx, ty) } : null; };
 function bridgeDown(e) {
-  if (game.tool !== 'bridge' || game.over || blueprint) return false;
+  if (!isSpan(game.tool) || game.over || blueprint) return false;
   let fresh = false;
+  if (game.tool === 'wall') game.bridgeStart = null;   // (a wall starts wherever you press on your land)
   if (game.bridgeStart == null) {                  // no first end yet: only a press on your own land starts one
     const t = tileAtScreen(e.clientX, e.clientY);
     if (!t || !isMine(t.i)) return false;          // (anywhere else a finger pans the map as usual)
@@ -856,7 +866,14 @@ function stepBridgeDrag(dt) {
 }
 function bridgeUp(d, cancelled) {
   const st = game.bridgeStart;
-  if (cancelled || game.tool !== 'bridge' || st == null) { mouse.in = false; return; }
+  if (cancelled || !isSpan(game.tool) || st == null) { mouse.in = false; return; }
+  if (game.tool === 'wall') {
+    const t = d.moved && mouse.in ? hoverTile() : null, p = t && t.i !== st ? wallPlan(st, t.i) : null, C = countryAt(st), miss = p && !p.why && missingFor(p.cost, C);
+    if (!p) { game.bridgeStart = null; mouse.in = false; return d.moved ? undefined : toast(wallDrag); }   // (a tap, or back where it started: nothing)
+    if (p.why || miss) return toast(`${p.why || `${C.short} doesn't have enough ${miss}: this wall costs ${fmtNum(p.cost.stone)} stone`}. Drag again, or tap Cancel.`);   // (the red one stays where you left it)
+    mouse.in = false;
+    return wallClick(t.i);
+  }
   if (!d.moved) {                                  // a tap
     mouse.in = false;
     const t = tileAtScreen(d.sx, d.sy);
@@ -968,6 +985,11 @@ function stepBarDrag(dt) {
 }
 // let go on the map: build it there, or say why not
 function dropBuilding(type, i) {
+  if (type === 'wall') {                           // the tool stays out: a wall is drawn with the finger on the map itself
+    game.bridgeStart = null;
+    toast(isMine(i) ? wallDrag : 'Walls go on your own land. ' + wallDrag);
+    return 'keep';
+  }
   if (type === 'bridge') {                         // dropped on your land: the first end goes there, then drag the other
     const st = game.bridgeStart;
     if (st != null && st !== i && !isMine(i) && !bridgePlan(st, i).why) return bridgeClick(i);   // (dragged right across: built)
@@ -982,7 +1004,8 @@ function dropBuilding(type, i) {
 // a plain tap on a slot: what it is and what it costs
 function sayBarSlot(type) {
   const b = CFG.buildings[type], cost = Object.entries(shownCost(type)).filter(([, n]) => n > 0).map(([r, n]) => `${n} ${r}`).join(' · ');
-  toast(type === 'bridge' ? 'Bridge: stone for every tile of water. Drag it onto your coast, then drag its other end across the water.'
+  toast(type === 'wall' ? `Wall: ${CFG.wall.stone} stone a tile. Drag it onto your land, then press and drag to draw the wall.`
+    : type === 'bridge' ? 'Bridge: stone for every tile of water. Drag it onto your coast, then drag its other end across the water.'
     : `${b.name}${cost ? ': ' + cost : ''}. Drag it onto the map to build.`);
 }
 

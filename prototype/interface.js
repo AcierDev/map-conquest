@@ -107,7 +107,7 @@ function updateInspect() {
   const ui = { row, bar, note, sep, button, hero, warn, raw };
   const kind = kindOf(o);
   if (el.classList.contains('rival') !== (kind === 'rival')) el.classList.toggle('rival', kind === 'rival');
-  const [title, icon, sub] = kind === 'rival' ? cardRival(o, ui) : kind === 'exp' ? cardExpedition(o, ui) : kind === 'link' ? cardLink(o, ui) : kind === 'bridge' ? cardBridge(o, ui) : cardBuilding(o, ui);
+  const [title, icon, sub] = kind === 'rival' ? cardRival(o, ui) : kind === 'exp' ? cardExpedition(o, ui) : kind === 'link' ? cardLink(o, ui) : kind === 'bridge' ? cardBridge(o, ui) : kind === 'wall' ? cardWall(o, ui) : cardBuilding(o, ui);
   const key = `${kind}:${o.i ?? ''}:${icon}`;
   if (el.dataset.key !== key) {                    // something new (or a settlement that levelled up): redo the icon
     el.dataset.key = key;
@@ -899,6 +899,7 @@ function buildMenu() {
     else if ((what === 'dockbuild' || what === 'dockpause' || what === 'docklaunch') && o.type === 'dock') act({ t: 'dock', i: o.i, a: what === 'dockbuild' ? 'build' : what === 'docklaunch' ? 'launch' : 'pause' });
     else if (what === 'settle' && game.driving === o) act({ t: 'settle', id: o.id });   // (phones: the truck card's Settle / Park / Drive)
     else if (what === 'park' && game.driving === o) return cancelAll();
+    else if ((what === 'wallone' || what === 'wallall') && o.wall) act({ t: 'unwall', i: o.i, all: what === 'wallall' });
     else if (what === 'wheel' && kindOf(o) === 'exp' && !o.done) { game.flying = null; takeWheel(o); }
     else if (what === 'aim') { toggleAim(btn.dataset.n === 'nuke' ? 'nuke' : 'missile'); if (game.aiming) return inspect(null); }   // (phones: the card's Fire / Nuke)
     updateInspect();
@@ -1915,6 +1916,7 @@ function updateHoverTip() {
   if (b === WALL) info += ' · the edge of the world';
   if (b === LAVA) info += ' · nobody can hold it, build on it or cross it';
   if (onBridge(t.i)) info += ' · bridge';
+  if (wallAt[t.i]) info += ` · wall · ${missilesWord(wallAt[t.i])} to break it`;
   if (isLand(t.i)) {
     info += ` · ${tileCost(t.i)} people/tile`;
     if (depositOf[t.i] >= 0) info += ` · ${deposits[depositOf[t.i]].type}`;
@@ -1971,6 +1973,7 @@ function updateHoverTip() {
     placeTip(`<div class="t">${o ? 'Fire a ' + o.Wp.name.toLowerCase() : 'Fire'}: click</div>
       <div class="${ready ? 'g' : 'r'}">${ready ? `${Math.round(o.d)} tiles from your ${CFG.buildings[o.b.type].name.toLowerCase()}` : o ? `Reloading: ${Math.ceil(o.b.ready - game.time)}s` : `Out of range (${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles)`}</div>
       ${nuke ? `<div class="r">Destroys everything within ${CFG.weapons.nuke.radius} tiles: cities, people, buildings. Air defense can't stop it.</div>` : ''}
+      ${!nuke && wallNear(t.x, t.y) >= 0 ? `<div class="g">Wall: ${missilesWord(wallAt[wallNear(t.x, t.y)])} on this spot to break it</div>` : ''}
       ${mine ? `<div class="r">That's your own land!</div>` : rival ? `<div class="d">Target: ${rival.full} (${playerName(rival.player)}) · ${fmtNum(rival.people || 0)} people</div>` : ''}
       ${ownBlast ? `<div class="r">Your own ${ownBlast} inside the blast!</div>` : ''}
       ${o ? `<div class="d">Cost: ${cost} · ${o.Wp === CFG.weapons.missile ? 'blast: the size of what it hits' : `blast radius ${o.Wp.radius}`}</div>` : ''}
@@ -1997,11 +2000,16 @@ function updateHoverTip() {
       placeTip(html, bad, [sx, sy, gr + 3]);
       return;
     }
+    if (wallAt[t.i] && cam.zoom >= WALL_CLOSE && !mouse.dragged && !TOUCH && !pointingAtBody() && !(inspected && inspected.wall && inspected.i === t.i)) {
+      const [html, bad] = wallHover(t.i), [sx, sy] = toScreen(t.x + 0.5, t.y + 0.5);
+      placeTip(html, bad, [sx, sy, cam.zoom + 3]);
+      return;
+    }
     tip.style.display = 'none'; return;
   }
   if (TOUCH && !barDrag && !(bdrag && bdrag.moved)) { tip.style.display = 'none'; return; }   // touch: the card shows only while you drag a building out of the bar, or a bridge's far end
-  if (game.tool === 'bridge') {
-    const [html, bad] = bridgeTip(t);
+  if (isSpan(game.tool)) {
+    const [html, bad] = game.tool === 'wall' ? wallTip(t) : bridgeTip(t);
     placeTip(html, bad);
     if (TOUCH) {                                   // on a phone: above the far end, clear of the finger below it
       const w = tip.offsetWidth, h = tip.offsetHeight;

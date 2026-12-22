@@ -671,6 +671,7 @@ function abandonCountry(c) {
   leaveRuins(tiles);                               // its ruins stay, holding its goods, for whoever claims them
   for (const i of tiles) { owner[i] = 0; countryOf[i] = -1; game.ownedCount--; }   // (the land first: see eliminate)
   for (const i of tiles) if (building[i] && building[i] !== BLD_CODE.ruin) removeBuilding(i);
+  for (const i of tiles) wallOff(i);
   for (const w of game.pushes) if (liveCountry(w.country) === c) { w.budget = 0; w.done = true; }
   game.routes = game.routes.filter(r => liveCountry(r.colony) !== c);
   c.alive = false; c.people = 0;
@@ -780,6 +781,7 @@ function eliminate(p, quiet = false) {
   leaveRuins(tiles);                               // its cities stay as ruins, holding its goods, for whoever claims them
   for (const i of tiles) { owner[i] = 0; countryOf[i] = -1; game.ownedCount--; }   // (the land first: a station that goes after it lays no road home)
   for (const i of tiles) if (building[i] && building[i] !== BLD_CODE.ruin) removeBuilding(i);
+  for (const i of tiles) wallOff(i);
   const theirs = id => { const c = game.countries[id]; return !!c && c.player === p; };
   for (const e of game.expeditions) if ((e.player ?? 0) === p) { e.done = true; if (game.driving === e) game.driving = null; }
   for (const w of game.pushes) if (theirs(w.country)) { w.budget = 0; w.done = true; }
@@ -1113,6 +1115,7 @@ function stepPush(p, dt) {
   let minD = Infinity;
   const band = 4 + Math.sqrt(p.start) * 1.3;
   const mine = [], me1 = owner0.player + 1;
+  let walled = -1;                                 // a wall of theirs the front runs up against
   // The border tiles near the target, block by block outward from it (frontier and pfront are TileSets), until a
   // whole ring of blocks lies further than the band past the closest one found: nothing further can make the front.
   // (A tile already further than the band in x or y can't either, since the closest distance only shrinks.)
@@ -1131,6 +1134,10 @@ function stepPush(p, dt) {
     // a bridge from our land lands here: the troops cross it, onto free land or into another player's
     if (bridgeEnd[i]) for (const n of bridgeEndsOf(i)) if (owner[n]) { const c = liveCountry(countryOf[n]); if (c && c.id === cid) { ours = true; on++; } }
     if (!ours) return;
+    if (wallAt[i] && !p.calm && wallStops(i, owner0.player)) {   // their wall: nobody gets over it, so it is no part of the front
+      if (!p.foe || rivalAt(i, owner0.player) === p.foe) walled = i;
+      return;
+    }
     const d = Math.hypot(x - p.tx, y - p.ty);
     mine.push({ i, d, on });
     if (d < minD) minD = d;
@@ -1208,6 +1215,7 @@ function stepPush(p, dt) {
   let cheapest = Infinity;
   for (let j = 0; j < Math.min(cands.length, 40); j++) cheapest = Math.min(cheapest, tileCost(cands[j].i));
   if (!cands.length || p.budget < 0.5 || (!guarded && p.budget < Math.max(cheapest, grassCost))) p.done = true;
+  if (!cands.length && walled >= 0) stoppedByWall(p, owner0, walled);   // (nowhere else to go: they turn back, and go home)
 }
 
 // the tile just outside a country's border that's closest to a spot (falls back to its centre)

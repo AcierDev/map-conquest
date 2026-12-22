@@ -2482,6 +2482,56 @@ window.CATALOG = {
    "note": "Each level has its own picture, dug in deeper: a sandbag pit, two walls of sandbags, a concrete fort. A soft green glow breathes under the Fortress turret, by code. Its reach is a dashed ring of sandbags."
   },
   {
+   "id": "wall",
+   "name": "Wall",
+   "group": "Weapons",
+   "about": "Drag a line across your own land. No other player's troops, trucks or bridges get through it, however many come, and mortars don't scratch it: only 5 missiles on one spot, or a nuclear bomb, open a gap. Damage doesn't mend. Your own troops, trucks, roads and rail go through. Troops walk round an open end, so run it from shore to shore. Rockets fly over it and boats can land behind it. 10 stone for every tile, at most 60 tiles at a time.",
+   "facts": [
+    [
+     "Unlocks at",
+     "800 people"
+    ],
+    [
+     "Cost",
+     {
+      "stone": 10
+     }
+    ]
+   ],
+   "define": "ITEMS.wall",
+   "looks": [
+    {
+     "label": "Build menu",
+     "name": "wall",
+     "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-15 -15 30 30\" width=\"64\" height=\"64\"><rect x=\"-14\" y=\"6\" width=\"28\" height=\"5\" fill=\"#000\" opacity=\"0.22\"/><path d=\"M-14 -3 h28 v11 h-28 z\" fill=\"#4d535c\" stroke=\"#2a2e35\"/>\n    <path d=\"M-14 -7 h4 v3 h3 v-3 h4 v3 h3 v-3 h4 v3 h3 v-3 h4 v3 h3 v6 h-28 z\" fill=\"#aeb5bd\" stroke=\"#2a2e35\" stroke-linejoin=\"round\"/>\n    <path d=\"M-10 4 h6 M0 4 h6 M-6 6.5 h5 M5 6.5 h6\" stroke=\"#2a2e35\" stroke-width=\"0.9\"/>\n    <path d=\"M0 -7 v-7 l6 2.5 -6 2.5\" fill=\"#2f7de1\" stroke=\"#2a2e35\" stroke-width=\"0.9\"/></svg>"
+    }
+   ],
+   "angles": [],
+   "fx": [],
+   "live": [],
+   "draw": [
+    "drawWalls",
+    "drawWallTower",
+    "drawWallGate",
+    "drawWallDamage"
+   ],
+   "code": [
+    "wallPlan",
+    "buildWall",
+    "wallStops",
+    "missileHitsWall",
+    "stoppedByWall"
+   ],
+   "settings": [
+    {
+     "key": "wall",
+     "value": "{ stone: 10, hits: 5, maxLen: 60 }"
+    }
+   ],
+   "table": null,
+   "note": "On the map it is drawn by code (walls.js), in each world's own stone (WALL_STONE), so a new picture only changes the icon."
+  },
+  {
    "id": "airdef",
    "name": "Air defense",
    "group": "Weapons",
@@ -4192,6 +4242,15 @@ window.CATALOG = {
   "upgradeTurret": "weapons.js",
   "turretsNow": "weapons.js",
   "turretRange": "weapons.js",
+  "drawWalls": "walls.js",
+  "drawWallTower": "walls.js",
+  "drawWallGate": "walls.js",
+  "drawWallDamage": "walls.js",
+  "wallPlan": "walls.js",
+  "buildWall": "walls.js",
+  "wallStops": "walls.js",
+  "missileHitsWall": "walls.js",
+  "stoppedByWall": "walls.js",
   "tryIntercept": "weapons.js",
   "fireCmd": "weapons.js",
   "fireMissile": "weapons.js",
@@ -4423,6 +4482,11 @@ window.CATALOG = {
    "key": "bridge",
    "value": "{ stone: 8, grow: 1, maxLen: 50 }",
    "about": "Bridges: tile k of water a bridge crosses costs `stone` + `grow` x (k - 1) stone, so a bridge of L tiles costs stone x L + grow x L(L-1)/2: 10 tiles = 125, 20 = 350, 30 = 675, 50 = 1625. At most `maxLen` tiles of water."
+  },
+  {
+   "key": "wall",
+   "value": "{ stone: 10, hits: 5, maxLen: 60 }",
+   "about": "Walls: `stone` for every tile, at most `maxLen` new tiles at a time. `hits` missiles on one spot open a gap (damage never mends); a nuclear bomb takes every wall in its blast; mortars do nothing."
   },
   {
    "key": "trainSpeed",

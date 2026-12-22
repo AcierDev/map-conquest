@@ -471,6 +471,7 @@ const WAR = { warnSec: 60, newSec: 240, personSec: 600, peaceSec: 300, settleSec
   gainRatio: { easy: 2, hard: 1.4 },                // and to take a deposit it lacks from it
   keen: [0, 0, 0.5, 1, 1.5],                        // how often it looks for a war, by skill (a share of the chance a think below)
   chance: { easy: 0.06, hard: 0.15 }, boxedRatio: { easy: 1, hard: 0.6 },
+  wallWait: 240,                                    // after a foe's wall turned its troops back, it leaves that foe alone this long
   idle: 120 };                                      // a war that took nothing new for this long isn't worth going on with
 // How they treat people (players below BOT_FIRST) in war: the world's setting 'aiaggro' (world-settings.js), 3 = Normal,
 // today's game (every number 1, 0 or as WAR has it, so it changes nothing). Fights between AI players stay as they are.
@@ -494,6 +495,7 @@ function setBotMood(m) {
   if (m === 'peaceful') for (const B of game.bots || []) B.warn = null;
   asPlayer(SYS, () => toast(`AI players are now ${MOODS[m]}: ${MOOD_TXT[m]}`));
 }
+const behindWall = (B, k) => !!(B.walled && game.time - (B.walled[k] ?? -1e9) < WAR.wallWait);
 const botLandOf = k => myCountries(k).reduce((a, C) => a + C.tiles, 0);
 
 // once a think: returns the set of players it's at war with
@@ -574,7 +576,7 @@ function botWar(B, mine) {
       const p = person(k);
       if (p ? A.never : S < 2) continue;            // (people: as the world's aggression allows; each other: a Player and up)
       const since = P && P.since != null ? P.since : 0, grace = p ? A.grace : WAR.newSec;
-      if (inTruce(me, 'p' + k) || game.time - since < grace || game.time - (peace[k] ?? -1e9) < (p ? A.peace : WAR.peaceSec)) continue;
+      if (behindWall(B, k) || inTruce(me, 'p' + k) || game.time - since < grace || game.time - (peace[k] ?? -1e9) < (p ? A.peace : WAR.peaceSec)) continue;
       const r = myS / Math.max(1, strengthOf('p' + k)), go = p ? rollP : roll, x = p ? A.ratio : 1;
       let why = null;
       if (boxed && r >= WAR.boxedRatio[mood] * x) why = 'boxed';
@@ -592,7 +594,8 @@ function botWar(B, mine) {
   }
   // 5) push at a foe: the one it attacks, else the nearest; at its nearest city (a Learner and up, not when peaceful)
   // (a Novice too, at a person, when the world's aggression lets it start wars with people)
-  const fights = f => S >= 1 || (person(f) && S >= A.skill);
+  // (not one whose wall just turned its troops back: it waits a while before it tries there again)
+  const fights = f => !behindWall(B, f) && (S >= 1 || (person(f) && S >= A.skill));
   if (foes.size && mood !== 'peaceful' && [...foes].some(fights) && !game.pushes.some(p => !p.done && liveCountry(p.country)?.player === pid)) {
     let k = B.fight != null && foes.has(B.fight) && fights(B.fight) ? B.fight : null;
     if (k == null) { let bd = Infinity; for (const f of foes) if (fights(f)) for (const C of mine) for (const o of myCountries(f)) if (onOneWorld(o, C)) { const d = Math.hypot(o.lx - C.lx, o.ly - C.ly); if (d < bd) { bd = d; k = f; } } }

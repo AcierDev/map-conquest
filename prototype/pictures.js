@@ -182,6 +182,10 @@ const SHAPES = {
     <path d="M-14 -4 H14 V1 H10 A5 5 0 0 0 0 1 A5 5 0 0 0 -10 1 H-14 Z" fill="#b3aa9b" stroke="#4f4a44" stroke-width="1" stroke-linejoin="round"/>
     <path d="M-14 -4 H14" stroke="#e2dccf" stroke-width="1.4"/>
     <path d="M-7 -4 V-1 M0 -4 V-1 M7 -4 V-1" stroke="#857d70" stroke-width="0.8"/>`,
+  wall: `<rect x="-14" y="6" width="28" height="5" fill="#000" opacity="0.22"/><path d="M-14 -3 h28 v11 h-28 z" fill="#4d535c" stroke="#2a2e35"/>
+    <path d="M-14 -7 h4 v3 h3 v-3 h4 v3 h3 v-3 h4 v3 h3 v-3 h4 v3 h3 v6 h-28 z" fill="#aeb5bd" stroke="#2a2e35" stroke-linejoin="round"/>
+    <path d="M-10 4 h6 M0 4 h6 M-6 6.5 h5 M5 6.5 h6" stroke="#2a2e35" stroke-width="0.9"/>
+    <path d="M0 -7 v-7 l6 2.5 -6 2.5" fill="#2f7de1" stroke="#2a2e35" stroke-width="0.9"/>`,
   drill: `<rect x="-9" y="-8" width="22" height="22" fill="#000" opacity="0.2"/>
     <rect x="-11" y="2" width="22" height="10" rx="2" fill="#dfe8ef" stroke="#3d4a56" stroke-width="1"/>
     <circle cx="-5.5" cy="7" r="3" fill="#5fc4f0" stroke="#1d5a7a" stroke-width="0.8"/>

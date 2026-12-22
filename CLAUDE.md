@@ -15,6 +15,7 @@ Start with [catalog/CATALOG.md](catalog/CATALOG.md): every item, the functions t
 | `economy.js` | Cities, people, goods, building |
 | `countries.js` | Land, borders, pushes, wars |
 | `weapons.js` | Mortars, missiles, nukes, air defense, turrets |
+| `walls.js` | Walls: rules, drawing, placing |
 | `transport.js` | Roads, rail, boats, pipes, shuttles |
 | `flight.js`, `cruise.js`, `warship.js` | Rockets, trips to far worlds, the warship |
 | `aiplayer.js` | Computer players |

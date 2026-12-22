@@ -249,6 +249,9 @@ const CFG = {
   // Bridges: tile k of water a bridge crosses costs `stone` + `grow` x (k - 1) stone, so a bridge of L tiles costs
   // stone x L + grow x L(L-1)/2: 10 tiles = 125, 20 = 350, 30 = 675, 50 = 1625. At most `maxLen` tiles of water.
   bridge: { stone: 8, grow: 1, maxLen: 50 },
+  // Walls: `stone` for every tile, at most `maxLen` new tiles at a time. `hits` missiles on one spot open a gap (damage never
+  // mends); a nuclear bomb takes every wall in its blast; mortars do nothing.
+  wall: { stone: 10, hits: 5, maxLen: 60 },
   trainSpeed: 12, shipSpeed: 9,
 
   expeditionSpeed: 18,         // tiles per second (autopilot only: the playtest bot's expeditions)

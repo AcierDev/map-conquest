@@ -454,7 +454,8 @@ function launchState() {
   if (!ready) return { c, ok: false, inR: true, msg: `Reloading: ${Math.ceil(Math.min(...inR.map(q => q.b.ready)) - game.time)} s`, btn: 'Reloading' };
   const own = ownCitiesInBlast(c.x, c.y, kind);   // still allowed, but said loudly (red line above the button)
   if (own) return { c, ok: true, warn: true, inR: true, msg: `Your own ${own} inside the blast!`, btn: word };
-  return { c, ok: true, inR: true, msg: `${Math.round(o.d)} tiles away · ${n} shot${n > 1 ? 's' : ''} left`, btn: word };
+  const wall = nuke ? -1 : wallNear(c.x, c.y);
+  return { c, ok: true, inR: true, msg: `${wall >= 0 ? `Wall: ${missilesWord(wallAt[wall])} to break it` : `${Math.round(o.d)} tiles away`} · ${n} shot${n > 1 ? 's' : ''} left`, btn: word };
 }
 function launchAim() {
   if (!centreAim()) return;
@@ -755,7 +756,7 @@ function explode(x, y, m) {
 // A missile's blast is the size of what it lands on (on its tile or right next to it): a weapon or any other building
 // just that and the tiles round it (a big plant a little more), a city as wide as its picture, so bigger for bigger
 // cities. On open ground: the missile's own radius. Worked out from the map as it is, so every screen agrees.
-const MISSILE_R = { building: 1, big: 2, bigTypes: ['charcoal', 'nuclear', 'fusion'], city: 1.5 };
+const MISSILE_R = { building: 1, big: 2, bigTypes: ['charcoal', 'nuclear', 'fusion'], city: 1.5, wall: 1.5 };
 const NEAR8 = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 function missileR(x, y) {
   const cx = Math.floor(x), cy = Math.floor(y);
@@ -767,6 +768,7 @@ function missileR(x, y) {
     if (b.type === 'ruin') return MISSILE_R.city;
     return MISSILE_R.bigTypes.includes(b.type) ? MISSILE_R.big : MISSILE_R.building;
   }
+  if (wallNear(cx, cy) >= 0) return MISSILE_R.wall;
   return CFG.weapons.missile.radius;
 }
 const blastR = (w, x, y) => w === 'missile' ? missileR(x, y) : CFG.weapons[w].radius;
@@ -790,8 +792,10 @@ function truceInBlast(x, y, w, side) {
 }
 function explodeOnce(x, y, m) {
   const Wp = CFG.weapons[m.w], R = blastR(m.w, x, y), cx = Math.floor(x), cy = Math.floor(y), on = worldXY(x, y), before = everyone();
-  let wrecked = 0, damaged = 0, citiesGone = 0;
+  let wrecked = 0, damaged = 0, citiesGone = 0, walls = 0;
+  const wall = m.w === 'missile' ? missileHitsWall(x, y, m) : null;
   for (const i of blastTiles(cx, cy, Wp, R)) {
+    if (wallAt[i] && Wp.wipe) { wallOff(i); walls++; }   // (only missiles and nuclear blasts hurt a wall: see walls.js)
     if (building[i] && Wp.wipe) {                  // a nuclear bomb: everything here is gone, cities and their people too
       const b = buildingAt(i);
       if (b.type === 'settlement') {               // its share of its country's goods burns with it (no ruins to hold them)
@@ -850,6 +854,7 @@ function explodeOnce(x, y, m) {
     const parts = [`${fmtNum(killed)} killed`];
     if (citiesGone) parts.push(`${citiesGone} cit${citiesGone === 1 ? 'y' : 'ies'} wiped out`);
     if (wrecked) parts.push(`${wrecked} building${wrecked === 1 ? '' : 's'} destroyed`);
+    if (walls) parts.push(`${walls} tile${walls === 1 ? '' : 's'} of wall gone`);
     if (waste.taken) parts.push(`${fmtNum(waste.taken)} tiles of land lost`);
     if (waste.deps) parts.push(`${waste.deps} resource tile${waste.deps === 1 ? '' : 's'} destroyed`);
     floatText(x, y - R - 2, parts.join(' · '), '#ffd36b');
@@ -873,6 +878,7 @@ function explodeOnce(x, y, m) {
   if (citiesGone) parts.push(`${citiesGone} cit${citiesGone === 1 ? 'y' : 'ies'} in ruins`);
   if (wrecked) parts.push(`${wrecked} building${wrecked === 1 ? '' : 's'} destroyed`);
   if (damaged) parts.push(`${damaged} damaged`);
+  if (wall) parts.push(wall.left ? `Wall: ${missilesWord(wall.left)} on this spot` : `Wall broken: a gap ${wall.gone} tile${wall.gone === 1 ? '' : 's'} wide`);
   if (parts.length) floatText(x, y - R - 1.5, parts.join(' · '), '#ff7a6b');
 }
 

@@ -152,6 +152,7 @@ const landmass = new Int32Array(ND).fill(-1);
 const owner = new Uint8Array(N);
 const depositOf = new Int16Array(N).fill(-1);
 const building = new Uint8Array(N);
+const wallAt = new Uint8Array(N);            // the walls players build: how many more missiles each tile of one takes (0 = no wall; walls.js)
 const bridgeAt = new Uint8Array(ND);         // how many bridges run over each water tile (rail follows these)
 const bridgeWide = new Uint8Array(ND);       // bridge tiles and the water right beside them: where a truck can drive
 const bridgeEnd = new Uint8Array(ND);        // land tiles a bridge lands on (one of its two ends)

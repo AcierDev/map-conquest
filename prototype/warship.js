@@ -561,6 +561,7 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
     if (!inBlast(cx, cy, R, dx, dy) || !inb(cx + dx, cy + dy)) continue;
     const i = idx(cx + dx, cy + dy);
     if (worldOf(i) !== on) continue;   // (only the world it burns)
+    if (crater) wallOff(i);            // (a crater's land is no one's, like a nuke's: no wall is left on it)
     if (building[i]) {
       const b = buildingAt(i);
       if (b.type === 'settlement') {

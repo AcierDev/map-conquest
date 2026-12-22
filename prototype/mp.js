@@ -168,7 +168,7 @@ const NET = (() => {
   // tile maps, the frontier and a few counters. Encoded as a graph, so things kept in two places stay one thing.
   const LOCAL = new Set(['active', 'sendPct', 'tool', 'bridgeStart', 'bars', 'useTick', 'seenTech', 'aiming', 'aimKind', 'lastBuilt',
     'selection', 'driving', 'flying', 'savedAt', 'over', 'unlocked', 'peakPop', 'population']);
-  const ARRAYS = () => ({ owner, countryOf, building, bridgeAt, bridgeWide, bridgeEnd, depositOf });
+  const ARRAYS = () => ({ owner, countryOf, building, wallAt, bridgeAt, bridgeWide, bridgeEnd, depositOf });
   function snapRoots() {
     const g = {};
     for (const k of Object.keys(game)) if (!LOCAL.has(k)) g[k] = game[k];
@@ -344,7 +344,7 @@ const NET = (() => {
     let h = hashTiles();
     const word = w => { h = Math.imul(h ^ w, 16777619); };
     const num = x => { f64[0] = +x || 0; word(f32[0]); word(f32[1]); };
-    num(game.time); num(game.rs); num(game.buildings.length);
+    num(game.time); num(game.rs); num(game.buildings.length); word(wallHash());
     for (const c of game.countries) { num(c.alive ? 1 : 0); num(c.people); num(c.tiles); for (const r in c.res) num(c.res[r]); }
     num((game.truces || []).length); num((game.offers || []).length);   // truces and open offers
     for (const e of game.expeditions) { num(e.x); num(e.y); num(e.n); }

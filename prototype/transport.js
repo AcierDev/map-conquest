@@ -500,6 +500,7 @@ function bridgePlan(a, c) {
   const plan = { s, b, tiles, len, cost: bridgeCost(len) };
   if (len > B.maxLen) plan.why = `Too long: ${len} tiles of water (at most ${B.maxLen})`;
   else if (tiles.every(t => bridgeAt[t])) plan.why = 'There is already a bridge here';
+  else if (wallStops(b, PID)) plan.why = 'Their wall stands there: land the bridge somewhere else';
   return plan;
 }
 // the land tiles across the bridges that land on tile i
@@ -654,6 +655,7 @@ function nextVehicle() {
 }
 const canDriveOn = (e, x, y) => inb(Math.floor(x), Math.floor(y)) &&
   (e.kind === 'boat' ? biome[idx(Math.floor(x), Math.floor(y))] === OCEAN   // boats pass under bridges
+    : wallStops(idx(Math.floor(x), Math.floor(y)), e.player ?? 0) && !wallStops(idx(Math.floor(e.x), Math.floor(e.y)), e.player ?? 0) ? false   // (someone else's wall; one built right on top of it lets it drive off)
     : isLand(idx(Math.floor(x), Math.floor(y))) || bridgeWide[idx(Math.floor(x), Math.floor(y))] > 0);
 
 function stepExpedition(e, dt) {
@@ -688,7 +690,7 @@ function driveStep(e, dt) {
 // where this expedition would settle right now: under a truck, or the nearest shore for a boat.
 // { i, how: 'found' | 'take' | 'join' } or null when there's nowhere (deep water, a truce partner's land)
 // 'take': enemy land (another player's): the colony takes the land around it, but not their buildings
-const enemyTile = (i, pid) => !!rivalAt(i, pid) && !truceAt(i, pid) && !building[i];
+const enemyTile = (i, pid) => !!rivalAt(i, pid) && !truceAt(i, pid) && !building[i] && !wallAt[i];
 function settleSite(e) {
   const cx = Math.floor(e.x), cy = Math.floor(e.y), R = e.kind === 'boat' ? CFG.drive.landReach : 0;
   let best = null, bd = Infinity;
@@ -740,12 +742,17 @@ function arriveAs(e) {
     }
     game.routes.push({ kind: e.kind, home: e.home, colony: col.id, path });
   }
-  const r = CFG.outpostRadius;
+  const r = CFG.outpostRadius, within = (dx, dy) => dx * dx + dy * dy <= r * r + 1 && inb(cx + dx, cy + dy);
+  // the land they take stops at another player's wall: only what they reach without crossing one
+  const reached = new Set([idx(cx, cy)]);
+  for (const t of reached) for (const [dx, dy] of DIRS4) {
+    const x = t % W + dx, y = ((t / W) | 0) + dy;
+    if (within(x - cx, y - cy) && !wallStops(idx(x, y), PID)) reached.add(idx(x, y));
+  }
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-    if (dx * dx + dy * dy > r * r + 1) continue;
-    const x = cx + dx, y = cy + dy;
-    if (!inb(x, y)) continue;
-    const t = idx(x, y);
+    if (!within(dx, dy)) continue;
+    const t = idx(cx + dx, cy + dy);
+    if (!reached.has(t)) continue;
     if (enemyTile(t, PID)) { quietTake = true; claim(t, col.id, true); quietTake = false; }
     else claim(t, col.id);
   }
