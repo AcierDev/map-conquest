@@ -490,7 +490,7 @@ function toggleRides(force) {
 const ridePic = k => `<span class="rpic ${k}">${k === 'rocket' ? SVG.rocket || SVG.pad : angIcon(k)}</span>`;
 function renderRides() {
   const w = worldAt(activeCountry() ? idx(Math.floor(activeCountry().lx), Math.floor(activeCountry().ly)) : 0);
-  const html = '<h3>Send a vehicle</h3><button type="button" class="rx" aria-label="Close">×</button>' + Object.keys(RIDES).map(k => {
+  const html = '<h3>Transport</h3><button type="button" class="rx" aria-label="Close">×</button>' + Object.keys(RIDES).map(k => {
     const { why } = ridesFrom(k), cost = k === 'rocket' ? '' : Object.entries(forWorld(CFG.buildings[k].cost, w)).filter(([, n]) => n > 0).map(([r, n]) => `<em>${SVG[RES_ICON[r]] || ''}${n}</em>`).join('');
     return `<button type="button" class="ride" data-ride="${k}"${why ? ' data-off="1"' : ''}>${ridePic(k)}<span><b>${CFG.buildings[k] ? CFG.buildings[k].name : 'Rocket'}</b><small class="${why ? 'why' : ''}">${why || RIDES[k].sub}</small>${why || !cost ? '' : `<span class="rcost">${cost}</span>`}</span></button>`;
   }).join('') + myShips().map(o => {
@@ -597,14 +597,13 @@ function destWorld(w, x, y) {
     if (TOUCH) { cam.offY = up / cam.zoom; applyFollow(); }
   }
 }
-const EARTH_NEAR = 3.4, EARTH_COARSE = 1.7;        // your world is big: further out than this, a click closes in first
+const EARTH_NEAR = 3.4;                            // your world is big: clicked from out in space, the view closes in this far on that part
 // why the warship can't be sent to world w, or ''
 function shipCant(w) {
   const o = destShip(), L = o && shipLeg(o, w);
   if (!o || !L.short || shipDocks(o, ME).some(b => worldOf(b.i) === w)) return '';
   return `Not enough helium-3 for ${theName(w)}: it takes ${Math.ceil(L.need)}, the tank has ${Math.floor(shipOf(o).fuel)}. It can always go to an empty star dock of yours`;
 }
-const destCoarse = () => destAir() && dest.w === HOME && cam.zoom < EARTH_COARSE;
 function destZoom(f) {
   const z = clamp(cam.zoom * f, CFG.zoomMin, 24);
   if (cam.follow) { cam.zoom = z; applyFollow(); } else flyCam(cam.x, cam.y, z, 0.25);
@@ -758,13 +757,6 @@ function destClick(btn, sx, sy) {
     if (Math.hypot(wx - DISK.cx, wy - DISK.cy) <= Math.max(DISK.R, 30 / cam.zoom)) return destWorld(HOME, wx, wy);
     return toast(`${say('Click', 'Tap')} a world to land on`);
   }
-  if (destCoarse()) {
-    const p = destPoint(sx, sy);
-    dest.spot = dest.tap = null;
-    if (TOUCH) destUI();
-    if (p) { const [a, b] = TOUCH ? destRoom() : [ch / 2, ch / 2]; flyCam(p[0], p[1] + (ch / 2 - (a + b) / 2) / EARTH_NEAR, EARTH_NEAR); }
-    return;
-  }
   if (TOUCH) {                                     // (a tap off the world leaves the flag where it is)
     const p = destPoint(sx, sy);
     if (p) { destPut(p); destUI(); destInSight(); }
@@ -809,6 +801,13 @@ function backHome() {
 }
 
 // ---------- the words and buttons round the map ----------
+// who would go and what they'd take to spot S, in words ('' for a warship, or one that's on its way already)
+function destLoad(S) {
+  const C = S.how !== 'no' && S.src >= 0 && dest.kind !== 'ship' && dest.id == null && owner[S.src] === ME + 1 ? countryAt(S.src) : null;
+  if (!C) return '';
+  const n = crewFor(C, dest.kind), kit = listRes(kitFor(C, dest.kind === 'rocket' ? {} : costAt(dest.kind, S.src)), KIT_RES);
+  return n < 2 ? `No free people in ${C.short} to crew it` : `From ${C.short}: ${n} people${kit ? ' · ' + kit : ''}`;
+}
 let destShown = '';
 function destUI() {
   const ban = $('destban'), worlds = $('destworlds'), zoom = $('destzoom'), send = $('destsend'), back = $('destback'), hint = $('desthint');
@@ -830,8 +829,8 @@ function destUI() {
   if (f) { const C = activeCountry(); setHudText(back, `Back to ${C ? C.short : 'your country'}`); }
   if (!dest) { destShown = ''; return; }
   const c = say('Click', 'Tap'), k = dest.kind;
-  const t = r ? (!dest.w ? `Where should ${craft} go?` : destCoarse() ? `${c} the part of Earth to land in` : 'Where should it land?') : `Where should the ${k} go?`;
-  const s = r ? (!dest.w ? `${c} the Moon, Earth or a world below. It flies and lands by itself` : destCoarse() ? 'The view closes in, then you pick the exact spot' : `${c} the exact spot. ${say('Scroll', 'Pinch')} to zoom, drag to move`)
+  const t = r ? (!dest.w ? `Where should ${craft} go?` : 'Where should it land?') : `Where should the ${k} go?`;
+  const s = r ? (!dest.w ? `${c} the Moon, Earth or a world below. It flies and lands by itself` : `${c} the exact spot. ${say('Scroll', 'Pinch')} to zoom, drag to move`)
     : k === 'boat' ? `${c} any land: the boat goes to the nearest coast. The flag turns grey where it can't go` : `${c} any bright land. The flag turns grey where a truck can't go`;
   setHudText($('destban-t'), t); setHudText($('destban-s'), s);
   if (r) {
@@ -846,7 +845,8 @@ function destUI() {
     }).join(''));
   }
   if (!S) return;
-  const words = `<b>${esc(S.title)}</b>${S.how === 'no' ? '' : `<span class="t">Arrives in ${mmss(S.secs)}</span>`}${S.note ? `<span class="n">${esc(S.note)}</span>` : ''}${S.warn ? `<span class="n warn">${esc(S.warn)}</span>` : ''}`;
+  const load = destLoad(S);
+  const words = `<b>${esc(S.title)}</b>${S.how === 'no' ? '' : `<span class="t">Arrives in ${mmss(S.secs)}</span>`}${load ? `<span class="n">${esc(load)}</span>` : ''}${S.note ? `<span class="n">${esc(S.note)}</span>` : ''}${S.warn ? `<span class="n warn">${esc(S.warn)}</span>` : ''}`;
   if (!TOUCH) { hint.className = S.how; setHudHTML(hint, words); }
   else { send.className = 'panel ' + S.how; setHudHTML(send, `${words}<button type="button" class="dgo"${S.how === 'no' ? ' disabled' : ''}>${S.wait ? 'One moment…' : S.how === 'no' ? 'Can\'t go here' : dest.id != null || (ship && ship.trip) ? 'Go here instead' : `Send the ${ship ? 'warship' : k}`}</button>`); }
 }
@@ -924,14 +924,6 @@ function drawTravel(z) {
   canvas.style.cursor = 'pointer';
   if (dest.kind === 'rocket') for (const i of dest.src) if (worldOf(i) === dest.w && z < 4) { const [x, y] = tileOnScreen(i); pill(x, y - 20, dest.src.length > 1 ? 'A launch pad' : 'Your launch pad', { border: '#6aa8ff', size: 11 }); }
   if (ship) for (const b of shipDocks(ship, ME)) if (worldOf(b.i) === dest.w && z < 4) { const [x, y] = tileOnScreen(b.i); pill(x, y - 20, 'Your star dock', { border: '#6aa8ff', size: 11 }); }
-  if (destCoarse() && !(TOUCH && dest.spot)) {
-    if (!TOUCH) dest.spot = null;
-    if (!TOUCH && mouse.in && !cam.anim) {         // what the view will close in on
-      const w = cw * z / EARTH_NEAR, h = ch * z / EARTH_NEAR;
-      ctx.beginPath(); ctx.roundRect(mouse.x - w / 2, mouse.y - h / 2, w, h, 8); ctx.fillStyle = 'rgba(127,224,160,0.16)'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#7fe0a0'; ctx.stroke();
-    }
-    return;
-  }
   if (!TOUCH) { if (mouse.in && !mouse.dragged && !cam.anim) destSet(mouse.x, mouse.y); else if (!mouse.in) dest.spot = null; }
   const S = dest.spot;
   if (!S) return;

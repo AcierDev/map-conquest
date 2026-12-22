@@ -323,14 +323,14 @@ function angIcon(name) {
   }
   return angIcons[name];
 }
-// Launch pressed on station or port b: pick where it goes. Short of something: the rest of your empire is asked for it
+// Send pressed on station or port b: pick where it goes. Short of something: the rest of your empire is asked for it
 function launchFrom(b) {
   const kind = b.type === 'port' ? 'boat' : 'truck', C = countryAt(b.i);
   if (missingFor(costAt(kind, b.i), C)) return act({ t: 'send', i: b.i, type: kind, to: b.i });
   if (crewFor(C, kind) < 2) return toast(`${C.short} has no free people to crew a ${kind}. Wait for it to grow`);
   openDest(kind, b);
 }
-// Launch, on a station's or port's card, dressed like a city's Upgrade: from this depot to its vehicle, who goes and
+// Send, on a station's or port's card, dressed like a city's Upgrade: from this depot to its vehicle, who goes and
 // what they take, the cost, and the big button
 function launchPanel(b, c) {
   const veh = b.type === 'station' ? 'truck' : 'boat', V = { ...CFG.buildings[veh], cost: costAt(veh, b.i) }, miss = missingFor(V.cost, c), crew = crewFor(c, veh);
@@ -341,7 +341,7 @@ function launchPanel(b, c) {
   const load = listRes(kitFor(c, V.cost), ['wood', 'stone', 'iron']), gains = crew >= 2 ? [`${crew} settlers`, ...(load ? [load] : [])] : [];
   const ready = !miss && crew >= 2;
   const label = miss ? `Need ${fmtNum(Math.ceil(V.cost[miss] - (c.res[miss] || 0)))} more ${miss} · ask your empire`
-    : crew < 2 ? `No free people to crew a ${veh}` : `Launch ${veh}`;
+    : crew < 2 ? `No free people to crew a ${veh}` : `Send ${veh}`;
   return `<div class="upg launch${ready ? ' ready' : ''}">
     <div class="upg-h"><div class="upg-lv">${SVG[b.type] || ''}<span>${CFG.buildings[b.type].name}</span></div><div class="upg-ar">➜</div><div class="upg-lv to">${angIcon(veh)}<span>${V.name}</span></div></div>
     ${gains.length ? `<div class="upg-gain">${gains.map(g => `<span>${g}</span>`).join('')}</div>` : ''}
@@ -366,7 +366,7 @@ function shuttleLeaves(b) {
 function shuttleHeld(b) {
   const F = padFuel(b), own = game.links.filter(L => L.kind === 'rocket' && L.a === b.i), C = countryAt(b.i);
   if (b.paused) return ['bad', 'This pad is paused', 'Resume it to send shuttles again.'];
-  if (!ferrying(b)) return ['', 'No supplies are leaving', `This pad is set to launch new rockets. Switch it back to supply ${shuttleNames(b)}.`];
+  if (!ferrying(b)) return ['', 'No supplies are leaving', `This pad is set to New rockets. Switch it back to supply ${shuttleNames(b)}.`];
   if (!b.rocket) return ['bad', 'Waiting for iron', `A shuttle needs ${CFG.rocket.iron + CFG.rocket.ironReserve} iron in ${C.short} before it can fill up.`];
   if (!F.drills) return ['bad', 'No fuel, so nothing can leave', `Build ice drills on polar ice, within ${CFG.buildings.drill.reach} tiles of the pad's pipes.`];
   if (!(F.rate > 0)) return ['bad', 'No fuel, so nothing can leave', 'Its ice drills have no power.'];
@@ -389,7 +389,7 @@ function cardPad(b, c, { row, bar, note, button, raw }) {
     else big('Rocket ready in', F.wait <= 0 && b.rocket ? 'Ready' : b.paused ? 'Paused' : inTime(F.wait));
     tank(F, 'Fuel tank');
     raw(heldBox(shuttleHeld(b)));
-    if (!fer && mine) button('Launch rocket', 'pad', canFly(b));
+    if (!fer && mine) button('Send rocket', 'pad', canFly(b));
     if (mine && fer) shuttleButtons(b, button);
     note(`Shuttles to ${names} all fuel up here, and fly home free. Each carries up to ${fmtNum(V.cargo)} goods and ${V.people} people.`);
   } else {
@@ -411,7 +411,7 @@ function cardPad(b, c, { row, bar, note, button, raw }) {
       tank(F, 'Fuel tank');
       if (!b.paused && !b.rocket) raw(heldBox(['bad', 'Waiting for iron', `A rocket needs ${R.iron + R.ironReserve} iron: ${c.short} has ${fmtNum(c.res.iron)}.`]));
       else if (!b.paused && F.wait > 0 && !(F.rate > 0)) raw(heldBox(['bad', 'No fuel', F.drills ? 'Its ice drills have no power.' : `Build ice drills on ice, within ${CFG.buildings.drill.reach} tiles of its pipes.`]));
-      if (mine) { button('Launch rocket', 'pad', canFly(b)); shuttleButtons(b, button); }
+      if (mine) { button('Send rocket', 'pad', canFly(b)); shuttleButtons(b, button); }
     }
   }
   if (makes && mine) button(b.paused ? 'Resume the pad' : 'Pause the pad', 'padpause');
@@ -613,7 +613,7 @@ function cardLink(L, ui) {
     const p = buildingAt(L.a), k = p && p.rocket;
     hero('Waiting at', A ? A.short : '?', '', B ? `for ${B.short}` : '');
     const why = !p || p.type !== 'pad' ? 'Its launch pad is gone' : p.paused ? 'Its launch pad is paused: open the pad and press Resume'
-      : !ferrying(p) ? 'Its launch pad is set to launch rockets: open the pad and set its fuel to supplying'
+      : !ferrying(p) ? 'Its launch pad is set to New rockets: open the pad and set its fuel to supplying'
       : `Leaves on a full tank: fuelling ${Math.floor((k ? k.fuel : 0) / CFG.rocket.tank * 100)}%`;
     row('Status', why, p && ferrying(p) && !p.paused ? 'g' : 'r');
   } else {
@@ -740,7 +740,7 @@ function compactCard(o) {
           const V = { ...CFG.buildings[veh], cost: costAt(veh, b.i) }, miss = missingFor(V.cost, c), crew = crewFor(c, veh);
           if (miss) button(`Ask for ${fmtNum(Math.ceil(V.cost[miss] - (c.res[miss] || 0)))} ${miss}`, 'launch', 'ask', costChips(V.cost, c));
           else if (crew < 2) button(`No free people for a ${veh}`, 'launch', 'wait');
-          else button(`Launch ${veh}`, 'launch', 'gold', costChips(V.cost, c));
+          else button(`Send ${veh}`, 'launch', 'gold', costChips(V.cost, c));
         }
         break;
       }
@@ -825,7 +825,7 @@ function compactCard(o) {
         if (on && st === 'fuelling' && !(b.useFuel > 0)) stat('warn', pipeNetOf(b.i) && pipeNetOf(b.i).drills.length ? 'Drills unpowered' : 'No ice drills', 'r');
         const sh = shuttleOf(b);
         if (sh) { const s = shuttleLeaves(b); stat('clock', ferrying(b) ? `Next shuttle leaves in ${inTime(s)}` : `Not supplying ${shuttleNames(b, 'colony')}`, ferrying(b) && s < Infinity ? 'g' : 'r'); }
-        if (mine && canFly(b)) button('Launch rocket', 'pad', 'gold');
+        if (mine && canFly(b)) button('Send rocket', 'pad', 'gold');
         if (mine && sh) button(ferrying(b) ? 'Use its fuel for new rockets' : `Supply ${shuttleNames(b, 'colony')}`, ferrying(b) ? 'ferryoff' : 'ferryon');
         break;                                     // (this card has room for one button: where its shuttle goes is on the full one)
       }
@@ -1511,7 +1511,7 @@ const EVENT_TIPS = [
       return `You can't hold more ${r}, so the rest is wasted. “/ ${C ? fmtNum(storeOf(C, r)) : ''}” is the most you can hold. Spend it, or build a new Settlement: each one stores more.`; },
     done: e => game.time - e.at > 15 },
   { id: 'sea', icon: 'port', hl: () => 'port', title: 'The sea', after: 'wood', when: tipCoast,
-    text: () => `You can't push over water. ${say('Build', 'Drag')} a Port onto your coast, then ${say('click', 'tap')} it, press Launch and pick a coast to send a boat to.`,
+    text: () => `You can't push over water. ${say('Build', 'Drag')} a Port onto your coast, then ${say('click', 'tap')} it, press Send boat and pick a coast.`,
     start: () => { tips.ev.ports = myOfType('port').length; }, done: () => myOfType('port').length > tips.ev.ports },
   { id: 'upgrade', icon: 'settlement', title: 'Upgrade a full city', after: 'wood',
     when: () => myOfType('settlement').some(b => (b.pop || 0) >= settlementCap(b) - 0.5),
@@ -2228,7 +2228,7 @@ function updateHoverTip() {
         const R = CFG.rocket, st = rocketState(hb), k = hb.rocket;
         info += !makesFuel(worldOf(t.i)) ? ' · takes in shuttles, which fuel at their other pad: no rocket fuel can be made here' : st === 'none' ? ` · waiting for iron: a rocket costs ${R.iron} (it keeps ${R.ironReserve} back)`
           : st === 'fuelling' || st === 'building' ? ` · fuelling: ${Math.floor(k.fuel / R.tank * 100)}% (${Math.floor(k.fuel)} / ${R.tank}) at ${(hb.useFuel || 0).toFixed(2)} fuel/s from its pipe network`
-          : st === 'ready' ? ` · rocket ready: ${say('click', 'tap')} the pad, then Launch rocket` : '';
+          : st === 'ready' ? ` · rocket ready: ${say('click', 'tap')} the pad, then Send rocket` : '';
         if (hb.paused) info += ' · paused';
       }
     }
@@ -2323,7 +2323,7 @@ function updateHoverTip() {
   const miss = missingFor(cost, TC || activeCountry());
   const costTxt = Object.entries(cost).map(([r, n]) => `${n} ${resWord(r)}`).join(' · ');
   const have = !why && building[t.i] ? buildingAt(t.i).type : null;
-  let html = `<div class="t">${bdef.vehicle ? `Launch a ${bdef.name.toLowerCase()}` : have ? `Upgrade ${CFG.buildings[have].name} → ${bdef.name}` : `Place ${bdef.name}`}</div>`;
+  let html = `<div class="t">${bdef.vehicle ? `Send a ${bdef.name.toLowerCase()}` : have ? `Upgrade ${CFG.buildings[have].name} → ${bdef.name}` : `Place ${bdef.name}`}</div>`;
   if (why) {                                       // can't go here: just say why, nothing about what it would have done
     setTooltip(tip, html + `<div class="r">${why}</div>`);
     tip.classList.add('bad'); tip.style.display = 'block';
@@ -2387,7 +2387,7 @@ function updateHoverTip() {
   } else if (type === 'pad') {
     html += `<div class="g">Holds ${CFG.rocket.tank} rocket fuel and builds rockets</div>`;
     html += `<div class="d">Ice drills within ${CFG.buildings.drill.reach} tiles of its pipes join its network and pump fuel here. Each rocket takes ${CFG.rocket.iron} iron, then ${CFG.rocket.tank} fuel.</div>`;
-  } else if (type === 'port') html += `<div class="d">Must be on the coast. Launch boats from it.</div>`;
+  } else if (type === 'port') html += `<div class="d">Must be on the coast. Send boats from it.</div>`;
   else if (type === 'dock') html += `<div class="d">Builds fusion warships and refuels them with helium-3. Needs a clear patch of your own land ${2 * DOCK_SPAN.w + 1} tiles across and ${2 * DOCK_SPAN.h + 1} deep, and a fusion plant.</div>`;
   else if (type === 'station') html += `<div class="d">Links to your nearest station by rail.</div>`;
   html += `<div class="d">Cost: ${costTxt}${bdef.people ? ` · ${bdef.people} people` : ''}${plan && plan.extra ? ' (incl. track)' : ''}${TC ? ', paid by ' + TC.short : ''}</div>`;

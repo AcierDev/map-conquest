@@ -253,7 +253,7 @@ Makes 24,000 MW from helium-3, ten nuclear plants' worth, up to 0.04 helium-3/s,
 <a id="station"></a>
 ## Station
 
-Launch trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.
+Send trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.
 
 - **Defined in:** `ITEMS.station` in `prototype/items.js`
 - **Unlocks at:** the start
@@ -269,7 +269,7 @@ Launch trucks from its card. Where a truck settles, the colony gets its own stat
 <a id="port"></a>
 ## Port
 
-On the coast. Launch boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.
+On the coast. Send boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.
 
 - **Defined in:** `ITEMS.port` in `prototype/items.js`
 - **Unlocks at:** the start
@@ -298,7 +298,7 @@ Click your own coast, then the land across the water. Costs stone for every tile
 <a id="pad"></a>
 ## Launch pad
 
-Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Launch a rocket from its card and pick a spot on Earth or another world: it flies and lands there by itself. A pad built within 8 tiles of one on a shuttle route, at either end, joins that route with one more shuttle.
+Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Send a rocket from its card and pick a spot on Earth or another world: it flies and lands there by itself. A pad built within 8 tiles of one on a shuttle route, at either end, joins that route with one more shuttle.
 
 - **Defined in:** `ITEMS.pad` in `prototype/items.js`
 - **Unlocks at:** 800 people
@@ -438,7 +438,7 @@ The late-game goal. Goes on any world, Earth too, with nothing else built close 
 <a id="truck"></a>
 ## Truck
 
-Launched from a station, or with the Transport button. Pick where it goes and it finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.
+Sent from a station, or with the Transport button. Pick where it goes and it finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.
 
 - **Defined in:** `ITEMS.truck` in `prototype/items.js`
 - **Unlocks at:** the start
@@ -455,7 +455,7 @@ Launched from a station, or with the Transport button. Pick where it goes and it
 <a id="boat"></a>
 ## Boat
 
-Launched from a port, or with the Transport button. Pick a coast and it finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.
+Sent from a port, or with the Transport button. Pick a coast and it finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.
 
 - **Defined in:** `ITEMS.boat` in `prototype/items.js`
 - **Unlocks at:** the start

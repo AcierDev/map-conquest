@@ -1770,7 +1770,7 @@ window.CATALOG = {
    "id": "station",
    "name": "Station",
    "group": "Transport",
-   "about": "Launch trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.",
+   "about": "Send trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.",
    "facts": [
     [
      "Unlocks at",
@@ -1955,7 +1955,7 @@ window.CATALOG = {
    "id": "port",
    "name": "Port",
    "group": "Transport",
-   "about": "On the coast. Launch boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.",
+   "about": "On the coast. Send boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.",
    "facts": [
     [
      "Unlocks at",
@@ -2066,7 +2066,7 @@ window.CATALOG = {
    "id": "pad",
    "name": "Launch pad",
    "group": "Transport",
-   "about": "Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Launch a rocket from its card and pick a spot on Earth or another world: it flies and lands there by itself. A pad built within 8 tiles of one on a shuttle route, at either end, joins that route with one more shuttle.",
+   "about": "Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Send a rocket from its card and pick a spot on Earth or another world: it flies and lands there by itself. A pad built within 8 tiles of one on a shuttle route, at either end, joins that route with one more shuttle.",
    "facts": [
     [
      "Unlocks at",
@@ -2997,7 +2997,7 @@ window.CATALOG = {
    "id": "truck",
    "name": "Truck",
    "group": "Vehicles",
-   "about": "Launched from a station, or with the Transport button. Pick where it goes and it finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.",
+   "about": "Sent from a station, or with the Transport button. Pick where it goes and it finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.",
    "facts": [
     [
      "Unlocks at",
@@ -3085,7 +3085,7 @@ window.CATALOG = {
    "id": "boat",
    "name": "Boat",
    "group": "Vehicles",
-   "about": "Launched from a port, or with the Transport button. Pick a coast and it finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.",
+   "about": "Sent from a port, or with the Transport button. Pick a coast and it finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.",
    "facts": [
     [
      "Unlocks at",
