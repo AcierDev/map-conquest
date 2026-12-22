@@ -49,6 +49,8 @@ const CFG = {
   // while it has people, enemies can't claim that land, and pushing into it fights the city's people one for one
   // until none are left. Shells and missiles knock down a city's hit points, which shrinks its housing (down to at
   // least `shellFloor` of it while it stands); at 0% it is destroyed, with everyone in it: see CFG.cityHp.
+  // From Metropolis up an upgrade costs less per home that needs no power (1.25 goods) than a new village does (200 goods
+  // for 120 homes, 1.67): a few big cities are meant to be the better deal, for people and AI players alike.
   // Each city also stores goods: `store` x the per-city amounts in CFG.storage. `cost`: to upgrade to it, by world (see items.js).
   // People above a country's housing die off slowly (`shrink` = share of the excess per second).
   // `hp`: a city's hit points at that level when healthy. A missile or a mortar shell takes one level's worth of a city's
@@ -58,9 +60,9 @@ const CFG = {
                 levels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1 },
                          { name: 'Town', hp: 100, base: 240, housing: 288, zone: 6, store: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } },
                          { name: 'City', hp: 160, base: 480, housing: 960, zone: 8, store: 4, cost: { base: { stone: 300, iron: 80 } } },
-                         { name: 'Metropolis', hp: 240, base: 960, housing: 2400, zone: 10, store: 8, cost: { base: { stone: 900, iron: 300 } } },
-                         { name: 'Megacity', hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, cost: { base: { stone: 2500, iron: 1000 } } },
-                         { name: 'Megalopolis', hp: 480, base: 3840, housing: 13440, zone: 14, store: 32, cost: { base: { stone: 6000, iron: 2500 } } },
+                         { name: 'Metropolis', hp: 240, base: 960, housing: 2400, zone: 10, store: 8, cost: { base: { stone: 450, iron: 150 } } },
+                         { name: 'Megacity', hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, cost: { base: { stone: 850, iron: 350 } } },
+                         { name: 'Megalopolis', hp: 480, base: 3840, housing: 13440, zone: 14, store: 32, cost: { base: { stone: 1700, iron: 700 } } },
                          // the great city: only on a world whose sheet names one (`topCity`: the Moonopolis), once the empire has reached `peak`
                          // people and owns a fusion plant. Its life support runs on a whole fusion plant: its powered housing
                          // fills at its own `perMW` (39,700 people on 24,000 MW), not the 12.5 a city on Earth gets. Its cost

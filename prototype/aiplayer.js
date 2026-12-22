@@ -24,7 +24,7 @@ const BOT = {
   vehicles: [0, 1, 1, 1, 1],          // sends trucks and boats to stone, iron or wood it can't walk to
   arms: [0, 1, 1, 1, 1],              // turns iron into weapons
   upgrade: [0, 0, 1, 1, 1],           // rigs and power
-  cityTop: [3, 3, 5, 6, 6],           // the highest level it raises a city to (3 City, 4 Metropolis, 6 Megalopolis)
+  cityTop: [4, 5, 5, 6, 6],           // the highest level it raises a city to (4 Metropolis, 5 Megacity, 6 Megalopolis)
   cityLand: 2000,                     // tiles of its land per city it wants (more cities than that only when they pay)
   reach: 60,                          // how far past its border a push may aim
   names: ['Novice', 'Learner', 'Player', 'Veteran', 'Expert'],
