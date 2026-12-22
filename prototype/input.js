@@ -1521,12 +1521,14 @@ function flyCam(x, y, z, dur) {
 }
 function stepCamAnim(dt) {
   if (dest && dest.glide) destGlide(dt);
+  destDrift();
   const a = cam.anim;
   if (!a) return;
   a.t = Math.min(1, a.t + dt / (a.dur || 0.7));
   const e = a.t * a.t * a.t * (a.t * (a.t * 6 - 15) + 10);   // ease in and out, with no jolt at either end
   cam.x = a.x0 + (a.x1 - a.x0) * e; cam.y = a.y0 + (a.y1 - a.y0) * e;
   cam.zoom = a.z0 * Math.pow(a.z1 / a.z0, e) * (a.hop ? Math.exp(-a.hop * Math.sin(Math.PI * e)) : 1);
+  if (a.up) cam.y += a.up * e / cam.zoom;          // (this many pixels to the side of its spot: see destLook)
   if (a.t >= 1) cam.anim = null;
 }
 function stopFollow() {
