@@ -2285,7 +2285,13 @@ function updateHoverTip() {
   }
 
   if (!game.tool) {                                // pointing at a building: a card saying what it's up to
-    const hb = building[t.i] && building[t.i] !== BLD_CODE.settlement && !mouse.dragged ? buildingAt(t.i) : null;
+    const ic = !mouse.dragged && !pointingAtBody() ? farIconAt(mouse.x, mouse.y) : null;   // (zoomed out: its icon)
+    if (ic && ic.on && ic.g.n > 1) {
+      const [sx, sy] = toScreen(ic.g.x, ic.g.y);
+      placeTip(`<div class="t">${CFG.buildings[ic.g.type].name} × ${ic.g.n}</div><div class="d">${say('Click', 'Tap')} to come closer and pick one</div>`, false, [sx, sy, farIconSize(cam.zoom) + 3]);
+      return;
+    }
+    const hb = ic && ic.on ? buildingAt(ic.g.i) : building[t.i] && building[t.i] !== BLD_CODE.settlement && !mouse.dragged ? buildingAt(t.i) : null;
     if (hb && hb !== inspected && CFG.buildings[hb.type] && !pointingAtBody() && mineOf(hb)) {   // (another player's: no card, a click there attacks)
       const [html, bad] = buildingCard(hb), [gx, gy, gr] = ringGeom(hb, cam.zoom), [sx, sy] = toScreen(gx, gy);
       placeTip(html, bad, [sx, sy, gr + 3]);

@@ -862,8 +862,8 @@ function farIconGroups(z) {
     const [x, y] = tileCenter(b.i);
     let g = null;
     for (const o of list) if (o.who === who && o.type === b.type && (o.x - x) ** 2 + (o.y - y) ** 2 <= R2) { g = o; break; }
-    if (g) { g.sx += x; g.sy += y; g.n++; g.x = g.sx / g.n; g.y = g.sy / g.n; g.l = Math.max(g.l, pictureLevel(b)); }
-    else list.push({ who, type: b.type, i: b.i, l: pictureLevel(b), x, y, sx: x, sy: y, n: 1 });   // (l: the strongest level in it, for its picture)
+    if (g) { g.all.push(b.i); g.sx += x; g.sy += y; g.n++; g.x = g.sx / g.n; g.y = g.sy / g.n; g.l = Math.max(g.l, pictureLevel(b)); }
+    else list.push({ who, type: b.type, i: b.i, all: [b.i], l: pictureLevel(b), x, y, sx: x, sy: y, n: 1 });   // (l: the strongest level in it, for its picture)
   }
   // Icons on the same spot (an owner's plant beside their turrets, two countries' guns across a border): nudged
   // apart a little, so each shows. Where there's no room even then (the whole planet from far out, crowded with
@@ -941,11 +941,49 @@ function farIconPicture(g, type, i, s, l = 0) {
   g.save(); g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fillStyle = type === 'turret' && l >= 2 ? '#ffc9b8' : '#dfe5da'; g.fill(); g.clip();
   g.imageSmoothingEnabled = true; g.drawImage(img, -k / 2, -k / 2, k, k); g.restore();
 }
-function drawFarIcons(z) {
+// how strongly the icons show at zoom z (0: not at all), and how big they are
+function farIconAlpha(z) {
   const A = FAR_ICON, fit = Math.min(cw, ch) / DISK_H;   // (the zoom at which the planet just fits)
-  const alpha = clamp((z / fit - A.gone) / (A.full - A.gone), 0, 1) * zOld(zIn(z, CFG.cityZoom, FAR_BAND)) * ctx.globalAlpha;
+  return clamp((z / fit - A.gone) / (A.full - A.gone), 0, 1) * zOld(zIn(z, CFG.cityZoom, FAR_BAND));
+}
+const farIconSize = z => 10 + clamp((z - 1.35) / (CFG.cityZoom - 1.35), 0, 1) * 3;   // a little bigger as you come in
+// Your icon at a point of the screen, or null: { g: its group, d: how far from its middle, on: right on it, not just within
+// a finger's reach }. (Only yours: a click on someone else's is about the land under it, as anywhere.)
+function farIconAt(x, y) {
+  const z = cam.zoom;
+  if (farIconAlpha(z) < 0.3) return null;          // (too faint to be what you're pointing at)
+  const s = farIconSize(z) + 3, reach = TOUCH ? Math.max(s, 24) : s;
+  let hit = null, hd = reach;
+  for (const g of farIconGroups(z)) {
+    if (g.hide || g.who !== ME + 1) continue;
+    const [sx, sy] = toScreen(g.x, g.y), d = Math.hypot(sx - x, sy - y);
+    if (d <= hd) { hd = d; hit = g; }
+  }
+  return hit && { g: hit, d: hd, on: hd <= s };
+}
+// the icon building b is shown by right now, or null (close in, or its icon gave way to another)
+function farIconOf(b) {
+  const z = cam.zoom;
+  if (FAR_ICON_RANK[b.type] === undefined || farIconAlpha(z) < 0.3) return null;
+  return farIconGroups(z).find(g => !g.hide && g.all.includes(b.i)) || null;
+}
+// An icon that stands for several buildings was clicked: closer, until each has an icon of its own (or, side by side as
+// they are, until the buildings themselves show)
+function flyToIcons(g) {
+  const at = g.all.map(tileCenter), xs = at.map(p => p[0]), ys = at.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  let gap = Infinity;
+  for (let p = 0; p < at.length; p++) for (let q = p + 1; q < at.length; q++) gap = Math.min(gap, Math.hypot(at[p][0] - at[q][0], at[p][1] - at[q][1]));
+  const apart = FAR_ICON.merge * 1.25 / Math.max(gap, 0.5), z = Math.max(cam.zoom * 1.4, Math.min(apart < CFG.cityZoom / FAR_BAND ? apart : CFG.detailZoom * 1.2, cw / (x1 - x0 + 8), (ch - 230) / (y1 - y0 + 8)));
+  const x = (x0 + x1) / 2, y = (y0 + y1) / 2, w = worldXY(x, y);
+  if (w === HOME) { stopFollow(); camRide = null; flyCam(x, y, z); return; }
+  followBody(w.key, { zoom: z, quiet: true });
+  cam.offX = x - w.gx; cam.offY = y - w.gy; applyFollow();
+}
+function drawFarIcons(z) {
+  const alpha = farIconAlpha(z) * ctx.globalAlpha;
   if (alpha <= 0) return;
-  const s = 10 + clamp((z - 1.35) / (CFG.cityZoom - 1.35), 0, 1) * 3;   // a little bigger as you come in
+  const s = farIconSize(z);
   ctx.save(); ctx.globalAlpha = alpha;
   for (const g of farIconGroups(z)) {
     if (g.hide) continue;

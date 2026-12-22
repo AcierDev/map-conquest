@@ -109,6 +109,9 @@ function pickAt(x, y) {
   for (const e of game.expeditions) if (!e.auto && !e.done && near(shownPos(e), Math.max(expSize() * 0.55, TOUCH && (e.player ?? 0) === ME ? 22 : 0))) return e;
   // (a supply shuttle waiting on its home pad isn't picked: the pad under it is, whose card has the shuttle's controls)
   if (z >= 1) for (const L of game.links) if (!shuttleGrounded(L) && near(vehiclePos(L), Math.max(10, z * 1.1))) return L;
+  // zoomed out, one of your weapons, silos or power plants: anywhere on its icon (which lies over the towns)
+  const icon = farIconAt(x, y);
+  if (icon && icon.on) return buildingAt(icon.g.i);
   // a station: its hall as drawn (beside the track), not the track tile it stands on
   const halls = z >= CFG.detailZoom && !!RAS.stationHouse;
   if (halls) for (const b of game.buildings) if (b.type === 'station' && onStationHall(b, z, x, y)) return b;
@@ -157,6 +160,7 @@ function pickAt(x, y) {
     if (at >= 0 && (at === idx(tx, ty) || owner[at] === owner[idx(tx, ty)])) return wallObj(at);
   }
   let best = null, bd = Math.max(18, z * 1.6);
+  if (icon) { best = buildingAt(icon.g.i); bd = Math.min(bd, icon.d); }   // (a fingertip just off an icon: that one, unless a city is nearer)
   for (const b of game.buildings) {
     if (b.type !== 'settlement') continue;
     const [tx0, ty0] = tileCenter(b.i), lift = citySpriteLift(b, settlementLevel(b));
@@ -237,8 +241,9 @@ function ringGeom(o, z) {
       return [(ax + bx) / 2, (ay + by) / 2, Math.max(14, Math.hypot(bx - ax, by - ay) * z * 0.5 + z * 0.6)];
     }
   }
-  const [cx, cy] = tileCenter(o.i);
+  const [cx, cy] = tileCenter(o.i), icon = o.wall ? null : farIconOf(o);
   if (o.wall) return [cx, cy, Math.max(0.9 * z, 12)];
+  if (icon) return [icon.x, icon.y, farIconSize(z) + 3];   // (zoomed out: round its icon)
   if (o.type === 'nuclear' && z >= CFG.detailZoom) { const G = nukeGeom(o, z); return [...toWorld(G.bx, G.by - 24 * G.p), 52 * G.p]; }
   if (o.type === 'fusion' && z >= CFG.detailZoom) { const G = fusionGeom(o, z); return [...toWorld(G.bx, G.by - 40 * G.p), 46 * G.p]; }
   if (o.type === 'station' && z >= CFG.detailZoom && RAS.stationHouse) { const G = stationGeom(o, z, popScale(o)); return [...toWorld(G.hx, G.hy - G.u * 0.2), Math.max(0.8 * z, 12)]; }
@@ -273,6 +278,8 @@ function boxGeom(o, z) {
     return [x, y, c * 50 * u + s * 17 * u, s * 50 * u + c * 17 * u];
   }
   if (k !== 'building') { const [x, y, r] = ringGeom(o, z), h = Math.max(8, r * 0.78); return [x, y, h, h]; }
+  const icon = farIconOf(o);
+  if (icon) { const s = farIconSize(z); return [icon.x, icon.y, s, s]; }
   const [cx, cy] = tileCenter(o.i), far = z < CFG.cityZoom, u = z / 20;
   const fitted = (name, wx, wy, S) => { const [fx, fy, fw, fh] = spriteFit(name); return [wx + fx * S / z, wy + fy * S / z, Math.max(8, fw * S), Math.max(8, fh * S)]; };
   if (o.type === 'settlement') {                   // its centre building, not the houses round it
@@ -358,7 +365,7 @@ addEventListener('contextmenu', e => { if (!e.target.closest?.('input, textarea'
 const HOLD_MS = 900;
 const hold = { i: -1, t0: 0, fired: 0 };
 function startHold(x, y) {
-  const b = pickAt(x, y), [wx, wy] = toWorld(x, y);
+  const b = farIconAt(x, y) ? null : pickAt(x, y), [wx, wy] = toWorld(x, y);   // (never from an icon far out: too easy to hit the wrong thing)
   if (!b || kindOf(b) !== 'building' || !isMine(b.i) || game.tool || game.aiming || blueprint || dest) return;
   if (Math.max(Math.abs(Math.floor(wx) - b.i % W), Math.abs(Math.floor(wy) - ((b.i / W) | 0))) > 1) return;   // right on it, not just near
   hold.i = b.i; hold.t0 = performance.now();
@@ -511,11 +518,12 @@ function clickAt(btn, x, y) {
     if (isSpan(game.tool)) spanClick(t.i);
     else if (game.tool) act({ t: 'build', i: t.i, type: game.tool });
     else if ((pb = pickEasy(x, y)) && mineOf(pb)) {   // anything of yours: open its card
+      const ic = farIconAt(x, y), g = ic && ic.g.i === pb.i ? ic.g : null;
+      if (g && g.n > 1) { inspect(null); game.active = countryAt(pb.i)?.id ?? game.active; flyToIcons(g); return; }   // an icon for several: closer, to pick one
       inspect(pb);
-      if (kindOf(pb) === 'building') {             // a building: view its country too
+      if (kindOf(pb) === 'building') {             // a building: its country is the one the HUD shows (the view stays: upgrade from far away)
         const c = countryAt(pb.i);
-        if (c && cam.zoom < CFG.cityZoom) flyToCountry(c);
-        else if (c) game.active = c.id;
+        if (c) game.active = c.id;
       }
     }
     else if (truceAt(t.i, ME)) toast(`You have a truce with ${sideName(rivalAt(t.i))}: ${say('click', 'tap')} its name to break it first`);   // never an attack
