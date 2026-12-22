@@ -272,20 +272,20 @@ const ITEMS = {
   },
   turret: {
     name: 'Gun turret', short: 'Turret', group: 'Military', code: 14, color: '#6f7a4a',
-    desc: 'Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, paying iron for every soldier, and while it fires the ground in its reach slows them to a crawl. Out of iron it falls silent and slows no one. Takes 8 shell hits (Heavy 20, Fortress 40). Two of them stop a big push dead.',
+    desc: 'Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, paying iron for every soldier, and while it fires the ground in its reach slows them to a crawl. Out of iron it falls silent and slows no one. Upgraded to a Heavy turret it reaches further and pays less iron per soldier; upgraded to a Fortress turret, no troops can take your land in its ring at all while you have iron. At every level it falls to 3 mortar shells or 1 missile.',
     howTo: () => `Guns down ${Math.round(CFG.turret.levels[0].pct * 100)}% of an enemy push every second while it is in reach, and slows it to a crawl there. Upgrade it on its card.`,
     unlock: 400, cost: { base: { stone: 20, iron: 400 } }, gun: true,
     pictures: { base: { card: 'turret', map: ['turretBase', 'turretBase2', 'turretBase3'], top: ['turretGun', 'turretGun2', 'turretGun3'],
       far: ['turret', 'turret2', 'turret3'] }, moon: { card: 'moonTurret' } },   // one for each level
     top: { rest: -Math.PI / 6, turn: 6, kick: 0.05, burst: true },
     find: {
-      draw: ['drawDefence', 'drawFarIcons'], rules: ['upgradeTurret', 'turretsNow', 'turretRange'], settings: ['turret'], levels: 'turret.levels',
-      note: 'Each level has its own picture, dug in deeper: a sandbag pit, two walls of sandbags, a concrete fort. A soft green glow breathes under the Fortress turret, by code. Its reach is a dashed ring of sandbags.',
+      draw: ['drawDefence', 'drawFarIcons'], rules: ['upgradeTurret', 'turretsNow', 'turretRange', 'fortHolds', 'dropFort'], settings: ['turret'], levels: 'turret.levels',
+      note: 'Each level has its own picture, dug in deeper: a sandbag pit, a steel ring with four blades (Steel Jaw), a star of blades round a furnace (Iron Maw), both by tools/turret_sprites.py. A soft glow breathes under the last two, by code. Its reach is a dashed ring of sandbags, a solid red line for the Fortress turret.',
     },
   },
   airdef: {
     name: 'Air defense', short: 'Air def.', group: 'Military', code: 13, color: '#4f7f8c',
-    desc: 'Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 4 iron, then it reloads for 2 seconds. Takes 8 hits from shells before it falls. Uses 2 MW; short on power, it reloads slower.',
+    desc: 'Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 4 iron, then it reloads for 2 seconds. Falls to 3 mortar shells or 1 missile. Uses 2 MW; short on power, it reloads slower.',
     howTo: 'Shoots down shells and missiles near it.',
     unlock: 500, cost: { base: { stone: 100, iron: 400 } }, use: 2, defense: true,
     pictures: { base: { card: 'airdef', map: 'airdefBase', top: 'airdefTop', far: 'airdef' }, moon: { card: 'moonAirdef' } },

@@ -594,17 +594,20 @@ function defenceAngle(b) {
   }
   return b.topA;
 }
+// each level of turret: where its barrels' ends are (tiles ahead of its middle, and to each side), its shots' colour, and its glow
+const TURRET_GUNS = [{ tip: 0.52, side: [0], shot: '255,236,150' }, { tip: 0.72, side: [-0.14, 0.14], shot: '255,226,140', glow: '255,170,50' },
+  { tip: 0.86, side: [-0.29, -0.1, 0.1, 0.29], shot: '255,106,53', glow: '255,70,30' }];
 function drawDefence(b, z) {
   const P = ITEMS[b.type].top, w = worldAt(b.i), l = pictureLevel(b);
   const pick = place => { const n = pictureFor(b.type, w, place, RAS, l); return RAS[n] ? n : pictureFor(b.type, w, place); };   // (a level's picture not in yet: the first one)
   const base = pick('map'), top = pick('top');
-  const [x, y] = tileCenter(b.i), size = z * spriteTiles(b.type), a = defenceAngle(b) + cam.rot;
-  const fort = b.type === 'turret' && (b.lvl || 0) >= 2;
-  if (fort) {                                      // a soft green glow under it that breathes, and flares while it fires
+  const [x, y] = tileCenter(b.i), size = z * buildingTiles(b), a = defenceAngle(b) + cam.rot;
+  const glow = b.type === 'turret' && TURRET_GUNS[l].glow;
+  if (glow) {                                      // a soft glow under it that breathes, and flares while it fires
     const [gx, gy] = toScreen(x, y), hot = b.fire != null && game.time - b.fire < 0.6;
-    const pulse = 0.55 + 0.45 * Math.sin(performance.now() / 320), R = size * (hot ? 1.05 : 0.85);
+    const pulse = 0.55 + 0.45 * Math.sin(performance.now() / 320), R = size * (hot ? 1 : 0.8);
     const grd = ctx.createRadialGradient(gx, gy, size * 0.1, gx, gy, R);
-    grd.addColorStop(0, `rgba(90,255,150,${(hot ? 0.75 : 0.45) * pulse})`); grd.addColorStop(1, 'rgba(90,255,150,0)');
+    grd.addColorStop(0, `rgba(${glow},${(hot ? 0.8 : 0.5) * pulse})`); grd.addColorStop(1, `rgba(${glow},0)`);
     ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(gx, gy, R, 0, Math.PI * 2); ctx.fill();
   }
   drawSprite(base, x, y, size);
@@ -724,6 +727,7 @@ function drawRuinDetail(b, z) {
 // radiators behind glow with the waste heat. Dark when it has no power. Drawing only.
 // how many tiles across a building's sprite is drawn on the map (the placing preview uses the same, so you see its real size)
 const spriteTiles = type => ITEMS[type].size || 1.25;
+const buildingTiles = b => spriteTiles(b.type) * (b.type === 'turret' && turLv(b).size || 1);   // (a stronger turret is bigger)
 function drawKiln(b, z) {
   const e = effortOf(b);
   if (e <= 0.01) return;

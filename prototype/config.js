@@ -221,7 +221,7 @@ const CFG = {
   // (a country left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city
   // out at once. A city hit in the last `underFire` seconds doesn't regrow its people or its hit points.
   // hp: hits any other building can take before it is destroyed. Damage repairs itself, one hit every `repairSec`.
-  hp: { other: 2, turret: [8, 20, 40], airdef: 8, repairSec: 15 },   // hits a building takes before it falls (a turret by level)
+  hp: { other: 2, turret: [8, 20, 40], airdef: 8, repairSec: 15 },   // hits a building takes before it falls (a turret by level). Shells count for more on weapons: WEAPONS.shell.weaponHits
   underFire: 25,
   // city hit points: `regrow` = share of full health a city gets back per minute once it's no longer under fire, so a
   // big city mends more hit points a minute than a small one, and any city takes the same time to mend
@@ -236,11 +236,12 @@ const CFG = {
   // cost `cost` and need `unlock` people in your empire. A level's own `iron` (per soldier) goes before the one for all.
   // `stops`: while its country has iron, no one takes its owner's land in reach at all, by a push of any size, by settling
   // there or by cutting it off (see fortHolds); it pays `ironSec` a second while it fires, whatever it kills.
+  // `size`: how much bigger than a Gun turret it is drawn.
   // Mortars reach a turret from `mortarPast` tiles outside its ring, however wide the ring is.
   turret: { iron: 0.15, hold: 0.5, mortarPast: 2, levels: [
     { name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 },
-    { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 20, iron: 0.05, unlock: 800, cost: { iron: 750 } },
-    { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 26, stops: true, ironSec: 10, unlock: 1500, cost: { iron: 1000, uranium: 10 } }] },
+    { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 20, iron: 0.05, size: 1.25, unlock: 800, cost: { iron: 750 } },
+    { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 26, stops: true, ironSec: 10, size: 1.5, unlock: 1500, cost: { iron: 1000, uranium: 10 } }] },
   mortarReserve: 20,           // your mortars fire by themselves, but not below this much iron
   // Shots out of the world: a silo whose range ring crosses the rim of your world can fire through that stretch of
   // rim (its launch window) out into space. Over the map it climbs at `climb` tiles a second; past the rim its engine

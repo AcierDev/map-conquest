@@ -585,6 +585,8 @@ const turretRange = b => turLv(b).range;
 const turretRate = (L, n) => Math.max(L.kills, L.pct * n);
 // how a level's firepower reads on cards: "25% of an attack a second (at least 500)"
 const turretPower = L => `${Math.round(L.pct * 100)}% of an attack a second (at least ${fmtNum(L.kills)})`;
+// what a level does, in short: a Fortress turret stops everyone
+const turretDoes = L => L.stops ? 'no troops get past' : turretPower(L);
 // the nearest point of a push's front within R tiles of (bx, by), or null: what a turret there shoots at (a push's
 // front can be long: aiming at its middle, a turret at one end seemed to fire across the map)
 function frontNear(w, bx, by, R) {
@@ -668,7 +670,7 @@ function upgradeTurret(b) {
   b.lvl = lv + 1; b.bump = game.time;
   const [x, y] = tileCenter(b.i);
   ringBurst(x, y, nx.range, '#f2c14e');
-  floatText(x, y - 2, `Now a ${nx.name}: ${turretPower(nx)}, ${nx.range} tiles`, '#f2c14e');
+  floatText(x, y - 2, `Now a ${nx.name}: ${turretDoes(nx)}, ${nx.range} tiles`, '#f2c14e');
 }
 // who fired a shot: its launcher's player when it went up (kept even if the launcher's tile is lost).
 // (Shots saved before this was kept fall back to whoever owns the launch tile.)
@@ -979,17 +981,23 @@ function drawMissiles(z) {
   for (const b of game.buildings) {                // a turret that's firing: flickering tracers and a muzzle flash
     if (b.type !== 'turret' || !b.aim || game.time - (b.fire || -9) > 0.12) continue;
     let [ax, ay] = toScreen(...tileCenter(b.i)), flash = Math.max(3, z * 0.35);
+    const G = TURRET_GUNS[pictureLevel(b)], ends = [];
     const [bx, by] = toScreen(b.aim[0], b.aim[1]);
     if (z >= CFG.detailZoom && b.topA != null) {   // close up, the fire comes out of the barrels' ends, a smaller flash
       const a = b.topA + cam.rot;
-      ax += Math.cos(a) * z * 0.52; ay += Math.sin(a) * z * 0.52; flash = Math.max(3, z * (0.12 + Math.random() * 0.1));
-    }
-    for (let j = 0; j < 3; j++) {
+      for (const s of G.side) ends.push([ax + (Math.cos(a) * G.tip - Math.sin(a) * s) * z, ay + (Math.sin(a) * G.tip + Math.cos(a) * s) * z]);
+      flash = Math.max(3, z * (0.12 + Math.random() * 0.1));
+    } else ends.push([ax, ay]);
+    for (let j = 0; j < Math.max(3, G.side.length * 2); j++) {
+      [ax, ay] = ends[j % ends.length];
       const jx = (Math.random() - 0.5) * z * 1.6, jy = (Math.random() - 0.5) * z * 1.6, f0 = Math.random() * 0.6, f1 = f0 + 0.25;
       ctx.beginPath(); ctx.moveTo(lerp(ax, bx + jx, f0), lerp(ay, by + jy, f0)); ctx.lineTo(lerp(ax, bx + jx, f1), lerp(ay, by + jy, f1));
-      ctx.strokeStyle = 'rgba(255,236,150,0.95)'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.strokeStyle = `rgba(${G.shot},0.95)`; ctx.lineWidth = G.side.length > 2 ? 2.4 : 1.6; ctx.stroke();
     }
-    ctx.beginPath(); ctx.arc(ax, ay, flash, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,220,120,0.9)'; ctx.fill();
+    for (const [x, y] of ends) {                   // (several barrels take turns)
+      if (ends.length > 1 && Math.random() < 0.5) continue;
+      ctx.beginPath(); ctx.arc(x, y, flash, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,220,120,0.9)'; ctx.fill();
+    }
   }
   for (const tr of game.tracers) {                 // an interceptor's streak up to where it met the shot
     const [ax, ay] = toScreen(tr.x0, tr.y0), [bx, by] = lifted(tr.x1, tr.y1, tr.air, z);

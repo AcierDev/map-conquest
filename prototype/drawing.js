@@ -622,7 +622,7 @@ function farSprite(g, b, z) {
   }
   const ruin = b.type === 'ruin', name = ruin ? ruinSprite(b) : skinOf(b.type, b.i, pictureLevel(b)), ras = RAS[name];
   if (!ras) return SHAPES[name] ? false : null;
-  const lvl = ruin && settlementLevel(b), S = b.type === 'pad' ? z * 4 : ruin ? citySpriteSize(b, lvl, z) : Math.max(z * spriteTiles(b.type), 12);   // (never so small it can't be made out)
+  const lvl = ruin && settlementLevel(b), S = b.type === 'pad' ? z * 4 : ruin ? citySpriteSize(b, lvl, z) : Math.max(z * buildingTiles(b), 12);   // (never so small it can't be made out)
   const [tx, ty] = tileCenter(b.i), [sx, sy] = toScreen(tx, ty - (ruin ? citySpriteLift(b, lvl) : 0));
   g.save(); g.imageSmoothingEnabled = true; g.drawImage(ras[S * dpr > 44 ? 0 : 1], sx - S / 2, sy - S / 2, S, S); g.restore();
   return true;
@@ -912,7 +912,7 @@ function drawLowPower(z) {
     const red = L.f < 0.05, h = city ? clamp(z * 0.9, 20, 40) : clamp(z * 1.25, 26, 56);
     const sx = city ? cx - Math.max(12, z * (0.75 + cityLevel(b) * 0.12)) : cx;
     // a machine's bolt stands on its roof, or on its hit-point bar when that shows
-    const foot = b.dmg && z >= CFG.cityZoom ? z * 0.95 + 4 : z * spriteTiles(b.type) * 0.45;
+    const foot = b.dmg && z >= CFG.cityZoom ? z * 0.95 + 4 : z * buildingTiles(b) * 0.45;
     const sy = (city ? cy - Math.max(9, z * (0.9 + cityLevel(b) * 0.12)) : cy - foot - h * 0.5)
       - (red ? beat * h * 0.08 : 0);              // red: a little bob
     if (sx < -h || sy < -h || sx > cw + h || sy > ch + h) continue;
@@ -935,7 +935,7 @@ function farIconPicture(g, type, i, s, l = 0) {
   if (!img || !img.complete || !img.naturalWidth) img = SPR[ITEMS[type].pictures.base.card];
   if (!img || !img.complete || !img.naturalWidth) return;
   const r = s * 0.72, k = s * 1.5;                 // (inside the ring, on a pale ground: the dark guns stand out)
-  g.save(); g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fillStyle = '#dfe5da'; g.fill(); g.clip();
+  g.save(); g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fillStyle = type === 'turret' && l >= 2 ? '#ffc9b8' : '#dfe5da'; g.fill(); g.clip();
   g.imageSmoothingEnabled = true; g.drawImage(img, -k / 2, -k / 2, k, k); g.restore();
 }
 function drawFarIcons(z) {
@@ -1190,7 +1190,7 @@ function reachOf(b) {
   if (CFG.buildings[b.type].on) return ['#f2c14e', [5, 5], CFG.collectorReach];
   if ((b.type === 'port' || b.type === 'station') && onLine(b.i, b.type)) return ['#7fc8ff', [3, 5], CFG.joinReach];   // a new one inside joins its line
   if (b.type === 'mortar') return ['#f2c14e', [4, 5], CFG.weapons.shell.range];
-  if (b.type === 'turret') return [BAG_RING, [4, 5], turretRange(b), true];
+  if (b.type === 'turret') return turLv(b).stops ? ['#ff5a2e', [], turretRange(b)] : [BAG_RING, [4, 5], turretRange(b), true];   // (a Fortress turret's: a solid red line, nobody gets over it)
   if (b.type === 'airdef') return ['#f2c14e', [6, 5], CFG.airDefense.range];
   return null;
 }
