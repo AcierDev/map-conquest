@@ -940,8 +940,7 @@ function toBar(type) {
     slots[3] = type; used[3] = ++game.useTick; k = 3;
   }
   renderBuildBar();
-  const el = $('build').children[k];
-  if (el) { el.classList.add('just'); setTimeout(() => el.classList.remove('just'), 900); }
+  flashSlot(k);
   if (barHints++ < 3) toast(`${CFG.buildings[type].name}: drag it from the bar onto the map to build`);
 }
 // the map between the bars, where a drop builds
