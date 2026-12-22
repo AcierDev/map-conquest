@@ -100,7 +100,22 @@ function pasteAt(tx, ty, items) {
 // Anything can be picked: a building, a truck or boat you drove out, a train or cargo ship on its route, a bridge.
 const kindOf = o => !o ? null : o.rival ? 'rival' : o.wall ? 'wall' : o.type ? 'building' : o.throttle !== undefined ? 'flight' : o.trail && o.kit ? 'exp' : o.path && o.dir !== undefined ? 'link' : o.tiles && o.s !== undefined ? 'bridge' : null;
 const expSize = () => clamp(cam.zoom * 2.6, 26, 60);
-// what's at a screen point: a vehicle first (they move over everything), then the building on the tile (zoomed in,
+// the settlement a screen point is on, by its reach or anywhere on its picture: { b, d: how far from it }, or null
+function townUnder(x, y) {
+  const z = cam.zoom, R = Math.max(18, z * 1.6);
+  let best = null, bd = R;
+  for (const b of game.buildings) {
+    if (b.type !== 'settlement') continue;
+    const [tx0, ty0] = tileCenter(b.i), lift = citySpriteLift(b, settlementLevel(b));
+    const [sx, sy] = toScreen(tx0, ty0 - lift * 0.8);
+    let d = Math.hypot(sx - x, sy - y) - (lift ? z * 2.4 : 0);   // (a Moonopolis: anywhere on its domes)
+    if (d >= R && d < z * 8) { const k = boxReach(b, z, x, y); if (k <= 1) d = R * 0.99 * k; }
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best && { b: best, d: bd };
+}
+// what's at a screen point: a vehicle first (they move over everything; but a train or ship passing a settlement never
+// gets in the way of the settlement), then the building on the tile (zoomed in,
 // or a station/port/pad icon from far out), then a bridge under the pointer, else the nearest settlement within reach
 function pickAt(x, y) {
   const z = cam.zoom, [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy);
@@ -108,7 +123,8 @@ function pickAt(x, y) {
   for (const f of game.flights) if (!f.done && near(shownFlight(f), Math.max(rocketSize(z) * 0.6, (f.player ?? 0) === ME ? 24 : 0), toScreenRaw)) return f;
   for (const e of game.expeditions) if (!e.auto && !e.done && near(shownPos(e), Math.max(expSize() * 0.55, TOUCH && (e.player ?? 0) === ME ? 22 : 0))) return e;
   // (a supply shuttle waiting on its home pad isn't picked: the pad under it is, whose card has the shuttle's controls)
-  if (z >= 1) for (const L of game.links) if (!shuttleGrounded(L) && near(vehiclePos(L), Math.max(10, z * 1.1))) return L;
+  const town = townUnder(x, y);
+  if (z >= 1 && !town) for (const L of game.links) if (!shuttleGrounded(L) && near(vehiclePos(L), Math.max(10, z * 1.1))) return L;
   // zoomed out, one of your weapons, silos or power plants: anywhere on its icon (which lies over the towns)
   const icon = farIconAt(x, y);
   if (icon && icon.on) return buildingAt(icon.g.i);
@@ -161,13 +177,7 @@ function pickAt(x, y) {
   }
   let best = null, bd = Math.max(18, z * 1.6);
   if (icon) { best = buildingAt(icon.g.i); bd = Math.min(bd, icon.d); }   // (a fingertip just off an icon: that one, unless a city is nearer)
-  for (const b of game.buildings) {
-    if (b.type !== 'settlement') continue;
-    const [tx0, ty0] = tileCenter(b.i), lift = citySpriteLift(b, settlementLevel(b));
-    const [sx, sy] = toScreen(tx0, ty0 - lift * 0.8), d = Math.hypot(sx - x, sy - y) - (lift ? z * 2.4 : 0);   // (a Moonopolis: anywhere on its domes)
-    if (d < bd) { bd = d; best = b; }
-  }
-  return best;
+  return town && town.d < bd ? town.b : best;
 }
 // how far screen point (x, y) is into what boxGeom frames round b, give or take pad pixels: 0 at its middle, 1 on
 // its edge, more outside
@@ -177,18 +187,17 @@ function boxReach(b, z, x, y, pad = 0) {
 }
 // Trains, ships and shuttles move, so yours are easy to catch: a wider reach than pickAt gives them, and once the mouse has
 // touched one it stays caught for CATCH_MS while the mouse keeps about still, so a click just after it has moved on still gets it.
-// A vehicle, or a building the pointer is right on, comes first. (Screen only: which card a click opens.)
+// On a settlement none is ever caught, and a truck or boat, or a building the pointer is right on, comes first. (Screen only: which card a click opens.)
 const CATCH_MS = 1000, caught = { o: null, x: 0, y: 0, t: 0 };
 function pickEasy(x, y) {
-  const o = pickAt(x, y), k = kindOf(o), now = performance.now(), city = k === 'building' && o.type === 'settlement';
+  const o = pickAt(x, y), k = kindOf(o), now = performance.now();
   const mine = L => [L.a, L.b].some(i => { const C = countryAt(i); return C && C.player === ME; });
   const take = L => { caught.o = L; caught.x = x; caught.y = y; caught.t = now; return L; };
   if (k === 'link') return mine(o) ? take(o) : o;
-  if (o && !city && k !== 'bridge') return o;
+  if (o && k !== 'bridge' || townUnder(x, y)) return o;
   if (cam.zoom >= 1) {
     const gap = p => { const [sx, sy] = toScreen(p[0], p[1]); return Math.hypot(sx - x, sy - y); };
     let best = null, bd = Math.max(TOUCH ? 24 : 18, cam.zoom * 1.3);
-    if (city) bd = Math.min(bd, gap(tileCenter(o.i)));   // (by a city: only when the train is the nearer of the two)
     for (const L of game.links) {
       if (shuttleGrounded(L)) continue;
       const d = gap(vehiclePos(L));
