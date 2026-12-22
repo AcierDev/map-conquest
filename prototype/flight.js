@@ -296,20 +296,23 @@ const landBlock = f => overLava(f) ? 'lava' : !f.ship && !awayOver(f) && biome[i
 const overGround = f => !!f && !f.done && !f.landed && !f.trip && !!f.over;
 function canLandHere(f) { return overGround(f) && acrossOf(f) <= CFG.rocket.landV && !landBlock(f); }
 const canSettleHere = f => !!f && !f.ship && canLandHere(f);
-// A warship over another world: the nearest empty star dock of its player's ({ b, d: tiles away }), or null
+// where a ship over a world (yours or another) is on the grid
+const gridAt = f => awayOver(f) ? [f.gx, f.gy] : [f.x, f.y];
+// A warship over a world, yours too: the nearest empty star dock of its player's there ({ b, d: tiles away }), or null
 function shipDockAt(f) {
-  const p1 = (f.player ?? 0) + 1, w = awayOver(f);
+  if (!f.over) return null;
+  const p1 = (f.player ?? 0) + 1, w = WORLD_N[f.over], [gx, gy] = gridAt(f);
   let best = null, bd = Infinity;
   for (const b of game.buildings) {
     if (b.type !== 'dock' || owner[b.i] !== p1 || b.ship || worldOf(b.i) !== w) continue;
-    const d = Math.hypot(b.i % W + 0.5 - f.gx, ((b.i / W) | 0) + 0.5 - f.gy);
+    const d = Math.hypot(b.i % W + 0.5 - gx, ((b.i / W) | 0) + 0.5 - gy);
     if (d < bd) { bd = d; best = b; }
   }
   return best ? { b: best, d: bd } : null;
 }
 // ...and close enough to it (CFG.warship.dockSnap tiles) and slow enough to land: the press that lands it puts it in that dock
 function canShipDock(f) {
-  if (!f || !f.ship || !awayOver(f) || !canLandHere(f)) return false;
+  if (!f || !f.ship || !canLandHere(f)) return false;
   const k = shipDockAt(f);
   return !!k && k.d <= CFG.warship.dockSnap;
 }
@@ -318,7 +321,10 @@ const landCmd = f => canLandHere(f) ? { t: 'land', id: f.n } : null;
 // the 'land' command (game.js): straight down where it is, or a warship into the star dock it's over
 function landNow(f) {
   if (!canLandHere(f)) return;
-  if (canShipDock(f)) { const d = shipDockAt(f).b; f.gx = d.i % W + 0.5; f.gy = ((d.i / W) | 0) + 0.5; }
+  if (canShipDock(f)) {
+    const d = shipDockAt(f).b, x = d.i % W + 0.5, y = ((d.i / W) | 0) + 0.5;
+    if (awayOver(f)) { f.gx = x; f.gy = y; } else { f.x = x; f.y = y; }
+  }
   f.engine = false; f.h = 0; f.vh = 0;
   if (awayOver(f)) { f.gvx = 0; f.gvy = 0; } else { f.vx = 0; f.vy = 0; }
   touchDown(f);
@@ -508,7 +514,7 @@ const rocketSize = z => Math.max(z * 4, 26);   // a rocket and its pad span 4 ti
 const shownFlight = f => f.done || (f.landed && !awayOver(f)) ? [f.x, f.y] : [f.x + f.vx * lead, f.y + f.vy * lead];
 function flightStatus(f) {
   const F = CFG.rocket.flight, r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy), w = awayOver(f), near = !f.over && nearWorld(f);
-  if (f.landed) return w ? `On ${w.the}` : f.left ? 'Landed' : 'On the pad';
+  if (f.landed) return w ? `On ${w.the}` : f.left ? 'Landed' : f.ship ? 'On the dock' : 'On the pad';
   if (w) return `Over ${w.the}`;
   if (f.over) return 'Over your land';
   if (!inEarthSphere(f.x, f.y)) {                  // round the Sun, or another planet
@@ -1254,13 +1260,13 @@ function landBtn(f, small) {
   const look = ok ? ['#7be08a', 'rgba(123,224,138,0.35)', '#c4f7cc', 'rgba(123,224,138,'] : ['rgba(150,160,175,0.3)', 'rgba(0,0,0,0)', '#8d97a8', 'rgba(110,120,135,'];
   return `<div style="display:flex;margin-top:6px"><button ${ok ? 'data-act="land"' : 'disabled'} style="${hudBtnStyle(look, small, ok ? 12 : 1)};padding:${ok ? '10px 8px' : '7px 8px'};font-size:${ok ? (small ? 13 : 14) : (small ? 10 : 11)}px;white-space:normal${ok ? '' : ';cursor:default;letter-spacing:0.04em;text-transform:none'}">${txt}</button></div>`;
 }
-// a warship over another world: how to get back into its star dock (the arrow on the screen points the way, drawDockGuide)
+// a warship over a world: how to get back into its star dock (the arrow on the screen points the way, drawDockGuide)
 function dockNote(f) {
   if (!f.ship) return '';
   const w = awayOver(f);
-  if (f.landed || f.done || !w) return '';
+  if (f.landed || f.done || !f.over) return '';
   const k = shipDockAt(f);
-  if (!k) return `<div style="margin-top:4px;opacity:0.75">No empty star dock of yours on ${w.the}</div>`;
+  if (!k) return !w ? '' : `<div style="margin-top:4px;opacity:0.75">No empty star dock of yours on ${w.the}</div>`;
   const R = CFG.warship.dockSnap;
   if (k.d <= R) return '';                         // (the Land button says Dock here)
   return `<div style="margin-top:4px;opacity:0.85">Star dock <b>${Math.round(k.d)}</b> tiles away (follow the gold arrow) · get within <b>${R}</b> to land in it</div>`;

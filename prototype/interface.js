@@ -561,10 +561,10 @@ function cardBuilding(b, ui) {
         hero(`Warship ${k.n}`, st === 'ready' ? 'Ready' : !on ? 'Paused' : 'Refuelling', st === 'ready' ? 'g' : on ? 'p' : 'r');
         bar(k.fuel / S.tank, st === 'ready' ? '' : 'power');
         row('Helium-3', `${fmtNum(Math.floor(k.fuel))} / ${S.tank}${b.useHe > 0 ? ` · +${b.useHe.toFixed(2)}/s` : ''}`, b.useHe > 0 ? 'g' : '');
-        if (on && st === 'fuelling' && b.stall === 'helium') warn(`No helium-3 in ${c.short}: mine it with a helium-3 extractor`);
+        if (on && st === 'fuelling' && b.stall === 'helium') warn(`No helium-3 in ${c.short}: ${countryWorld(c) === HOME ? 'shuttles bring it from the Moon and other worlds' : 'mine it with a helium-3 extractor'}`);
         if (on && st === 'fuelling' && b.stall === 'reserve') warn(`Keeping ${fmtNum(heKeep(c))} helium-3 for ${c.short}'s fusion power: it refuels from what's mined above that`);
         button(st === 'ready' ? 'Launch the warship' : `Launch with ${Math.round(k.fuel / S.tank * 100)}% fuel`, 'docklaunch', k.fuel >= 1);
-        note('It flies like a rocket, on helium-3. Fly it to Earth and park it in low orbit: its laser is sharpest about 300 tiles from its target and spreads, weaker, farther off. To refuel, land it back on an empty star dock of yours.');
+        note('It flies like a rocket, on helium-3. Park it in low orbit round Earth: its laser is sharpest about 300 tiles from its target and spreads, weaker, farther off. To refuel, land it back on an empty star dock of yours.');
       }
       if (st !== 'none') button(on ? 'Pause the dock' : 'Resume the dock', 'dockpause');
       powerWarn();
@@ -1455,11 +1455,11 @@ function tipMark(tip) {
   flyCam(x, y - ((band[0] + band[1]) / 2 - ch / 2) / z, z, 0.6);   // (the spot lands in the middle of the clear part)
 }
 // the ring itself: pulsing, with a word above it
-// flying a warship over another world: its nearest empty star dock, ringed where it can dock (green once slow enough),
+// flying a warship over a world: its nearest empty star dock, ringed where it can dock (green once slow enough),
 // or an arrow at the screen's edge pointing to it when it's off the screen
 function drawDockGuide() {
   const f = game.flying;
-  if (!f || !f.ship || f.done || f.landed || !awayOver(f)) return;
+  if (!f || !f.ship || f.done || f.landed) return;
   const k = shipDockAt(f);
   if (!k) return;
   const [x, y] = toScreen(k.b.i % W + 0.5, ((k.b.i / W) | 0) + 0.5), ok = canShipDock(f), col = ok ? '#7be08a' : '#f2c14e';

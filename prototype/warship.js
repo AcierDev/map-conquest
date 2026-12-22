@@ -291,8 +291,9 @@ function launchShip(b) {
   game.flights.push(f);
   if (PID !== ME) return;
   takeRocket(f);
-  toast(`Warship ${f.sn} launched. ${say('Space: engine · E / Q: throttle · A / D: turn · fly to Earth and park in low orbit · land back on your star dock to refuel',
-    'Tap the round Engine button, slide the throttle lever, ◀ ▶ turn. Fly to Earth and park in low orbit; land back on your star dock to refuel.')}`);
+  const go = w === HOME ? 'ly past the edge of the world and park in low orbit' : 'ly to Earth and park in low orbit';
+  toast(`Warship ${f.sn} launched. ${say(`Space: engine · E / Q: throttle · A / D: turn · f${go} · land back on your star dock to refuel`,
+    `Tap the round Engine button, slide the throttle lever, ◀ ▶ turn. F${go}; land back on your star dock to refuel.`)}`);
 }
 // Test flight (the world setting `mode`, world-settings.js): a new world starts with a warship of the first player's in low
 // orbit over their land, going round the way the world turns, engine off, its helium-3 never running out (`inf`: it stays
@@ -315,18 +316,15 @@ function shipTouch(f, w) {
   f.landed = true; f.h = 0; f.vh = 0; f.orbit = false;
   if (w) { f.gvx = f.gvy = 0; } else { f.vx = f.vy = 0; }
   f.trail = [[f.x, f.y]];
-  if (w) {                                         // on an empty star dock of its player's: in it goes
-    const p1 = (f.player ?? 0) + 1;
-    const d = game.buildings.find(b => b.type === 'dock' && owner[b.i] === p1 && !b.ship && worldOf(b.i) === w && Math.hypot(b.i % W + 0.5 - f.gx, ((b.i / W) | 0) + 0.5 - f.gy) <= CFG.warship.dockR);
-    if (d) {
-      d.ship = { n: f.sn, built: 1, fuel: f.fuel, hp: f.hp ?? 1, ...(f.inf ? { inf: true } : {}) };
-      floatSpace(f.x, f.y - 6, 'DOCKED', '#ffb347');
-      tell(f.player ?? 0, `Warship ${f.sn} is back in its star dock: it refuels there with helium-3.`);
-      return endFlight(f);
-    }
+  const k = shipDockAt(f);                         // on an empty star dock of its player's: in it goes
+  if (k && k.d <= CFG.warship.dockR) {
+    k.b.ship = { n: f.sn, built: 1, fuel: f.fuel, hp: f.hp ?? 1, ...(f.inf ? { inf: true } : {}) };
+    floatSpace(f.x, f.y - 6, 'DOCKED', '#ffb347');
+    tell(f.player ?? 0, `Warship ${f.sn} is back in its star dock: it refuels there with helium-3.`);
+    return endFlight(f);
   }
   floatSpace(f.x, f.y - 6, w ? `ON ${w.the.toUpperCase()}` : 'LANDED', '#ffb347');
-  tell(f.player ?? 0, `Warship ${f.sn} has landed${w ? ` on ${w.the}` : ''}.${w && !offHere('dock', w) ? ' Set it down on your empty star dock to refuel.' : ''} Light the engine to lift off again.`);
+  tell(f.player ?? 0, `Warship ${f.sn} has landed${w ? ` on ${w.the}` : ''}. Set it down on your empty star dock to refuel. Light the engine to lift off again.`);
 }
 function toggleDock(b) {
   b.paused = !b.paused;

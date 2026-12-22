@@ -421,19 +421,11 @@ Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 i
 <a id="dock"></a>
 ## Star dock
 
-The late-game goal. Only on the Moon, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (short of any of it, it goes on more slowly, using what comes in). As soon as it's built the dock fills the warship's tank with helium-3: the only place a warship can refuel. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.
+The late-game goal. Goes on any world, Earth too, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (short of any of it, it goes on more slowly, using what comes in). As soon as it's built the dock fills the warship's tank with helium-3: the only place a warship can refuel. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.
 
 - **Defined in:** `ITEMS.dock` in `prototype/items.js`
 - **Unlocks at:** a landing on the Moon, and 5,000 people
 - **Cost:** 2500 stone, 2400 iron, 100 uranium, 100 helium
-- **At home:** can't be built: only on the Moon
-- **On Aries:** can't be built: only on the Moon
-- **On Vulcan:** can't be built: only on the Moon
-- **On Athena:** can't be built: only on the Moon
-- **On Hermes:** can't be built: only on the Moon
-- **On Hephaestus:** can't be built: only on the Moon
-- **On Triton:** can't be built: only on the Moon
-- **On Amphitrite:** can't be built: only on the Moon
 - **Uses:** 4,000 MW
 - **Stores:** 3000 stone, 6000 iron, 300 uranium, 300 helium
 - **Drawn looks:** Build menu `dock`
@@ -511,7 +503,7 @@ Built by a launch pad. You fly it, or it flies itself between two linked pads as
 <a id="warship"></a>
 ## Fusion warship
 
-Built at a star dock on the Moon, with a laser that burns whatever it sweeps over.
+Built at a star dock, with a laser that burns whatever it sweeps over.
 
 - **Painted by code:** Ready to fly · Half built
 - **Drawing:** warship.js: `WARSHIP`, `drawLasers` · flight.js: `drawFlights`

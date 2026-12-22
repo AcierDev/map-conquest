@@ -38,7 +38,7 @@ module.exports = {
       draw: ['drawRocketImg', 'drawFlights', 'drawShuttle', 'drawFire'], code: ['launchRocket', 'stepRockets', 'settleRocket'], settings: ['rocket', 'vehicles.rocket'],
     },
     warship: {
-      name: 'Fusion warship', group: 'Vehicles', about: 'Built at a star dock on the Moon, with a laser that burns whatever it sweeps over.', live: [['Ready to fly', 'warship'], ['Half built', 'warshipHalf']],
+      name: 'Fusion warship', group: 'Vehicles', about: 'Built at a star dock, with a laser that burns whatever it sweeps over.', live: [['Ready to fly', 'warship'], ['Half built', 'warshipHalf']],
       draw: ['WARSHIP', 'drawFlights', 'drawLasers'], code: ['stepDocks', 'stepLasers', 'laserBurn', 'shipHit', 'shipDies'], settings: ['warship'],
       note: 'Painted by code, not from a PNG: edit WARSHIP in warship.js.',
     },

@@ -1118,13 +1118,12 @@ function canBuild(i, type) {
   const clear = charcoalClear(i, type);           // a charcoal power plant takes the 8 tiles round it
   if (clear) return clear;
   if (type === 'dock') {                          // on open ground (the warship lies across it), with fusion
-    if (forWorld(def.cantBuild, world)) return 'Star docks only go on the Moon';
     const x = i % W, y = (i / W) | 0, D = DOCK_SPAN;
     const near = game.buildings.find(b => Math.abs(b.i % W - x) <= D.w && Math.abs(((b.i / W) | 0) - y) <= D.h);
     if (near) return `Needs open ground: the warship lies across the dock, so nothing else can stand in the ${2 * D.w + 1} x ${2 * D.h + 1} tiles round it`;
     for (let dy = -D.h; dy <= D.h; dy++) for (let dx = -D.w; dx <= D.w; dx++)
       if (inb(x + dx, y + dy) && wallAt[idx(x + dx, y + dy)]) return 'Needs open ground: a wall is in the way';
-      else if (!inb(x + dx, y + dy) || owner[idx(x + dx, y + dy)] !== owner[i]) return `Needs a clear patch of your own land ${2 * D.w + 1} tiles across and ${2 * D.h + 1} deep: grow your ${WORLD[world].name} land first`;
+      else if (!inb(x + dx, y + dy) || owner[idx(x + dx, y + dy)] !== owner[i]) return `Needs a clear patch of your own land ${2 * D.w + 1} tiles across and ${2 * D.h + 1} deep: grow your ${bodyName(WORLD[world])} land first`;
     if (!game.buildings.some(b => b.type === 'fusion' && owner[b.i] === owner[i])) return 'Build a fusion plant first: a star dock runs on fusion';
   }
   if (type === 'port' && !isCoastal(i)) return 'Ports must be on the coast';
