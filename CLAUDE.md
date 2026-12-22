@@ -10,7 +10,7 @@ Start with [catalog/CATALOG.md](catalog/CATALOG.md): every item, the functions t
 | File | What |
 |---|---|
 | `items.js` | Every building, vehicle and weapon: name, text, price, pictures |
-| `config.js` | `CFG`: every other number of the rules |
+| `config.js` | `CFG`: every other number of the rules; `LOD`: what everything on the map looks like at each zoom (use it for anything drawn, never a zoom of its own) |
 | `world-sheets.js` / `world-settings.js` | Each world's settings / a new game's settings (owner's gear on the home page) |
 | `economy.js` | Cities, people, goods, building |
 | `countries.js` | Land, borders, pushes, wars |

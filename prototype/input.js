@@ -123,8 +123,8 @@ function pickAt(x, y) {
   for (const f of game.flights) if (!f.done && near(shownFlight(f), Math.max(rocketSize(z) * 0.6, (f.player ?? 0) === ME ? 24 : 0), toScreenRaw)) return f;
   for (const e of game.expeditions) if (!e.auto && !e.done && near(shownPos(e), Math.max(expSize() * 0.55, TOUCH && (e.player ?? 0) === ME ? 22 : 0))) return e;
   // (a supply shuttle waiting on its home pad isn't picked: the pad under it is, whose card has the shuttle's controls)
-  const town = townUnder(x, y);
-  if (z >= 1 && !town) for (const L of game.links) if (!shuttleGrounded(L) && near(vehiclePos(L), Math.max(10, z * 1.1))) return L;
+  const town = townUnder(x, y), marks = lodA(z, LOD.marks) > 0.3;   // (marks: what isn't towns shows at all; too faint, it isn't what you point at)
+  if (marks && !town) for (const L of game.links) if (!shuttleGrounded(L) && near(vehiclePos(L), Math.max(10, z * 1.1))) return L;
   // zoomed out, one of your weapons, silos or power plants: anywhere on its icon (which lies over the towns)
   const icon = farIconAt(x, y);
   if (icon && icon.on) return buildingAt(icon.g.i);
@@ -135,7 +135,7 @@ function pickAt(x, y) {
     const t = idx(tx, ty);
     if (building[t] && building[t] !== BLD_CODE.settlement && !(halls && building[t] === BLD_CODE.station)) {
       const b = buildingAt(t);
-      if (b && (z >= CFG.cityZoom || b.type === 'station' || b.type === 'port' || b.type === 'pad')) return b;
+      if (b && (z >= CFG.cityZoom || MAP_DOTS.has(b.type) && marks)) return b;
     }
   }
   // the big ones (a star dock, launch pad, nuclear, fusion or charcoal plant, a station's hall): anywhere on them as drawn, the
@@ -151,11 +151,11 @@ function pickAt(x, y) {
     }
     if (hit) return hit;
   }
-  // on a touch screen a fingertip covers more than a tile: a station, port or pad near the tap counts
-  if (TOUCH) {
-    let hit = null, hd = Math.max(26, z * 0.9);
+  // a station, port or the like (MAP_DOTS) near the pointer counts: a fingertip covers more than a tile, and zoomed out its mark does too
+  if (marks && (TOUCH || z < CFG.detailZoom && !town)) {
+    let hit = null, hd = TOUCH ? Math.max(26, z * 0.9) : 9;
     for (const b of game.buildings) {
-      if (b.type !== 'station' && b.type !== 'port' && b.type !== 'pad') continue;
+      if (!MAP_DOTS.has(b.type)) continue;
       const [sx, sy] = toScreen(...tileCenter(b.i)), d = Math.hypot(sx - x, sy - y);
       if (d < hd) { hd = d; hit = b; }
     }
@@ -1463,7 +1463,7 @@ function flyToCountry(c) {
 // between your fingers) and it becomes the one the HUD shows, with no click. Move the view somewhere the current one can't
 // be seen at all, and the one of yours nearest the middle takes over. Looked at once, when the view has come to rest, so
 // one you picked by a click or from the list stays picked until you move the view again.
-const LOOK_ZOOM = 2.5, LOOK_REST = 150;            // from this zoom in; ms the view must have been still
+const LOOK_ZOOM = LOD.near, LOOK_REST = 150;            // from this zoom in; ms the view must have been still
 const look = { x: 0, y: 0, z: 0, on: null, t: 0, moved: false, z0: 0, at: null };   // z0: the zoom last time; at: where on the screen you zoomed
 function stepLook() {
   const now = performance.now(), x = cam.follow ? cam.offX : cam.x, y = cam.follow ? cam.offY : cam.y;

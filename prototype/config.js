@@ -299,6 +299,19 @@ const CFG = {
   detailZoom: 10,              // >= this: full sprites
   cityZoom: 5,                 // <  this: map view (city icons + deposit markers)
 };
+// What everything on the map looks like at each zoom, in one place. Anything new follows this table, so things change
+// and vanish together; nothing gets a zoom of its own. From far out to close in (zoom: screen pixels a tile):
+//   the whole planet small   nothing but the land, then the towns' dots and the capitals' stars (`towns`)
+//   the planet fills a screen  everything else comes in together (`marks`): stations, ports, pads, docks and charcoal plants as
+//                            dots; roads, rail, bridges, pipes and walls as thin lines; trains and ships as dashes; the
+//                            weapon and power plant icons
+//   near                     dots become little pictures, towns their houses; capitals' names, city hit points, low-power bolts
+//   mid                      every building its own picture (the icons go), trains and ships theirs
+//   lines                    borders, rail, bridges and walls: plain lines become drawn ones
+//   full                     the detail view: everything at its best, animated
+// `towns` and `marks` go by how many screens across the planet is (gone below the first, all there from the second), so a phone
+// and a computer agree. The rest are zooms, each blended over a band round it (zIn, zNew, zOld in drawing.js).
+const LOD = { towns: { gone: 0.3, full: 0.55 }, marks: { gone: 1.05, full: 1.5 }, badges: 2, near: 2.5, mid: CFG.cityZoom, lines: 6, full: CFG.detailZoom };
 
 // ======================================================================
 // small helpers

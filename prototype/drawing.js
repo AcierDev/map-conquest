@@ -35,7 +35,7 @@ function drawRingFx(z) {
 // by how much of its powered housing has power: blue all of it, gold some, grey none.
 function drawCityLevels(z) {
   const b = inspected;
-  if (!b || b.type !== 'settlement' || !owner[b.i] || z < CFG.cityZoom * 0.5) return;
+  if (!b || b.type !== 'settlement' || !owner[b.i] || z < LOD.near) return;
   reachRing(b.i, 'rgba(242,193,78,0.85)', z, [6, 6], zoneOf(b));
   const [sx, sy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
   const f = poweredShare(countryAt(b.i)), pow = poweredHousing(cityLevel(b)) > 0;
@@ -274,6 +274,8 @@ const HELD_BELOW = 1.5;                           // below this zoom your world,
 const zEase = u => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 const zIn = (z, at, k = 1.25) => zEase(0.5 + Math.log(z / at) / (2 * Math.log(k)));
 const zNew = u => zEase(u * 2), zOld = u => 1 - zEase(u * 2 - 1);
+// how strongly what comes in with LOD.towns or LOD.marks shows at zoom z: by how many screens across the planet is (see LOD)
+const lodA = (z, band) => clamp((z * DISK_H / Math.min(cw, ch) - band.gone) / (band.full - band.gone), 0, 1);
 // draw something whole into a spare picture, then lay that on the screen at alpha a (drawn straight at alpha a,
 // its own overlapping parts would show through each other)
 let ALPHA_C = null;
@@ -351,7 +353,7 @@ function render() {
   // other worlds' are), just inside the outermost tiles so no gap shows
   { const [dx, dy] = toScreenRaw(DISK.cx, DISK.cy); ctx.save(); ctx.beginPath(); ctx.arc(dx, dy, (DISK.R - 0.75) * z, 0, Math.PI * 2); ctx.clip(); }
   const L = layersOf(HOME);
-  const lineIn = zIn(z, PIXEL_BORDER_BELOW);       // (the border: pixels far out, lines close in, both between)
+  const lineIn = zIn(z, LOD.lines);       // (the border: pixels far out, lines close in, both between)
   if (z < HELD_BELOW) {                            // from far out: one ready-made picture, kept up to date four times a second
     const held = heldPic(HOME, true, 250), crisp = zIn(z, HELD_BELOW / 1.15, 1.15);
     drawWorldImage(held);                          // (smoothed: less shimmer far out...)
@@ -378,13 +380,15 @@ function render() {
     if (V.w !== HOME) ctx.restore();
   }
 
-  drawBridges(z);
-  drawRoads(z, ranges);
-  drawPipes(z, ranges);
   drawUraniumGlow(z);
-  // rail lines (sea routes aren't drawn: the ships sailing them are enough)
-  for (const L of game.links) if (L.kind === 'rail') drawRail(L.path, z, ranges);
-  drawWalls(z, ranges);                            // (over the roads and rail: they go through at a gate)
+  withAlpha(lodA(z, LOD.marks), () => {            // everything built in lines comes and goes as one, with the stations and the icons
+    drawBridges(z);
+    drawRoads(z, ranges);
+    drawPipes(z, ranges);
+    // rail lines (sea routes aren't drawn: the ships sailing them are enough)
+    for (const L of game.links) if (L.kind === 'rail') drawRail(L.path, z, ranges);
+    drawWalls(z, ranges);                          // (over the roads and rail: they go through at a gate)
+  });
 
   // Around CFG.detailZoom the two blend: the detail view's sprites come in over the houses' pixels, then those go.
   const dIn = zIn(z, CFG.detailZoom);
@@ -393,7 +397,7 @@ function render() {
     // coloured ground). Either way the settlements as clusters of house pixels. All from the cached far layer;
     // another world's buildings are drawn fresh, on it wherever it is.
     // (far out, with the planet small on the screen, these all fade away: just the planet itself shows)
-    ctx.globalAlpha = zOld(dIn) * planetMarksA(z);
+    ctx.globalAlpha = zOld(dIn) * lodA(z, LOD.towns);
     if (ctx.globalAlpha > 0.004) {
       if (ranges.some(V => V.w === HOME)) drawFar(z);   // (looking at another world, there is nothing of home's to draw)
       drawTownCentres(z);
@@ -597,22 +601,23 @@ function drawDetail(V, z) {
 // frame only places that picture, moved and scaled to follow the camera. It's redrawn when the zoom settles at a
 // new level, when the view slides past its margin, when the camera turns, or when a building comes or goes or a
 // town grows. The settlements' own centre pixels (red while under fire) are drawn fresh on top every frame.
-const FAR_MARK = 1.5;                             // below this zoom a port, station or pad is a few pixels, not an icon
+// These go the way a town does: a small dot far out, and from LOD.near their own little picture, growing with the zoom
+// until the detail view's takes over. (Weapons and power plants have their icons: drawFarIcons.)
+const MAP_DOTS = new Set(['station', 'port', 'pad', 'dock', 'charcoal']);
 // A city's levels of detail, by zoom (screen pixels per tile):
 //   below 0.15         nothing: from orbit the disk is only a few pixels
-//   0.15 to TOWN_DOT   one small dot in a dark shade of its country's colour: the territories are what stand out (the
+//   0.15 to LOD.near   one small dot in a dark shade of its country's colour: the territories are what stand out (the
 //                      far layer too; a town under fire or damaged, and other worlds' towns, fresh on top)
-//   TOWN_DOT to city   a pixel per house, and a pale centre pixel (the far layer: drawn once, then moved)
+//   LOD.near to city   a pixel per house, and a pale centre pixel (the far layer: drawn once, then moved)
 //   cityZoom and up    the houses' own sprites
-const TOWN_DOT_BELOW = 2.5;
 const FARL = { c: null, z: 0, rot: 0, tier: -1, sig: 0, dpr: 0, cw: 0, ch: 0, M: 0, ax: 0, ay: 0, at: 0, miss: false,
   tsig: 0, tAt: -1e9, zSeen: 0, zAt: 0, o: null, oz: 1, oax: 0, oay: 0, fadeAt: -1e9 };   // (o: the picture before, fading out)
 // how big a house was drawn zoomed out (now each is its whole tile): still sizes a ruin's square at zoom z
 const housePx = z => Math.max(z * 0.82, 1.7);
 // the far layer's contents, into g in screen coordinates: everything up to m pixels past the screen's edges.
 // Returns true if an icon wasn't loaded yet (so it's redrawn shortly).
-const farTier = z => (z >= CFG.cityZoom ? 2 : z >= FAR_MARK ? 1 : 0);   // (which look: the far layer is painted again when it changes)
-const FAR_BAND = 1.2;                              // the map view's markers and the middle view's sprites blend over cityZoom / 1.2 to cityZoom * 1.2 (FAR_MARK's two markers alike)
+const farTier = z => (z >= CFG.cityZoom ? 2 : z >= LOD.near ? 1 : 0);   // (which look: the far layer is painted again when it changes)
+const FAR_BAND = 1.2;                              // the map view's markers and the middle view's sprites blend over cityZoom / 1.2 to cityZoom * 1.2
 const FAR_FADE = 180;                              // ms: a fresh far layer fades in over the one it replaces (sharpening once the zoom stops, a new building)
 // a building in the middle view, into g: its real look at its real size, just smaller (the big plants their bodies,
 // without the animation). True when drawn; false when its picture hasn't loaded yet; null when it has none.
@@ -626,8 +631,14 @@ function farSprite(g, b, z) {
   }
   const ruin = b.type === 'ruin', name = ruin ? ruinSprite(b) : skinOf(b.type, b.i, pictureLevel(b)), ras = RAS[name];
   if (!ras) return SHAPES[name] ? false : null;
-  const lvl = ruin && settlementLevel(b), S = b.type === 'pad' ? z * 4 : ruin ? citySpriteSize(b, lvl, z) : Math.max(z * buildingTiles(b), 12);   // (never so small it can't be made out)
-  const [tx, ty] = tileCenter(b.i), [sx, sy] = toScreen(tx, ty - (ruin ? citySpriteLift(b, lvl) : 0));
+  const lvl = ruin && settlementLevel(b), S = b.type === 'pad' ? z * 4 : ruin ? citySpriteSize(b, lvl, z)
+    : MAP_DOTS.has(b.type) ? Math.max(z * buildingTiles(b), 5 + z * 0.8) : Math.max(z * buildingTiles(b), 12);   // (never so small it can't be made out)
+  const [tx, ty] = tileCenter(b.i);
+  let [sx, sy] = toScreen(tx, ty - (ruin ? citySpriteLift(b, lvl) : 0));
+  if (b.type === 'station') {                      // (it slides off its track to where its hall stands in the detail view, before that comes in)
+    const G = stationGeom(b, z, 1), u = zIn(z, 7, 1.15);
+    sx = lerp(sx, G.hx, u); sy = lerp(sy, G.hy - z * 0.2, u);
+  }
   g.save(); g.imageSmoothingEnabled = true; g.drawImage(ras[S * dpr > 44 ? 0 : 1], sx - S / 2, sy - S / 2, S, S); g.restore();
   return true;
 }
@@ -635,54 +646,39 @@ function paintFar(g, z, m, on = HOME) {
   const zc = z * cam.cos, zs = z * cam.sin, hw = cw / 2, hh = ch / 2, ox = cam.x - 0.5, oy = cam.y - 0.5;   // toScreen, inlined
   const off = (sx, sy, r) => sx < -m - r || sy < -m - r || sx > cw + m + r || sy > ch + m + r;
   let miss = false;
-  const a0 = g.globalAlpha, sIn = zIn(z, CFG.cityZoom, FAR_BAND), mIn = zIn(z, FAR_MARK, FAR_BAND);
-  if (sIn > 0) {                                   // middle view: each building as its own sprite, shrunk (a square until it loads)
-    g.globalAlpha = a0 * zNew(sIn);
-    const sq = {};
+  const a0 = g.globalAlpha, sIn = zIn(z, CFG.cityZoom, FAR_BAND), hIn = zIn(z, LOD.near);   // (hIn: far out a town, or a station, is a dot; around LOD.near it gives way to its houses, or its picture)
+  if (sIn > 0 || hIn > 0) {                        // middle view: each building as its own sprite, shrunk (a square until it loads); stations, ports and pads from further out
+    const sq = {}, inA = t => a0 * zNew(MAP_DOTS.has(t) ? hIn : sIn);
     for (const b of game.buildings) {
-      if (b.type === 'settlement' || worldOf(b.i) !== on) continue;
+      if (b.type === 'settlement' || worldOf(b.i) !== on || inA(b.type) <= 0) continue;
       const [sx, sy] = toScreen(b.i % W, (b.i / W) | 0);
       if (off(sx, sy, z * 4)) continue;
+      g.globalAlpha = inA(b.type);
       const drawn = farSprite(g, b, z);
       if (drawn) continue;
       if (drawn === false) miss = true;
       if (b.type === 'nuclear' || b.type === 'fusion') { (sq[b.type] || (sq[b.type] = new Path2D())).rect(sx - z * 0.6, sy - z * 0.6, z * 2.2, z * 2.2); continue; }   // a landmark: bigger
       (sq[b.type] || (sq[b.type] = new Path2D())).rect(sx + z * 0.12, sy + z * 0.12, z * 0.76, z * 0.76);
     }
-    for (const t in sq) { g.fillStyle = ITEMS[t].color; g.fill(sq[t]); }
+    for (const t in sq) { g.globalAlpha = inA(t); g.fillStyle = ITEMS[t].color; g.fill(sq[t]); }
   }
-  if (sIn < 1) {                                   // map view: stations, ports and pads (far out a dot, then an icon)
-    const mA = a0 * zOld(sIn), dotA = mA * zOld(mIn), iconA = mA * zNew(mIn);
+  const dotA = a0 * zOld(hIn) * lodA(z, LOD.marks);
+  if (dotA > 0) {                                  // map view: far out a dot for each station, port and the like
+    const d = clamp(1.6 + z * 0.8, 2, 4), e = d + 1.6;
     const edge = new Path2D(), core = {};
-    const kilns = new Path2D(), embers = new Path2D();   // charcoal plants: a dark square with a glowing ember dot
     for (const b of game.buildings) {
-      if (b.type === 'charcoal' && worldOf(b.i) === on) {
-        const [sx, sy] = toScreen(...tileCenter(b.i));
-        if (off(sx, sy, 10)) continue;
-        kilns.rect(sx - 4.5, sy - 4.5, 9, 9); embers.rect(sx - 2, sy - 2, 4, 4);
-        continue;
-      }
-      if (b.type !== 'station' && b.type !== 'port' && b.type !== 'pad' || worldOf(b.i) !== on) continue;
+      if (!MAP_DOTS.has(b.type) || worldOf(b.i) !== on) continue;
       const [sx, sy] = toScreen(...tileCenter(b.i));
       if (off(sx, sy, 10)) continue;
-      if (dotA > 0) {                              // far out: a dark square with a dot of its colour
-        edge.rect(sx - 3.5, sy - 3.5, 7, 7);
-        (core[b.type] || (core[b.type] = new Path2D())).rect(sx - 2, sy - 2, 4, 4);
-      }
-      if (iconA <= 0) continue;
-      g.globalAlpha = iconA;
-      g.beginPath(); g.arc(sx, sy, 8, 0, Math.PI * 2); g.fillStyle = 'rgba(20,26,37,0.85)'; g.fill();
-      if (SPR[b.type].complete) g.drawImage(SPR[b.type], sx - 8, sy - 8, 16, 16); else miss = true;
+      edge.rect(sx - e / 2, sy - e / 2, e, e);     // a dot of its colour, with a thin dark edge
+      (core[b.type] || (core[b.type] = new Path2D())).rect(sx - d / 2, sy - d / 2, d, d);
     }
     g.globalAlpha = dotA;
     g.fillStyle = 'rgba(20,26,37,0.9)'; g.fill(edge);
-    for (const t in core) { g.fillStyle = ITEMS[t].color; g.fill(core[t]); }
-    g.globalAlpha = mA;
-    g.fillStyle = 'rgba(14,12,12,0.95)'; g.fill(kilns); g.fillStyle = '#ff8a3d'; g.fill(embers);
+    for (const t in core) { g.fillStyle = t === 'charcoal' ? '#c96a34' : ITEMS[t].color; g.fill(core[t]); }   // (a charcoal plant: a dull ember)
   }
   g.globalAlpha = a0;
   if (z < 0.15) return miss;                       // from orbit the whole disk is only a few pixels
-  const hIn = zIn(z, TOWN_DOT_BELOW);              // far out a town is a dot; around TOWN_DOT_BELOW it gives way to its houses
   if (hIn < 1 && on === HOME) { g.globalAlpha = a0 * zOld(hIn); paintTownDots(g, z, off); g.globalAlpha = a0; }
   if (hIn <= 0) return miss;
   // Every house is one map pixel: its whole tile, one colour, no frame, lined up with the ground's own pixels (to the
@@ -821,7 +817,7 @@ function paintTownDots(g, z, off) {                // your world's, into the far
 // planet first fits on the screen: there they fade, so the planet isn't buried under them (on a phone as on a
 // computer: measured by the screen). Your own and everybody else's: you see where the enemy's guns and plants are.
 // Screen-only.
-const FAR_ICON = { gone: 1.05, full: 1.5, merge: 26 };   // gone, full: the planet this many screens across; merge: same-kind buildings closer than this many pixels share an icon
+const FAR_ICON = { merge: 26 };                    // merge: same-kind buildings closer than this many pixels share an icon
 const FAR_ICON_RANK = { nuke: 0, silo: 1, fusion: 2, nuclear: 3, airdef: 4, turret: 5, mortar: 6 };   // which buildings get one, most important first
 function siloSymMissile(g, r) {                    // a rocket pointing up: white body, red nose and fins, a flame
   g.save(); g.scale(r / 10, r / 10);
@@ -898,9 +894,9 @@ function farIconGroups(z) {
 }
 // Your buildings short of power: a big lightning bolt standing on top of each machine (and beside each city's tower),
 // so a new player can't miss it. Amber: getting some of the power it needs. Red, softly pulsing and bobbing: next to
-// none. Shown from the middle view in. Drawing only.
+// none. Shown from LOD.near in. Drawing only.
 function drawLowPower(z) {
-  const fade = zIn(z, CFG.cityZoom * 0.55, 1.1);   // (fading in from half the middle view's zoom)
+  const fade = zIn(z, LOD.near, 1.1);
   if (fade <= 0) return;
   const t = performance.now() / 1000, beat = 0.5 + 0.5 * Math.sin(t * 5), a0 = ctx.globalAlpha;
   ctx.globalAlpha = a0 * fade;
@@ -944,8 +940,7 @@ function farIconPicture(g, type, i, s, l = 0) {
 }
 // how strongly the icons show at zoom z (0: not at all), and how big they are
 function farIconAlpha(z) {
-  const A = FAR_ICON, fit = Math.min(cw, ch) / DISK_H;   // (the zoom at which the planet just fits)
-  return clamp((z / fit - A.gone) / (A.full - A.gone), 0, 1) * zOld(zIn(z, CFG.cityZoom, FAR_BAND));
+  return lodA(z, LOD.marks) * zOld(zIn(z, CFG.cityZoom, FAR_BAND));
 }
 const farIconSize = z => 10 + clamp((z - 1.35) / (CFG.cityZoom - 1.35), 0, 1) * 3;   // a little bigger as you come in
 // Your icon at a point of the screen, or null: { g: its group, d: how far from its middle, on: right on it, not just within
@@ -1029,9 +1024,9 @@ function capitalStar(g, r, col) {
 }
 const CAP_NAMES = new Map();                       // (a capital's name, worked out once per world and tile)
 function drawCapitals(z) {
-  const far = clamp((z - 0.05) / 0.07, 0, 1);       // (only when the whole planet is a speck do they fade)
+  const far = lodA(z, LOD.towns);                 // (they come and go with the towns' dots)
   if (far <= 0) return;
-  const up = zIn(z, CFG.cityZoom, FAR_BAND), named = zIn(z, 3), a0 = ctx.globalAlpha;
+  const up = zIn(z, CFG.cityZoom, FAR_BAND), named = zIn(z, LOD.near), a0 = ctx.globalAlpha;
   const r = z < 0.3 ? 5 : clamp(5 + z * 0.45, 5.5, 10);
   for (const b of game.buildings) {
     if (!b.capital || b.type !== 'settlement' || owner[b.i] !== b.capital) continue;
@@ -1055,21 +1050,17 @@ function drawCapitals(z) {
   }
   ctx.textBaseline = 'alphabetic';
 }
-// The map's marks (towns, stations, ports, plants...) fade out as the whole planet gets small on the screen: gone when it
-// is `gone` of the screen across, all there from `full`.
-const PLANET_MARKS = { gone: 0.3, full: 0.55 };
-const planetMarksA = z => clamp((z * DISK_H / Math.min(cw, ch) - PLANET_MARKS.gone) / (PLANET_MARKS.full - PLANET_MARKS.gone), 0, 1);
 function drawTownCentres(z) {
   if (z < 0.15) return;
   const zc = z * cam.cos, zs = z * cam.sin, hw = cw / 2, hh = ch / 2, ox = cam.x - 0.5, oy = cam.y - 0.5;
-  // far out a dot, closer its centre pixel on its houses; around TOWN_DOT_BELOW the one fades into the other
-  const hIn = zIn(z, TOWN_DOT_BELOW), dots = hIn < 1, near = hIn > 0, hit = new Path2D(), byCol = {}, a0 = ctx.globalAlpha;
+  // far out a dot, closer its centre pixel on its houses; around LOD.near the one fades into the other
+  const hIn = zIn(z, LOD.near), dots = hIn < 1, near = hIn > 0, hit = new Path2D(), byCol = {}, a0 = ctx.globalAlpha;
   const cs = housePx(z) * 1.5, cCalm = new Path2D(), cHit = new Path2D(), cDent = new Path2D(), sn = v => Math.round(v * dpr) / dpr;   // (cs: a ruin's square is a bit bigger than this)
   const dent = new Path2D();                       // damaged cities: the hit points they've lost, dark red from the top
   // the middle view: each city's own centre picture, small, over its pixel blob (as rigs and cabins show theirs there);
   // it comes in as soon as a town shows its houses (so you can tell a Village from a Megalopolis on the map) and hands
   // over to the full city where that takes over
-  const iconA = zIn(z, TOWN_DOT_BELOW) * (1 - zIn(z, CFG.detailZoom, FAR_BAND)), icons = [];
+  const iconA = zIn(z, LOD.near) * (1 - zIn(z, CFG.detailZoom, FAR_BAND)), icons = [];
   const ruins = new Path2D(), cracks = new Path2D();   // ruins: a dark, broken square (from close up: their sprite)
   for (const b of game.buildings) {
     if (b.type === 'ruin') {
@@ -1222,7 +1213,7 @@ function drawSettlementHover(z) {
   const b = best.b, who = countryAt(b.i), cap = settlementCap(b), pop = b.pop || 0;
   const r = ringGeom(b, z)[2] + 2;                 // just below the ring the pointer puts round it
   const pw = owner[b.i] && poweredHousing(cityLevel(b)) > 0 ? ` (${pctShort(poweredShare(who))}% powered)` : '';
-  if (z >= CFG.cityZoom * 0.5 && b !== inspected && !mineOf(b)) reachRing(b.i, 'rgba(242,193,78,0.7)', z, [5, 6], zoneOf(b));   // the land it protects (yours: once you pick it)
+  if (z >= LOD.near && b !== inspected && !mineOf(b)) reachRing(b.i, 'rgba(242,193,78,0.7)', z, [5, 6], zoneOf(b));   // the land it protects (yours: once you pick it)
   const capital = b.capital && b.capital === owner[b.i] ? `★ ${capitalName(b)}, capital of ${nationOf(b.capital - 1)} · ` : '';
   pill(best.sx, best.sy + r + 16, `${capital}${cityName(b)}${pw} · ${fmtNum(pop)} / ${Math.round(cap)} people${b.harm > 0.005 ? ` · ${hpText(b)} hit points, ${hitsToFall(b, 'missile', true)} of ${cityLevel(b)} missiles to destroy` : ''}${underFire(b) ? ` · under attack, not growing (${fireLeft(b)}s)` : ''}`, { dot: OWN_HEX, size: 11 });
 }

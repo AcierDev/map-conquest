@@ -1006,7 +1006,7 @@ function drawMissiles(z) {
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.85, 0, 0, Math.PI * 2); ctx.fill();
   }
   // reload bars under every weapon that's reloading (yours and theirs)
-  if (z >= CFG.cityZoom * 0.5) for (const b of game.buildings) {   // a damaged city (or one under attack): its hit points
+  if (z >= LOD.near) for (const b of game.buildings) {   // a damaged city (or one under attack): its hit points
     if (b.type !== 'settlement' || !(b.harm > 0.005 || underFire(b))) continue;
     const [sx, sy] = toScreen(...tileCenter(b.i)), w = Math.max(36, z * 2.4), f = cityHp(b), up = Math.max(18, z * 2.6) + 15;   // (just over its name tag)
     ctx.fillStyle = 'rgba(20,26,37,0.9)'; ctx.fillRect(sx - w / 2 - 1, sy - up - 1, w + 2, 7);

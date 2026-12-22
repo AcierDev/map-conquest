@@ -120,7 +120,7 @@ const WALL_STONE = {
   home: ['#2a2e35', '#4d535c', '#aeb5bd', '#828a94'], moon: ['#24262b', '#54575e', '#cfd3d8', '#9a9ea6'], aries: ['#2b1712', '#6b4335', '#d0a58e', '#a0715c'],
   vulcan: ['#151214', '#3d3536', '#9c9292', '#6f6566'], triton: ['#4a3a3c', '#8b7274', '#f0dedb', '#c4a9a7'], hermes: ['#1c1b1a', '#45423e', '#b5afa6', '#827c74'],
 };
-const WALL_CLOSE = 6;                              // closer in than this many pixels a tile: battlements and towers, else a thin line
+const WALL_CLOSE = LOD.lines;                              // closer in than this many pixels a tile: battlements and towers, else a thin line
 // What is drawn, worked out once and kept until a wall changes: the walls in blocks of 32 x 32 tiles, each with its lines as
 // one path (in tiles, so any zoom draws the same one) and its tiles.
 let wallCells = [], wallCellsFor = -1;
@@ -185,8 +185,7 @@ function gatesNow() {
 }
 function drawWalls(z, ranges) {
   if (!wallTiles.size && !wallRubble.size) return;
-  const far = planetMarksA(z), close = zIn(z, WALL_CLOSE);
-  if (far <= 0.004) return;
+  const close = zIn(z, WALL_CLOSE);
   const seen = wallShapes().filter(c => inView(c, ranges, 3)), worlds = [...new Set(seen.map(c => c.w))];
   // draw in tiles: the canvas turned and scaled onto world w as it stands on the screen (fn gets which way is down there)
   const on = (w, fn) => {
@@ -205,7 +204,7 @@ function drawWalls(z, ranges) {
     ctx.restore();
   };
   if (close < 1) {                                 // from further out: a thin grey line
-    ctx.save(); ctx.globalAlpha = zOld(close) * far;
+    ctx.save(); ctx.globalAlpha = zOld(close);
     for (const w of worlds) on(w, () => {
       const cells = seen.filter(c => c.w === w), P = WALL_STONE[w.key] || WALL_STONE.home;
       stroke(cells, Math.max(2.6, z * 0.95) / z, P[0]); stroke(cells, Math.max(1.3, z * 0.5) / z, P[2]);

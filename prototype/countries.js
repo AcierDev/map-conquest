@@ -437,7 +437,6 @@ const layersOf = w => w.layers || (w.layers = { fill: makeLayer(w), border: make
 function clearLayers() {                           // nobody holds anything (before painting a loaded world)
   for (const k in WORLD) for (const L of Object.values(WORLD[k].layers || {})) { L.img.data.fill(0); markDirty(L, 0, 0); markDirty(L, L.c.width - 1, L.c.height - 1); }
 }
-const PIXEL_BORDER_BELOW = 6;   // zoom where the border switches from pixels to lines
 const COL = {
   fill: [47, 125, 225, 72], border: [28, 98, 214, 230],
 };
