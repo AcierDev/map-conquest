@@ -774,20 +774,21 @@ function missileR(x, y) {
   return R;
 }
 const blastR = (w, x, y) => w === 'missile' ? missileR(x, y) : CFG.weapons[w].radius;
-// The big buildings stand on one tile but are drawn far wider: where building `type` on tile i stands as drawn, [left, top,
-// right, bottom] in tiles (as nukeGeom, fusionGeom and drawDock place them), or null for one about as big as its tile.
+// The big buildings stand on one tile but are drawn far wider: where building `type` on tile i stands as drawn, a list of boxes
+// [left, top, right, bottom] in tiles (as nukeGeom, fusionGeom and drawDock place them), empty for one about as big as its tile.
 // Part of the rules: worked out from the map alone, never from the screen.
-function bigBox(type, i) {
+function bigBoxes(type, i) {
   const [x, y] = tileCenter(i), p = NUKE.px;
   if (type === 'nuclear' && !drySide(i)) {         // set back from its shore
-    const S = seaFrom(i), gap = 0.7 + 0.9 * Math.max(0, -S.vy), bx = x - S.vx * gap - 38 * (S.vx < -0.2 ? -1 : 1) * p, by = y - S.vy * gap - 4 * p;
-    return [bx - 48 * p, by - 62 * p, bx + 48 * p, by + 8 * p];
+    const S = seaFrom(i), gap = 0.7 + 0.9 * Math.max(0, -S.vy), flip = S.vx < -0.2 ? -1 : 1, bx = x - S.vx * gap - 38 * flip * p, by = y - S.vy * gap - 4 * p;
+    const crate = bx - 67 * flip * p;              // (the steel crate beside it, on the side away from the sea: lower than the rest)
+    return [[bx - 48 * p, by - 62 * p, bx + 48 * p, by + 8 * p], [crate - 17 * p, by - 24 * p, crate + 17 * p, by + 8 * p]];
   }
-  if (type === 'nuclear') { const q = p * NUKE.dry; return [x - 34 * q, y - 72 * q, x + 34 * q, y + 14 * q]; }
-  if (type === 'fusion') return [x - 56 * p, y - 75 * p, x + 56 * p, y + 13 * p];
-  if (type === 'dock') { const d = CFG.warship.size / WARSHIP.LEN; return [x - 57 * d, y - 34 * d, x + 57 * d, y + 25 * d]; }
+  if (type === 'nuclear') { const q = p * NUKE.dry; return [[x - 34 * q, y - 72 * q, x + 34 * q, y + 14 * q]]; }
+  if (type === 'fusion') return [[x - 56 * p, y - 75 * p, x + 56 * p, y + 13 * p]];
+  if (type === 'dock') { const d = CFG.warship.size / WARSHIP.LEN; return [[x - 57 * d, y - 34 * d, x + 57 * d, y + 25 * d]]; }
   const h = (type === 'charcoal' || type === 'extractor') && ITEMS[type].size * 0.42;
-  return h ? [x - h, y - h, x + h, y + h] : null;
+  return h ? [[x - h, y - h, x + h, y + h]] : [];
 }
 const BIG_CODES = new Set(['nuclear', 'fusion', 'dock', 'charcoal', 'extractor'].map(t => BLD_CODE[t]));
 const BIG_REACH = 8;                               // no big building is drawn further than this many tiles from its own
@@ -805,8 +806,8 @@ function* blastTiles(cx, cy, Wp, R = Wp.radius) {
     if (dx * dx + dy * dy <= R * R + 0.5 || !inb(cx + dx, cy + dy)) continue;
     const i = idx(cx + dx, cy + dy);
     if (!BIG_CODES.has(building[i]) || worldOf(i) !== w) continue;
-    const B = bigBox(buildingAt(i).type, i), ox = Math.max(B[0] - x, 0, x - B[2]), oy = Math.max(B[1] - y, 0, y - B[3]);
-    if (ox * ox + oy * oy <= R * R) yield i;
+    const touches = B => Math.hypot(Math.max(B[0] - x, 0, x - B[2]), Math.max(B[1] - y, 0, y - B[3])) <= R;
+    if (bigBoxes(buildingAt(i).type, i).some(touches)) yield i;
   }
 }
 // a side (other than `side` itself) that `side` has a truce with, with land in the blast of weapon w at x, y (or null)

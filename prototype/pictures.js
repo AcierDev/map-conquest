@@ -1419,7 +1419,7 @@ function nukeSeaOf(b) {
   if (!s) nukeSea.set(b, s = seaFrom(b.i));
   return s;
 }
-function seaFrom(i) {                              // (worked out from the map as it is now: the rules use this one, see bigBox)
+function seaFrom(i) {                              // (worked out from the map as it is now: the rules use this one, see bigBoxes)
   const x = i % W, y = (i / W) | 0;
   let vx = 0, vy = 0, best = 1e9, wx = x + 1, wy = y;
   for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
