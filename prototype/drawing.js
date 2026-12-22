@@ -329,7 +329,7 @@ function render() {
   for (const b of game.blasts) {
     if (b.air || !b.debris || b.t >= 0.3) continue;
     const [sx, sy] = toScreen(b.x, b.y);
-    if (sx > -150 && sy > -150 && sx < cw + 150 && sy < ch + 150) shake = Math.max(shake, (b.fusion ? 6 : b.nuke ? 4 : b.big ? 1.15 : 0.22) * (1 - b.t / 0.3) ** 2);
+    if (sx > -150 && sy > -150 && sx < cw + 150 && sy < ch + 150) shake = Math.max(shake, (b.fusion ? 6 : b.nuke ? 4 : b.boom ? 1.5 : b.big ? 1.15 : 0.22) * (1 - b.t / 0.3) ** 2);
   }
   if (shake > 0) {
     const k = shake * clamp(2 + z * 0.2, 3, 9);

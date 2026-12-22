@@ -760,10 +760,10 @@ function explode(x, y, m) {
   const was = boomQ; boomQ = [];
   try { explodeOnce(x, y, m); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
 }
-// A missile's blast is the size of what it lands on (on its tile or right next to it): a weapon or any other building
-// just that and the tiles round it (a big plant a little more), a city as wide as its picture, so bigger for bigger
+// A missile's blast is a little wider than what it lands on (on its tile or right next to it): a weapon or any other building
+// and the 2 tiles round it (a big plant, 3), a city as wide as its picture and `past` tiles more, so bigger for bigger
 // cities. On open ground: the missile's own radius. Worked out from the map as it is, so every screen agrees.
-const MISSILE_R = { building: 1, big: 2, bigTypes: ['charcoal', 'nuclear', 'fusion'], city: 1.5, wall: 1.5 };
+const MISSILE_R = { building: 2, big: 3, bigTypes: ['charcoal', 'nuclear', 'fusion'], city: 2.5, past: 1, wall: 2 };
 const NEAR8 = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 function missileR(x, y) {
   const cx = Math.floor(x), cy = Math.floor(y);
@@ -771,7 +771,7 @@ function missileR(x, y) {
     if (!inb(cx + dx, cy + dy) || !building[idx(cx + dx, cy + dy)]) continue;
     const b = buildingAt(idx(cx + dx, cy + dy));
     if (!b) continue;
-    if (b.type === 'settlement') return Math.max(MISSILE_R.city, citySpriteSize(b, settlementLevel(b), 1) / 2);
+    if (b.type === 'settlement') return Math.max(MISSILE_R.city, citySpriteSize(b, settlementLevel(b), 1) / 2 + MISSILE_R.past);
     if (b.type === 'ruin') return MISSILE_R.city;
     return MISSILE_R.bigTypes.includes(b.type) ? MISSILE_R.big : MISSILE_R.building;
   }
@@ -872,13 +872,13 @@ function explodeOnce(x, y, m) {
     return;
   }
   const big = m.w === 'missile';
-  game.blasts.push({ x, y, t: 0, R, life: big ? 2 : 1.2, big, seed: (x * 31 + y * 17) | 0, debris: true });
+  game.blasts.push({ x, y, t: 0, R, life: big ? 3 : 1.2, big, boom: big, seed: (x * 31 + y * 17) | 0, debris: true });
   game.scorch.push({ x, y, R, t: 0 });
   // dark smoke that hangs over the crater and climbs slowly after the fire is out
-  for (let j = 0; j < (big ? 14 : 5); j++) {
+  for (let j = 0; j < (big ? 18 : 5); j++) {
     const a = Math.random() * Math.PI * 2, d = Math.random() * R * 0.7;
     addSmoke(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7, 0, 0, big,
-      { life: (big ? 4.5 : 2.6) * (0.7 + Math.random() * 0.5), size: big ? 2.6 : 1.5, rise: big ? 9 : 6, dark: 1,
+      { life: (big ? 4.5 : 2.6) * (0.7 + Math.random() * 0.5), size: big ? 2.6 : 1.5, rise: big ? 6 + Math.random() * 11 : 6, dark: 1,
         vx: Math.cos(a) * 0.25, vy: Math.sin(a) * 0.15 });
   }
   const parts = [];
@@ -911,6 +911,73 @@ function nukeBlast(x, y, R, fusion) {
   game.fallout.push({ x, y, R, t: 0, glow: 0.5, clean: !!fusion });   // (clean: a fusion blast's, no green glow)   //  and the green glow is kept to its solid middle; the mushroom cloud stays full size)
   if (!fusion) game.flash = Math.max(game.flash || 0, 1);   // (a fusion blast flashes blue-white instead: drawNovas)
   // (the mushroom cloud, its dust skirt and shockwave are drawn from game.fallout: see drawMushroom)
+}
+
+// A missile going off, drawing only (every bit placed by its seed: the same on every screen). Under the fireball: the crater
+// glowing red hot, and a skirt of dust rolling out over the ground. `r`: the blast on the screen, `secs`: since it hit.
+const easeOut3 = u => 1 - (1 - clamp(u, 0, 1)) ** 3;
+function missileBlastUnder(b, sx, sy, r, secs) {
+  const hot = 0.6 * Math.max(0, 1 - secs / 2.9) ** 1.5, g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+  g.addColorStop(0, `rgba(255,150,50,${hot})`); g.addColorStop(0.5, `rgba(230,70,20,${hot * 0.7})`); g.addColorStop(1, 'rgba(160,30,10,0)');
+  ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.75, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  const u = secs / 1.5;
+  if (u < 1) for (let j = 0; j < 16; j++) {
+    const a = (j + hash2(b.seed, j, 91) * 0.7) / 16 * Math.PI * 2, d = r * (0.4 + 1.7 * easeOut3(u)) * (0.85 + hash2(b.seed, j, 92) * 0.3), sh = hash2(b.seed, j, 93) * 24 | 0;
+    ctx.beginPath(); ctx.arc(sx + Math.cos(a) * d, sy + Math.sin(a) * d * 0.7 - r * 0.12 * u, r * (0.16 + 0.26 * u), 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${142 + sh},${122 + sh},${98 + sh},${0.4 * (1 - u)})`; ctx.fill();
+  }
+}
+// Over it: fireballs bursting one after another and rolling upward, burning wreckage thrown out in arcs with fire and smoke
+// behind it, embers drifting up, and first of all a hard white flash with a star in it.
+function missileBlastOver(b, sx, sy, r, secs, z) {
+  const H = (j, k) => hash2(b.seed, j, k), T2 = Math.PI * 2;
+  for (let j = 0; j < 10; j++) {
+    const u = (secs - (j ? H(j, 94) * 0.35 : 0)) / (0.55 + H(j, 95) * 0.4);
+    if (u <= 0 || u >= 1) continue;
+    const a = H(j, 96) * T2, d = j ? r * (0.25 + 0.65 * H(j, 97)) * easeOut3(u) : 0, k = r * (j ? 0.3 + 0.3 * H(j, 98) : 0.8) * (0.35 + 0.65 * easeOut3(u * 1.4));
+    const x = sx + Math.cos(a) * d, y = sy + Math.sin(a) * d * 0.7 - r * (0.25 + 0.9 * H(j, 99)) * u, f = (1 - u) ** 0.8, g = ctx.createRadialGradient(x, y - k * 0.15, 0, x, y, k);
+    g.addColorStop(0, `rgba(255,${250 - 90 * u | 0},${215 - 170 * u | 0},${f})`); g.addColorStop(0.4, `rgba(255,${175 - 80 * u | 0},45,${0.95 * f})`);
+    g.addColorStop(0.75, `rgba(${215 - 90 * u | 0},${75 - 40 * u | 0},22,${0.75 * f})`); g.addColorStop(1, 'rgba(60,20,12,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, k, 0, T2); ctx.fill();
+  }
+  ctx.lineCap = 'round';
+  for (let j = 0; j < 11; j++) {
+    const T = 0.7 + H(j, 101) * 0.8, e = secs / T;
+    if (e >= 1.25) continue;                       // (its trail hangs on a moment after it lands)
+    const a = (j + H(j, 102)) / 11 * T2, far = r * (1.3 + 1.5 * H(j, 103)), up = r * (0.7 + 1.1 * H(j, 104));
+    const at = q => [sx + Math.cos(a) * far * q, sy + Math.sin(a) * far * 0.7 * q - up * 4 * q * (1 - q)];
+    for (let n = 5; n > 0; n--) {
+      const q1 = Math.min(1, e - (n - 1) * 0.055), q0 = Math.max(0, e - n * 0.055), f = 1 - n / 6;
+      if (q0 >= q1) continue;
+      ctx.beginPath(); ctx.moveTo(...at(q0)); ctx.lineTo(...at(q1));
+      ctx.strokeStyle = n > 3 ? `rgba(70,64,60,${0.5 * f + 0.15})` : `rgba(255,${100 + 45 * (3 - n)},40,${0.9 * f})`; ctx.lineWidth = Math.max(1.2, r * 0.07 * (0.5 + f)); ctx.stroke();
+    }
+    if (e < 1) { const [x, y] = at(e); ctx.beginPath(); ctx.arc(x, y, Math.max(1.3, r * 0.045), 0, T2); ctx.fillStyle = '#ffe9a8'; ctx.fill(); }
+  }
+  ctx.lineCap = 'butt';
+  const px = Math.max(1.5, z * 0.08);
+  for (let j = 0; j < 18; j++) {
+    const u = (secs - 0.25 - H(j, 105) * 0.7) / (0.9 + H(j, 106) * 1.1);
+    if (u <= 0 || u >= 1) continue;
+    const a = H(j, 107) * T2, d = r * (0.15 + 0.9 * H(j, 108)), x = sx + Math.cos(a) * d + Math.sin(secs * 3 + j) * r * 0.1, y = sy + Math.sin(a) * d * 0.6 - r * (0.8 + 1.4 * H(j, 109)) * u;
+    ctx.fillStyle = `rgba(255,${130 + 90 * H(j, 110) | 0},60,${(1 - u) * (0.65 + 0.35 * Math.sin(secs * 17 + j * 2))})`; ctx.fillRect(x - px / 2, y - px / 2, px, px);
+  }
+  const f = 1 - secs / 0.2;
+  if (f <= 0) return;
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r * 1.9);
+  g.addColorStop(0, `rgba(255,255,245,${f})`); g.addColorStop(0.4, `rgba(255,232,180,${0.7 * f})`); g.addColorStop(1, 'rgba(255,170,80,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, r * 1.9, 0, T2); ctx.fill();
+  if (!calmScreen) {
+    ctx.fillStyle = `rgba(255,250,230,${0.9 * f})`;
+    for (let k = 0; k < 8; k++) {
+      const a = H(0, 111) + k * Math.PI / 4, len = r * (k % 2 ? 1.6 : 3) * (0.6 + 0.4 * f), w = r * 0.07 * f, c = Math.cos(a), s = Math.sin(a);
+      ctx.beginPath(); ctx.moveTo(sx - s * w, sy + c * w); ctx.lineTo(sx + c * len, sy + s * len); ctx.lineTo(sx + s * w, sy - c * w); ctx.closePath(); ctx.fill();
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
 }
 
 const WEAPON_RING = { shell: 'rgba(255,170,70,0.9)', missile: 'rgba(255,122,107,0.85)', nuke: 'rgba(255,211,107,0.9)' };
@@ -1027,7 +1094,7 @@ function drawMissiles(z) {
     const t = A && !ST && inb(A.x, A.y) ? A : null;
     if (t) {
       const { inR, ready } = pickWeapon(t.x, t.y, game.aimKind || 'missile'), o = ready || inR[0];
-      const [sx, sy] = toScreen(t.x + 0.5, t.y + 0.5), r = Math.max(8, ((o ? o.Wp.radius : 1.5) + 0.5) * z);
+      const [sx, sy] = toScreen(t.x + 0.5, t.y + 0.5), r = Math.max(8, ((o ? blastR(game.aimKind || 'missile', t.x, t.y) : 1.5) + 0.5) * z);
       if (game.aimKind === 'nuke') drawHazardTarget(sx, sy, z, !!ready);
       else {
         ctx.lineWidth = 2; ctx.strokeStyle = ready ? '#ff7a6b' : 'rgba(255,122,107,0.45)';
@@ -1099,10 +1166,11 @@ function drawMissiles(z) {
   }
   // explosions: a flash, a fireball, a shockwave ring, sparks, then smoke that hangs and rises
   for (const b of game.blasts) {
-    const [sx, sy] = lifted(b.x, b.y, b.air, z), r0 = Math.max(b.big ? 16 : 9, (b.R + 1) * z);
+    const [sx, sy] = lifted(b.x, b.y, b.air, z), r0 = Math.max(b.boom ? 20 : b.big ? 16 : 9, (b.R + 1) * z);
     const fx = FX[b.air ? 'blastA' : b.big ? 'blastM' : 'blastS'];
     if (fx) {                                      // the pixel strip: flash, fireball, smoke, one frame per slice of its life
-      const secs = b.t * b.life;
+      const secs = b.t * b.life, boom = b.boom && !(sx < -4 * r0 || sy < -4 * r0 || sx > cw + 4 * r0 || sy > ch + 4 * r0);
+      if (boom) missileBlastUnder(b, sx, sy, r0, secs);
       if (!b.air) {
         if (secs < 0.5) {                          // the ground lit up round it
           const gl = r0 * (b.big ? 3.2 : 2.2), g = ctx.createRadialGradient(sx, sy, 0, sx, sy, gl);
@@ -1118,7 +1186,8 @@ function drawMissiles(z) {
           ctx.strokeStyle = `rgba(255,245,225,${0.75 * (1 - te)})`; ctx.lineWidth = (b.big ? 5 : 3) * (1 - te) + 0.5; ctx.stroke();
         }
       }
-      drawFx(fx, Math.min(fx.frames - 1, Math.floor(b.t * fx.frames)), sx, sy, r0 * (b.air ? 1.9 : 2.5), 0.56);
+      const ft = b.boom ? secs / 2 : b.t;          // (a missile's fire is over in 2 s; its embers glow on)
+      if (ft < 1) drawFx(fx, Math.min(fx.frames - 1, Math.floor(ft * fx.frames)), sx, sy, r0 * (b.air ? 1.9 : 2.5), 0.56);
       if (b.debris) {                              // dirt, stones and embers thrown up and falling back
         const px = Math.max(2, Math.round(z * 0.14)) * (b.big ? 1.4 : 1);
         for (let j = 0; j < (b.big ? 18 : 9); j++) {
@@ -1131,6 +1200,7 @@ function drawMissiles(z) {
           ctx.fillRect(sx + Math.cos(a) * d - px / 2, sy + Math.sin(a) * d * 0.7 - up - px / 2, px, px);
         }
       }
+      if (boom) missileBlastOver(b, sx, sy, r0, secs, z);
       continue;
     }
     const tf = Math.min(1, b.t * 2.2), ease = 1 - (1 - tf) * (1 - tf);     // the fire is over in under half the blast's life

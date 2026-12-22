@@ -389,7 +389,7 @@ Press F, then click a target up to 110 tiles away. Each missile costs 10 wood an
 - **Uses:** 3 MW
 - **Range:** 110 tiles
 - **Reload:** 10 seconds
-- **Blast:** 3 tiles
+- **Blast:** 4 tiles
 - **Each shot:** 10 wood, 60 iron
 - **Each shot on the Moon:** 70 iron
 - **Pictures (tools/pixel_sprites.py):** Everywhere `silo`
