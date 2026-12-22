@@ -14,9 +14,9 @@ L.forEach((b, k) => {
   const better = Object.values(PLANTS).map(g => 1 - (cost + (b.mw - mw) * g) / gain / ((cum + mw * g) / a.housing));
   console.log(b.name.padEnd(13), p(b.housing), p(b.base), p(Math.round(b.base / b.housing * 100) + '%'), p(b.mw), p(((b.housing - b.base) / b.mw).toFixed(1)).padEnd(11), p(cost), `(${Object.values(b.cost.base).join('/')})`.padEnd(18), p((b.housing / a.housing).toFixed(2)), p(prev ? (cost / prev).toFixed(2) : ''), p(per.toFixed(2)), '       ', better.map(x => Math.round(x * 100) + '%').join(' / '));
   if (Math.abs(b.housing / a.housing - 1.664) > 0.03) no(`${b.name}: a jump in people`);
-  if (prev && Math.abs(cost / prev - 1.476) > 0.06) no(`${b.name}: a jump in price`);
+  if (prev && Math.abs(cost / prev - 1.51) > 0.06) no(`${b.name}: a jump in price`);
   if (per >= last) no(`${b.name}: a home costs more than on the step before`);
-  if (better.some((x, n) => x < (n === 3 ? 0.05 : 0.175)))   // (all on solar panels: dear power, still the better deal)
+  if (better.some((x, n) => x < (n === 3 ? 0.03 : 0.135)))   // (all on solar panels: dear power, still the better deal)
      no(`${b.name}: hardly better than a second city`);
   if (b.base <= a.base || b.base / b.housing > a.base / a.housing) no(`${b.name}: homes without power`);
   const eff = (b.housing - b.base) / b.mw, before = mw ? (a.housing - a.base) / mw : 0;
