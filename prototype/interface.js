@@ -343,7 +343,7 @@ function launchPanel(b, c) {
   const label = miss ? `Need ${fmtNum(Math.ceil(V.cost[miss] - (c.res[miss] || 0)))} more ${miss} · ask your empire`
     : crew < 2 ? `No free people to crew a ${veh}` : `Send ${veh}`;
   return `<div class="upg launch${ready ? ' ready' : ''}">
-    <div class="upg-h"><div class="upg-lv">${SVG[b.type] || ''}<span>${CFG.buildings[b.type].name}</span></div><div class="upg-ar">➜</div><div class="upg-lv to">${angIcon(veh)}<span>${V.name}</span></div></div>
+    <div class="upg-h"><div class="upg-lv">${cardIcon(b.type, worldAt(b.i)) || ''}<span>${CFG.buildings[b.type].name}</span></div><div class="upg-ar">➜</div><div class="upg-lv to">${angIcon(veh)}<span>${V.name}</span></div></div>
     ${gains.length ? `<div class="upg-gain">${gains.map(g => `<span>${g}</span>`).join('')}</div>` : ''}
     <div class="upg-cost">${chips}</div>
     <button class="upg-go" data-act="launch">${label}</button>
@@ -591,7 +591,7 @@ function cardBuilding(b, ui) {
   }
   if (b.type === 'ruin') return [`Ruins of a ${levelName(cityLevel(b), b.i)}`, ruinSprite(b), c.full];   // (it looks like the city it was)
   if (b.type === 'turret') return [turLv(b).name, turretIcon(b, b.lvl || 0), c.full];
-  return [def.name, b.type, c.full];
+  return [def.name, pictureFor(b.type, worldAt(b.i), 'card', SVG), c.full];   // (as it looks on its own world)
 }
 // a truck or boat on its way: how long until it is there, who's aboard, and a new destination
 function cardExpedition(e, { row, note, button, raw }) {
@@ -1563,7 +1563,7 @@ function currentTip() {
   if (ev && ev.id === 'store' && fits(ev)) return { key: 'vstore', title: tipTitle(ev), icon: ev.icon, text: ev.text() };
   if (s && (!s.when || s.when()) && fits(s)) return { key: 'e' + s.id, start: true, info: s.info, n: EARLY.filter(tipFits).indexOf(s) + 1, title: tipTitle(s), icon: s.icon, text: s.text(), hl: s.hl && s.hl(), mark: s.mark };
   if (ev && fits(ev)) return { key: 'v' + ev.id, title: tipTitle(ev), icon: ev.icon, text: ev.text(), hl: ev.hl && ev.hl() };
-  if (t && howTo(t) && !tipSeen.has(t)) return { key: 'b' + t, type: t, title: CFG.buildings[t].name, icon: t, text: howTo(t) };
+  if (t && howTo(t) && !tipSeen.has(t)) return { key: 'b' + t, type: t, title: CFG.buildings[t].name, icon: pictureFor(t, barWorld, 'card', SVG), world: barWorld, text: howTo(t) };   // (as it looks on the world you're building on)
   return null;
 }
 function updateTips() {
@@ -1571,7 +1571,7 @@ function updateTips() {
   for (const el of $('build').children) el.classList.toggle('tipme', !!(tip && tip.hl && el.dataset.type === tip.hl && !game.tool));
   for (const el of $('mtabs').children) el.classList.toggle('tipme', !!(tip && tip.hl === 'tab:' + el.dataset.tab));
   tipMark(tip);
-  const key = tip ? tip.key + '|' + tip.title + '|' + tip.text : '';   // (a tip's words can change: "grow toward the trees" becomes "more wood")
+  const key = tip ? tip.key + '|' + tip.title + '|' + tip.text + '|' + tip.icon : '';   // (a tip's words can change: "grow toward the trees" becomes "more wood")
   tipOverCard(box, tip);
   if (key === tips.shown) return;
   tips.shown = key; tips.on = tip ? tip.key : ''; tips.onTitle = tip ? tip.title : '';
@@ -1581,7 +1581,7 @@ function updateTips() {
   box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
   box.innerHTML = tip.done
     ? `<div class="tip-ok">✓</div><div class="tip-main"><div class="tip-t">${tip.title}: done!</div></div>`
-    : `<div class="tip-ic">${SVG[tip.icon] || ''}</div>
+    : `<div class="tip-ic"${tip.world && WORLD[tip.world] && WORLD[tip.world].look.card ? ` style="background:${WORLD[tip.world].look.card}"` : ''}>${SVG[tip.icon] || ''}</div>
       <div class="tip-main">
         <div class="tip-t"><span class="tip-n">${tip.start ? `Tip ${tip.n} of ${EARLY.filter(tipFits).length}` : tip.type ? 'How to build' : 'Tip'}</span>${tip.title}</div>
         <div class="tip-d">${tip.text}</div>
