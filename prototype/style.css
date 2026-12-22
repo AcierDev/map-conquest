@@ -98,7 +98,7 @@ canvas#game.building { cursor: copy; }
 #orders { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 6px; padding: 5px 8px; border-radius: 7px; background: rgba(127,200,255,0.1); border: 1px solid rgba(127,200,255,0.35); font-size: 12px; line-height: 1.35; }
 #orders[hidden] { display: none; }
 #orders b { color: #7fc8ff; }
-#orders .o-left, #orders .o-way { color: var(--dim); }
+#orders .o-left { color: var(--dim); }
 #orders .o-x { margin-left: auto; width: 24px; height: 24px; flex: none; border: 0; border-radius: 6px; background: #2a3348; color: var(--text); font-size: 16px; line-height: 1; cursor: pointer; }
 #orders .o-x:hover { background: #38435d; }
 body:has(#dpad.show) #tip { display: none; }   /* touch: no tip while you steer a truck, boat or rocket (it would sit under the steering buttons) */

@@ -92,7 +92,10 @@ const CFG = {
   // with time constant `askTau` s); what a country spends on building it wants back (`used`, fading over `usedTau` s),
   // so a colony that is building a lot keeps getting stocked. For goods someone asks for (or is busy spending),
   // the others give down to their `floor` (base + their own asks, busy spending and rockets), not just their surplus.
-             askTau: 150, usedTau: 90, busyMin: 40 },   // busy = spent at least busyMin of it lately (a building spree)
+             askTau: 150, usedTau: 90, busyMin: 40,
+  // Something a player ordered (see addOrder) goes first, and may take the sender's stock down to `orderKeep`, whatever it
+  // has been spending itself. Only the goods ordered: the usual restocking still stops at the floor.
+             orderKeep: 20 },   // busy = spent at least busyMin of it lately (a building spree)
 
   // people regrowth:  growth/sec = rate * P * (1 - P/C) + base
   growthRate: 0.06, growthBase: 0.3,

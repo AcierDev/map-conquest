@@ -731,12 +731,12 @@ const linkSpeed = L => L.kind === 'rail' ? CFG.trainSpeed : L.kind === 'sea' ? C
 const cargoSum = o => CARGO_RES.reduce((a, r) => a + (o[r] || 0), 0);   // goods in a load (not people)
 function unloadAt(L, C) {
   if (L.cargo && C) {
-    const O = C.orders, w = O && cargoSum(L.cargo) > 0 ? supplyWish(C) : null;
+    const O = C.orders;
     for (const r of CARGO_RES) C.res[r] = (C.res[r] || 0) + (L.cargo[r] || 0);
-    // an order fills with what lands above the country's ordinary wish list (orders come on top of the usual resupply)
-    if (w) {
+    // what lands fills the order first; the usual resupply comes after it (orders come on top of it: see needBeyond)
+    if (O) {
       for (const r of CARGO_RES) if (O.left[r] > 0) {
-        const d = Math.min(O.left[r], L.cargo[r] || 0, Math.max(0, C.res[r] - heldOf(C, r) - w[r]));   // (only this load counts)
+        const d = Math.min(O.left[r], L.cargo[r] || 0);   // (only this load counts)
         O.left[r] -= d;
         if (!O.hold) O.hold = {};
         O.hold[r] = (O.hold[r] || 0) + d;              // kept for the build until it's spent (noteSpend)
@@ -792,6 +792,8 @@ const demandOf = (C, r) => askOf(C, r) + usedOf(C, r) + (r === 'iron' ? padIronN
 const pressing = (C, r) => askOf(C, r) >= 1 || orderOf(C, r) >= 1 || usedOf(C, r) >= CFG.supply.busyMin;
 // the least a country keeps when another one is pressing for something: its base stock plus its own demand
 const floorOf = (C, r) => Math.min(roomFor(C, r), CFG.supply.base[r] + demandOf(C, r));
+// what a country can give to another one's order: nearly all it has, less what it ordered of that good itself
+const orderSpare = (C, r) => Math.max(0, C.res[r] - heldOf(C, r) - CFG.supply.orderKeep - orderOf(C, r));
 // what a country can give away: above its wish list, or (to someone pressing for it) above its floor
 const spareOf = (C, r, press, wish = supplyWish(C)) => Math.max(0, C.res[r] - heldOf(C, r) - (press ? floorOf(C, r) : wish[r]));
 // spending on buildings: it wants that much back in stock, and it no longer needs what it had asked for
@@ -830,20 +832,29 @@ function needBeyond(src, dst) {
     if (A && B && A !== B && A.player === B.player) { link(A, B); link(B, A); }   // (a captured end carries nothing across)
   }
   const seen = new Set([src, dst]), q = [dst], need = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0 }, press = {}, ordered = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
+  // `first`: what was ordered and isn't on its way yet, counting what the countries in between can pass on (`via`)
+  // `inward`: the empire's biggest country, its home, lies that way
+  const home = game.countries.reduce((a, c) => (c.alive && c.player === dst.player && (!a || c.people > a.people) ? c : a), null);
+  const first = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }, via = new Map([[dst, {}]]);
   for (let h = 0; h < q.length; h++) {
     const C = q[h], w = supplyWish(C), inc = incomingTo(C);
     // (an order is wanted on top: the goods still to come, plus whatever the stock is short of its wish list. It's
     // counted apart, so a country further down the line holding more than it wants can't cancel it out)
     for (const r of CARGO_RES) {
       const o = orderOf(C, r), has = (C.res[r] || 0) - heldOf(C, r);
+      if (o > 0) first[r] += Math.max(0, o - inc[r] - (via.get(C)[r] || 0));
       if (o > 0) ordered[r] += Math.max(0, Math.max(0, w[r] - has) + o - inc[r]);
       else need[r] += w[r] - has - inc[r];
       if (pressing(C, r)) press[r] = true;
     }
     need.people += w.people - C.people - inc.people;   // a country with more than its crew passes the rest on
-    for (const n of adj.get(C) || []) if (!seen.has(n)) { seen.add(n); q.push(n); }
+    for (const n of adj.get(C) || []) if (!seen.has(n)) {
+      seen.add(n); q.push(n);
+      via.set(n, Object.fromEntries(CARGO_RES.map(r => [r, (via.get(C)[r] || 0) + orderSpare(C, r) + inc[r]])));
+    }
   }
   for (const r in need) need[r] = Math.max(0, need[r]) + (ordered[r] || 0);
+  need.first = first; need.inward = seen.has(home) && src !== home;
   need.press = press;                              // goods someone down the line is pressing for
   return need;
 }
@@ -853,16 +864,22 @@ function loadAt(L, src, dst) {
   const V = CFG.vehicles[L.kind], cargo = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0, from: src.id };
   const wish = supplyWish(src), need = needBeyond(src, dst);
   let room = V.cargo;
-  for (const press of [true, false]) {             // goods someone down the line asked for first, then the rest
-    const rs = CARGO_RES.filter(r => !!need.press[r] === press), want = {};
+  for (const press of ['first', true, false]) {    // what was ordered first, then goods someone down the line is pressing for, then the rest
+    const rs = CARGO_RES.filter(r => press === 'first' ? need.first[r] > 0 : !!need.press[r] === press), want = {}, had = { ...cargo };
     let total = 0;
     // (a pressed good's need is rounded up to whole units: 99.3 of 100 still needs the 100th unit brought)
-    for (const r of rs) { want[r] = Math.min(press ? Math.ceil(need[r] - 1e-6) : need[r], spareOf(src, r, press, wish)); total += want[r]; }
+    for (const r of rs) {
+      want[r] = press === 'first' ? Math.min(Math.ceil(need.first[r] - 1e-6), need.inward ? Math.min(orderSpare(src, r), spareOf(src, r, true)) : orderSpare(src, r))   // (one colony never empties itself for another across home: the goods would go round and round)
+        : Math.max(0, Math.min(press ? Math.ceil(need[r] - 1e-6) : need[r], spareOf(src, r, press, wish)) - had[r]);   // (less what's aboard for the order)
+      total += want[r];
+    }
     const k = total > room ? room / total : 1;     // a full hold is split across what's wanted
-    for (const r of rs) { cargo[r] = Math.floor(want[r] * k); room -= cargo[r]; }
+    const part = {};
+    for (const r of rs) { part[r] = Math.floor(want[r] * k); room -= part[r]; }
     // whole units the floors left over go to the largest remainders (ties in CARGO_RES order), never past what's wanted
-    const left = rs.filter(r => cargo[r] + 1 <= want[r]).sort((a, b) => (want[b] * k - cargo[b]) - (want[a] * k - cargo[a]));
-    for (const r of left) { if (room < 1) break; cargo[r]++; room--; }
+    const left = rs.filter(r => part[r] + 1 <= want[r]).sort((a, b) => (want[b] * k - part[b]) - (want[a] * k - part[a]));
+    for (const r of left) { if (room < 1) break; part[r]++; room--; }
+    for (const r of rs) cargo[r] += part[r];
   }
   for (const r of CARGO_RES) src.res[r] -= cargo[r];
   // people: first to the countries down the line short of their crew, out of what this one has above its own crew
@@ -952,24 +969,40 @@ function orderHold(C, O) {
     let best = null;
     for (const X of q) if (X !== C && (!best || X.res[r] > best.res[r])) best = X;
     if (!best) { out.push(`no supply line reaches a country with ${resWord(r)}`); continue; }
-    if (spareOf(best, r, true) >= 1) continue;   // there's some to spare: it comes with the next trip
-    const keep = Math.ceil(floorOf(best, r));
+    if (Math.max(spareOf(best, r, true), orderSpare(best, r)) >= 1) continue;   // there's some to spare: it comes with the next trip
+    const keep = Math.ceil(CFG.supply.orderKeep + orderOf(best, r));
     out.push(best.res[r] < 1 ? `none of your linked countries has ${resWord(r)}` : `no ${resWord(r)} to spare in ${esc(best.short)} (has ${fmtNum(Math.floor(best.res[r]))}, keeps ${fmtNum(keep)})`);
   }
   return out.length ? out.join('; ') : '';
+}
+// when ordered goods land in C, in words: a train or ship bringing some now, or the next one that can fetch them next door
+function orderWhen(C, O) {
+  const left = CARGO_RES.filter(r => O.left[r] > 0);
+  let on = null, next = null;
+  for (const L of game.links) {
+    const A = countryAt(L.a), B = countryAt(L.b), n = A === C ? B : B === C ? A : null;
+    if (!n || n === C || n.player !== C.player) continue;
+    const end = L.path.length - 1, v = linkSpeed(L), toEnd = C === B, gone = toEnd ? L.t : end - L.t;   // steps from next door
+    const here = (toEnd ? L.dir > 0 : L.dir < 0);  // heading here
+    const rs = L.cargo && here ? left.filter(r => L.cargo[r] >= 1) : [];
+    if (rs.length) { const s = (end - gone) / v; if (!on || s < on.s) on = { s, L, rs }; }
+    if (L.kind === 'rocket' || !left.some(r => orderSpare(n, r) >= 1)) continue;   // (a shuttle leaves when its pad has the fuel: no telling)
+    const pick = (here ? 2 * end - gone : gone) / v;
+    if (!next || pick < next.pick) next = { pick, s: pick + end / v, L, n };
+  }
+  if (on) return `${CARRIER[on.L.kind]} brings ${on.rs.map(r => `${fmtNum(on.L.cargo[r])} ${resWord(r)}`).join(' and ')} in ${mmss(on.s)}`;
+  return next ? `${CARRIER[next.L.kind]} picks it up in ${esc(next.n.short)} in ${mmss(next.pick)}, here in ${mmss(next.s)}` : '';
 }
 function updateOrders(C) {
   const el = $('orders'), O = C && C.player === ME && C.orders;
   if (el.hidden !== !O) el.hidden = !O;
   if (!O) return;
-  const n = { rail: 0, sea: 0, rocket: 0 };
-  for (const L of game.links) if (L.cargo && liveCountry(L.to) === C && CARGO_RES.some(r => L.cargo[r] >= 1 && O.left[r] > 0)) n[L.kind]++;
-  const way = Object.keys(CARRIER).filter(k => n[k]).map(k => `${n[k]} ${CARRIER[k]}${n[k] > 1 ? 's' : ''}`).join(' and ');
-  const wait = way ? '' : orderHold(C, O);
+  const enough = awaiting.has(C.id) && awaiting.get(C.id).ready;
+  const way = enough ? 'enough is here: build it now' : orderWhen(C, O), wait = way ? '' : orderHold(C, O);
   setHudHTML(el, `<span class="o-what"><b>Ordered:</b> ${O.list.map(x => `${x.n > 1 ? x.n + '× ' : ''}${esc(x.what)}`).join(', ')}</span>`
     + (CARGO_RES.some(r => O.left[r] > 0)
       ? ` <span class="o-left">(still to come: ${CARGO_RES.filter(r => O.left[r] > 0).map(r => `${fmtNum(Math.ceil(O.left[r]))} ${resWord(r)}`).join(', ')})</span>`
-        + ` <span class="o-way">${way ? `${way} on the way` : wait || `waiting for a ${carriers(C).join(' or ') || 'supply line'}`}</span>`
+        + ` <span class="o-way">${way || wait || `waiting for a ${carriers(C).join(' or ') || 'supply line'}`}</span>`
       : ` <span class="o-way">everything has arrived: build it (it's kept for you till then)</span>`)
     + `<button class="o-x" title="Cancel these orders (goods already on the way still arrive)">×</button>`);
 }
@@ -978,8 +1011,10 @@ function checkAwaiting() {
   for (const [id, w] of awaiting) {
     const C = liveCountry(id);
     if (!C || C.player !== ME || game.time - w.t > 300) { awaiting.delete(id); continue; }
-    if (Object.entries(w.cost).some(([r, n]) => (C.res[r] || 0) < n)) continue;
-    awaiting.delete(id);
+    const short = Object.entries(w.cost).some(([r, n]) => (C.res[r] || 0) < n);
+    if (w.ready) { if (short || !C.orders) awaiting.delete(id); continue; }   // (built, or spent on something else)
+    if (short) continue;
+    w.ready = true;                                // (the orders line says so too)
     asPlayer(SYS, () => toast(`${C.short} has the goods${w.what ? ` for ${aAn(w.what)}` : ''} now: build it`, { list: true, at: w.at }));
   }
 }
