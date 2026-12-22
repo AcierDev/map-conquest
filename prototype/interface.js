@@ -287,6 +287,29 @@ function upgradePanel(b, c) {
     <button class="upg-go" data-act="upgrade">${label}</button>
   </div>`;
 }
+// A turret's Upgrade panel, dressed like a city's: this level → the next, what it brings, the cost as chips and the button
+const turretIcon = (b, l) => pictureFor('turret', worldAt(b.i), l ? 'far' : 'card', SVG, l);
+function turretPanel(b, c) {
+  const lvl = b.lvl || 0, L = turLv(b), nx = CFG.turret.levels[lvl + 1], lv = (l, to = '') => `<div class="upg-lv${to}">${SVG[turretIcon(b, l)] || ''}<span>${CFG.turret.levels[l].name}</span></div>`;
+  if (!nx) return `<div class="upg max">${lv(lvl)}<div class="upg-maxt">As strong as a turret gets</div></div>`;
+  const locked = peakOf(PID) < nx.unlock, miss = missingFor(nx.cost, c);
+  const gains = [nx.stops ? 'No troops get past' : `Guns down ${Math.round(nx.pct * 100)}% a second`, `Ring: ${L.range} → ${nx.range} tiles`];
+  const chips = Object.entries(nx.cost).map(([r, n]) => `<span class="uc ${Math.floor(c.res[r] || 0) >= n ? 'ok' : 'no'}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(n)}</b><i>${r}</i></span>`).join('');
+  const label = miss ? `Need ${fmtNum(Math.ceil(nx.cost[miss] - (c.res[miss] || 0)))} more ${miss} · ask your empire` : `Upgrade to ${nx.name}`;
+  return `<div class="upg${locked || miss ? '' : ' ready'}">
+    <div class="upg-h">${lv(lvl)}<div class="upg-ar">➜</div>${lv(lvl + 1, ' to')}</div>
+    <div class="upg-gain">${gains.map(g => `<span>${g}</span>`).join('')}</div>
+    ${locked ? `<div class="upg-maxt">🔒 Unlocks at ${fmtNum(nx.unlock)} people</div>` : `<div class="upg-cost">${chips}</div>
+    <button class="upg-go" data-act="upgrade">${label}</button>`}
+  </div>`;
+}
+// how many soldiers a country's iron pays a turret to shoot, in round numbers
+const ironShoots = (L, c) => +((c.res.iron || 0) / (L.iron ?? CFG.turret.iron)).toPrecision(2);
+// how many hits are left before it falls, in mortar shells for a weapon (see WEAPONS.shell.weaponHits), and out of how many
+function hitsLeft(b) {
+  const hp = hpOf(b), per = isMilitary(b) ? Math.ceil(hp / CFG.weapons.shell.weaponHits) : 1;
+  return { left: Math.ceil((hp - b.dmg) / per - 1e-6), of: Math.ceil(hp / per), what: isMilitary(b) ? 'mortar shells' : 'hits' };
+}
 // a vehicle's picture for the HUD: one frame of its angle skin (turned a little toward you), else its old sprite
 const angIcons = {};
 function angIcon(name) {
@@ -421,19 +444,17 @@ function cardBuilding(b, ui) {
       break;
     }
     case 'turret': {
-      const firing = b.fire != null && game.time - b.fire < 0.6, L = turLv(b), nx = CFG.turret.levels[(b.lvl || 0) + 1];
-      hero('Status', firing ? 'Firing' : 'Watching', firing ? 'r' : 'g');
+      const firing = b.fire != null && game.time - b.fire < 0.6, L = turLv(b), own = isMine(b.i), iron = c.res.iron || 0, off = own && iron < 1;
+      hero('Status', off ? 'Off: no iron' : firing ? (L.stops ? 'Holding off an attack' : 'Firing') : 'Watching', off || firing ? 'r' : 'g');
+      if (L.stops) raw(`<div class="iwall${off ? ' off' : ''}">${off ? 'Troops can get through until you have iron' : `No troops can take ${own ? 'your' : 'their'} land in its ring`}</div>`);
+      else if (own) row('Your iron can stop', `about ${fmtNum(ironShoots(L, c))} soldiers`);
+      row('Ring', `${L.range} tiles`);
       row('Guns down', turretPower(L));
-      row('Reach', `${L.range} tiles`);
-      row('Soldiers stopped', `${Math.floor(b.killed || 0)}`);
-      note(`While it fires, enemy soldiers crawl through its reach: ground there takes them ${L.slow} times as long. ${CFG.turret.iron} iron per soldier: out of iron, it falls silent and slows no one.`);
-      if (isMine(b.i) && nx) {
-        if (peakOf(PID) < nx.unlock) note(`${nx.name} (${turretPower(nx)}, ${nx.range} tiles) unlocks at ${fmtNum(nx.unlock)} people`);
-        else {
-          const miss = missingFor(nx.cost, c);
-          button(miss ? `Need ${fmtNum(Math.ceil(nx.cost[miss] - (c.res[miss] || 0)))} more ${miss} for a ${nx.name}` : `Upgrade to ${nx.name}: ${turretPower(nx)}, ${nx.range} tiles (${listRes(nx.cost, Object.keys(nx.cost))})`, 'upgrade');
-        }
-      }
+      if (L.stops && own) row('Iron', `${L.ironSec} a second while firing${off ? '' : ` · ${secs(iron / L.ironSec)} left`}`);
+      row('Soldiers stopped', fmtNum(Math.floor(b.killed || 0)));
+      if (L.stops) note('Beaten only by 3 mortar shells, 1 missile, a nuclear bomb, or running out of iron. Air defense nearby protects it from shells and missiles.');
+      else note(`While it fires, enemy soldiers take ${L.slow} times as long to cross its ring. ${L.iron ?? CFG.turret.iron} iron per soldier: out of iron, it falls silent and slows no one.`);
+      if (own) raw(turretPanel(b, c));
       break;
     }
     case 'airdef': {
@@ -514,9 +535,9 @@ function cardBuilding(b, ui) {
     default: break;
   }
   if (b.dmg > 0.01) {
-    const hp = hpOf(b);
-    warn(`Damaged: ${(hp - b.dmg).toFixed(1)} of ${hp} hits left, mending one every ${CFG.hp.repairSec}s`);
-    bar(1 - b.dmg / hp, 'bad');
+    const H = hitsLeft(b);
+    warn(`Damaged: ${H.left} of ${H.of} ${H.what} left before it falls. It mends by itself.`);
+    bar(1 - b.dmg / hpOf(b), 'bad');
   }
   if (b.type !== 'ruin' && isMine(b.i)) note(say('Hold right-click on it to demolish it. Let go early to cancel.', 'To demolish it, hold your finger on it on the map until the ring fills. Lift or move your finger to cancel.'));
   if (b.type === 'ruin' && isMine(b.i)) {          // your own ruins: rebuild them for a new settlement's price
@@ -525,7 +546,8 @@ function cardBuilding(b, ui) {
     button(miss ? `Need ${fmtNum(Math.ceil(cost[miss] - (c.res[miss] || 0)))} more ${miss} to rebuild it` : `Rebuild as a ${levelName(1, b.i)} (${listRes(cost, Object.keys(cost))})`, 'upgrade');
   }
   if (b.type === 'ruin') return [`Ruins of a ${levelName(cityLevel(b), b.i)}`, ruinSprite(b), c.full];   // (it looks like the city it was)
-  return [b.type === 'turret' ? turLv(b).name : def.name, b.type, c.full];
+  if (b.type === 'turret') return [turLv(b).name, turretIcon(b, b.lvl || 0), c.full];
+  return [def.name, b.type, c.full];
 }
 // a truck or boat out on an expedition: who's aboard, what they carry, and the controls in one line.
 // It opens by itself when you take the wheel.
@@ -595,7 +617,7 @@ function compactVehicle(e) {
   if (e.home != null) stat('route', `${Math.round(Math.hypot(e.x - (e.home % W + 0.5), e.y - ((e.home / W) | 0) - 0.5))} tiles out`, 'd');
   if ((e.player ?? 0) !== ME) return { stats: S.join(''), btn: '' };
   const site = settleSite(e), here = idx(Math.floor(e.x), Math.floor(e.y)), into = site && site.how === 'join' ? countryAt(site.i) : null;
-  if (!site) stat('warn', truceAt(here, ME) ? `Truce with ${esc(sideName(rivalAt(here, ME)))}` : rivalAt(here, ME) ? 'Their building' : e.kind === 'boat' ? 'No land beside' : 'Drive to land', 'r');
+  if (!site) stat('warn', truceAt(here, ME) ? `Truce with ${esc(sideName(rivalAt(here, ME)))}` : rivalAt(here, ME) ? (building[here] ? 'Their building' : 'Held by a Fortress turret') : e.kind === 'boat' ? 'No land beside' : 'Drive to land', 'r');
   else if (site.how === 'take') stat('warn', `Takes ${esc(sideName(rivalAt(site.i, ME)))}'s land`, 'r');
   else if (into) stat('check', `Joins ${esc(into.short)}`, 'p');
   else stat('check', 'Free land', 'g');
@@ -708,10 +730,11 @@ function compactCard(o) {
         break;
       }
       case 'turret': {
-        const firing = b.fire != null && game.time - b.fire < 0.6, L = turLv(b), nx = CFG.turret.levels[(b.lvl || 0) + 1];
-        stat(firing ? 'warn' : 'check', firing ? 'Firing' : 'Watching', firing ? 'r' : 'g');
-        stat('range', `${Math.round(L.pct * 100)}%/s · ${L.range} tiles`);
-        stat('person', `${Math.floor(b.killed || 0)} stopped`);
+        const firing = b.fire != null && game.time - b.fire < 0.6, L = turLv(b), nx = CFG.turret.levels[(b.lvl || 0) + 1], off = mine && (c.res.iron || 0) < 1;
+        stat(off || firing ? 'warn' : 'check', off ? 'Off: no iron' : firing ? (L.stops ? 'Under attack' : 'Firing') : 'Watching', off || firing ? 'r' : 'g');
+        if (L.stops) { if (!off) stat('', 'No troops get past', 'a'); }
+        else if (mine && !off) stat('person', `Can stop ${kNum(ironShoots(L, c))}`);
+        stat('range', `${L.range} tiles`);
         if (mine && nx) {
           if (peakOf(PID) < nx.unlock) stat('clock', `${nx.name} at ${fmtNum(nx.unlock)} people`, 'd');
           else {
@@ -774,7 +797,7 @@ function compactCard(o) {
       }
       default: break;
     }
-    if (b.dmg > 0.01) stat('warn', `Damaged: ${(hpOf(b) - b.dmg).toFixed(1)} hits left`, 'r');
+    if (b.dmg > 0.01) { const H = hitsLeft(b); stat('warn', `Damaged: ${H.left} of ${H.of} ${H.what} left`, 'r'); }
   }
   return { stats: S.join(''), btn };
 }
@@ -2073,7 +2096,7 @@ function updateHoverTip() {
   } else if (bdef.gun) {
     const T = CFG.turret, L0 = T.levels[0];
     html += `<div class="g">Guns down enemy soldiers within ${L0.range} tiles: ${turretPower(L0)}</div>`;
-    html += `<div class="d">Fires by itself at an attack's front · soldiers cross its reach ${L0.slow} times as slowly · ${T.iron} iron per soldier · upgrades to ${T.levels.slice(1).map(l => `${l.name} (${Math.round(l.pct * 100)}%/s)`).join(' and ')}</div>`;
+    html += `<div class="d">Fires by itself at an attack's front · soldiers cross its reach ${L0.slow} times as slowly · ${T.iron} iron per soldier · upgrades to ${T.levels.slice(1).map(l => `${l.name} (${l.stops ? 'no troops get past' : `${Math.round(l.pct * 100)}%/s`}, ${l.range} tiles)`).join(' and ')}</div>`;
   } else if (bdef.defense) {
     const A = CFG.airDefense;
     html += `<div class="g">Covers everything within ${A.range} tiles</div>`;

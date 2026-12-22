@@ -690,7 +690,7 @@ function driveStep(e, dt) {
 // where this expedition would settle right now: under a truck, or the nearest shore for a boat.
 // { i, how: 'found' | 'take' | 'join' } or null when there's nowhere (deep water, a truce partner's land)
 // 'take': enemy land (another player's): the colony takes the land around it, but not their buildings
-const enemyTile = (i, pid) => !!rivalAt(i, pid) && !truceAt(i, pid) && !building[i] && !wallAt[i];
+const enemyTile = (i, pid) => !!rivalAt(i, pid) && !truceAt(i, pid) && !building[i] && !wallAt[i] && !fortHolds(i);   // (nor a wall, nor land a Fortress turret holds)
 function settleSite(e) {
   const cx = Math.floor(e.x), cy = Math.floor(e.y), R = e.kind === 'boat' ? CFG.drive.landReach : 0;
   let best = null, bd = Infinity;
@@ -709,7 +709,7 @@ function settleExpedition(e) {
   const site = settleSite(e);
   if (!site) {
     const here = idx(Math.floor(e.x), Math.floor(e.y));
-    return toast(truceAt(here, e.player ?? 0) ? `You have a truce with ${sideName(rivalAt(here, e.player ?? 0))}: break it first, or drive on` : building[here] && rivalAt(here, e.player ?? 0) ? 'Their building stands here: drive onto open ground' : 'Bring the boat alongside land first.');
+    return toast(truceAt(here, e.player ?? 0) ? `You have a truce with ${sideName(rivalAt(here, e.player ?? 0))}: break it first, or drive on` : fortHolds(here) && rivalAt(here, e.player ?? 0) ? 'A Fortress turret holds this land: nobody can settle here' : building[here] && rivalAt(here, e.player ?? 0) ? 'Their building stands here: drive onto open ground' : 'Bring the boat alongside land first.');
   }
   e.tx = site.i % W + 0.5; e.ty = ((site.i / W) | 0) + 0.5;
   e.n = Math.floor(e.n);

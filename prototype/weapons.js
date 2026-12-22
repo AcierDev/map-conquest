@@ -560,14 +560,15 @@ function yourMortars() {
     if (!C || C.res.iron < shotCost(Wp, b.i).iron + CFG.mortarReserve) continue;
     theirs = theirs || game.buildings.filter(q => (isMilitary(q) || q.type === 'settlement') && !!owner[q.i]);   // (per player below)
     const bx = b.i % W, by = (b.i / W) | 0;
-    let tgt = null, best = Wp.range, city = null, bestC = Wp.range;
+    let tgt = null, best = Infinity, city = null, bestC = Wp.range;
     for (const q of theirs) {
       if (owner[q.i] - 1 === C.player || !game.pwar[tkey('p' + C.player, 'p' + (owner[q.i] - 1))] || inTruce('p' + C.player, 'p' + (owner[q.i] - 1))) continue;   // a truce, or a player you're not at war with: hold fire
       if (!sameWorld(q.i, b.i)) continue;
       const d = tileDist(q.i, bx, by);
-      if (d <= Wp.range && truceInBlast(...tileCenter(q.i), 'shell', 'p' + C.player)) continue;
+      const far = q.type === 'turret' ? Math.max(Wp.range, turretRange(q) + CFG.turret.mortarPast) : Wp.range;   // (a wide-ringed turret: from just outside its ring)
+      if (d <= far && truceInBlast(...tileCenter(q.i), 'shell', 'p' + C.player)) continue;
       if (q.type === 'settlement') { if (d <= bestC) { bestC = d; city = q; } }
-      else if (d <= best) { best = d; tgt = q; }
+      else if (d <= far && d <= best) { best = d; tgt = q; }
     }
     tgt = tgt || city;
     if (!tgt) continue;
@@ -585,6 +586,8 @@ const turretRange = b => turLv(b).range;
 const turretRate = (L, n) => Math.max(L.kills, L.pct * n);
 // how a level's firepower reads on cards: "25% of an attack a second (at least 500)"
 const turretPower = L => `${Math.round(L.pct * 100)}% of an attack a second (at least ${fmtNum(L.kills)})`;
+// what a level does, in short: a Fortress turret stops everyone
+const turretDoes = L => L.stops ? 'no troops get past' : turretPower(L);
 // the nearest point of a push's front within R tiles of (bx, by), or null: what a turret there shoots at (a push's
 // front can be long: aiming at its middle, a turret at one end seemed to fire across the map)
 function frontNear(w, bx, by, R) {
@@ -613,8 +616,11 @@ function gunStep(dt) {
       if ((at = frontNear(w, bx, by, L.range))) { tgt = w; break; }
     }
     if (!tgt) continue;
-    const kill = Math.min(tgt.budget, turretRate(L, tgt.budget) * dt), cost = kill * T.iron;
-    const C = countryAt(b.i); if (!C || C.res.iron < cost) continue; C.res.iron -= cost; b.killed = (b.killed || 0) + kill;
+    const C = countryAt(b.i), per = L.iron ?? T.iron;
+    if (!C || C.res.iron < (L.stops ? L.ironSec * dt : 0.01)) continue;
+    // (short of iron for all it could hit, it shoots as many as it can pay for)
+    const kill = Math.min(tgt.budget, turretRate(L, tgt.budget) * dt, L.stops ? Infinity : C.res.iron / per);
+    C.res.iron = Math.max(0, C.res.iron - (L.stops ? L.ironSec * dt : kill * per)); b.killed = (b.killed || 0) + kill;
     tgt.budget -= kill;
     // one number a second: the soldiers this turret shot in that second
     if (b.fire == null || game.time - b.fire > 0.5) { b.acc = 0; b.accT = game.time; }   // (a new burst starts its own count)
@@ -643,6 +649,16 @@ function underGuns(i, guns) {
   }
   return slow;
 }
+// a Fortress turret with iron: no one takes its owner's land in its reach (pushes, settlers, land cut off). The turret
+// that holds tile i that way, or null. (forts = those turrets, gathered once: fortsNow)
+const fortsNow = () => game.buildings.filter(b => b.type === 'turret' && turLv(b).stops && owner[b.i] && (countryAt(b.i)?.res.iron || 0) >= 1);
+function fortHolds(i, forts = fortsNow()) {
+  const side = owner[i];
+  if (!side || !forts.length) return null;
+  const x = i % W, y = (i / W) | 0;
+  for (const b of forts) if (owner[b.i] === side && sameWorld(b.i, i) && (b.i % W - x) ** 2 + (((b.i / W) | 0) - y) ** 2 <= turretRange(b) ** 2) return b;
+  return null;
+}
 // raise a gun turret one level, paid by its country (iron, and uranium for a fortress)
 function upgradeTurret(b) {
   const c = countryAt(b.i), lv = b.lvl || 0, nx = CFG.turret.levels[lv + 1];
@@ -655,7 +671,7 @@ function upgradeTurret(b) {
   b.lvl = lv + 1; b.bump = game.time;
   const [x, y] = tileCenter(b.i);
   ringBurst(x, y, nx.range, '#f2c14e');
-  floatText(x, y - 2, `Now a ${nx.name}: ${turretPower(nx)}, ${nx.range} tiles`, '#f2c14e');
+  floatText(x, y - 2, `Now a ${nx.name}: ${turretDoes(nx)}, ${nx.range} tiles`, '#f2c14e');
 }
 // who fired a shot: its launcher's player when it went up (kept even if the launcher's tile is lost).
 // (Shots saved before this was kept fall back to whoever owns the launch tile.)
@@ -971,17 +987,23 @@ function drawMissiles(z) {
   for (const b of game.buildings) {                // a turret that's firing: flickering tracers and a muzzle flash
     if (b.type !== 'turret' || !b.aim || game.time - (b.fire || -9) > 0.12) continue;
     let [ax, ay] = toScreen(...tileCenter(b.i)), flash = Math.max(3, z * 0.35);
+    const G = TURRET_GUNS[pictureLevel(b)], ends = [];
     const [bx, by] = toScreen(b.aim[0], b.aim[1]);
     if (z >= CFG.detailZoom && b.topA != null) {   // close up, the fire comes out of the barrels' ends, a smaller flash
       const a = b.topA + cam.rot;
-      ax += Math.cos(a) * z * 0.52; ay += Math.sin(a) * z * 0.52; flash = Math.max(3, z * (0.12 + Math.random() * 0.1));
-    }
-    for (let j = 0; j < 3; j++) {
+      for (const s of G.side) ends.push([ax + (Math.cos(a) * G.tip - Math.sin(a) * s) * z, ay + (Math.sin(a) * G.tip + Math.cos(a) * s) * z]);
+      flash = Math.max(3, z * (0.12 + Math.random() * 0.1));
+    } else ends.push([ax, ay]);
+    for (let j = 0; j < Math.max(3, G.side.length * 2); j++) {
+      [ax, ay] = ends[j % ends.length];
       const jx = (Math.random() - 0.5) * z * 1.6, jy = (Math.random() - 0.5) * z * 1.6, f0 = Math.random() * 0.6, f1 = f0 + 0.25;
       ctx.beginPath(); ctx.moveTo(lerp(ax, bx + jx, f0), lerp(ay, by + jy, f0)); ctx.lineTo(lerp(ax, bx + jx, f1), lerp(ay, by + jy, f1));
-      ctx.strokeStyle = 'rgba(255,236,150,0.95)'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.strokeStyle = `rgba(${G.shot},0.95)`; ctx.lineWidth = G.side.length > 2 ? 2.4 : 1.6; ctx.stroke();
     }
-    ctx.beginPath(); ctx.arc(ax, ay, flash, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,220,120,0.9)'; ctx.fill();
+    for (const [x, y] of ends) {                   // (several barrels take turns)
+      if (ends.length > 1 && Math.random() < 0.5) continue;
+      ctx.beginPath(); ctx.arc(x, y, flash, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,220,120,0.9)'; ctx.fill();
+    }
   }
   for (const tr of game.tracers) {                 // an interceptor's streak up to where it met the shot
     const [ax, ay] = toScreen(tr.x0, tr.y0), [bx, by] = lifted(tr.x1, tr.y1, tr.air, z);

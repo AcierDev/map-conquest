@@ -2283,7 +2283,7 @@ window.CATALOG = {
    "id": "turret",
    "name": "Gun turret",
    "group": "Weapons",
-   "about": "Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, paying iron for every soldier, and while it fires the ground in its reach slows them to a crawl. Out of iron it falls silent and slows no one. Takes 8 shell hits (Heavy 20, Fortress 40). Two of them stop a big push dead.",
+   "about": "Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, paying iron for every soldier, and while it fires the ground in its reach slows them to a crawl. Out of iron it falls silent and slows no one. Upgraded to a Heavy turret it reaches further and pays less iron per soldier; upgraded to a Fortress turret, no troops can take your land in its ring at all while you have iron. At every level it falls to 3 mortar shells or 1 missile.",
    "facts": [
     [
      "Unlocks at",
@@ -2317,15 +2317,15 @@ window.CATALOG = {
      "label": "Town",
      "name": "turretBase2",
      "file": "prototype/sprites/turretBase2.png",
-     "size": 32,
-     "madeBy": "tools/pixel_sprites.py"
+     "size": 40,
+     "madeBy": null
     },
     {
      "label": "City and up",
      "name": "turretBase3",
      "file": "prototype/sprites/turretBase3.png",
-     "size": 32,
-     "madeBy": "tools/pixel_sprites.py"
+     "size": 48,
+     "madeBy": null
     },
     {
      "label": "Village",
@@ -2338,15 +2338,15 @@ window.CATALOG = {
      "label": "Town",
      "name": "turretGun2",
      "file": "prototype/sprites/turretGun2.png",
-     "size": 32,
-     "madeBy": "tools/pixel_sprites.py"
+     "size": 40,
+     "madeBy": null
     },
     {
      "label": "City and up",
      "name": "turretGun3",
      "file": "prototype/sprites/turretGun3.png",
-     "size": 32,
-     "madeBy": "tools/pixel_sprites.py"
+     "size": 48,
+     "madeBy": null
     },
     {
      "label": "Village",
@@ -2359,15 +2359,15 @@ window.CATALOG = {
      "label": "Town",
      "name": "turret2",
      "file": "prototype/sprites/turret2.png",
-     "size": 32,
-     "madeBy": "tools/pixel_sprites.py"
+     "size": 40,
+     "madeBy": null
     },
     {
      "label": "City and up",
      "name": "turret3",
      "file": "prototype/sprites/turret3.png",
-     "size": 32,
-     "madeBy": "tools/pixel_sprites.py"
+     "size": 48,
+     "madeBy": null
     },
     {
      "label": "Moon: build menu",
@@ -2436,12 +2436,14 @@ window.CATALOG = {
    "code": [
     "upgradeTurret",
     "turretsNow",
-    "turretRange"
+    "turretRange",
+    "fortHolds",
+    "dropFort"
    ],
    "settings": [
     {
      "key": "turret",
-     "value": "{ iron: 0.15, hold: 0.5, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 750 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 1000, uranium: 10 } }] }"
+     "value": "{ iron: 0.15, hold: 0.5, mortarPast: 2, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 20, iron: 0.05, size: 1.25, unlock: 800, cost: { iron: 750 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 26, stops: true, ironSec: 10, size: 1.5, unlock: 1500, cost: { iron: 1000, uranium: 10 } }] }"
     }
    ],
    "table": {
@@ -2459,7 +2461,9 @@ window.CATALOG = {
       "pct": 0.65,
       "kills": 1500,
       "slow": 40,
-      "range": 17,
+      "range": 20,
+      "iron": 0.05,
+      "size": 1.25,
       "unlock": 800,
       "cost": {
        "iron": 750
@@ -2470,7 +2474,10 @@ window.CATALOG = {
       "pct": 0.8,
       "kills": 5000,
       "slow": 60,
-      "range": 20,
+      "range": 26,
+      "stops": true,
+      "ironSec": 10,
+      "size": 1.5,
       "unlock": 1500,
       "cost": {
        "iron": 1000,
@@ -2479,7 +2486,7 @@ window.CATALOG = {
      }
     ]
    },
-   "note": "Each level has its own picture, dug in deeper: a sandbag pit, two walls of sandbags, a concrete fort. A soft green glow breathes under the Fortress turret, by code. Its reach is a dashed ring of sandbags."
+   "note": "Each level has its own picture, dug in deeper: a sandbag pit, a steel ring with four blades (Steel Jaw), a star of blades round a furnace (Iron Maw), both by tools/turret_sprites.py. A soft glow breathes under the last two, by code. Its reach is a dashed ring of sandbags, a solid red line for the Fortress turret."
   },
   {
    "id": "wall",
@@ -2535,7 +2542,7 @@ window.CATALOG = {
    "id": "airdef",
    "name": "Air defense",
    "group": "Weapons",
-   "about": "Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 4 iron, then it reloads for 2 seconds. Takes 8 hits from shells before it falls. Uses 2 MW; short on power, it reloads slower.",
+   "about": "Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 4 iron, then it reloads for 2 seconds. Falls to 3 mortar shells or 1 missile. Uses 2 MW; short on power, it reloads slower.",
    "facts": [
     [
      "Unlocks at",
@@ -4242,6 +4249,8 @@ window.CATALOG = {
   "upgradeTurret": "weapons.js",
   "turretsNow": "weapons.js",
   "turretRange": "weapons.js",
+  "fortHolds": "weapons.js",
+  "dropFort": "countries.js",
   "drawWalls": "walls.js",
   "drawWallTower": "walls.js",
   "drawWallGate": "walls.js",
@@ -4446,7 +4455,7 @@ window.CATALOG = {
   {
    "key": "hp",
    "value": "{ other: 2, turret: [8, 20, 40], airdef: 8, repairSec: 15 }",
-   "about": "weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground), the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()). A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land. A hit on a settlement kills `kill` (a share) of the people living there, and knocks `hpHit` hit points off the city (a city has its level's `hp` when healthy: see settlement.levels, so a big city takes more hits); a missile (`perLevel`) takes 1 / the city's level of its health, so a city of level n falls to n missiles. A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%); everyone above that dies at once. The hit that takes it to 0% destroys it, and everyone still living there dies (a country left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city out at once. A city hit in the last `underFire` seconds doesn't regrow its people or its hit points. hp: hits any other building can take before it is destroyed. Damage repairs itself, one hit every `repairSec`. hits a building takes before it falls (a turret by level)"
+   "about": "weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground), the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()). A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land. A hit on a settlement kills `kill` (a share) of the people living there, and knocks `hpHit` hit points off the city (a city has its level's `hp` when healthy: see settlement.levels, so a big city takes more hits); a missile (`perLevel`) takes 1 / the city's level of its health, so a city of level n falls to n missiles. A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%); everyone above that dies at once. The hit that takes it to 0% destroys it, and everyone still living there dies (a country left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city out at once. A city hit in the last `underFire` seconds doesn't regrow its people or its hit points. hp: hits any other building can take before it is destroyed. Damage repairs itself, one hit every `repairSec`. hits a building takes before it falls (a turret by level). Shells count for more on weapons: WEAPONS.shell.weaponHits"
   },
   {
    "key": "underFire",
@@ -4465,8 +4474,8 @@ window.CATALOG = {
   },
   {
    "key": "turret",
-   "value": "{ iron: 0.15, hold: 0.5, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 750 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 1000, uranium: 10 } }] }",
-   "about": "gun turret: fires at the front of an enemy push (any ground it took in its last step, or its marker) within `range` tiles, one push at a time, killing `pct` of that push's soldiers a second, and at least `kills` a second (so it holds off a big push as well as a small one), paying `iron` per soldier. Ground within reach of an enemy turret takes attackers `slow` x as long to take (the strongest turret in reach counts), so they stay under fire. A turret is upgraded in place: levels 2 and 3 cost `cost` and need `unlock` people in your empire."
+   "value": "{ iron: 0.15, hold: 0.5, mortarPast: 2, levels: [{ name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 }, { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 20, iron: 0.05, size: 1.25, unlock: 800, cost: { iron: 750 } }, { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 26, stops: true, ironSec: 10, size: 1.5, unlock: 1500, cost: { iron: 1000, uranium: 10 } }] }",
+   "about": "gun turret: fires at the front of an enemy push (any ground it took in its last step, or its marker) within `range` tiles, one push at a time, killing `pct` of that push's soldiers a second, and at least `kills` a second (so it holds off a big push as well as a small one), paying `iron` per soldier. Ground within reach of an enemy turret takes attackers `slow` x as long to take (the strongest turret in reach counts), so they stay under fire. A turret is upgraded in place: levels 2 and 3 cost `cost` and need `unlock` people in your empire. A level's own `iron` (per soldier) goes before the one for all. `stops`: while its country has iron, no one takes its owner's land in reach at all, by a push of any size, by settling there or by cutting it off (see fortHolds); it pays `ironSec` a second while it fires, whatever it kills. `size`: how much bigger than a Gun turret it is drawn. Mortars reach a turret from `mortarPast` tiles outside its ring, however wide the ring is."
   },
   {
    "key": "mortarReserve",

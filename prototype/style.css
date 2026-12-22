@@ -358,6 +358,8 @@ body:has(#dpad.show) #tip { display: none; }   /* touch: no tip while you steer 
 #inspect .ihero + .ibar { height: 8px; border-radius: 4px; margin-top: 6px; }
 /* only when something is stuck */
 #inspect .iwarn { margin-top: 8px; padding: 6px 9px; border-radius: 7px; background: rgba(255, 122, 107, 0.12); border-left: 3px solid var(--bad); color: #ffb3a8; font-size: 11.5px; line-height: 1.4; }
+#inspect .iwall { margin-top: 8px; padding: 8px 10px; border-radius: 7px; background: #4a1710; border: 1px solid #ff5a2e; color: #ffd9cc; font-size: 13px; font-weight: 700; }   /* a Fortress turret: nobody gets past */
+#inspect .iwall.off { background: #2b3446; border-color: var(--dim); color: var(--text); }
 #inspect .ichips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
 #inspect .ichips span { font-size: 10.5px; color: var(--dim); background: #232b3c; border-radius: 6px; padding: 3px 7px; }
 /* a city's Upgrade panel */

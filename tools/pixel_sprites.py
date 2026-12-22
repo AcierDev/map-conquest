@@ -497,46 +497,7 @@ def turret_gun(s, deg):
     s.poly(rbox(-3.4, -3.4, 6.8, 2.2, deg), '#9aa66a')                     # lit edge
 
 
-# The Heavy turret: dug in deeper, two walls of sandbags; four guns behind a steel shield.
-def turret_base2(s):
-    s.blob_shadow(1.5, 3, 14, 12)
-    ring(s, 14, 12, 2.7, '#8f7a52'); ring(s, 14, 12, 2.0, '#bfa674', -0.4, -0.5)        # outer wall
-    ring(s, 10, 8.2, 2.9, '#7f6b45'); ring(s, 10, 8.2, 2.1, '#d0b882', -0.4, -0.5)      # inner wall, higher
-    s.disc(0, 0, 6.0, '#3a332a')
-
-
-def turret_gun2(s, deg):
-    for y in (-4.4, -1.6, 1.2, 4.0):
-        s.poly(rbox(2, y - 0.6, 12.4, 2.4, deg), '#1d2126')
-    for y in (-4.4, -1.6, 1.2, 4.0):
-        s.poly(rbox(2, y, 12, 1.2, deg), '#8d959f')
-    s.poly(rbox(-5, -6, 10, 12, deg), '#262b18'); s.poly(rbox(-4, -5, 8, 10, deg), '#6f7a4a')
-    s.poly(rbox(-4, -5, 8, 2.4, deg), '#9aa66a')
-    s.poly(rbox(3.5, -6.4, 2.2, 12.8, deg), '#4c535b'); s.poly(rbox(3.5, -6.4, 1, 12.8, deg), '#b3b9be')   # gun shield
-
-
-# The Fortress turret: a concrete ring with sandbags on top, steel plates and barbed wire round it; three heavy
-# cannons with muzzle brakes and a gold hatch.
-def turret_base3(s):
-    s.blob_shadow(1.5, 3, 14.5, 13)
-    for k in range(16):                                                    # the barbed-wire coil
-        a = k / 16 * math.tau
-        s.disc(math.cos(a) * 13.6, math.sin(a) * 13.6, 1.0, '#5a5f66')
-    s.disc(0, 0, 12.2, '#6b6f68'); s.disc(-0.6, -0.6, 11.2, '#9a9a8c')     # concrete ring, lit top left
-    ring(s, 12, 9.4, 2.4, '#8f7a52'); ring(s, 12, 9.4, 1.7, '#c9b07a', -0.35, -0.45)
-    s.disc(0, 0, 6.6, '#2c2822')
-    for k in range(4):                                                     # steel plates
-        s.poly(rbox(10.2, -1.6, 3.2, 3.2, 45 + k * 90), '#4c535b')
-
-
-def turret_gun3(s, deg):
-    for y in (-4.6, -0.9, 2.8):
-        s.poly(rbox(3, y - 0.8, 12.6, 3.4, deg), '#1d2126'); s.poly(rbox(3, y, 12, 1.8, deg), '#9aa2ab')
-        s.poly(rbox(12, y - 0.6, 2.2, 3.0, deg), '#2c3036')               # muzzle brake
-    s.poly(rbox(-6.5, -7, 12, 14, deg), '#1f2414'); s.poly(rbox(-5.5, -6, 10, 12, deg), '#5d6a3a')
-    s.poly(rbox(-5.5, -6, 10, 2.6, deg), '#8c9a5c')
-    s.poly(rbox(4, -7.4, 2.6, 14.8, deg), '#3d434a'); s.poly(rbox(4, -7.4, 1.2, 14.8, deg), '#b3b9be')    # shield
-    s.poly(rbox(-3.4, -1.4, 2.8, 2.8, deg), '#f2c14e')                    # gold hatch
+# (The Heavy and Fortress turrets are bigger: tools/turret_sprites.py)
 
 
 def mortar_base(s):
@@ -570,8 +531,6 @@ def airdef_launcher(s, deg):
 
 DEFENCE = {   # name: (base, top, resting angle, outline)
     'turret': (turret_base, turret_gun, -30, '#262b18'),
-    'turret2': (turret_base2, turret_gun2, -30, '#262b18'),             # the Heavy and Fortress turrets
-    'turret3': (turret_base3, turret_gun3, -30, '#262b18'),
     'mortar': (mortar_base, mortar_tube, -52, '#1d2126'),
     'airdef': (airdef_base, airdef_launcher, -35, '#263238'),
 }
@@ -1030,8 +989,6 @@ SPRITES = {
     'rig': rig, 'camp': camp, 'silo': silo,
     'station': station, 'stationHouse': station_house, 'port': port, 'portHouse': port_house, 'burner': burner, 'solar': solar, 'drill': drill,
     'turret': lambda: defence('turret'), 'turretBase': lambda: defence('turret', 'base'), 'turretGun': lambda: defence('turret', 'top'),
-    'turret2': lambda: defence('turret2'), 'turretBase2': lambda: defence('turret2', 'base'), 'turretGun2': lambda: defence('turret2', 'top'),
-    'turret3': lambda: defence('turret3'), 'turretBase3': lambda: defence('turret3', 'base'), 'turretGun3': lambda: defence('turret3', 'top'),
     'mortar': lambda: defence('mortar'), 'mortarBase': lambda: defence('mortar', 'base'), 'mortarTube': lambda: defence('mortar', 'top'),
     'airdef': lambda: defence('airdef'), 'airdefBase': lambda: defence('airdef', 'base'), 'airdefTop': lambda: defence('airdef', 'top'),
     'person': person, 'bolt': bolt, 'fuel': fuel, 'log': log,

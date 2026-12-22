@@ -724,16 +724,16 @@ function releaseCutLand(dt) {
     if (i < N - W && side(n = i + W) === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
     if (bridgeEnd[i]) for (const n of bridgeEndsOf(i)) if (side(n) === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }   // over a bridge
   }
-  const freed = [];
+  const freed = [], forts = fortsNow();
   for (const [a, b] of LIVED) for (let i = a; i < b; i++) {
     if (cutMark[i]) continue;
-    if (owner[i] && held.has(countryOf[i])) freed.push(i);   // (a player's piece; a country with no town at all: abandonCountry)
+    if (owner[i] && held.has(countryOf[i]) && !fortHolds(i, forts)) freed.push(i);   // (a player's piece; a country with no town at all: abandonCountry)
   }
   if (!freed.length) return 0;
   for (const i of freed) {                         // (the land first: see eliminate)
     owner[i] = 0; countryOf[i] = -1; game.ownedCount--; game.netDirty = true;   // (its country is recounted)
   }
-  for (const i of freed) if (building[i]) cutLines(i);   // (its buildings stay, for whoever takes the land)
+  for (const i of freed) if (building[i]) { cutLines(i); dropFort(i); }   // (its buildings stay, for whoever takes the land)
   // A freed pocket closed in by one player's land (and the sea), like a speck in a notch of your coast, is theirs:
   // a hole in their land they could only fill tile by tile otherwise. A pocket that touches anyone else, or free land,
   // stays free. (cutMark: 2 = freed, 3 = already looked at; in ascending tile order, so every screen does the same.)
@@ -806,10 +806,13 @@ function eliminate(p, quiet = false) {
 const freeLand = i => isLand(i) && !owner[i];
 // a player loses a tile to another player's push: off its country's books (claim() then gives it to the winner,
 // with whatever is built on it). A tile that held two parts of the country together makes it recount.
+// a Fortress turret that is taken (or let go) is wrecked down to a Gun turret
+function dropFort(i) { const b = building[i] && buildingAt(i); if (b && b.type === 'turret' && turLv(b).stops) b.lvl = 0; }
 let lostAlertAt = -1e9;
 let quietTake = false;                             // settlers landing on enemy land: taken without a fight (no war, no alert)
 function playerLose(i) {
   const x = i % W, y = (i / W) | 0, c = countryAt(i), who = owner[i];
+  dropFort(i);
   loseSettlement(i);                               // a city taken: its people are gone, and the winner's move in
   if (building[i]) cutLines(i);                    // the winner keeps the building, but not the loser's supply lines from it
   const own = (dx, dy) => inb(x + dx, y + dy) && owner[idx(x + dx, y + dy)] === who ? 1 : 0;
@@ -1169,13 +1172,24 @@ function stepPush(p, dt) {
     cands.push({ i: m.i, s: (m.d - minD) / band * 1.2 - m.on * 0.45 + pushRand() });
   }
   cands.sort((a, b) => a.s - b.s);
-  const fought = new Set(), guns = turretsNow();
-  let guarded = 0;
+  const fought = new Set(), guns = turretsNow(), forts = fortsNow(), held = new Set();
+  let guarded = 0, stuck = -1;
   const took = [];
   p.hit = [];                                      // the front this step: what turrets in reach shoot at
   logFront(p);                              // (screen only: the glow along the land it takes)
   for (const c of cands) {
     if (owner[c.i] === me1) continue;             // (another player's land can be taken: that's war between you)
+    // in reach of a Fortress turret: no one gets in. They stand at its ring and are shot (one tile each turret is enough)
+    const fort = forts.length && fortHolds(c.i, forts);
+    if (fort) {
+      if (stuck < 0) stuck = c.i;
+      if (held.has(fort)) continue;
+      held.add(fort); p.hit.push(c.i);
+      const foe = owner[c.i] - 1;
+      p.vs = p.vs || []; if (!p.vs.includes(foe)) p.vs.push(foe);
+      game.pwar[tkey('p' + owner0.player, 'p' + foe)] = 1;
+      continue;
+    }
     // inside a city's zone: its people stand in the way, and fall one for one with your troops until none are left
     const g = guardAt(c.i, cid + 1, cities);
     if (g) {
@@ -1200,6 +1214,10 @@ function stepPush(p, dt) {
     claim(c.i, cid, true);
     took.push(c.i);
     if (p.work < 1) break;
+  }
+  if (stuck >= 0) {                                // held at the ring: what they'd have marched isn't saved up for later
+    p.work = Math.min(p.work, CFG.pushWorkPerSec(p.budget) * 0.25);
+    if (!took.length && !fought.size) { p.lx = stuck % W + 0.5; p.ly = ((stuck / W) | 0) + 0.5; }
   }
   // The marker (and its troop count) goes where the troops are taking land right now: the tile taken this step
   // nearest the middle of all of them. (It used to stay by the target, so a big push whose land near the target

@@ -333,19 +333,20 @@ Fires by itself at the weapons and defenses of any player you are at war with, u
 <a id="turret"></a>
 ## Gun turret
 
-Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, paying iron for every soldier, and while it fires the ground in its reach slows them to a crawl. Out of iron it falls silent and slows no one. Takes 8 shell hits (Heavy 20, Fortress 40). Two of them stop a big push dead.
+Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, paying iron for every soldier, and while it fires the ground in its reach slows them to a crawl. Out of iron it falls silent and slows no one. Upgraded to a Heavy turret it reaches further and pays less iron per soldier; upgraded to a Fortress turret, no troops can take your land in its ring at all while you have iron. At every level it falls to 3 mortar shells or 1 missile.
 
 - **Defined in:** `ITEMS.turret` in `prototype/items.js`
 - **Unlocks at:** 400 people
 - **Cost:** 20 stone, 400 iron
 - **Pictures (tools/moon_town_sprites.py):** Build menu `turret` · Village `turret` · Moon: build menu `moonTurret`
-- **Pictures (tools/pixel_sprites.py):** Village `turretBase` · Town `turretBase2` · City and up `turretBase3` · Village `turretGun` · Town `turretGun2` · City and up `turretGun3` · Town `turret2` · City and up `turret3`
+- **Pictures (tools/pixel_sprites.py):** Village `turretBase` · Village `turretGun`
+- **Pictures (no script makes them):** Town `turretBase2` · City and up `turretBase3` · Town `turretGun2` · City and up `turretGun3` · Town `turret2` · City and up `turret3`
 - **Pictures (tools/world_sprites.py):** Aries: build menu `ariesTurret` · Vulcan: build menu `vulcanTurret` · Athena: build menu `athenaTurret` · Hermes: build menu `hermesTurret` · Hephaestus: build menu `hephaestusTurret` · Triton: build menu `tritonTurret` · Amphitrite: build menu `amphitriteTurret`
 - **Drawing:** pictures.js: `drawDefence` · drawing.js: `drawFarIcons`
-- **Rules:** weapons.js: `upgradeTurret`, `turretsNow`, `turretRange`
+- **Rules:** weapons.js: `upgradeTurret`, `turretsNow`, `turretRange`, `fortHolds` · countries.js: `dropFort`
 - **Settings:** `CFG.turret`
 - **Levels (`CFG.turret.levels`):** Gun turret → Heavy turret → Fortress turret
-- **Note:** Each level has its own picture, dug in deeper: a sandbag pit, two walls of sandbags, a concrete fort. A soft green glow breathes under the Fortress turret, by code. Its reach is a dashed ring of sandbags.
+- **Note:** Each level has its own picture, dug in deeper: a sandbag pit, a steel ring with four blades (Steel Jaw), a star of blades round a furnace (Iron Maw), both by tools/turret_sprites.py. A soft glow breathes under the last two, by code. Its reach is a dashed ring of sandbags, a solid red line for the Fortress turret.
 
 <a id="wall"></a>
 ## Wall
@@ -364,7 +365,7 @@ Drag a line across your own land. No other player's troops, trucks or bridges ge
 <a id="airdef"></a>
 ## Air defense
 
-Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 4 iron, then it reloads for 2 seconds. Takes 8 hits from shells before it falls. Uses 2 MW; short on power, it reloads slower.
+Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 4 iron, then it reloads for 2 seconds. Falls to 3 mortar shells or 1 missile. Uses 2 MW; short on power, it reloads slower.
 
 - **Defined in:** `ITEMS.airdef` in `prototype/items.js`
 - **Unlocks at:** 500 people
