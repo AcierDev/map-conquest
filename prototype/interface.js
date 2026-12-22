@@ -274,7 +274,7 @@ function upgradePanel(b, c) {
   const miss = missingFor(step.cost, c);
   const chips = Object.entries(step.cost).filter(([, n]) => n > 0).map(([r, n]) => {
     const have = Math.floor(c.res[r] || 0);
-    return `<span class="uc ${have >= n ? 'ok' : 'no'}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(n)}</b><i>${r === 'helium' ? 'helium-3' : r}</i></span>`;   // just the price (red: you haven't got it)
+    return `<span class="uc ${have >= n ? 'ok' : 'no'}" title="${r === 'helium' ? 'helium-3' : r}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(n)}</b><i>${r === 'helium' ? 'helium-3' : r}</i></span>`;   // just the price (red: you haven't got it)
   }).join('');
   if (step.lock) return `<div class="upg">
     <div class="upg-h"><div class="upg-lv">${ic(lvl)}<span>${levelName(lvl, b.i)}</span></div><div class="upg-ar">➜</div><div class="upg-lv to">${ic(lvl + 1)}<span>${levelName(lvl + 1, b.i)}</span></div></div>
@@ -336,7 +336,7 @@ function launchPanel(b, c) {
   const veh = b.type === 'station' ? 'truck' : 'boat', V = { ...CFG.buildings[veh], cost: costAt(veh, b.i) }, miss = missingFor(V.cost, c), crew = crewFor(c, veh);
   const chips = Object.entries(V.cost).filter(([, n]) => n > 0).map(([r, n]) => {
     const have = Math.floor(c.res[r] || 0);
-    return `<span class="uc ${have >= n ? 'ok' : 'no'}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(n)}</b><i>${r === 'helium' ? 'helium-3' : r}</i></span>`;   // just the price (red: you haven't got it)
+    return `<span class="uc ${have >= n ? 'ok' : 'no'}" title="${r === 'helium' ? 'helium-3' : r}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(n)}</b><i>${r === 'helium' ? 'helium-3' : r}</i></span>`;   // just the price (red: you haven't got it)
   }).join('');
   const load = listRes(kitFor(c, V.cost), ['wood', 'stone', 'iron']), gains = crew >= 2 ? [`${crew} settlers`, ...(load ? [load] : [])] : [];
   const ready = !miss && crew >= 2;

@@ -680,10 +680,10 @@ function sprawlOf(b) {
   }
   out.sort((p, q) => p.y - q.y);
   out.lvl = g ? lvl : 0;
-  // zoomed far out, the ground its tall middle covers is built up too (up close it stands in front of it)
+  // zoomed far out, the ground its tall middle covers is built up too, narrower to the top like the middle itself (up close it stands in front of it)
   out.under = [];
   if (S) for (let y = cy - Math.floor(S * 0.6); y <= cy; y++) for (let x = cx - Math.floor(S * 0.4); x <= cx + S * 0.4; x++) {
-    if (inb(x, y) && isLand(idx(x, y)) && !near.some(o => Math.hypot(o.x - x, o.y - y) < 3.2)) out.under.push({ x, y, type: 'house3', v: hash2(x, y, 73) });
+    if (Math.abs(x - cx) <= S * (0.4 - (cy - y) / S * 0.5) && inb(x, y) && isLand(idx(x, y)) && !near.some(o => Math.hypot(o.x - x, o.y - y) < 3.2)) out.under.push({ x, y, type: 'house3', v: hash2(x, y, 73) });
   }
   b._n = b._shown = n; b._lvl = lvl; b._g = g?.n || 0; b.sprawl = out;
   return out;
