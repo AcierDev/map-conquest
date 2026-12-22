@@ -6,13 +6,13 @@ const { World } = require('../check/world.js');
   const run = s => w.run(`for (let k = 0; k < ${s * 20}; k++) simTick(0.05)`); let bad = 0;
   const is = (what, ok, more = '') => { if (!ok) bad++; console.log(ok ? 'ok   ' : 'WRONG', what, more); };
   const say = f => JSON.parse(w.run(`JSON.stringify((() => { ${f} })())`));
-  // the opening: a Village, no power; one wood burner carries it to a Town
+  // the opening: a Village, no power; one wood burner carries it to a Borough
   w.run('var V = game.buildings.find(b => b.type === "settlement" && owner[b.i] === ME + 1), HC = countryAt(V.i), near = type => { for (let r = 1; r < 9; r++) for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { const i = V.i + y * W + x; if (owner[i] === ME + 1 && !canBuild(i, type)) return i; } return -1; }, lvOf = b => cityLevel(b);');
   is('a new game has goods for a cabin, a camp, a burner and the first upgrade', say('return HC.res.wood >= 150 && HC.res.stone >= 150 && isUnlocked("burner")'));
   w.run('act({ t: "upgrade", i: V.i })'); is('no power: a Village stays a Village', say('return lvOf(V) === 1'), say('return powerLack(upgradeStep(1, V.i).power)'));
   w.run('act({ t: "build", i: near("burner"), type: "burner" })'); run(1);
-  w.run('HC.res.wood = HC.res.stone = 200; act({ t: "upgrade", i: V.i }); act({ t: "upgrade", i: V.i }); act({ t: "upgrade", i: V.i })');
-  is('one burner: a Town, and not yet a Borough', say('return lvOf(V) === 3'), say('return powerLack(upgradeStep(3, V.i).power)'));
+  w.run('HC.res.wood = HC.res.stone = 400; HC.res.iron = 100; for (let k = 0; k < 6; k++) act({ t: "upgrade", i: V.i })');
+  is('one burner: a Borough, and not yet a City', say('return lvOf(V) === 4'), say('return powerLack(upgradeStep(4, V.i).power)'));
   // flat land of one country, two Grand Cities 20 tiles apart, a Megacity, goods for anything
   w.run(`var C = myCountries(ME)[0], T = []; { let best = null;
     for (let y = 60; y < 940; y += 6) for (let x = 60; x < 760; x += 6) { let n = 0; for (let d = -30; d <= 60; d += 5) for (let e = -10; e <= 10; e += 5) if (inb(x + d, y + e) && isLand(idx(x + d, y + e)) && depositOf[idx(x + d, y + e)] < 0) n++; if (!best || n > best.n) best = { n, x, y }; }
@@ -24,7 +24,7 @@ const { World } = require('../check/world.js');
   run(1); w.run('fill(); act({ t: "upgrade", i: T[0] })');
   is('no power: the order is refused, and no goods are taken', say('return lvl(0) === 6 && C.res.iron > 8900 && lack(0) > 0'), say('return powerLack(upgradeStep(6, T[0]).power)'));
   w.run('for (let k = 0; k < 1; k++) placeBuilding(free(), "charcoal"); recomputeBuildings(); fill(); C.res.wood = 9000'); run(1);
-  is('300 MW does not even light the Megacity (320): both Grand Cities still wait', say('return lack(0) > 0 && lack(1) > 0'), say('return [lack(0), lack(1)]'));
+  is('300 MW does not even light the Megacity (310): both Grand Cities still wait', say('return lack(0) > 0 && lack(1) > 0'), say('return [lack(0), lack(1)]'));
   w.run('buildingAt(T[2]).harm = 0.8; recomputeBuildings()'); run(1);
   is('the Megacity in ruins to 20% frees no power for them', say('return lack(0) > 0'), say('return lack(0)'));
   w.run('buildingAt(T[2]).harm = 0; removeBuilding(T[2]); recomputeBuildings(); C.res.wood = 0; fill()'); run(1);

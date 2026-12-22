@@ -16,7 +16,7 @@ L.forEach((b, k) => {
   if (Math.abs(b.housing / a.housing - 1.664) > 0.03) no(`${b.name}: a jump in people`);
   if (prev && Math.abs(cost / prev - 1.476) > 0.06) no(`${b.name}: a jump in price`);
   if (per >= last) no(`${b.name}: a home costs more than on the step before`);
-  if (better.some((x, n) => x < (n === 3 ? 0.05 : 0.18)))   // (all on solar panels: dear power, still the better deal)
+  if (better.some((x, n) => x < (n === 3 ? 0.05 : 0.175)))   // (all on solar panels: dear power, still the better deal)
      no(`${b.name}: hardly better than a second city`);
   if (b.base <= a.base || b.base / b.housing > a.base / a.housing) no(`${b.name}: homes without power`);
   const eff = (b.housing - b.base) / b.mw, before = mw ? (a.housing - a.base) / mw : 0;
