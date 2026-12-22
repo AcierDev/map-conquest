@@ -51,9 +51,8 @@ const CFG = {
   // least `shellFloor` of it while it stands); at 0% it is destroyed, with everyone in it: see CFG.cityHp.
   // Each city also stores goods: `store` x the per-city amounts in CFG.storage. `cost`: to upgrade to it, by world (see items.js).
   // People above a country's housing die off slowly (`shrink` = share of the excess per second).
-  // `hp`: a city's hit points at that level when healthy (a shell knocks off 15: see weapons' hpHit). So a Village falls
-  // to 4 shells, a Town 7, a City 11, a Metropolis 16, a Megacity 23, a Megalopolis 32. A missile instead takes one
-  // level's worth of a city's health (weapons' perLevel): a Village falls to 1 missile, a Town 2, a City 3, and so on.
+  // `hp`: a city's hit points at that level when healthy. A missile or a mortar shell takes one level's worth of a city's
+  // health (weapons' perLevel): a Village falls to 1, a Town to 2, a City to 3, and so on.
   // `capitalLevel`: a nation has a capital (a gold star on the map) only once one of its cities reaches this level (3: City).
   settlement: { reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, shellFloor: 0.1, capitalLevel: 3,
                 levels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1 },
@@ -219,9 +218,8 @@ const CFG = {
   // weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground),
   // the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()).
   // A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land.
-  // A hit on a settlement kills `kill` (a share) of the people living there, and knocks `hpHit` hit points off the
-  // city (a city has its level's `hp` when healthy: see settlement.levels, so a big city takes more hits); a missile
-  // (`perLevel`) takes 1 / the city's level of its health, so a city of level n falls to n missiles. A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%);
+  // A hit on a settlement kills `kill` (a share) of the people living there, and takes 1 / the city's level of its
+  // health (`perLevel`), so a city of level n falls to n missiles or mortar shells. A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%);
   // everyone above that dies at once. The hit that takes it to 0% destroys it, and everyone still living there dies
   // (a country left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city
   // out at once. A city hit in the last `underFire` seconds doesn't regrow its people or its hit points.

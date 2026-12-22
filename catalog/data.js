@@ -2150,7 +2150,7 @@ window.CATALOG = {
    "id": "mortar",
    "name": "Mortar",
    "group": "Weapons",
-   "about": "Fires by itself at the weapons and defenses of any player you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell knocks 5 hit points off a city (a Village has 60, a Metropolis 240) and kills a few of its people. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.",
+   "about": "Fires by itself at the weapons and defenses of any player you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell does the same damage as a missile, in a smaller blast. It destroys any weapon or building it hits, and a city falls to as many shells as its level: a Village to 1, a Metropolis to 4. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.",
    "facts": [
     [
      "Unlocks at",
@@ -2276,7 +2276,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "weapons.shell",
-     "value": "{ name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, weaponHits: 3, kill: 0.02, hpHit: 15, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }"
+     "value": "{ name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 999, weaponHits: 1, kill: 0.05, perLevel: true, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }"
     },
     {
      "key": "mortarReserve",
@@ -2290,7 +2290,7 @@ window.CATALOG = {
    "id": "turret",
    "name": "Gun turret",
    "group": "Weapons",
-   "about": "Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, paying iron for every soldier, and while it fires the ground in its reach slows them to a crawl. Out of iron it falls silent and slows no one. Upgraded to a Heavy turret it reaches further and pays less iron per soldier; upgraded to a Fortress turret, no troops can take your land in its ring at all while you have iron. At every level it falls to 3 mortar shells or 1 missile.",
+   "about": "Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, paying iron for every soldier, and while it fires the ground in its reach slows them to a crawl. Out of iron it falls silent and slows no one. Upgraded to a Heavy turret it reaches further and pays less iron per soldier; upgraded to a Fortress turret, no troops can take your land in its ring at all while you have iron. At every level it falls to 1 mortar shell or missile.",
    "facts": [
     [
      "Unlocks at",
@@ -2549,7 +2549,7 @@ window.CATALOG = {
    "id": "airdef",
    "name": "Air defense",
    "group": "Weapons",
-   "about": "Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 4 iron, then it reloads for 2 seconds. Falls to 3 mortar shells or 1 missile. Uses 2 MW; short on power, it reloads slower.",
+   "about": "Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 4 iron, then it reloads for 2 seconds. Falls to 1 mortar shell or missile. Uses 2 MW; short on power, it reloads slower.",
    "facts": [
     [
      "Unlocks at",
@@ -4119,7 +4119,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "weapons",
-     "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, weaponHits: 3, kill: 0.02, hpHit: 15, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3.4, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 20 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant or silo blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }"
+     "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 999, weaponHits: 1, kill: 0.05, perLevel: true, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3.4, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 20 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant or silo blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }"
     }
    ],
    "table": null,
@@ -4345,7 +4345,7 @@ window.CATALOG = {
   {
    "key": "settlement",
    "value": "{ reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, shellFloor: 0.1, capitalLevel: 3, levels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1 }, { name: 'Town', hp: 100, base: 240, housing: 288, zone: 6, store: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } }, { name: 'City', hp: 160, base: 480, housing: 960, zone: 8, store: 4, cost: { base: { stone: 300, iron: 80 } } }, { name: 'Metropolis', hp: 240, base: 960, housing: 2400, zone: 10, store: 8, cost: { base: { stone: 900, iron: 300 } } }, { name: 'Megacity', hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, cost: { base: { stone: 2500, iron: 1000 } } }, { name: 'Megalopolis', hp: 480, base: 3840, housing: 13440, zone: 14, store: 32, cost: { base: { stone: 6000, iron: 2500 } } }, { name: 'Great city', top: true, peak: 20000, hp: 800, base: 7680, housing: 40000, zone: 18, store: 64, perMW: 1.6541666666666666, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] }",
-   "about": "Cities. Every person lives in a city: a country's people are the sum of its cities' people (each settlement keeps its own count, b.pop). A city's level sets how many it houses: `base` homes that need no power (each level doubles them), and up to `housing` with power. The homes past `base` are a power boost that grows with the level (Town +20%, City +100%, Metropolis +150%, Megacity +200%, Megalopolis +250%): they fill at `perMW` people per MW, the spare power shared out evenly between the country's cities, so low power gives part of the boost. Losing power never downgrades a city: it just holds its base homes until power comes back. Press Upgrade on a city's card to raise its level. A new city must be at least `spacing` tiles from every other city. Each city protects the land in its `zone`: while it has people, enemies can't claim that land, and pushing into it fights the city's people one for one until none are left. Shells and missiles knock down a city's hit points, which shrinks its housing (down to at least `shellFloor` of it while it stands); at 0% it is destroyed, with everyone in it: see CFG.cityHp. Each city also stores goods: `store` x the per-city amounts in CFG.storage. `cost`: to upgrade to it, by world (see items.js). People above a country's housing die off slowly (`shrink` = share of the excess per second). `hp`: a city's hit points at that level when healthy (a shell knocks off 15: see weapons' hpHit). So a Village falls to 4 shells, a Town 7, a City 11, a Metropolis 16, a Megacity 23, a Megalopolis 32. A missile instead takes one level's worth of a city's health (weapons' perLevel): a Village falls to 1 missile, a Town 2, a City 3, and so on. `capitalLevel`: a nation has a capital (a gold star on the map) only once one of its cities reaches this level (3: City)."
+   "about": "Cities. Every person lives in a city: a country's people are the sum of its cities' people (each settlement keeps its own count, b.pop). A city's level sets how many it houses: `base` homes that need no power (each level doubles them), and up to `housing` with power. The homes past `base` are a power boost that grows with the level (Town +20%, City +100%, Metropolis +150%, Megacity +200%, Megalopolis +250%): they fill at `perMW` people per MW, the spare power shared out evenly between the country's cities, so low power gives part of the boost. Losing power never downgrades a city: it just holds its base homes until power comes back. Press Upgrade on a city's card to raise its level. A new city must be at least `spacing` tiles from every other city. Each city protects the land in its `zone`: while it has people, enemies can't claim that land, and pushing into it fights the city's people one for one until none are left. Shells and missiles knock down a city's hit points, which shrinks its housing (down to at least `shellFloor` of it while it stands); at 0% it is destroyed, with everyone in it: see CFG.cityHp. Each city also stores goods: `store` x the per-city amounts in CFG.storage. `cost`: to upgrade to it, by world (see items.js). People above a country's housing die off slowly (`shrink` = share of the excess per second). `hp`: a city's hit points at that level when healthy. A missile or a mortar shell takes one level's worth of a city's health (weapons' perLevel): a Village falls to 1, a Town to 2, a City to 3, and so on. `capitalLevel`: a nation has a capital (a gold star on the map) only once one of its cities reaches this level (3: City)."
   },
   {
    "key": "startResources",
@@ -4419,7 +4419,7 @@ window.CATALOG = {
   },
   {
    "key": "weapons",
-   "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, weaponHits: 3, kill: 0.02, hpHit: 15, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3.4, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 20 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant or silo blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }",
+   "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 999, weaponHits: 1, kill: 0.05, perLevel: true, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3.4, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 20 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant or silo blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }",
    "about": "what the weapons fire. One entry each, in items.js"
   },
   {
@@ -4445,7 +4445,7 @@ window.CATALOG = {
   {
    "key": "hp",
    "value": "{ other: 2, turret: [8, 20, 40], airdef: 8, repairSec: 15 }",
-   "about": "weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground), the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()). A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land. A hit on a settlement kills `kill` (a share) of the people living there, and knocks `hpHit` hit points off the city (a city has its level's `hp` when healthy: see settlement.levels, so a big city takes more hits); a missile (`perLevel`) takes 1 / the city's level of its health, so a city of level n falls to n missiles. A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%); everyone above that dies at once. The hit that takes it to 0% destroys it, and everyone still living there dies (a country left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city out at once. A city hit in the last `underFire` seconds doesn't regrow its people or its hit points. hp: hits any other building can take before it is destroyed. Damage repairs itself, one hit every `repairSec`. hits a building takes before it falls (a turret by level). Shells count for more on weapons: WEAPONS.shell.weaponHits"
+   "about": "weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground), the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()). A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land. A hit on a settlement kills `kill` (a share) of the people living there, and takes 1 / the city's level of its health (`perLevel`), so a city of level n falls to n missiles or mortar shells. A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%); everyone above that dies at once. The hit that takes it to 0% destroys it, and everyone still living there dies (a country left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city out at once. A city hit in the last `underFire` seconds doesn't regrow its people or its hit points. hp: hits any other building can take before it is destroyed. Damage repairs itself, one hit every `repairSec`. hits a building takes before it falls (a turret by level). Shells count for more on weapons: WEAPONS.shell.weaponHits"
   },
   {
    "key": "underFire",

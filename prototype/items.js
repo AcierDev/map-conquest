@@ -264,7 +264,7 @@ const ITEMS = {
   // ---------- weapons and defenses (what they fire is in WEAPONS, below) ----------
   mortar: {
     name: 'Mortar', group: 'Military', code: 12, color: '#8f7a52',
-    desc: 'Fires by itself at the weapons and defenses of any player you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell knocks 5 hit points off a city (a Village has 60, a Metropolis 240) and kills a few of its people. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.',
+    desc: 'Fires by itself at the weapons and defenses of any player you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell does the same damage as a missile, in a smaller blast. It destroys any weapon or building it hits, and a city falls to as many shells as its level: a Village to 1, a Metropolis to 4. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.',
     howTo: 'Shells enemies at war with you, by itself.',
     unlock: 300, cost: { base: { stone: 40, iron: 500 } }, weapon: 'shell', copyable: true,
     pictures: { base: { card: 'mortar', map: 'mortarBase', top: 'mortarTube', far: 'mortar' }, moon: { card: 'moonMortar' } },
@@ -273,7 +273,7 @@ const ITEMS = {
   },
   turret: {
     name: 'Gun turret', short: 'Turret', group: 'Military', code: 14, color: '#6f7a4a',
-    desc: 'Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, paying iron for every soldier, and while it fires the ground in its reach slows them to a crawl. Out of iron it falls silent and slows no one. Upgraded to a Heavy turret it reaches further and pays less iron per soldier; upgraded to a Fortress turret, no troops can take your land in its ring at all while you have iron. At every level it falls to 3 mortar shells or 1 missile.',
+    desc: 'Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, paying iron for every soldier, and while it fires the ground in its reach slows them to a crawl. Out of iron it falls silent and slows no one. Upgraded to a Heavy turret it reaches further and pays less iron per soldier; upgraded to a Fortress turret, no troops can take your land in its ring at all while you have iron. At every level it falls to 1 mortar shell or missile.',
     howTo: () => `Guns down ${Math.round(CFG.turret.levels[0].pct * 100)}% of an enemy push every second while it is in reach, and slows it to a crawl there. Upgrade it on its card.`,
     unlock: 400, cost: { base: { stone: 20, iron: 400 } }, gun: true, copyable: true,   // (a copy starts at level 1)
     pictures: { base: { card: 'turret', map: ['turretBase', 'turretBase2', 'turretBase3'], top: ['turretGun', 'turretGun2', 'turretGun3'],
@@ -298,7 +298,7 @@ const ITEMS = {
   },
   airdef: {
     name: 'Air defense', short: 'Air def.', group: 'Military', code: 13, color: '#4f7f8c',
-    desc: 'Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 4 iron, then it reloads for 2 seconds. Falls to 3 mortar shells or 1 missile. Uses 2 MW; short on power, it reloads slower.',
+    desc: 'Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 4 iron, then it reloads for 2 seconds. Falls to 1 mortar shell or missile. Uses 2 MW; short on power, it reloads slower.',
     howTo: 'Shoots down shells and missiles near it.',
     unlock: 500, cost: { base: { stone: 100, iron: 400 } }, use: 2, defense: true, copyable: true,
     pictures: { base: { card: 'airdef', map: 'airdefBase', top: 'airdefTop', far: 'airdef' }, moon: { card: 'moonAirdef' } },
@@ -390,10 +390,11 @@ for (const w in WORLDS) if (WORLDS[w].look.dusty) for (const item of Object.valu
 
 // What the weapons fire. `cost`: each shot, by world. `range` and `radius` (of the blast) in tiles, `reload` in seconds.
 const WEAPONS = {
-  // weaponHits: any weapon (a turret of any level, air defense, a mortar, a silo) falls to this many shells
-  shell:   { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, weaponHits: 3, kill: 0.02, hpHit: 15, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } },
+  // a mortar shell does a missile's damage (the owner's choice), in a smaller blast: one wrecks any building but a city
+  // (`weaponHits`: how many shells a weapon falls to), and a city of level n falls to n of them
+  shell:   { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 999, weaponHits: 1, kill: 0.05, perLevel: true, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } },
   // a missile: `perLevel` = a city it lands on loses one level's worth of its health (1 / its level), so a Village falls
-  // to 1 missile, a Town to 2, a City to 3, a Metropolis to 4 and so on (a shell knocks off `hpHit` hit points instead)
+  // to 1 missile, a Town to 2, a City to 3, a Metropolis to 4 and so on
   missile: { name: 'Missile', range: 110, reload: 10, radius: 3.4, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35,
              cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } },   // no wood on the Moon; damage 999: one missile wrecks any building but a city (turrets and air defense too)
   // a nuclear bomb: `wipe` destroys every building in the blast, cities included, and kills everyone living there;

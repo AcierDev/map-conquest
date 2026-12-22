@@ -225,9 +225,9 @@ const hpPct = b => `${Math.round(cityHp(b) * 100)}%`;
 const cityMaxHp = b => levelDef(cityLevel(b)).hp || 100;
 const hpLeft = b => Math.max(0, Math.round(cityHp(b) * cityMaxHp(b)));
 const hpText = b => `${fmtNum(hpLeft(b))} / ${fmtNum(cityMaxHp(b))}`;
-// the share of its full health a city loses to one hit of weapon Wp: a missile (perLevel) takes 1 / the city's level,
-// so a city of level n falls to n missiles; a shell takes its hpHit hit points
-const cityHitShare = (b, Wp) => Wp.perLevel ? 1 / cityLevel(b) : (Wp.hpHit || 0) / cityMaxHp(b);
+// the share of its full health a city loses to one hit of weapon Wp: a missile or a shell (perLevel) takes 1 / the city's
+// level, so a city of level n falls to n of them
+const cityHitShare = (b, Wp) => Wp.perLevel ? 1 / cityLevel(b) : 0;
 const HP_EPS = 1e-6;                               // (so three thirds of a City's health add up to all of it)
 // how many of a weapon's hits a city takes before it falls: healthy, or (`now`) as damaged as it is
 const hitsToFall = (b, w, now) => Math.max(1, Math.ceil((now ? cityHp(b) : 1) / cityHitShare(b, CFG.weapons[w]) - HP_EPS));

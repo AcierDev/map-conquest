@@ -314,7 +314,7 @@ Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron a
 <a id="mortar"></a>
 ## Mortar
 
-Fires by itself at the weapons and defenses of any player you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell knocks 5 hit points off a city (a Village has 60, a Metropolis 240) and kills a few of its people. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.
+Fires by itself at the weapons and defenses of any player you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell does the same damage as a missile, in a smaller blast. It destroys any weapon or building it hits, and a city falls to as many shells as its level: a Village to 1, a Metropolis to 4. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.
 
 - **Defined in:** `ITEMS.mortar` in `prototype/items.js`
 - **Unlocks at:** 300 people
@@ -333,7 +333,7 @@ Fires by itself at the weapons and defenses of any player you are at war with, u
 <a id="turret"></a>
 ## Gun turret
 
-Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, paying iron for every soldier, and while it fires the ground in its reach slows them to a crawl. Out of iron it falls silent and slows no one. Upgraded to a Heavy turret it reaches further and pays less iron per soldier; upgraded to a Fortress turret, no troops can take your land in its ring at all while you have iron. At every level it falls to 3 mortar shells or 1 missile.
+Guns down enemy soldiers pushing into your land near it, by itself: half of an attack every second, paying iron for every soldier, and while it fires the ground in its reach slows them to a crawl. Out of iron it falls silent and slows no one. Upgraded to a Heavy turret it reaches further and pays less iron per soldier; upgraded to a Fortress turret, no troops can take your land in its ring at all while you have iron. At every level it falls to 1 mortar shell or missile.
 
 - **Defined in:** `ITEMS.turret` in `prototype/items.js`
 - **Unlocks at:** 400 people
@@ -365,7 +365,7 @@ Drag a line across your own land. No other player's troops, trucks or bridges ge
 <a id="airdef"></a>
 ## Air defense
 
-Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 4 iron, then it reloads for 2 seconds. Falls to 3 mortar shells or 1 missile. Uses 2 MW; short on power, it reloads slower.
+Shoots down shells and missiles aimed at anything within 14 tiles of it. Each interception costs 4 iron, then it reloads for 2 seconds. Falls to 1 mortar shell or missile. Uses 2 MW; short on power, it reloads slower.
 
 - **Defined in:** `ITEMS.airdef` in `prototype/items.js`
 - **Unlocks at:** 500 people

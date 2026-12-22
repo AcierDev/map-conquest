@@ -519,7 +519,7 @@ function cardBuilding(b, ui) {
       row('Guns down', turretPower(L));
       if (L.stops && own) row('Iron', `${L.ironSec} a second while firing${off ? '' : ` · ${secs(iron / L.ironSec)} left`}`);
       row('Soldiers stopped', fmtNum(Math.floor(b.killed || 0)));
-      if (L.stops) note('Beaten only by 3 mortar shells, 1 missile, a nuclear bomb, or running out of iron. Air defense nearby protects it from shells and missiles.');
+      if (L.stops) note('Beaten only by a mortar shell, a missile, a nuclear bomb, or running out of iron. Air defense nearby protects it from shells and missiles.');
       else note(`While it fires, enemy soldiers take ${L.slow} times as long to cross its ring. ${L.iron ?? CFG.turret.iron} iron per soldier: out of iron, it falls silent and slows no one.`);
       if (own) raw(turretPanel(b, c));
       break;
