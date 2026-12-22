@@ -24,6 +24,7 @@
  *   refusal       by world: the same in a full sentence, for someone who tries ({world}: its name). Without it the ordinary rules answer
  *   from          what it can be built on top of, as an upgrade
  *   coast         true: must be on the coast (home only: the Moon has no sea)
+ *   apart         by world: no two of them closer than this many tiles, so their pictures don't overlap
  *   people        settlers who move in                 workers   people it employs
  *   gen           MW it makes (each kind of plant also needs its rule in tick(), in game.js)
  *   use           MW it needs
@@ -211,8 +212,8 @@ const ITEMS = {
   nuclear: {
     name: 'Nuclear plant', short: 'Nuclear', group: 'Energy', code: 17, color: '#cfd6dc',
     desc: 'Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship\'s laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.',
-    howTo: 'Huge power from uranium. Goes on the coast, or anywhere on another world.',
-    unlock: 1500, cost: { base: { iron: 2000, uranium: 100 } }, gen: 2400, coast: true,
+    howTo: 'Huge power from uranium. Goes on the coast. On another world it goes anywhere, a little apart from the next one.',
+    unlock: 1500, cost: { base: { iron: 2000, uranium: 100 } }, gen: 2400, coast: true, apart: { moon: 2.6 },   // (the crate is 2 tiles wide and 2.6 high, and the ground turns under it)
     pictures: { base: { card: 'nuclear', far: 'nuclear' }, moon: { card: 'moonNuclear', far: 'moonNuclear' } },
     find: {
       painted: { base: 'nuclear', moon: 'moonNuclear' }, draw: ['drawNuclear', 'paintNukeBody', 'paintNukeCrate', 'crateGlow', 'drawMoonNuclear', 'paintMoonNukeBody', 'drawFarIcons'],

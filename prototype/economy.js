@@ -1173,6 +1173,8 @@ function canBuild(i, type) {
   }
   const clear = charcoalClear(i, type);           // a charcoal power plant takes the 8 tiles round it
   if (clear) return clear;
+  const gap = forWorld(def.apart, world);
+  if (gap && sameNear(i, type, gap)) return `Too close to another ${def.name.toLowerCase()}: leave 2 tiles between them`;
   if (type === 'dock') {                          // on open ground (the warship lies across it), with fusion
     const x = i % W, y = (i / W) | 0, D = DOCK_SPAN;
     const near = game.buildings.find(b => Math.abs(b.i % W - x) <= D.w && Math.abs(((b.i / W) | 0) - y) <= D.h);
@@ -1186,6 +1188,13 @@ function canBuild(i, type) {
   if (def.coast && !isCoastal(i) && worldOf(i).sheet.ground.sea) return `${def.name}s must be on the coast: sea water cools them`;
   const cant = forWorld(def.cantBuild, world);      // (most have said so more exactly by now)
   return cant ? `${def.name}s can't be built here: ${cant}` : null;
+}
+// is there a building of this type less than `gap` tiles from tile i? (anyone's)
+function sameNear(i, type, gap) {
+  const x = i % W, y = (i / W) | 0, R = Math.ceil(gap), code = BLD_CODE[type];
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++)
+    if ((dx || dy) && dx * dx + dy * dy < gap * gap && inb(x + dx, y + dy) && building[idx(x + dx, y + dy)] === code) return true;
+  return false;
 }
 // A charcoal power plant stands 4 tiles across: it needs the 8 tiles round it free, and nothing else may go on them later.
 // (Through building[], so it costs 9 looks, not a pass over every building.)
