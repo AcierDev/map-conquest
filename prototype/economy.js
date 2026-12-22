@@ -1017,7 +1017,7 @@ const carriers = C => Object.keys(CARRIER).filter(k => game.links.some(L => L.ki
 // how to give country C a supply line. On another world only a shuttle can come from outside, from a pad where fuel is made to a pad there
 function lineAdvice(C) {
   const w = countryWorld(C), mine = myCountries(C.player).filter(o => o !== C);
-  if (w === HOME) return 'build a station or harbor there';
+  if (w === HOME) return 'build a station or port there';
   if (!mine.length) return 'you have no other country to send it anything';
   const beside = mine.find(o => countryWorld(o) === w), hasPad = o => game.buildings.some(b => b.type === 'pad' && countryAt(b.i) === o);
   const train = beside ? `build a station there, for a train from ${beside.short}, or ` : '';

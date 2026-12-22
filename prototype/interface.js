@@ -88,6 +88,7 @@ const resWord = r => (r === 'helium' ? 'helium-3' : r);   // a resource as playe
 const secs = s => s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${Math.ceil(s)}s`;
 const listRes = (o, keys = ['wood', 'stone', 'iron', 'people']) => keys.filter(r => (o[r] || 0) >= 1).map(r => `${Math.floor(o[r])} ${r}`).join(' · ');
 // a big number for the top bar, short enough for its box: 16.9k from `from` up
+const BAR_FULL = TOUCH ? 10000 : 1e5;                 // (what you hold is spelled out up to here: a phone's bar has no room for 99,999)
 const barNum = (n, from = 10000) => n >= from ? (Math.floor(n / 100) / 10).toFixed(1) + 'k' : fmtNum(n);
 // The card: everything there is to know about the thing you clicked, refreshed ten times a second.
 // Each builder fills `rows` and returns [title, icon, subtitle].
@@ -2060,7 +2061,7 @@ function updateHud() {
   const fromTxt = [...inc.bySrc].map(([s, n]) => `${s.short} (${fmtNum(n)})`).join(', ');
   if (!TOUCH) showOnWay(C);
   for (const r of ['wood', 'stone', 'iron']) {
-    const amount = barNum(shownRes(C, r), 1e5) + (inc[r] >= 1 && TOUCH ? `<span class="incoming" title="On its way${fromTxt ? ' from ' + fromTxt : ''}">+${fmtNum(inc[r])}</span>`
+    const amount = barNum(shownRes(C, r), BAR_FULL) + (inc[r] >= 1 && TOUCH ? `<span class="incoming" title="On its way${fromTxt ? ' from ' + fromTxt : ''}">+${fmtNum(inc[r])}</span>`
       : askOf(C, r) + orderOf(C, r) >= 1 ? `<span class="incoming" style="color:var(--bad)" title="${C.short} ordered ${Math.ceil(askOf(C, r) + orderOf(C, r))} ${r} from your empire: it comes by your supply lines as soon as a country can spare it">ordered</span>` : '');
     {                                               // every store has a ceiling: show it, and how full it is
       $('val-' + r).style.whiteSpace = 'nowrap';
@@ -2081,7 +2082,7 @@ function updateHud() {
     if (show) {
       const cap = storeOf(C, 'helium'), f = cap ? clamp(u / cap, 0, 1) : 0;
       $('val-helium').style.whiteSpace = 'nowrap';
-      setHudHTML($('val-helium'), `${u < 10 ? u.toFixed(2) : barNum(u, 1e5)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${barNum(cap)}</span>
+      setHudHTML($('val-helium'), `${u < 10 ? u.toFixed(2) : barNum(u, BAR_FULL)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${barNum(cap)}</span>
         <div title="Helium-3: from glittering deposits on the Moon and other worlds" style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
         <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : '#dfe6f5'};border-radius:2px"></div></div>`);
       const el = $('rate-helium');
@@ -2096,7 +2097,7 @@ function updateHud() {
     if (show) {
       const cap = storeOf(C, 'uranium'), f = cap ? clamp(u / cap, 0, 1) : 0;
       $('val-uranium').style.whiteSpace = 'nowrap';
-      setHudHTML($('val-uranium'), `${u < 10 ? u.toFixed(1) : barNum(u, 1e5)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${barNum(cap)}</span>
+      setHudHTML($('val-uranium'), `${u < 10 ? u.toFixed(1) : barNum(u, BAR_FULL)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${barNum(cap)}</span>
         <div title="Uranium: mined from rare dark deposits, burned by nuclear plants" style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
         <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : '#9dff7a'};border-radius:2px"></div></div>`);
       const el = $('rate-uranium');

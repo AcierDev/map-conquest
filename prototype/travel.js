@@ -453,7 +453,7 @@ function padsShuttles(a, b) {
 // ======================================================================
 const RIDES = {
   truck: { from: 'station', where: 'a train station' },
-  boat: { from: 'port', where: 'a harbor' },
+  boat: { from: 'port', where: 'a port' },
   rocket: { from: 'pad', where: 'a launch pad' }
 };
 const FLAG_COL = { found: '#7fe0a0', take: '#ffab5c', join: '#6aa8ff', no: '#99a1af' };

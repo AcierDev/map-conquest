@@ -908,11 +908,36 @@ function charcoalBlobs() {
 function drawCharcoalPlume(b, z) {
   const load = charcoalLoad(b), farFade = clamp((z - 1.6) / 2, 0, 1);
   if (load <= 0.01 || farFade <= 0) return;
-  const S = CFG.charcoalSmoke, R = S.length * (0.55 + 0.45 * load), H = R * S.rise, life = Math.max(4, S.life * S.length / 10);
-  const n = Math.round(20 + S.length * 1.5), [sx, sy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
+  const S = CFG.charcoalSmoke, R = S.length * (0.55 + 0.45 * load), H = R * S.rise, [sx, sy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
   if (sx < -(R + 8) * z || sx > cw + 6 * z || sy < -6 * z || sy > ch + (H + 8) * z) return;   // (all of it off screen)
+  const v0 = hash2(b.i % 9973, 7, 41);
+  if (z >= PLUME_NEAR) return plumePuffs(ctx, sx, sy, z, load, v0, farFade, cw, ch);
+  const P = plumePic(z, load, v0), k = z / P.z;
+  ctx.globalAlpha = farFade; ctx.drawImage(P.c, sx - P.left * k, sy - P.top * k, P.w * k, P.h * k); ctx.globalAlpha = 1;
+}
+// Zoomed out there can be a hundred plants on the screen, and a trail is hundreds of puffs: so there the plants share a few
+// moving pictures of one (by how hard they work, and three moments of it, so neighbours don't puff alike), each painted
+// again about 10 times a second, which at this size looks the same.
+const PLUME_NEAR = 5, PLUMES = new Map();
+function plumePic(z, load, v0) {
+  const S = CFG.charcoalSmoke, L = Math.max(1, Math.round(load * 4)) / 4, v = Math.floor(v0 * 3), now = performance.now();
+  const at = Math.min(PLUME_NEAR, Math.pow(1.3, Math.ceil(Math.log(z) / Math.log(1.3)))), key = L + ':' + v;   // (painted for the next of a few zooms up, so zooming doesn't repaint it each frame)
+  let P = PLUMES.get(key);
+  if (!P) PLUMES.set(key, P = { c: document.createElement('canvas'), z: 0, due: 0 });
+  if (P.z === at && P.dpr === dpr && now < P.due) return P;
+  const R = S.length * (0.55 + 0.45 * L), left = 8 * at, top = (R * S.rise + 9) * at, w = left + (R + 9) * at, h = top + 8 * at, cwPx = Math.ceil(w * dpr), chPx = Math.ceil(h * dpr);
+  if (P.c.width !== cwPx || P.c.height !== chPx) { P.c.width = cwPx; P.c.height = chPx; }
+  const g = P.c.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cwPx, chPx); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  plumePuffs(g, left, top, at, L, v / 3, 1, w, h);
+  Object.assign(P, { z: at, dpr, left, top, w, h, due: now + 85 + 30 * hash2(v, L * 4, 5) });   // (not all in the same frame)
+  return P;
+}
+// one trail's puffs, round a plant at (sx, sy), on a canvas cw x ch (these names are its own here, not the screen's)
+function plumePuffs(ctx, sx, sy, z, load, v0, farFade, cw, ch) {
+  const S = CFG.charcoalSmoke, R = S.length * (0.55 + 0.45 * load), H = R * S.rise, life = Math.max(4, S.life * S.length / 10), n = Math.round(20 + S.length * 1.5);
   const t = game.time, step = z < 4 ? 3 : z < 8 ? 2 : 1, blobs = charcoalBlobs(), unit = Math.max(1, z / 12);
-  const pixW = clamp((z - 5) / 9, 0, 1), q = v => Math.round(v / unit) * unit, v0 = hash2(b.i % 9973, 7, 41);
+  const pixW = clamp((z - 5) / 9, 0, 1), q = v => Math.round(v / unit) * unit;
   CHARCOAL.mouths.forEach(([mx, my], m) => {
     const X0 = sx + (mx - 56) * CHARCOAL.px * z, Y0 = sy + (my - 56) * CHARCOAL.px * z;
     for (let j = 0; j < n; j += step) {
