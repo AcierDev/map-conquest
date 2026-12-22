@@ -490,7 +490,7 @@ function toggleRides(force) {
 const ridePic = k => `<span class="rpic ${k}">${k === 'rocket' ? SVG.rocket || SVG.pad : angIcon(k)}</span>`;
 function renderRides() {
   const w = worldAt(activeCountry() ? idx(Math.floor(activeCountry().lx), Math.floor(activeCountry().ly)) : 0);
-  const html = '<h3>Send a vehicle</h3>' + Object.keys(RIDES).map(k => {
+  const html = '<h3>Send a vehicle</h3><button type="button" class="rx" aria-label="Close">×</button>' + Object.keys(RIDES).map(k => {
     const { why } = ridesFrom(k), cost = k === 'rocket' ? '' : Object.entries(forWorld(CFG.buildings[k].cost, w)).filter(([, n]) => n > 0).map(([r, n]) => `<em>${SVG[RES_ICON[r]] || ''}${n}</em>`).join('');
     return `<button type="button" class="ride" data-ride="${k}"${why ? ' data-off="1"' : ''}>${ridePic(k)}<span><b>${CFG.buildings[k] ? CFG.buildings[k].name : 'Rocket'}</b><small class="${why ? 'why' : ''}">${why || RIDES[k].sub}</small>${why || !cost ? '' : `<span class="rcost">${cost}</span>`}</span></button>`;
   }).join('') + myShips().map(o => {
@@ -525,7 +525,6 @@ function openDest(kind, from = null, e = null) {
   if (ship) Object.assign(dest, { ship: e ? { id: e.n } : { i: from.i }, took });
   if (destAir()) {
     dest.back = { x: cam.x, y: cam.y, zoom: cam.zoom, follow: cam.follow, offX: cam.offX, offY: cam.offY };
-    destSpace();
   } else {
     const w = e ? worldXY(e.x, e.y) : worldOf(src[0]), here = e ? [e.x, e.y] : tileCenter(src[0]);
     dest.w = w;
@@ -544,7 +543,10 @@ function openDest(kind, from = null, e = null) {
   }
   document.body.classList.add('picking-dest');
   destUI();
+  if (destAir()) destSpace();
 }
+// phones, choosing a world: the green labels name Earth and the Moon, so the grey ones step aside
+const destNames = () => TOUCH && destAir() && !dest.w;
 // a rocket or a warship: first the world, then the spot on it
 const destAir = () => !!dest && (dest.kind === 'rocket' || dest.kind === 'ship');
 // the warship being sent: its star dock or itself (null: gone)
@@ -568,15 +570,32 @@ function closeDest(back) {
   destUI();
 }
 // a rocket, first: Earth and the Moon from far out
-function destSpace() { stopFollow(); setCamRot(0); savedView = null; mapStage = 0; const z = orbitZoom() * 0.9; flyCam(DISK.cx, DISK.cy + 30 / z, z); }
+function destSpace() {
+  stopFollow(); setCamRot(0); savedView = null; mapStage = 0;
+  let z = orbitZoom() * 0.9, up = 30;
+  if (TOUCH) { const [a, b] = destRoom(), far = Math.max(...NEAR.map(w => w.orbitR + w.r)); z = Math.min(cw - 40, Math.max(b - a - 115, 80)) / (2 * far); up = ch / 2 - (a + b) / 2; }
+  flyCam(DISK.cx, DISK.cy + up / z, z);
+}
+// phones: the part of the screen left free by the title above and the panel below, top and bottom
+function destRoom() {
+  const top = $('destban').getBoundingClientRect(), low = ['destsend', 'destworlds'].map(id => $(id).getBoundingClientRect()).find(r => r.height);
+  return [top.height ? top.bottom : 0, low ? low.top : ch];
+}
 // ...then the world picked, closer
 function destWorld(w, x, y) {
   const why = dest.kind === 'ship' ? shipCant(w) : w !== HOME && worldLocked(w, ME);
   if (why) return toast(why);
-  dest.w = w; dest.spot = null; dest.key = '';
-  if (w === HOME) { if (cam.follow) stopFollow(); const z = x == null ? fitZoom() * 0.92 : EARTH_NEAR; flyCam(x ?? DISK.cx, y ?? DISK.cy, z); }
-  else followBody(w.key, { quiet: true, zoom: Math.min(cw * 0.94, ch - 300) / (w.r * 2.06) });
+  dest.w = w; dest.spot = dest.tap = null; dest.key = '';
   destUI();
+  const [a, b] = TOUCH ? destRoom() : [0, 0], up = TOUCH ? ch / 2 - (a + b) / 2 : 0;
+  if (w === HOME) {
+    if (cam.follow) stopFollow();
+    const z = x != null ? EARTH_NEAR : (TOUCH ? Math.min(cw / W, (b - a) / DISK_H) : fitZoom()) * 0.92;
+    flyCam(x ?? DISK.cx, (y ?? DISK.cy) + up / z, z);
+  } else {
+    followBody(w.key, { quiet: true, zoom: Math.min(cw * 0.94, TOUCH ? b - a - 8 : ch - 300) / (w.r * 2.06) });
+    if (TOUCH) { cam.offY = up / cam.zoom; applyFollow(); }
+  }
 }
 const EARTH_NEAR = 3.4, EARTH_COARSE = 1.7;        // your world is big: further out than this, a click closes in first
 // why the warship can't be sent to world w, or ''
@@ -628,8 +647,18 @@ function destJudge(x, y) {
       title: P.dock ? 'Your star dock: it refuels there' : them ? `Lands on ${sideName(them)}'s land and takes none of it` : biome[i] === OCEAN ? 'Lands on the water' : 'Lands here',
       note: shipOf(o).inf ? '' : P.short ? 'Low on helium-3, so it flies slowly' : `Uses ${Math.ceil(P.he)} helium-3, lands with ${Math.floor(P.left)}` };
   }
+  // how far from the tile someone may have meant: more under a finger, when a tap on the sea or the rim is a few pixels off the land
+  const slip = TOUCH && !isLand(i) ? clamp(Math.round(18 / cam.zoom), 3, 12) : 3;
   if (kind === 'rocket') {
-    const L = landingAt(i, ME);
+    let L = landingAt(i, ME);
+    if (!L.how && TOUCH && !isLand(i)) {
+      let bd = slip * slip + 1, to = -1;
+      for (let dy = -slip; dy <= slip; dy++) for (let dx = -slip; dx <= slip; dx++) {
+        const d = dx * dx + dy * dy, X = Math.floor(x) + dx, Y = Math.floor(y) + dy;
+        if (d < bd && inb(X, Y) && worldOf(idx(X, Y)) === dest.w && isLand(idx(X, Y)) && landingAt(idx(X, Y), ME).how) { bd = d; to = idx(X, Y); }
+      }
+      if (to >= 0) return destJudge(to % W + 0.5, ((to / W) | 0) + 0.5);
+    }
     if (!L.how) return no(L.why, L.note);
     let src = -1, secs = Infinity;
     for (const p of dest.src) { const s = rocketSecs(worldOf(p), dest.w); if (s < secs) { secs = s; src = p; } }
@@ -641,15 +670,15 @@ function destJudge(x, y) {
   let t = i, L = landingAt(i, ME), [secs, stop] = isLand(i) ? reach(i) : [Infinity, -1];
   if (boat && isLand(i) && (!L.how || secs === Infinity)) {   // a boat, clicked inland: the flag goes to the coast
     if (rivalAt(i, ME) && truceAt(i, ME)) return no(L.why, L.note);
-    if (!F.done) return no('Looking for a way…');
+    if (!F.done) return { ...no('Looking for a way…'), wait: true };
     const C = coastFor(i, reach);
     if (!C) return no('No coast near here', 'A boat can\'t get close to this spot');
     ({ t, L, secs, stop } = C);
   }
   if (L.why && isLand(i)) return no(L.why, L.note);
   if (!L.how || secs === Infinity) {               // only a finger's width of help, else the flag goes grey
-    let bd = 9.5;
-    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+    let bd = slip * slip + 0.5;
+    for (let dy = -slip; dy <= slip; dy++) for (let dx = -slip; dx <= slip; dx++) {
       const d = dx * dx + dy * dy, X = Math.floor(x) + dx, Y = Math.floor(y) + dy;
       if (d >= bd || !inb(X, Y)) continue;
       const q = idx(X, Y);
@@ -658,7 +687,7 @@ function destJudge(x, y) {
       if (s < Infinity) { bd = d; t = q; L = M; secs = s; stop = at; }
     }
     if (secs === Infinity) {
-      if (!F.done) return no('Looking for a way…');
+      if (!F.done) return { ...no('Looking for a way…'), wait: true };
       if (!boat) return isLand(i) ? no('No way there by land', 'Send a boat instead') : biome[i] === OCEAN ? no('Water', 'A truck can\'t cross it. Send a boat') : no(L.why, L.note);
       return biome[i] === OCEAN ? no('Open water', 'Pick some land') : no(L.why, L.note);
     }
@@ -682,6 +711,34 @@ function destPoint(sx, sy) {
   const [mx, my, r] = dest.w === HOME ? [DISK.cx, DISK.cy, DISK.R] : [dest.w.gx, dest.w.gy, dest.w.r];
   return Math.hypot(p[0] - mx, p[1] - my) <= r + 2 ? p : null;
 }
+// phones: the flag at grid point p
+function destPut(p) {
+  const t = performance.now();
+  dest.tap = p; dest.tapDone = !dest.F || dest.F.done; dest.keyT = travelT();
+  dest.spot = destJudge(p[0], p[1]);
+  destWay(dest.spot);
+  dest.slow = performance.now() - t > 6;           // (a boat sent far inland: too much work to do again every second)
+}
+// ...looked at again once every way is known, and every second (the land may change hands)
+function destAgain() {
+  if (!dest.tap || !dest.spot) return;
+  if ((!dest.F || dest.F.done) === dest.tapDone && (dest.slow || travelT() - dest.keyT < 1)) return;
+  destPut(dest.tap);
+}
+// ...and in sight: not under the title or the Send panel, nor off the screen (a boat's flag goes to the coast)
+function destInSight() {
+  const S = dest.spot, [a, b] = destRoom(), [sx, sy] = toScreenRaw(...worldToSpace(dest.w, S.x, S.y));
+  const x = clamp(sx, 34, cw - 40), y = clamp(sy, a + 50, Math.max(a + 50, b - 26)), dx = (sx - x) / cam.zoom, dy = (sy - y) / cam.zoom;
+  if (!dx && !dy) return;
+  if (cam.follow) dest.glide = [dx, dy]; else flyCam(cam.x + dx, cam.y + dy, cam.zoom, Math.hypot(sx - x, sy - y) < Math.max(cw, ch) ? 0.35 : 0);
+}
+// (a world the view is locked onto: the same, a bit each frame, until a finger comes down. See stepCamAnim)
+function destGlide(dt) {
+  const g = dest.glide, k = Math.min(1, dt * 10);
+  if (fingers.size) { dest.glide = null; return; }
+  nudgeScreen(g[0] * k, g[1] * k); g[0] -= g[0] * k; g[1] -= g[1] * k;
+  if (Math.hypot(...g) * cam.zoom < 0.5) dest.glide = null;
+}
 function destSet(sx, sy) {
   const p = destPoint(sx, sy);
   if (!p) { dest.spot = null; dest.key = ''; return; }
@@ -701,9 +758,20 @@ function destClick(btn, sx, sy) {
     if (Math.hypot(wx - DISK.cx, wy - DISK.cy) <= Math.max(DISK.R, 30 / cam.zoom)) return destWorld(HOME, wx, wy);
     return toast(`${say('Click', 'Tap')} a world to land on`);
   }
-  if (destCoarse()) { const p = destPoint(sx, sy); if (p) flyCam(p[0], p[1], EARTH_NEAR); dest.spot = null; return; }
+  if (destCoarse()) {
+    const p = destPoint(sx, sy);
+    dest.spot = dest.tap = null;
+    if (TOUCH) destUI();
+    if (p) { const [a, b] = TOUCH ? destRoom() : [ch / 2, ch / 2]; flyCam(p[0], p[1] + (ch / 2 - (a + b) / 2) / EARTH_NEAR, EARTH_NEAR); }
+    return;
+  }
+  if (TOUCH) {                                     // (a tap off the world leaves the flag where it is)
+    const p = destPoint(sx, sy);
+    if (p) { destPut(p); destUI(); destInSight(); }
+    return;
+  }
   dest.key = ''; destSet(sx, sy);
-  if (!TOUCH) destSend(); else destUI();
+  destSend();
 }
 function destSend() {
   const S = dest && dest.spot;
@@ -711,14 +779,16 @@ function destSend() {
   if (S.how === 'no') return toast(`${S.title}${S.note ? '. ' + S.note : ''}`);
   const { kind, id, w } = dest, ship = destShip(), a = ship ? shipFrom(ship) : kind === 'rocket' ? worldOf(S.src) : null;
   const [x, y] = !ship ? tileCenter(Math.max(0, S.src)) : ship.type === 'dock' ? tileCenter(ship.i) : ship.over ? gridAt(ship) : [ship.x, ship.y];
+  // the view shows a rocket's or a warship's whole flight. Its number, once it has lifted off: see launchRocket (alone, that's at once)
+  watched = kind !== 'rocket' && !ship ? null : ship && ship.type !== 'dock' ? ship.n : 'next';
   if (kind === 'ship') act({ t: 'shipgo', ...dest.ship, to: S.i });
   else if (id != null) act({ t: 'reroute', id, to: S.i });
   else if (kind === 'rocket') act({ t: 'rocket', i: S.src, to: S.i });
   else act({ t: 'send', i: S.src, type: kind, to: S.i });
   closeDest();
   if (kind !== 'rocket' && !ship) return;
-  // the view shows the whole flight: both ends on Earth, the Moon going round it, or all the planets
-  watched = ship && ship.type !== 'dock' ? ship.n : 'next';   // (its number, once it has lifted off: see launchRocket)
+  if (watched === 'next' && !NET.on) { watched = null; return; }   // (it couldn't leave after all: the message says why)
+  // both ends on Earth, the Moon going round it, or all the planets
   if (a === w && w === HOME) {
     const L = Math.hypot(S.x - x, S.y - y);
     flyCam((x + S.x) / 2, (y + S.y) / 2, clamp(Math.min(cw, ch) * 0.55 / (L + 30), fitZoom() * 0.9, 6));
@@ -743,8 +813,10 @@ let destShown = '';
 function destUI() {
   const ban = $('destban'), worlds = $('destworlds'), zoom = $('destzoom'), send = $('destsend'), back = $('destback'), hint = $('desthint');
   if (dest && dest.kind === 'ship' && !destShip()) { closeDest(); return toast('That warship is gone'); }
+  if (dest && TOUCH) destAgain();
   const r = destAir(), S = dest && dest.spot, ship = destShip(), craft = ship ? `Warship ${ship.type === 'dock' ? ship.ship.n : ship.sn}` : 'the rocket';
   ban.hidden = !dest;
+  $('destban-b').hidden = !(TOUCH && r && dest.w);
   zoom.hidden = !(r && dest.w);
   send.hidden = !(dest && TOUCH && S);
   worlds.hidden = !r || !send.hidden;
@@ -752,6 +824,7 @@ function destUI() {
   const f = typeof watched === 'number' ? game.flights.find(q => q.n === watched && !q.done) : null;
   if (typeof watched === 'number' && !f) watched = null;
   back.hidden = !!dest || !f;
+  document.body.classList.toggle('watching', !back.hidden);
   const redo = $('destredo');                      // (a warship on its way: somewhere else after all)
   if (redo.hidden !== !(f && f.ship && f.trip && !dest)) redo.hidden = !redo.hidden;
   if (f) { const C = activeCountry(); setHudText(back, `Back to ${C ? C.short : 'your country'}`); }
@@ -775,7 +848,7 @@ function destUI() {
   if (!S) return;
   const words = `<b>${esc(S.title)}</b>${S.how === 'no' ? '' : `<span class="t">Arrives in ${mmss(S.secs)}</span>`}${S.note ? `<span class="n">${esc(S.note)}</span>` : ''}${S.warn ? `<span class="n warn">${esc(S.warn)}</span>` : ''}`;
   if (!TOUCH) { hint.className = S.how; setHudHTML(hint, words); }
-  else { send.className = 'panel ' + S.how; setHudHTML(send, `${words}<button type="button" class="dgo"${S.how === 'no' ? ' disabled' : ''}>${S.how === 'no' ? 'Can\'t go here' : dest.id != null || (ship && ship.trip) ? 'Go here instead' : `Send the ${ship ? 'warship' : k}`}</button>`); }
+  else { send.className = 'panel ' + S.how; setHudHTML(send, `${words}<button type="button" class="dgo"${S.how === 'no' ? ' disabled' : ''}>${S.wait ? 'One moment…' : S.how === 'no' ? 'Can\'t go here' : dest.id != null || (ship && ship.trip) ? 'Go here instead' : `Send the ${ship ? 'warship' : k}`}</button>`); }
 }
 // ---------- drawing ----------
 // The dotted line of a way, its dots drifting the way the vehicle goes. pts: points on the screen
@@ -827,7 +900,7 @@ function drawTravel(z) {
     pill(sx, sy + clamp(z * 1.6, 20, 40), e.way ? `Reaching destination in ${mmss(wayLen(e.way) - e.wt)}` : 'Stopped: pick a new destination', { size: 11, dot: e.way ? '#7fe0a0' : '#ff8a7c' });
   }
   if (!dest) return;
-  if (dest.F && !dest.F.done) dest.F.run(null, 7);   // (a big map: a slice of the flood each frame)
+  if (dest.F && !dest.F.done) dest.F.run(null, dest.spot && dest.spot.wait ? 24 : 7);   // (a big map: a slice of the flood each frame)
   if (dest.F && dest.F.done && !dest.shade && dest.kind !== 'boat') dest.shade = destShade();
   if (dest.shade) {
     const B = dest.F.box, w = dest.w, at = (x, y) => toScreenRaw(...worldToSpace(w, x, y)), [ox, oy] = at(B.x0, B.y0), [ux, uy] = at(B.x0 + B.w, B.y0), [vx, vy] = at(B.x0, B.y0 + B.h);
@@ -843,7 +916,7 @@ function drawTravel(z) {
       const [x, y] = toScreenRaw(...(w === HOME ? [DISK.cx, DISK.cy] : worldToSpace(w, w.gx, w.gy))), r = Math.max(w.r * z, 14), p = calm.matches ? 0.4 : travelT() * 0.6 % 1;
       for (const u of [p, (p + 0.5) % 1]) { ctx.globalAlpha = 1 - u; ctx.beginPath(); ctx.arc(x, y, r + 5 + u * 22, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = '#7fe0a0'; ctx.stroke(); }
       ctx.globalAlpha = 1;
-      pill(x, y - r - 40, `${w === HOME ? 'Earth' : w.name} · ${mmss(ship ? shipLeg(ship, w).secs : Math.min(...dest.src.map(i => rocketSecs(worldOf(i), w))))}`, { border: '#7fe0a0' });
+      pill(x, TOUCH && w !== HOME && y > toScreenRaw(DISK.cx, DISK.cy)[1] ? y + r + 40 : y - r - 40, `${w === HOME ? 'Earth' : w.name} · ${mmss(ship ? shipLeg(ship, w).secs : Math.min(...dest.src.map(i => rocketSecs(worldOf(i), w))))}`, { border: '#7fe0a0' });
     }
     canvas.style.cursor = 'pointer';
     return;
@@ -851,7 +924,7 @@ function drawTravel(z) {
   canvas.style.cursor = 'pointer';
   if (dest.kind === 'rocket') for (const i of dest.src) if (worldOf(i) === dest.w && z < 4) { const [x, y] = tileOnScreen(i); pill(x, y - 20, dest.src.length > 1 ? 'A launch pad' : 'Your launch pad', { border: '#6aa8ff', size: 11 }); }
   if (ship) for (const b of shipDocks(ship, ME)) if (worldOf(b.i) === dest.w && z < 4) { const [x, y] = tileOnScreen(b.i); pill(x, y - 20, 'Your star dock', { border: '#6aa8ff', size: 11 }); }
-  if (destCoarse()) {
+  if (destCoarse() && !(TOUCH && dest.spot)) {
     if (!TOUCH) dest.spot = null;
     if (!TOUCH && mouse.in && !cam.anim) {         // what the view will close in on
       const w = cw * z / EARTH_NEAR, h = ch * z / EARTH_NEAR;
@@ -908,6 +981,7 @@ function drawWay(e, z) {
 // ---------- buttons ----------
 function bindTravel() {
   $('rides').addEventListener('click', e => {
+    if (e.target.closest('.rx')) return toggleRides(false);
     const b = e.target.closest('[data-ride]');
     if (!b) return;
     if (b.dataset.ride === 'ship') {
@@ -918,7 +992,12 @@ function bindTravel() {
     if (b.dataset.off) return toast(ridesFrom(b.dataset.ride).why || 'Not yet');
     openDest(b.dataset.ride);
   });
-  document.addEventListener('pointerdown', e => { if (rideOpen && !e.target.closest('#rides, #tbar')) toggleRides(false); }, true);
+  document.addEventListener('pointerdown', e => {
+    if (!rideOpen || e.target.closest('#rides, #tbar')) return;
+    toggleRides(false);
+    if (TOUCH && e.target === canvas) e.stopPropagation();   // (phones: that tap only closes the menu, it sends no troops)
+  }, true);
+  $('destban-b').addEventListener('click', () => { if (!destAir()) return; dest.w = dest.spot = dest.tap = null; dest.key = ''; destUI(); destSpace(); });
   $('destban-x').addEventListener('click', () => closeDest(true));
   $('destworlds').addEventListener('click', e => { const b = e.target.closest('[data-w]'); if (b && dest) destWorld(b.dataset.w === HOME.key ? HOME : WORLD[b.dataset.w]); });
   $('destsend').addEventListener('click', e => { if (e.target.closest('.dgo')) destSend(); });

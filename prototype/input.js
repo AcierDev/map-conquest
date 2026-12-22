@@ -106,7 +106,7 @@ function pickAt(x, y) {
   const z = cam.zoom, [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy);
   const near = (p, r, f = toScreen) => { const [sx, sy] = f(p[0], p[1]); return Math.hypot(sx - x, sy - y) < r; };
   for (const f of game.flights) if (!f.done && near(shownFlight(f), Math.max(rocketSize(z) * 0.6, (f.player ?? 0) === ME ? 24 : 0), toScreenRaw)) return f;
-  for (const e of game.expeditions) if (!e.auto && !e.done && near(shownPos(e), expSize() * 0.55)) return e;
+  for (const e of game.expeditions) if (!e.auto && !e.done && near(shownPos(e), Math.max(expSize() * 0.55, TOUCH && (e.player ?? 0) === ME ? 22 : 0))) return e;
   // (a supply shuttle waiting on its home pad isn't picked: the pad under it is, whose card has the shuttle's controls)
   if (z >= 1) for (const L of game.links) if (!shuttleGrounded(L) && near(vehiclePos(L), Math.max(10, z * 1.1))) return L;
   // a station: its hall as drawn (beside the track), not the track tile it stands on
@@ -696,6 +696,7 @@ canvas.addEventListener('pointerdown', e => {
   if (fingers.size > 1 && cdrag) { cdrag = null; mouse.selecting = false; }   // (a second finger: a pinch after all)
   if (fingers.size === 1) {
     tch.drag = false; tch.long = false; tch.sx = e.clientX; tch.sy = e.clientY;
+    if (dest) return;                              // choosing a destination: a slow, careful press is a tap too
     // on another country's name: hold to open its card (see drawNameHold), not a right-click
     const side = !game.tool && !game.aiming && !blueprint && !game.over && !picking && !dest ? labelHit(e.clientX, e.clientY, 16) : null;
     nameHold = side && sideAlive(side) ? { side, x: e.clientX, y: e.clientY, t0: lastTouch } : null;
@@ -1364,7 +1365,7 @@ function panKeys(dt) {
 // giants the camera just rides along, so you can watch things orbit around them.
 function followBody(id, { zoom, quiet, keepView } = {}) {
   const e = LOCK[id], key = WORLD[id] && WORLD[id].sheet.key;
-  cam.follow = id;
+  cam.follow = id; cam.anim = null;                // (a glide still under way would go on changing the zoom)
   setCamRot(0);
   cam.a0 = e.frame === 'rotating' && !WORLD[id] ? e.pos()[2] : 0;   // the body's spin angle at the moment you lock on (a world with tiles: square to them)
   cam.zoom = clamp(zoom || (e.zoom ? e.zoom() : Math.min(cw, ch - 200) / (e.r() * 2.4)), CFG.zoomMin, CFG.zoomMax);
@@ -1425,6 +1426,7 @@ function flyCam(x, y, z, dur) {
   cam.anim = { x0: cam.x, y0: cam.y, z0: cam.zoom, x1: x, y1: y, z1: zz, t: 0, hop: Math.max(0, hop), dur: dur || clamp(0.45 + span * 0.12, 0.45, 1.3) };
 }
 function stepCamAnim(dt) {
+  if (dest && dest.glide) destGlide(dt);
   const a = cam.anim;
   if (!a) return;
   a.t = Math.min(1, a.t + dt / (a.dur || 0.7));

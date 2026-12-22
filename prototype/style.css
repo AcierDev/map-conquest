@@ -1145,7 +1145,8 @@ body.picking-dest :is(#bottom, #tbar, #inspect, #haltbtn, #mt-morepanel, #dpad, 
   #destban b { font-size: 15px; } #destban span { font-size: 12.5px; }
   #destworlds { left: 6px; right: 6px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); transform: none; } #destworlds button { width: 88px; }
   #destzoom { right: 8px; top: 46%; }
-  body.picking-dest #toast { top: calc(var(--top-h, 40px) + 82px); }
+  body.picking-dest #toast { left: 6px; top: calc(var(--top-h, 40px) + 82px); }
+  #destban, #destworlds { max-width: none; }
 }
 @media not all and (pointer: coarse) { #tbar [data-act="transport"] { --f1: #5fd08b; --f2: #2f9d60; --sh: #1b5f39; } }
 /* the launch pad's card, and a vehicle's on its way */
@@ -1157,3 +1158,42 @@ body.picking-dest :is(#bottom, #tbar, #inspect, #haltbtn, #mt-morepanel, #dpad, 
 #inspect .held { margin-top: 10px; padding: 9px 11px; border-radius: 10px; background: #2b2a24; color: #d9d3c0; } #inspect .held b { display: block; color: #ffab5c; font-size: 13.5px; }
 #inspect .held.good { background: #1d3029; color: #c4d8cc; } #inspect .held.good b { color: #7fe0a0; }
 #inspect .held.bad { background: #35232a; color: #e2c8c8; } #inspect .held.bad b { color: #ff8a7c; }
+/* phones and tablets */
+#rides .rx { display: none; }
+#destban-b { width: auto !important; padding: 0 10px; font-size: 13.5px !important; font-weight: 700; }
+#destban-b[hidden] { display: none; }
+@media (pointer: coarse) {
+  #tbar [data-act="transport"] { background: #1d5638; border-color: #5fd08b; }
+  #rides .rx { display: grid; place-items: center; position: absolute; top: 0; right: 0; width: 44px; height: 44px; border: 0; background: none; font-size: 26px; line-height: 1; }
+  #rides h3 { margin: 4px 40px 10px 6px; }
+  body.picking-dest #msgbtn { display: none; }        /* (the title is there now; new alerts still show, under it) */
+  body.picking-dest #toast, body.picking-dest #toast * { pointer-events: none !important; }   /* (a tap there is for the map) */
+  body.watching #tip { display: none; }               /* (it would cover the flag and the way back) */
+  #destban { gap: 10px; }
+  #destworlds { scrollbar-width: none; }
+}
+@media (pointer: coarse) and (max-width: 760px) and (min-height: 500px) { #tbar button { min-height: 44px; } }
+@media (pointer: coarse) and (min-width: 761px) { #toast { top: 122px; } body.picking-dest #toast { top: calc(var(--top-h, 56px) + 80px); } }   /* (under the row of buttons, not over it) */
+@media (pointer: coarse) and (max-width: 760px) and (min-height: 501px) {   /* (a warship on its way: its two buttons side by side, clear of the countdown over them) */
+  #destback:has(~ #destredo:not([hidden])), #destredo { left: 6px; right: auto; bottom: calc(var(--bottom-h, 130px) + 14px); transform: none; width: calc(50% - 9px); padding: 0 6px; }
+  #destredo { left: auto; right: 6px; }
+}
+/* a phone on its side: little height, so the bar on top makes way while you pick, and the panels lie flat */
+@media (pointer: coarse) and (max-height: 500px) {
+  body.picking-dest :is(#topbar, #mt-topbtns, #mp-list) { display: none !important; }
+  #rides { width: auto; max-height: calc(100vh - 124px); }
+  #rides:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #rides h3 { grid-column: 1 / -1; margin: 2px 40px 2px 6px; } #rides .ride { margin: 0; min-height: 60px; padding: 5px 10px; }
+  #destban { top: calc(6px + env(safe-area-inset-top, 0px)); left: 50%; right: auto; transform: translateX(-50%); padding: 4px 4px 4px 12px; }
+  #destban b { font-size: 14px; } #destban span { font-size: 12px; }
+  #destworlds { bottom: calc(6px + env(safe-area-inset-bottom, 0px)); left: calc(6px + env(safe-area-inset-left, 0px)); right: calc(6px + env(safe-area-inset-right, 0px)); transform: none; max-width: none; padding: 3px; }
+  #destworlds button { width: 82px; padding: 2px; } #destworlds i { font-size: 21px; line-height: 26px; } #destworlds b { font-size: 12px; } #destworlds small { font-size: 11px; }
+  #destsend { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; padding: 7px 12px; padding-right: 224px; min-height: 58px; }
+  #destsend b { font-size: 14.5px; } #destsend .t { font-size: 14px; } #destsend .n { width: 100%; font-size: 12px; }
+  #destsend .dgo { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 204px; margin: 0; min-height: 44px; }
+  #destzoom { right: calc(8px + env(safe-area-inset-right, 0px)); top: 48%; }
+  #destback, #destredo { left: auto; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: auto; top: 44%; transform: none; }   /* (beside the flight, not on it) */
+  #destredo { top: calc(44% + 52px); }
+  body.picking-dest #toast { top: 66px; left: calc(6px + env(safe-area-inset-left, 0px)); }
+}
+@media (pointer: coarse) and (max-width: 760px) and (max-height: 500px) { #destback, #destredo { right: auto; left: calc(8px + env(safe-area-inset-left, 0px)); } #rides { max-height: calc(100vh - var(--top-h, 40px) - 16px); } }
