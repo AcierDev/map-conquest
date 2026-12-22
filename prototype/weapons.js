@@ -9,15 +9,15 @@
 // A fusion plant that is destroyed, however it happens (a bomb, a missile, shelling, a warship's laser, another
 // fusion blast), goes up in a fusion blast of its own, after the blast that got it (see later()): so plants built
 // near each other set each other off. (Demolishing your own, or losing it with your land, just shuts it down.)
-// A nuclear plant does the same with a nuclear bomb's blast (see meltdown). `m`: what destroyed it (for the blame).
+// A nuclear plant or a nuclear silo does the same with a nuclear bomb's blast (see meltdown). `m`: what destroyed it (for the blame).
 function plantGoesUp(i, lead, m) {
   const [fx, fy] = tileCenter(i);
-  if (building[i] === BLD_CODE.nuclear) later(() => meltdown(fx, fy, lead, m));
+  if (building[i] !== BLD_CODE.fusion) later(() => meltdown(fx, fy, lead, m));
   else later(() => fusionBlast(fx, fy, lead, worldOf(i)));
 }
-const isPlant = b => b.type === 'fusion' || b.type === 'nuclear';
-const plantWord = b => b.type === 'nuclear' ? 'nuclear plant' : 'fusion plant';
-// A destroyed nuclear plant's blast. Whoever destroyed it gets the blame, as for a nuclear bomb they fired: a shot's
+const isPlant = b => b.type === 'fusion' || b.type === 'nuclear' || b.type === 'nuke';   // (what goes up when it's destroyed: a nuclear silo too)
+const plantWord = b => b.type === 'nuke' ? 'nuclear silo' : b.type === 'nuclear' ? 'nuclear plant' : 'fusion plant';
+// A destroyed nuclear plant's or silo's blast. Whoever destroyed it gets the blame, as for a nuclear bomb they fired: a shot's
 // player carries over, a warship's laser is its player's, a fusion blast (no one's) none.
 function meltdown(x, y, lead, m) {
   const pid = !m || CFG.weapons[m.w]?.noBlame ? -1 : m.w === 'laser' ? m.player : shotPlayer(m);
@@ -859,7 +859,7 @@ function explodeOnce(x, y, m) {
   for (const f of game.flights) {
     if (on !== HOME || !f.ship || f.done || (f.over !== FLY_HOME && !(f.trip && !f.over)) || Math.hypot(f.x - x, f.y - y) > R + 1) continue;
     caught++;
-    if (Wp.wipe) later(() => shipDies(f, m.w === 'fusion' ? 'was caught in a fusion blast' : m.w === 'meltdown' ? 'was caught in a nuclear plant\'s blast' : 'was hit by a nuclear bomb'));
+    if (Wp.wipe) later(() => shipDies(f, m.w === 'fusion' ? 'was caught in a fusion blast' : m.w === 'meltdown' ? 'was caught in a nuclear blast' : 'was hit by a nuclear bomb'));
     else if (m.w === 'missile') shipHit(f, 'missile', shotPlayer(m));
   }
   let lost = 0;                                    // expeditions caught in the blast are gone

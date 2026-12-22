@@ -217,7 +217,7 @@ A brick works that bakes wood into charcoal and burns it for 300 MW, enough for 
 <a id="nuclear"></a>
 ## Nuclear plant
 
-Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.
+Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.
 
 - **Defined in:** `ITEMS.nuclear` in `prototype/items.js`
 - **Unlocks at:** 1,500 people
@@ -402,7 +402,7 @@ Press F, then click a target up to 110 tiles away. Each missile costs 10 wood an
 <a id="nuke"></a>
 ## Nuclear silo
 
-Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 20 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city's share of its country's goods burns with it. Air defense can't stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.
+Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 20 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city's share of its country's goods burns with it. Air defense can't stop it. If the silo itself is destroyed, it goes up in the same blast, so build it away from your cities. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.
 
 - **Defined in:** `ITEMS.nuke` in `prototype/items.js`
 - **Unlocks at:** 2,500 people

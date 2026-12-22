@@ -209,7 +209,7 @@ const ITEMS = {
   // = 776 MW to fill, so one plant powers 3 of them with a little to spare (fusion is the step up).
   nuclear: {
     name: 'Nuclear plant', short: 'Nuclear', group: 'Energy', code: 17, color: '#cfd6dc',
-    desc: 'Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship\'s laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.',
+    desc: 'Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship\'s laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.',
     howTo: 'Huge power from uranium. Goes on the coast, or anywhere on another world.',
     unlock: 1500, cost: { base: { iron: 2000, uranium: 100 } }, gen: 2400, coast: true,
     pictures: { base: { card: 'nuclear', far: 'nuclear' }, moon: { card: 'moonNuclear' } },
@@ -314,7 +314,7 @@ const ITEMS = {
   },
   nuke: {
     name: 'Nuclear silo', short: 'Nuke silo', group: 'Military', code: 18, color: '#4a5a3a',
-    desc: 'Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 20 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city\'s share of its country\'s goods burns with it. Air defense can\'t stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.',
+    desc: 'Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 20 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city\'s share of its country\'s goods burns with it. Air defense can\'t stop it. If the silo itself is destroyed, it goes up in the same blast, so build it away from your cities. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.',
     howTo: () => `${say('Press K, then click', 'Tap Nuke, then tap')} a target. Wipes out everything nearby, yours too.`,
     unlock: 2500, cost: { base: { iron: 400, uranium: 60 } }, use: 15, weapon: 'nuke', aimed: true,
     pictures: { base: { card: 'nuke', map: 'nuke' }, moon: { card: 'moonNuke' } },
@@ -400,7 +400,7 @@ const WEAPONS = {
   nuke:    { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 20 } } },
   // not a weapon you fire: what a warship's reactor or a nuked fusion plant does. `noBlame`: no one started a war by it
   fusion:  { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 },   // shape 1: inShrapnel
-  // nor this: a nuclear plant that is destroyed goes up like a nuclear bomb (same size and shape). Its blame goes to
+  // nor this: a nuclear plant or silo that is destroyed goes up like a nuclear bomb (same size and shape). Its blame goes to
   // whoever destroyed it (m.player, carried over from the shot), as if they had nuked it
-  meltdown: { name: 'Nuclear plant blast', radius: 16, wipe: true, noIntercept: true, shape: 1 },
+  meltdown: { name: 'Nuclear plant or silo blast', radius: 16, wipe: true, noIntercept: true, shape: 1 },
 };

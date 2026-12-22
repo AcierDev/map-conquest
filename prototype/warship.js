@@ -579,7 +579,7 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
   if (crater) { (game.nuked || (game.nuked = [])).push([cx, cy, R]); Z.spots.push([cx, cy, R]); }
   const reach = blastReach(R);
   let water = 0;
-  const plants = [];                               // fusion and nuclear plants it cuts through: they go up once this blast is done
+  const plants = [];                               // fusion and nuclear plants and nuclear silos it cuts through: they go up once this blast is done
   for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
     if (!inBlast(cx, cy, R, dx, dy) || !inb(cx + dx, cy + dy)) continue;
     const i = idx(cx + dx, cy + dy);
@@ -592,7 +592,7 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
         if (damageCity(b, Math.min(1, hit), hit) < 0) { hurtCity(b, b.pop || 0); Z.cities++; removeBuilding(i); }
       } else if (b.type !== 'ruin' && (b.dmg || 0) + hp < hpOf(b)) { b.dmg = (b.dmg || 0) + hp; b.hitFx = game.time; }
       else {
-        if (isPlant(b)) plants.push([...tileCenter(i), b.type]);
+        if (isPlant(b)) plants.push([...tileCenter(i), b.type, plantWord(b)]);
         if (b.type === 'charcoal') coalGoesUp(i);
         Z.wrecked++; removeBuilding(i);
       }
@@ -633,8 +633,8 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
   }
   if (plants.length) {                             // (the map catches up with the sweep first)
     flushLaser();
-    for (const [px, py, t] of plants) {
-      if (t === 'nuclear') meltdown(px, py, 'A warship\'s laser hit a nuclear plant: it went up in a', { w: 'laser', player: pid });
+    for (const [px, py, t, word] of plants) {
+      if (t !== 'fusion') meltdown(px, py, `A warship's laser hit a ${word}: it went up in a`, { w: 'laser', player: pid });
       else fusionBlast(px, py, 'A warship\'s laser hit a fusion plant: it went up in a', on);
     }
   }
