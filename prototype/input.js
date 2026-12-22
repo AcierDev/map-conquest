@@ -253,7 +253,7 @@ function ringGeom(o, z) {
   const [cx, cy] = tileCenter(o.i), icon = o.wall ? null : farIconOf(o);
   if (o.wall) return [cx, cy, Math.max(0.9 * z, 12)];
   if (icon) return [icon.x, icon.y, farIconSize(z) + 3];   // (zoomed out: round its icon)
-  if (o.type === 'nuclear' && z >= CFG.detailZoom) { const G = nukeGeom(o, z); return [...toWorld(G.bx, G.by - 24 * G.p), 52 * G.p]; }
+  if (o.type === 'nuclear' && z >= CFG.detailZoom) { const G = nukeGeom(o, z), dry = drySide(o.i); return [...toWorld(G.bx, G.by - (dry ? 34 : 24) * G.p), (dry ? 50 : 52) * G.p]; }
   if (o.type === 'fusion' && z >= CFG.detailZoom) { const G = fusionGeom(o, z); return [...toWorld(G.bx, G.by - 40 * G.p), 46 * G.p]; }
   if (o.type === 'station' && z >= CFG.detailZoom && RAS.stationHouse) { const G = stationGeom(o, z, popScale(o)); return [...toWorld(G.hx, G.hy - G.u * 0.2), Math.max(0.8 * z, 12)]; }
   if (o.type !== 'settlement') return [cx, cy, Math.max(0.8 * z, 12)];
@@ -297,8 +297,8 @@ function boxGeom(o, z) {
     return fitted(settleSprite(o, lvl), cx, cy - 0.2 - citySpriteLift(o, lvl), citySpriteSize(o, lvl, z));
   }
   if (!far) {
-    const body = z >= CFG.detailZoom || worldOf(o.i) === HOME;   // (in the middle view a plant on Earth is drawn as its body: farSprite)
-    if (o.type === 'nuclear' && body) { const G = nukeGeom(o, z); return [...toWorld(G.bx, G.by - 26 * G.p), 51 * G.p, 34 * G.p]; }
+    const body = z >= CFG.detailZoom || worldOf(o.i) === HOME;   // (in the middle view a fusion plant is drawn as its body only on Earth: farSprite)
+    if (o.type === 'nuclear') { const G = nukeGeom(o, z); if (drySide(o.i)) return [...toWorld(G.bx, G.by - 34.5 * G.p), 47 * G.p, 43.5 * G.p]; return [...toWorld(G.bx, G.by - 26 * G.p), 51 * G.p, 34 * G.p]; }
     if (o.type === 'fusion' && body) { const G = fusionGeom(o, z); return [...toWorld(G.bx, G.by - 37 * G.p), 56 * G.p, 44 * G.p]; }
     if (o.type === 'station' && z >= CFG.detailZoom && RAS.stationHouse) { const G = stationGeom(o, z, popScale(o)); const [x, y] = toWorld(G.hx - 2 * u, G.hy - G.u * 0.2 + 5 * u); return [x, y, 23 * u, 15 * u]; }
     if (o.type === 'dock' && z >= CFG.detailZoom) { const d = shipUnit(z); return [cx, cy - 4.5 * d / z, 57 * d, 29.5 * d]; }   // its deck, control tower and warship, as drawDock draws them (further out: its picture)

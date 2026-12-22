@@ -409,17 +409,28 @@ def solar():
 
 
 def nuclear_icon():
-    """No sea to cool it on the Moon: a reactor dome under dust with big white radiator fins instead of a tower."""
+    """No sea to cool it on the Moon: a green crate of uranium half buried in dust, an RTG with long hot fins on top."""
     s = S()
-    berm(s, 2, 24, 28, 3)
-    dome(s, 10, 24, 8, 8, *RG); speckle(s, 10, 24, 8, 8, GRAIN, 4)
-    s.px(8, 20, '#9dff7a'); s.px(9, 20, '#9dff7a'); s.px(8, 21, '#5fcf4a')
-    s.rect(17, 19, 12, 5, '#9aa1a8'); s.rect(17, 19, 12, 1, '#c3cad0')              # pump house
-    for k, x in enumerate((18, 22, 26)):                                            # radiator fins, fanned up
-        s.rect(x, 4 + k, 3, 15 - k, CAN[0]); s.rect(x + 2, 4 + k, 1, 15 - k, CAN[2])
-        for y in range(6 + k, 18, 3):
-            s.px(x + 1, y, '#c3cad0')
-    s.rect(9, 14, 2, 3, 'n'); s.px(9, 13, 'Y')
+    dark, edge = '#262b32', '#23291b'
+    for x, w, cols in ((7, 1, '#d3d9dd'), (8, 2, '#e0713a'), (22, 2, '#d25324'), (24, 1, '#a4adb5')):   # the RTG: its back fins,
+        s.rect(x, 4, w, 9, cols)
+    s.rect(14, 2, 4, 12, '#454d57'); s.rect(14, 2, 1, 12, '#6d7680'); s.rect(15, 1, 2, 1, '#6d7680')     # the can,
+    for x, cols in ((10, (dark, '#f4f6f7', '#ff9433', '#ffd873')), (18, ('#ffc258', '#fb7f2b', '#d3d9dd', dark))):   # and the fins towards you
+        for k, c in enumerate(cols):
+            s.rect(x + k, 5, 1, 9, c)
+    s.rect(15, 6, 2, 8, '#ffd873')
+    s.rect(3, 13, 26, 13, '#738158'); s.rect(3, 13, 26, 1, '#9aa87a'); s.rect(3, 13, 2, 13, '#9aa87a')   # the crate
+    s.rect(27, 14, 2, 12, '#515c3e'); s.rect(6, 15, 1, 11, '#515c3e'); s.rect(25, 15, 1, 11, '#515c3e')
+    for y, hw in enumerate((5, 6, 7, 7, 7, 7, 7, 7, 7, 7, 6, 5)):                         # the nuclear sign, on yellow
+        s.rect(16 - hw, 13 + y, 2 * hw, 1, edge); s.rect(17 - hw, 13 + y, 2 * hw - 2, 1, '#f5c93c')
+    for y, row in enumerate(('..X....X..', '.XXX..XXX.', 'XXXX..XXXX', 'XXXX..XXXX', '....XX....', '....XX....', '..........', '....XX....', '...XXXX...', '..XXXXXX..')):
+        for x, c in enumerate(row):
+            if c == 'X':
+                s.px(11 + x, 14 + y, edge)
+    for x in range(1, 31):                                                          # moon dust heaped round its foot
+        d = abs(x - 15.5)
+        top = 25 - round(3 * (d / 11) ** 3) if d < 11 else 22 + round((d - 11) * 1.1)
+        s.rect(x, top, 1, 27 - top, '#b3ada2' if x < 19 else '#9a958b'); s.px(x, top, '#d8d4cb')
     return finish(s, (16, 29, 14))
 
 

@@ -985,12 +985,50 @@ function paintNukeBody() {
   return c;
 }
 // ---------- the Moon's nuclear plant ----------
-// (Any world without a sea has this one.) No sea to cool it, so it stands anywhere: a reactor under a heap of moon dust (the same shielding as the Moon's
-// homes), a low turbine hall in front, and two wings of tall white radiator panels that shed the heat into space.
-// At work the panels glow, dull red at a trickle up to hot orange at full load, with heat rippling up them; the
-// reactor's band glows teal and the mast lamp blinks. Same body canvas and pixel size as the home plant.
+// (Any world without a sea has this one.) No sea to cool it, so it stands anywhere: a giant green crate of uranium with the
+// nuclear sign on its front, half buried in moon dust to block the rays, and an RTG poking out of a hatch in its lid: a metal
+// can with long fins all round it that shed the heat into space. At work the fins glow, dull red at a trickle up to
+// yellow-hot at full load, and green light leaks from the hatch and the lid; idle, they are cold and pale. Same body canvas
+// and pixel size as the home plant.
 const moonNukeBody = {};                           // by world: its dust has that world's tint (`look.dustTint`)
-const MOON_FINS = [-48, -41, -34, -27, 21, 28, 35, 42];        // each radiator panel's left edge, 5 pixels wide
+const moonNukeOf = w => moonNukeBody[w.key] || (moonNukeBody[w.key] = paintMoonNukeBody(w.look.dustTint));
+// The RTG, in body pixels: the can's top and foot, its radius and the fins' reach, seen from the side and a little above.
+// `fins`: back to front, each from x0 to x1; n: how far it stands towards you (-1..1); c: which way across. `ends`: a fin's top
+// and foot at column x, and how far out along it that is (0..1). `cells`: the bits of fin that heat up, [x, y, w, h, how far
+// from the heat 0..1, its beat], only where they show.
+const MOON_RTG = (() => {
+  const T = -72, B = -35, rC = 7, rF = 20, slant = 0.26;
+  const fins = [0, 180, 45, 135, 90].map(deg => {
+    const a = deg * Math.PI / 180, front = deg === 90, c = front ? 0 : Math.cos(a), n = Math.sin(a), x = front ? [-1, 1] : [rC * c, rF * c];
+    return { c, n: deg % 180 ? n : 0, x0: Math.round(Math.min(...x)), x1: Math.round(Math.max(...x)) };
+  });
+  const ends = (f, x) => {
+    const u = f.c ? clamp((x + 0.5 - rC * f.c) / ((rF - rC) * f.c), 0, 1) : 0.5, o = f.n * (f.c ? rC + (rF - rC) * u : rF) * slant, cut = f.c && u > 0.86 ? 1 : 0;
+    return [Math.round(T + 5 + o + cut), Math.round(B - 3 + o - cut), u];
+  };
+  const cells = [];
+  let run = null;
+  const flush = () => {
+    if (!run) return;
+    const n = Math.max(3, Math.round((run.b - run.t) / 5)), h = (run.b - run.t) / n;
+    for (let r = 0; r < n; r++) {
+      const y0 = Math.round(run.t + r * h), y1 = Math.round(run.t + (r + 1) * h);
+      cells.push([run.x, y0, run.w, y1 - y0, run.far + run.u * 0.72 + Math.abs(r - (n - 1) / 2) / n * 0.15, run.u * 2]);
+    }
+    run = null;
+  };
+  for (let x = -rF; x < rF; x++) {
+    const f = fins.filter(q => x >= q.x0 && x < q.x1).pop();
+    if (!f || !f.n && Math.abs(x + 0.5) < rC || f.c && x === (f.c > 0 ? f.x1 - 1 : f.x0)) { flush(); continue; }   // (the can, or a fin's rim: they stay cold)
+    const [t, b, u] = ends(f, x), key = [fins.indexOf(f), Math.floor(u * 5), t, b].join();
+    if (run && run.key === key) { run.w++; continue; }
+    flush();
+    run = { key, x, w: 1, t, b, u, far: !f.c ? -0.3 : !f.n ? 0.36 : f.c < 0 ? 0 : 0.14 };
+  }
+  flush();
+  return { T, B, rC, rF, slant, fins, ends, cells,
+    heat: ['#ffd873', '#ffc258', '#ffab42', '#ff9433', '#fb7f2b', '#f06d27', '#e25e25', '#d25324', '#c04a24', '#ac4224', '#983b24'] };   // the hottest first
+})();
 function paintMoonNukeBody(tint = [1, 1, 1]) {
   const c = document.createElement('canvas'); c.width = NUKE.W; c.height = NUKE.H;
   const g = c.getContext('2d');
@@ -1000,54 +1038,73 @@ function paintMoonNukeBody(tint = [1, 1, 1]) {
   };
   const R = (x, y, w, h, col) => { g.fillStyle = dust(col); g.fillRect(Math.round(x) + NUKE.ox, Math.round(y) + NUKE.oy, Math.round(w), Math.round(h)); };
   const span = (l, r, y, col) => { l = Math.round(l); r = Math.round(r); if (r > l) R(l, y, r - l, 1, col); };
-  const row = (cx, y, hw, cols) => {
-    const l = Math.round(cx - hw), r = Math.round(cx + hw), w = r - l;
-    if (w <= 0) return;
-    R(l, y, w, 1, cols[3]);
-    if (w <= 2) return;
-    R(l + 1, y, w - 2, 1, cols[1]);
-    R(l + 1, y, Math.max(1, Math.round((w - 2) * 0.28)), 1, cols[0]);
-    const b = Math.max(1, Math.round((w - 2) * 0.3)); R(r - 1 - b, y, b, 1, cols[2]);
-  };
   const oval = (cx, cy, rx, ry, col) => {
     for (let dy = -ry; dy <= ry; dy++) { const hw = rx * Math.sqrt(Math.max(0, 1 - (dy / (ry + 0.5)) ** 2)); span(cx - hw, cx + hw, cy + dy, col); }
   };
-  const SHADOW = 'rgba(16,20,26,0.32)';
-  // the pad: packed moon dust, a lit back edge, a dark front, a dark berm heaped along the front
-  for (let y = -14; y <= 7; y++) { const hw = 52 + (y + 14) * 0.2; span(-hw, hw, y, y >= 5 ? '#55514b' : y === -14 ? '#b3ada2' : '#8a857c'); }
-  for (let x = -50; x < 50; x += 7) R(x + ((x * 7) & 3), -6 + ((x * 13) & 7), 2, 1, '#77736c');
-  // the radiator wings: tall white panels on dark frames, a steel header pipe along their feet
-  for (const side of [-1, 1]) {
-    const x0 = side < 0 ? -49 : 20, x1 = side < 0 ? -21 : 48;
-    oval((x0 + x1) / 2 + 4, 4, (x1 - x0) / 2 + 2, 2, SHADOW);
-    R(x0, -2, x1 - x0, 4, '#3b424a'); R(x0, -2, x1 - x0, 1, '#6b747d');
+  const LIT = '#9aa87a', MID = '#738158', SHADE = '#515c3e', EDGE = '#23291b', LID = '#838f66';   // the crate's army green
+  // the ground it stands on: packed moon dust, a lit back edge, a dark front
+  oval(0, 1, 50, 8, '#55514b'); oval(0, -1, 50, 8, '#b3ada2'); oval(0, 0, 49, 7, '#8a857c');
+  for (let k = 0; k < 50; k++) {
+    const a = hash2(k, 1, 7) * 6.28, d = Math.sqrt(hash2(k, 2, 7)) * 0.92;
+    R(Math.cos(a) * d * 50, Math.sin(a) * d * 7, 2, 1, k & 1 ? '#77736c' : '#9d978c');
   }
-  for (const fx of MOON_FINS) {
-    R(fx - 1, -45, 7, 44, '#2b3038');
-    R(fx, -44, 5, 42, '#d9dde0'); R(fx, -44, 1, 42, '#f3f5f6'); R(fx + 4, -44, 1, 42, '#a9b0b7');
-    for (let y = -40; y < -2; y += 6) R(fx, y, 5, 1, '#b9c0c6');
+  // the crate, from x -29 to 29: its lid seen at a slant, its front of planks in a heavy frame with bolted corners
+  const x0 = -29, x1 = 29, top = -28, bot = 6, deep = 10, w = x1 - x0, h = bot - top;
+  oval(5, bot, w / 2 + 4, 3, 'rgba(16,20,26,0.32)');
+  for (let k = 0; k <= deep; k++) {
+    const s = k * 0.7;
+    span(x0 + s, x1 - s, top - k, EDGE);
+    if (k < deep) span(x0 + s + 1, x1 - s - 1, top - k, k === deep - 1 ? LIT : LID);
   }
-  // the reactor: a round hall under a heap of moon dust, a band round it (lit in the animation), dust speckles
-  oval(4, 5, 22, 3, SHADOW);
-  for (let y = 0; y <= 10; y++) row(0, 4 - y, 19, ['#d8d4cb', '#b3ada2', '#86817a', '#4a4640']);
-  for (let dy = 1; dy <= 22; dy++) row(0, -6 - dy, 19 * Math.sqrt(Math.max(0, 1 - (dy / 22.5) ** 2)), ['#ece9e2', '#c9c4b9', '#9a958b', '#4a4640']);
-  for (let k = 0; k < 70; k++) {                        // grains of the dust heap
-    const dy = 1 + ((k * 37) % 20), hw = 17 * Math.sqrt(Math.max(0, 1 - (dy / 22.5) ** 2));
-    R(Math.round(-hw + ((k * 53) % 100) / 100 * 2 * hw), -6 - dy, 1, 1, '#9a958b');
+  R(x0, top, w, h, EDGE); R(x0 + 1, top + 1, w - 2, h - 2, MID);
+  for (let x = x0 + 12; x < x1 - 4; x += 8) { R(x, top + 4, 1, h - 8, EDGE); R(x + 1, top + 4, 1, h - 8, LIT); }
+  for (const [y, col] of [[top + 1, LIT], [bot - 5, MID]]) { R(x0 + 1, y, w - 2, 4, col); R(x0 + 1, y + 3, w - 2, 1, SHADE); }
+  R(x0 + 1, top + 4, w - 2, 1, EDGE); R(x0 + 1, bot - 6, w - 2, 1, EDGE);
+  for (const left of [true, false]) {
+    const x = left ? x0 + 1 : x1 - 6;
+    R(x, top + 1, 5, h - 2, left ? LIT : SHADE); R(left ? x + 5 : x - 1, top + 5, 1, h - 10, EDGE);
+    for (const y of [top + 2, bot - 4]) R(x + 1, y, 2, 2, EDGE);
   }
-  R(-18, -6, 36, 2, '#2c5b63');                         // the band
-  // the turbine hall in front: a low shed, lit windows, an airlock door
-  oval(0, 6, 15, 2, SHADOW);
-  R(-14, -4, 28, 10, '#3a4450'); R(-13, -3, 26, 9, '#8f9ca8'); R(-13, -3, 26, 2, '#a9b6c2'); R(9, -3, 4, 9, '#6b7784');
-  for (let x = -11; x < 7; x += 4) R(x, -1, 2, 2, '#ffd977');
-  R(-2, 1, 4, 5, '#353c44'); R(-1, 2, 2, 4, '#4a525b');
-  // the mast, with its lamp (blinking in the animation)
-  R(11, -46, 1, 18, '#4c535b'); R(9, -46, 5, 1, '#4c535b');
+  for (let k = 2; k < deep; k += 3) R(x0 + k * 0.7 + 2, top - k, w - 1.4 * k - 4, 1, SHADE);
+  // the hatch, and the RTG in it: the back fins, the can with its cap, then the fins towards you
+  oval(0, -33, 12, 3, EDGE); oval(0, -34, 10, 2, '#11151a');
+  const { T, B, rC, slant, fins, ends } = MOON_RTG, RIM = '#262b32';
+  const can = () => {
+    for (let x = -rC; x < rC; x++) {
+      const k = (x + 0.5) / rC, y = Math.sqrt(1 - k * k) * rC * slant;
+      R(x, T - y, 1, B - T + 2 * y + 1, RIM);
+      if (x > -rC && x < rC - 1) R(x, T - y + 1, 1, B - T + 2 * y - 1, k < -0.35 ? '#5b646e' : k > 0.4 ? '#2f363e' : '#454d57');
+    }
+    oval(0, T, rC - 1, 2, '#5b646e'); oval(0, T, rC / 2, 1, '#2f363e'); R(-1, T - 4, 2, 4, RIM); R(-2, T - 5, 4, 2, '#454d57');
+  };
+  for (const [j, f] of fins.entries()) {
+    if (j === 2) can();
+    const col = f.c < 0 ? (f.n ? '#f4f6f7' : '#d3d9dd') : f.n ? '#d3d9dd' : '#a4adb5';
+    for (let x = f.x0; x < f.x1; x++) {
+      const [t, b] = ends(f, x), rim = f.c && x === (f.c > 0 ? f.x1 - 1 : f.x0);
+      R(x, t - 1, 1, b - t + 2, RIM);
+      R(x, t, 1, b - t, rim ? (f.c < 0 ? '#f4f6f7' : '#a4adb5') : !f.c && x < 0 ? '#f4f6f7' : col);
+    }
+    const [t, b] = ends(f, f.c < 0 ? f.x0 : f.x1 - 1);
+    R(f.c < 0 ? f.x0 - 1 : f.x1, t + 1, 1, b - t - 2, RIM);
+    if (!f.c) R(f.x0 - 1, t + 1, 1, b - t - 2, RIM);
+  }
+  // the nuclear sign: three blades round a dot, on yellow
+  oval(0, -15, 11, 11, EDGE); oval(0, -15, 10, 10, '#f5c93c');
+  for (let y = -8; y <= 8; y++) for (let x = -8; x <= 8; x++) {
+    const d = Math.hypot(x, y), a = (Math.atan2(y, x) * 180 / Math.PI + 360) % 120;
+    if (d < 1.9 || d > 2.88 && d < 8.3 && Math.abs(a - 90) < 30.5) R(x, y - 15, 1, 1, EDGE);
+  }
+  // the moon dust heaped up round its foot
+  for (let x = -46; x < 46; x++) {
+    const far = Math.abs(x), y0 = 7 - Math.round((far > 30 ? 15 * Math.cos((far - 30) / 16 * 1.571) : 7 + 8 * (x / 30) ** 2) + hash2(x >> 1, 3, 5) * 2);
+    R(x, y0, 1, 7 - y0, '#4a4640');
+    for (let y = y0 + 1; y < 6; y++) R(x, y, 1, 1, y < y0 + 3 ? '#d8d4cb' : hash2(x, y - y0 - 1, 9) < 0.16 ? '#86817a' : x < -6 ? '#b3ada2' : x < 20 ? '#a8a297' : '#8f8a80');
+  }
   return c;
 }
 function drawMoonNuclear(b, z, k) {
-  const w = worldOf(b.i), body = moonNukeBody[w.key] = moonNukeBody[w.key] || paintMoonNukeBody(w.look.dustTint);
-  const G = nukeGeom(b, z), p = G.p * k, { bx, by } = G;
+  const body = moonNukeOf(worldOf(b.i)), G = nukeGeom(b, z), p = G.p * k, { bx, by } = G;
   const load = nukeLoad(b), t = game.time, v = hash2(b.i % 9973, 3, 91), on = load > 0.01;
   const R = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
   const smooth = ctx.imageSmoothingEnabled;
@@ -1056,25 +1113,25 @@ function drawMoonNuclear(b, z, k) {
   ctx.drawImage(body, -NUKE.ox, -NUKE.oy);
   ctx.imageSmoothingEnabled = smooth;
   if (on) {
-    // the radiators: hot from the foot up, more of each panel and brighter the harder it works, heat rippling up
-    const gR = 170 + 85 * load, gG = 40 + 90 * load, gB = 20 + 20 * load;
-    for (let j = 0; j < MOON_FINS.length; j++) {
-      const fx = MOON_FINS[j], hot = 10 + 32 * load;
-      for (let y = -2 - hot; y < -2; y += 2) {
-        const f = (-2 - y) / hot, ripple = 0.75 + 0.25 * Math.sin(t * 3 + y * 0.35 + j * 1.3 + v * 6);
-        R(fx, y, 5, 2, `rgba(${gR | 0},${gG | 0},${gB | 0},${(0.25 + 0.65 * load) * (1 - f * 0.8) * ripple})`);
-      }
+    // the fins: hottest at the can, further out along them and brighter the harder it works, the heat rippling outward
+    const reach = 0.3 + 0.9 * load, a0 = ctx.globalAlpha, cooler = load > 0.6 ? 0 : 3;
+    for (const [x, y, w, h, far, beat] of MOON_RTG.cells) {
+      const q = Math.max(0, far / reach);
+      if (q > 1) continue;
+      ctx.globalAlpha = a0 * (0.35 + 0.6 * load) * (1 - q * q * 0.8) * (0.84 + 0.16 * Math.sin(t * 3 - far * 12 + beat + v * 6));
+      R(x, y, w, h, MOON_RTG.heat[Math.min(7, q * 8 | 0) + cooler]);
     }
-    // the reactor's band
-    const a = (0.35 + 0.6 * load) * (0.75 + 0.25 * Math.sin(t * 2.6 + v * 6));
-    ctx.fillStyle = `rgba(111,243,255,${0.16 * a})`;
-    ctx.beginPath(); ctx.ellipse(0, -5, 22, 5, 0, 0, Math.PI * 2); ctx.fill();
-    R(-18, -6, 36, 2, `rgba(140,248,255,${a})`);
+    ctx.globalAlpha = a0;
+    // the uranium's green light, round the hatch and under the lid
+    const a = (0.4 + 0.6 * load) * (0.8 + 0.2 * Math.sin(t * 2.2 + v * 6));
+    R(-10, -34, 20, 1, `rgba(120,240,70,${a})`); for (const x of [-23, 7]) R(x, -24, 16, 1, `rgba(120,240,70,${a})`);
+    ctx.fillStyle = `rgba(140,255,90,${0.13 * a})`;
+    for (const s of [1, 0.72]) { ctx.beginPath(); ctx.ellipse(0, -33, 17 * s, 5 * s, 0, 0, Math.PI * 2); ctx.fill(); }
   }
-  if ((t * 0.9 + v) % 1 < 0.5) {                         // the mast lamp
-    ctx.fillStyle = 'rgba(255,74,58,0.3)'; ctx.beginPath(); ctx.arc(11.5, -47, 3, 0, Math.PI * 2); ctx.fill();
-    R(10.5, -48, 2, 2, '#ff4a3a');
-  } else R(10.5, -48, 2, 2, '#5a1a14');
+  if ((t * 0.9 + v) % 1 < 0.5) {                         // the lamp on its corner
+    ctx.fillStyle = 'rgba(255,74,58,0.3)'; ctx.beginPath(); ctx.arc(24, -24, 3, 0, Math.PI * 2); ctx.fill();
+    R(23, -25, 2, 2, '#ff4a3a');
+  } else R(23, -25, 2, 2, '#5a1a14');
   ctx.restore();
 }
 // ---------- the fusion plant ----------
@@ -1351,6 +1408,7 @@ function nukeGeom(b, z) {
 // is screen point (x, y) on the plant as drawn?
 function onNuke(b, z, x, y) {
   const G = nukeGeom(b, z), p = G.p;
+  if (drySide(b.i)) { const dx = Math.abs(x - G.bx), dy = (y - G.by) / p; return dy < 9 && dy > (dx < 21 * p ? -78 : -39) && dx < 47 * p; }   // (the crate in its heap, and the RTG on top)
   return Math.abs(x - G.bx) < 48 * p && y > G.by - 62 * p && y < G.by + 8 * p || Math.hypot(x - G.tx, y - G.ty) < Math.max(8, 8 * p);
 }
 function drawNuclear(b, z, k) {

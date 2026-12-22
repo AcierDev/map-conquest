@@ -56,7 +56,7 @@ function declaration(name) {
   const end = /^\}(?:\)\(\))?;?$/m.exec(rest);                        // else up to the next closing brace in the first column
   return rest.slice(0, end.index + end[0].length);
 }
-const PAINTERS = ['NUKE', 'MOON_FINS', 'FUS', 'paintNukeBody', 'paintMoonNukeBody', 'paintFusionBody', 'WARSHIP', 'drawDock'];
+const PAINTERS = ['clamp', 'hash2', 'NUKE', 'MOON_RTG', 'FUS', 'paintNukeBody', 'paintMoonNukeBody', 'paintFusionBody', 'WARSHIP', 'drawDock'];
 // a function body taking (CFG, document): the painters, the little of the game they lean on, and one function per picture
 const painting = `let ctx; const W = 1, owner = [], game = { time: 1 }, toScreen = () => [ctx.canvas.width / 2, ctx.canvas.height / 2 + 12];
 const shipState = () => 'ready', shipUnit = () => 4;

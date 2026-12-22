@@ -783,7 +783,7 @@ function bigBox(type, i) {
     const S = seaFrom(i), gap = 0.7 + 0.9 * Math.max(0, -S.vy), bx = x - S.vx * gap - 38 * (S.vx < -0.2 ? -1 : 1) * p, by = y - S.vy * gap - 4 * p;
     return [bx - 48 * p, by - 62 * p, bx + 48 * p, by + 8 * p];
   }
-  if (type === 'nuclear') return [x - 48 * p, y - 56 * p, x + 48 * p, y + 14 * p];
+  if (type === 'nuclear') return [x - 46 * p, y - 72 * p, x + 46 * p, y + 14 * p];
   if (type === 'fusion') return [x - 56 * p, y - 75 * p, x + 56 * p, y + 13 * p];
   if (type === 'dock') { const d = CFG.warship.size / WARSHIP.LEN; return [x - 57 * d, y - 34 * d, x + 57 * d, y + 25 * d]; }
   const h = (type === 'charcoal' || type === 'extractor') && ITEMS[type].size * 0.42;

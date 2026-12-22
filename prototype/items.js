@@ -212,7 +212,7 @@ const ITEMS = {
     desc: 'Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship\'s laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.',
     howTo: 'Huge power from uranium. Goes on the coast, or anywhere on another world.',
     unlock: 1500, cost: { base: { iron: 2000, uranium: 100 } }, gen: 2400, coast: true,
-    pictures: { base: { card: 'nuclear', far: 'nuclear' }, moon: { card: 'moonNuclear' } },
+    pictures: { base: { card: 'nuclear', far: 'nuclear' }, moon: { card: 'moonNuclear', far: 'moonNuclear' } },
     find: {
       painted: { base: 'nuclear', moon: 'moonNuclear' }, draw: ['drawNuclear', 'paintNukeBody', 'drawMoonNuclear', 'paintMoonNukeBody', 'drawFarIcons'],
       rules: ['nukeLoad', 'meltdown'], settings: ['power.nukeUranium', 'weapons.meltdown', 'supply.nuke'],

@@ -623,8 +623,9 @@ const FAR_FADE = 180;                              // ms: a fresh far layer fade
 // without the animation). True when drawn; false when its picture hasn't loaded yet; null when it has none.
 function farSprite(g, b, z) {
   if (b.type === 'nuclear' || b.type === 'fusion') {
-    if (worldOf(b.i) !== HOME) return null;        // (a square, on another world)
-    const nuke = b.type === 'nuclear', body = nuke ? nukeBody || (nukeBody = paintNukeBody()) : fusionBody || (fusionBody = paintFusionBody());
+    const w = worldOf(b.i), nuke = b.type === 'nuclear';
+    if (w !== HOME && !nuke) return null;          // (a square, on another world)
+    const body = nuke ? drySide(b.i) ? moonNukeOf(w) : nukeBody || (nukeBody = paintNukeBody()) : fusionBody || (fusionBody = paintFusionBody());
     const G = nuke ? nukeGeom(b, z) : fusionGeom(b, z), f = nuke ? G.flip : 1;
     g.save(); g.imageSmoothingEnabled = true; g.translate(G.bx, G.by); g.scale(G.p * f, G.p); g.drawImage(body, -NUKE.ox, -NUKE.oy); g.restore();
     return true;
