@@ -559,14 +559,15 @@ function yourMortars() {
     if (!C || C.res.iron < shotCost(Wp, b.i).iron + CFG.mortarReserve) continue;
     theirs = theirs || game.buildings.filter(q => (isMilitary(q) || q.type === 'settlement') && !!owner[q.i]);   // (per player below)
     const bx = b.i % W, by = (b.i / W) | 0;
-    let tgt = null, best = Wp.range, city = null, bestC = Wp.range;
+    let tgt = null, best = Infinity, city = null, bestC = Wp.range;
     for (const q of theirs) {
       if (owner[q.i] - 1 === C.player || !game.pwar[tkey('p' + C.player, 'p' + (owner[q.i] - 1))] || inTruce('p' + C.player, 'p' + (owner[q.i] - 1))) continue;   // a truce, or a player you're not at war with: hold fire
       if (!sameWorld(q.i, b.i)) continue;
       const d = tileDist(q.i, bx, by);
-      if (d <= Wp.range && truceInBlast(...tileCenter(q.i), 'shell', 'p' + C.player)) continue;
+      const far = q.type === 'turret' ? Math.max(Wp.range, turretRange(q) + CFG.turret.mortarPast) : Wp.range;   // (a wide-ringed turret: from just outside its ring)
+      if (d <= far && truceInBlast(...tileCenter(q.i), 'shell', 'p' + C.player)) continue;
       if (q.type === 'settlement') { if (d <= bestC) { bestC = d; city = q; } }
-      else if (d <= best) { best = d; tgt = q; }
+      else if (d <= far && d <= best) { best = d; tgt = q; }
     }
     tgt = tgt || city;
     if (!tgt) continue;
@@ -612,8 +613,11 @@ function gunStep(dt) {
       if ((at = frontNear(w, bx, by, L.range))) { tgt = w; break; }
     }
     if (!tgt) continue;
-    const kill = Math.min(tgt.budget, turretRate(L, tgt.budget) * dt), cost = kill * T.iron;
-    const C = countryAt(b.i); if (!C || C.res.iron < cost) continue; C.res.iron -= cost; b.killed = (b.killed || 0) + kill;
+    const C = countryAt(b.i), per = L.iron ?? T.iron;
+    if (!C || C.res.iron < (L.stops ? L.ironSec * dt : 0.01)) continue;
+    // (short of iron for all it could hit, it shoots as many as it can pay for)
+    const kill = Math.min(tgt.budget, turretRate(L, tgt.budget) * dt, L.stops ? Infinity : C.res.iron / per);
+    C.res.iron = Math.max(0, C.res.iron - (L.stops ? L.ironSec * dt : kill * per)); b.killed = (b.killed || 0) + kill;
     tgt.budget -= kill;
     // one number a second: the soldiers this turret shot in that second
     if (b.fire == null || game.time - b.fire > 0.5) { b.acc = 0; b.accT = game.time; }   // (a new burst starts its own count)
@@ -641,6 +645,16 @@ function underGuns(i, guns) {
     if (L.slow > slow && (b.i % W + 0.5 - x) ** 2 + (((b.i / W) | 0) + 0.5 - y) ** 2 <= R * R) slow = L.slow;
   }
   return slow;
+}
+// a Fortress turret with iron: no one takes its owner's land in its reach (pushes, settlers, land cut off). The turret
+// that holds tile i that way, or null. (forts = those turrets, gathered once: fortsNow)
+const fortsNow = () => game.buildings.filter(b => b.type === 'turret' && turLv(b).stops && owner[b.i] && (countryAt(b.i)?.res.iron || 0) >= 1);
+function fortHolds(i, forts = fortsNow()) {
+  const side = owner[i];
+  if (!side || !forts.length) return null;
+  const x = i % W, y = (i / W) | 0;
+  for (const b of forts) if (owner[b.i] === side && sameWorld(b.i, i) && (b.i % W - x) ** 2 + (((b.i / W) | 0) - y) ** 2 <= turretRange(b) ** 2) return b;
+  return null;
 }
 // raise a gun turret one level, paid by its country (iron, and uranium for a fortress)
 function upgradeTurret(b) {

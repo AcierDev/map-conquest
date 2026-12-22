@@ -233,11 +233,14 @@ const CFG = {
   // tiles, one push at a time, killing `pct` of that push's soldiers a second, and at least `kills` a second (so it
   // holds off a big push as well as a small one), paying `iron` per soldier. Ground within reach of an enemy turret
   // takes attackers `slow` x as long to take (the strongest turret in reach counts), so they stay under fire. A turret is upgraded in place: levels 2 and 3
-  // cost `cost` and need `unlock` people in your empire.
-  turret: { iron: 0.15, hold: 0.5, levels: [
+  // cost `cost` and need `unlock` people in your empire. A level's own `iron` (per soldier) goes before the one for all.
+  // `stops`: while its country has iron, no one takes its owner's land in reach at all, by a push of any size, by settling
+  // there or by cutting it off (see fortHolds); it pays `ironSec` a second while it fires, whatever it kills.
+  // Mortars reach a turret from `mortarPast` tiles outside its ring, however wide the ring is.
+  turret: { iron: 0.15, hold: 0.5, mortarPast: 2, levels: [
     { name: 'Gun turret', pct: 0.5, kills: 500, slow: 25, range: 14 },
-    { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 17, unlock: 800, cost: { iron: 750 } },
-    { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 20, unlock: 1500, cost: { iron: 1000, uranium: 10 } }] },
+    { name: 'Heavy turret', pct: 0.65, kills: 1500, slow: 40, range: 20, iron: 0.05, unlock: 800, cost: { iron: 750 } },
+    { name: 'Fortress turret', pct: 0.8, kills: 5000, slow: 60, range: 26, stops: true, ironSec: 10, unlock: 1500, cost: { iron: 1000, uranium: 10 } }] },
   mortarReserve: 20,           // your mortars fire by themselves, but not below this much iron
   // Shots out of the world: a silo whose range ring crosses the rim of your world can fire through that stretch of
   // rim (its launch window) out into space. Over the map it climbs at `climb` tiles a second; past the rim its engine
