@@ -384,6 +384,24 @@ const NET = (() => {
     connect();
     renderPlayers();
     backgroundTicker();
+    setInterval(stayAwake, 5000);
+    document.addEventListener('visibilitychange', stayAwake);
+    document.addEventListener('pointerdown', stayAwake);   // (some phones only allow it on a tap)
+  }
+  // A phone that dims and locks stops the world for everyone in it, so the host's screen stays on while anyone else is
+  // playing, or while the lobby waits for them. Alone, it sleeps as usual (the battery). The browser lets go of it by
+  // itself when the page is hidden; not every browser has it, and one low on battery may say no.
+  let awake = null, waking = false;
+  async function stayAwake() {
+    const want = !document.hidden && (members.size > 0 || !!game.lobby);
+    if (!want) { if (awake) { const w = awake; awake = null; w.release().catch(() => {}); } return; }
+    if (awake || waking || !navigator.wakeLock) return;
+    waking = true;
+    try {
+      const w = awake = await navigator.wakeLock.request('screen');
+      w.addEventListener('release', () => { if (awake === w) awake = null; });
+    } catch (e) { /* refused: asked again in a moment */ }
+    waking = false;
   }
   // A hidden tab gets no animation frames, and its timers are slowed to once a second: the host's world would stop for
   // everyone whenever the host looked at another tab (and a guest would fall behind). So while hidden, a tiny worker
