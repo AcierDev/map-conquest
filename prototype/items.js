@@ -340,7 +340,7 @@ const ITEMS = {
   // Helium-3: a few glittering deposits on the Moon and on other worlds, worked only by this, and only with a lot of power: the dust is
   // baked at furnace heat to drive the gas out, so one extractor takes a whole nuclear plant's output.
   extractor: {
-    name: 'Helium-3 extractor', short: 'Helium-3', group: 'Resources', code: 19, color: '#d6dcea',
+    name: 'Helium-3 extractor', bar: 'He-3 extractor', short: 'Helium-3', group: 'Resources', code: 19, color: '#d6dcea',
     desc: 'Build it on a helium-3 deposit (on the Moon and other worlds, not at home): it bakes the helium-3 out of the glittering dust within 4 tiles in a red-hot kiln. Runs on 2,400 MW, a whole nuclear plant\'s worth. No power, no output. Its tanks hold 150 helium-3.',
     howTo: 'Put it on glittering helium-3 dust, on the Moon or another world. Needs 2,400 MW: a whole nuclear plant.',
     unlock: 1500, landing: 'moon', cost: { base: { stone: 200, iron: 150 } }, use: 2400,
