@@ -113,13 +113,16 @@ function spaceWhy(kind) {
 function fireIntoSpace(tx, ty, kind, goal) {
   if (!AIMED[kind]) return;
   const gw = goal && awayAt(goal[0], goal[1]);
-  if (gw && farWorld(gw)) return toast(tooFar(gw));
+  const miss = (msg, short) => notFired(...(goal || [tx, ty]), msg, short, !goal);
+  if (gw && farWorld(gw)) return miss(tooFar(gw), 'too far');
   if (goal ? !gw : Math.hypot(tx - DISK.cx, ty - DISK.cy) <= DISK.R) return;
   const r = spaceWeapon(tx, ty, kind, goal);
-  if (!r.inR.length) return toast(spaceWhy(kind));
-  if (!r.ready) return toast(`Reloading: ${Math.ceil(Math.min(...r.inR.map(o => o.b.ready)) - game.time)}s`);
+  if (!r.inR.length) return miss(spaceWhy(kind), 'no launch window there');
+  if (!r.ready) { const q = reloadWait(r.inR, kind); return miss(q.msg, q.short); }
   const { b, Wp, p, sx, sy } = r.ready, C = countryAt(b.i), price = shotCost(Wp, b.i);
-  if (missingFor(price, C)) return askFor(C, price, Wp.name.toLowerCase(), [sx, sy]);
+  const lack = missingFor(price, C);
+  if (lack) { miss('', `not enough ${lack}`); return askFor(C, price, Wp.name.toLowerCase(), [sx, sy]); }
+  if (goal) shotAnswered(goal[0], goal[1]);
   for (const [k, n] of Object.entries(price)) C.res[k] -= n;
   b.rd = Wp.reload / (CFG.buildings[b.type].use ? Math.max(0.25, C.sat) : 1);
   b.ready = game.time + b.rd; b.shots = (b.shots || 0) + 1;
@@ -286,7 +289,7 @@ function spaceState(T, kind) {
   const o = r.ready || r.inR[0], C = countryAt(o.b.i), cost = Object.entries(shotCost(o.Wp, o.b.i));
   const n = C ? Math.min(...cost.map(([k, v]) => Math.floor((C.res[k] || 0) / v))) : 0;
   if (!n) { const [k] = cost.find(([k, v]) => !C || (C.res[k] || 0) < v); return { ...base, o, ok: false, inR: true, msg: `Not enough ${k}: ${what} costs ${cost.map(([k, v]) => v + ' ' + k).join(' + ')}`, btn: word }; }
-  if (!r.ready) return { ...base, o, ok: false, inR: true, msg: `Reloading: ${Math.ceil(Math.min(...r.inR.map(q => q.b.ready)) - game.time)} s`, btn: 'Reloading' };
+  if (!r.ready) return { ...base, o, ok: false, inR: true, msg: reloadWait(r.inR, kind).line, btn: 'Reloading' };
   return { ...base, o, ok: true, inR: true, msg: T.goal ? `Out through the launch window · hits ${T.A.w.the} in ${Math.round(o.p.T)} s` : 'Out through the launch window · flies on into space', btn: word };
 }
 // your launch windows while you aim: one thin, softly pulsing line along the rim where any of your silos for this
@@ -376,7 +379,7 @@ function drawSpaceShots(z) {
     if (m.goal && (nuke || shotPlayer(m) === ME)) {
       const [gx, gy] = toScreen(m.goal[0] + 0.5, m.goal[1] + 0.5);
       if (nuke) drawHazardTarget(gx, gy, z, true);
-      else { const r = Math.max(9, (CFG.weapons.missile.radius + 0.5) * z * 0.8); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,90,70,0.85)'; ctx.beginPath(); ctx.arc(gx, gy, r, 0, Math.PI * 2); ctx.stroke(); }
+      else drawTargetMark(gx, gy, z, { age });
     }
     if (Math.max(x, bx) < -40 || Math.min(x, bx) > cw + 40 || Math.max(y, by) < -40 || Math.min(y, by) > ch + 40) continue;
     const g = ctx.createLinearGradient(bx, by, x, y);
@@ -443,7 +446,7 @@ function launchState() {
   const o = ready || inR[0], C = countryAt(o.b.i), cost = Object.entries(shotCost(o.Wp, o.b.i));
   const n = C ? Math.min(...cost.map(([r, k]) => Math.floor((C.res[r] || 0) / k))) : 0;
   if (!n) { const [r] = cost.find(([r, k]) => !C || (C.res[r] || 0) < k); return { c, ok: false, inR: true, msg: `Not enough ${r}: ${what} costs ${cost.map(([r, k]) => k + ' ' + r).join(' + ')}`, btn: word }; }
-  if (!ready) return { c, ok: false, inR: true, msg: `Reloading: ${Math.ceil(Math.min(...inR.map(q => q.b.ready)) - game.time)} s`, btn: 'Reloading' };
+  if (!ready) return { c, ok: false, inR: true, msg: reloadWait(inR, kind).line, btn: 'Reloading' };
   const own = ownCitiesInBlast(c.x, c.y, kind);   // still allowed, but said loudly (red line above the button)
   if (own) return { c, ok: true, warn: true, inR: true, msg: `Your own ${own} inside the blast!`, btn: word };
   const wall = nuke ? -1 : wallNear(c.x, c.y);
@@ -455,8 +458,8 @@ function launchAim() {
   b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit');
   if (!s.inR) return toast(s.msg);
   if (s.ship) return act({ t: 'fire', ship: s.ship.n, w: 'missile' });
-  if (s.space) return act(fireCmd(s.space, aimKindNow()));
-  act({ t: 'fire', x: s.c.x, y: s.c.y, w: aimKindNow() });   // the silo's own checks say why if it can't fire
+  if (s.space) return sendShot(fireCmd(s.space, aimKindNow()));
+  sendShot({ t: 'fire', x: s.c.x, y: s.c.y, w: aimKindNow() });   // the silo's own checks say why if it can't fire
 }
 function updateLaunchPad() {
   const pad = $('launchpad'), on = centreAim();
@@ -472,31 +475,93 @@ function updateLaunchPad() {
 }
 $('launchbtn').addEventListener('click', launchAim);
 $('launchdone').addEventListener('click', () => setAiming(false));
-// Where your missiles are about to land: a plain target on each spot, low-key so a barrage stays readable, and a
-// number when more than one is on its way there (missiles aimed within a blast's reach of each other count together).
-// Worked out from the missiles in the air, so it's the same however fast you fire, and drawn on your screen only.
-function drawMyTargets(z) {
-  const R = CFG.weapons.missile.radius, spots = [];
-  for (const m of game.missiles) {
-    if (m.done || m.w !== 'missile' || shotPlayer(m) !== ME) continue;
-    const sp = spots.find(q => Math.hypot(q.x - m.x1, q.y - m.y1) <= R);
-    if (sp) sp.n++; else spots.push({ x: m.x1, y: m.y1, n: 1 });
+// ---------- what each of your clicks did (this screen only: the world never reads any of this) ----------
+// Every click while aiming shows on the map at once: a target where a missile is on its way (drawMyTargets), or a grey
+// cross where nothing was fired, saying why. A guest's click goes to the host and back first: until it is answered its
+// target shows fainter, and only if a loaded silo is left for it.
+const shotsSent = [], shotsMissed = [];
+function sendShot(cmd) {
+  if (NET.on && NET.role === 'guest' && cmd.ship == null && !cmd.sp) {
+    const busy = new Set(shotsSent.map(q => q.i)), o = pickWeapon(cmd.x, cmd.y, cmd.w).inR.find(o => (o.b.ready || 0) <= game.time && stockedSilo(o.b) && !busy.has(o.b.i));
+    if (o && !truceInBlast(cmd.x, cmd.y, cmd.w, 'p' + ME)) shotsSent.push({ x: cmd.x, y: cmd.y, w: cmd.w, i: o.b.i, at: performance.now() });
   }
-  const r = Math.max(9, R * z * 0.9);
-  for (const sp of spots) {
-    const [sx, sy] = toScreen(sp.x, sp.y);
-    if (sx < -r * 2 || sx > cw + r * 2 || sy < -r * 2 || sy > ch + r * 2) continue;
-    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,90,70,0.85)';
-    ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(sx - r - 5, sy); ctx.lineTo(sx - r * 0.35, sy); ctx.moveTo(sx + r * 0.35, sy); ctx.lineTo(sx + r + 5, sy);
-    ctx.moveTo(sx, sy - r - 5); ctx.lineTo(sx, sy - r * 0.35); ctx.moveTo(sx, sy + r * 0.35); ctx.lineTo(sx, sy + r + 5); ctx.stroke();
-    if (sp.n < 2) continue;
-    const txt = String(sp.n), bx = sx + r * 0.75, by = sy - r * 0.75;
+  return act(cmd);
+}
+// the answer to a click at (x, y): its missile is off, or (notFired) nothing was fired
+function shotAnswered(x, y) {
+  if (PID !== ME) return;
+  const k = shotsSent.findIndex(q => q.x === x && q.y === y);
+  if (k >= 0) shotsSent.splice(k, 1);
+}
+// msg: the message at the top; short: the words by the cross; space: x, y are out in space, not a tile
+function notFired(x, y, msg, short, space) {
+  if (msg) toast(msg);
+  if (PID !== ME) return;
+  shotAnswered(x, y);
+  shotsMissed.push({ x: space ? x : x + 0.5, y: space ? y : y + 0.5, space: !!space, txt: `Not fired: ${short}`, at: performance.now() });
+  if (shotsMissed.length > 12) shotsMissed.shift();
+}
+// all the silos in range (inR, as pickWeapon gives them) are reloading: when the next is ready, in a message's words and in a
+// few. A silo short of power reloads slower, so that is said too.
+function reloadWait(inR, kind) {
+  const n = inR.length, b = inR.reduce((a, o) => (o.b.ready < a.ready ? o.b : a), inR[0].b), s = Math.max(1, Math.ceil(b.ready - game.time));
+  const slow = b.rd > CFG.weapons[kind].reload * 1.1, name = CFG.buildings[AIMED[kind]].name.toLowerCase();
+  return { s, short: `next silo ready in ${s} s`, line: `${n > 1 ? `All ${n} silos` : 'Silo'} reloading${slow ? ', short of power' : ''}: ${n > 1 ? 'next in ' : ''}${s} s`,
+    msg: `Nothing fired: ${n > 1 ? `all ${n} ${name}s in range are` : `your ${name} is`} reloading. ${n > 1 ? 'The next is' : 'It is'} ready in ${s} s${slow ? ' (short of power, so slower than usual)' : ''}` };
+}
+// One target: a red bullseye that stands out on any ground, the same size on screen at every zoom (a little smaller far out), and
+// close in the circle its blast covers. age: seconds since it was placed (it drops in); n: how many are on their way to that spot.
+function drawTargetMark(sx, sy, z, { R = CFG.weapons.missile.radius, n = 1, age = 9, a = 1 } = {}) {
+  const r = lerp(6, 10, zIn(z, LOD.near)) * (1 + 0.8 * Math.max(0, 1 - age / 0.18)), blast = R * z, ring = zIn(z, LOD.mid), a0 = ctx.globalAlpha;
+  if (sx < -blast - 20 || sx > cw + blast + 20 || sy < -blast - 20 || sy > ch + blast + 20) return;
+  ctx.globalAlpha = a0 * a; ctx.lineCap = 'round';
+  if (ring > 0 && blast > r) { ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(255,90,70,${0.45 * ring})`; ctx.beginPath(); ctx.arc(sx, sy, blast, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2);
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(sx + dx * r * 0.5, sy + dy * r * 0.5); ctx.lineTo(sx + dx * r * 1.5, sy + dy * r * 1.5); }
+  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20,10,8,0.7)'; ctx.stroke();
+  ctx.lineWidth = 2.2; ctx.strokeStyle = '#ff3b2a'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(sx, sy, Math.max(1.6, r * 0.2), 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+  ctx.lineCap = 'butt';
+  if (n > 1) {
+    const txt = String(n), bx = sx + r + 5, by = sy - r - 3;
     ctx.font = '700 12px system-ui, sans-serif'; const w = Math.max(18, ctx.measureText(txt).width + 10);
     ctx.fillStyle = '#e02424'; ctx.beginPath(); ctx.roundRect(bx - w / 2, by - 9, w, 18, 9); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, bx, by + 0.5);
     ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
   }
+  ctx.globalAlpha = a0;
+}
+// Where your missiles are about to land: a target for every one, on its own spot, from the click until it lands or is shot
+// down. Only missiles to the very same tile share one, with their number on it. Drawn over smoke, blasts and the names
+// of countries (see render).
+function drawMyTargets(z) {
+  const spots = new Map(), now = performance.now();
+  for (const m of game.missiles) {
+    if (m.done || m.w !== 'missile' || shotPlayer(m) !== ME) continue;
+    const k = m.x1 + ',' + m.y1, sp = spots.get(k), age = m.t * m.dur + lead;
+    if (sp) { sp.n++; sp.age = Math.min(sp.age, age); } else spots.set(k, { x: m.x1, y: m.y1, n: 1, age, a: 1 });
+  }
+  for (let k = shotsSent.length - 1; k >= 0; k--) if (now - shotsSent[k].at > 4000) shotsSent.splice(k, 1);   // (no answer came)
+  for (const q of shotsSent) {
+    if (q.w === 'nuke') { ctx.globalAlpha = 0.6; drawHazardTarget(...toScreen(q.x + 0.5, q.y + 0.5), z, false); ctx.globalAlpha = 1; continue; }
+    const k = (q.x + 0.5) + ',' + (q.y + 0.5), sp = spots.get(k);
+    if (sp) sp.n++; else spots.set(k, { x: q.x + 0.5, y: q.y + 0.5, n: 1, age: (now - q.at) / 1000, a: 0.6 });
+  }
+  for (const sp of spots.values()) drawTargetMark(...toScreen(sp.x, sp.y), z, { R: missileR(sp.x, sp.y), n: sp.n, age: sp.age, a: sp.a });
+}
+// clicks that fired nothing: a grey cross on each spot for a moment, the last one saying why
+function drawMissedShots() {
+  const LIFE = 1800, now = performance.now();
+  while (shotsMissed.length && now - shotsMissed[0].at > LIFE) shotsMissed.shift();
+  shotsMissed.forEach((q, k) => {
+    const [sx, sy] = (q.space ? toScreenRaw : toScreen)(q.x, q.y), a = Math.min(1, (LIFE - (now - q.at)) / 500), r = 7;
+    ctx.globalAlpha = a; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(sx - r, sy - r); ctx.lineTo(sx + r, sy + r); ctx.moveTo(sx + r, sy - r); ctx.lineTo(sx - r, sy + r);
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(20,16,14,0.7)'; ctx.stroke();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#d5d9e0'; ctx.stroke(); ctx.lineCap = 'butt';
+    if (k === shotsMissed.length - 1) pill(sx, sy - 27, q.txt, { fg: '#ffb3a6', size: 12 });
+    ctx.globalAlpha = 1;
+  });
 }
 // F / K: start aiming that weapon, switch to it, or stop if you're already aiming it
 const toggleAim = kind => setAiming(!(game.aiming && (game.aimKind || 'missile') === kind), kind);
@@ -705,18 +770,19 @@ function fireMissile(tx, ty, kind = 'missile') {
   tx = Math.floor(+tx); ty = Math.floor(+ty);
   if (!inb(tx, ty)) return;
   const partner = truceInBlast(tx, ty, kind, 'p' + PID);
-  if (partner) return toast(`You have a truce with ${sideName(partner)}: break it first to attack`);
+  if (partner) return notFired(tx, ty, `You have a truce with ${sideName(partner)}: break it first to attack`, 'truce');
   const { inR, ready } = pickWeapon(tx, ty, kind);
   if (!inR.length && awayAt(tx, ty)) return fireIntoSpace(tx, ty, kind, [tx, ty]);   // (from your world: out through a launch window)
-  if (!inR.length) return toast(`Out of range: ${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles`);
-  if (!ready) return toast(`Reloading: ${Math.ceil(Math.min(...inR.map(o => o.b.ready)) - game.time)}s`);
+  if (!inR.length) return notFired(tx, ty, `Out of range: ${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles`, 'out of range');
+  if (!ready) { const q = reloadWait(inR, kind); return notFired(tx, ty, q.msg, q.short); }
   const s = ready.b, Wp = ready.Wp, C = countryAt(s.i), price = shotCost(Wp, s.i), miss = missingFor(price, C);
-  if (miss) return askFor(C, price, Wp.name.toLowerCase(), tileCenter(s.i));   // trains and ships bring it in, storage room or not
+  if (miss) { notFired(tx, ty, '', `not enough ${miss}`); return askFor(C, price, Wp.name.toLowerCase(), tileCenter(s.i)); }   // trains and ships bring it in, storage room or not
   for (const [r, n] of Object.entries(price)) C.res[r] -= n;
   // a powered weapon reloads slower when its country is short of power
   s.rd = Wp.reload / (CFG.buildings[s.type].use ? Math.max(0.25, C.sat) : 1);
   s.ready = game.time + s.rd; s.shots = (s.shots || 0) + 1;
   launchShot(s, tx + 0.5, ty + 0.5, CFG.buildings[s.type].weapon);
+  shotAnswered(tx, ty);
 }
 // Demolish one of your own buildings (hold right-click on it): it just breaks, nothing comes back
 function demolish(b) {
@@ -1125,7 +1191,6 @@ function drawMissiles(z) {
       }
     }
   }
-  drawMyTargets(z);                                // the spots you fired missiles at, until they land
   // smoke: the trails shots leave in the air (they stay where they were left), launch billows, smoke over craters
   const ks = clamp(z / 9, 0.75, 2.4);
   drawRocketTrails(z, liftPx, ks);                 // missiles' and nukes' lingering smoke trails

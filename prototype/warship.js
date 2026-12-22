@@ -761,7 +761,7 @@ function fireAtShip(n, kind) {
   const inRange = byDistance.filter(o => o.d <= range);
   if (!inRange.length) return toast(`Out of range: Warship ${f.sn} is ${Math.round(byDistance[0].d)} tiles from your nearest ${name}, which reaches ${range} at a warship. Fire when it passes closer`);
   const best = preferStocked(inRange.filter(o => (o.b.ready || 0) <= game.time));
-  if (!best) return toast(`Reloading: ${Math.ceil(Math.min(...inRange.map(o => o.b.ready)) - game.time)}s`);
+  if (!best) { const q = reloadWait(inRange, kind); return notFired(f.x, f.y, q.msg, q.short, true); }
   const { b, sx, sy } = best;
   let p = { x: f.x, y: f.y }, dur = 0;
   if (!f.landed) for (let k = 0; k < 3; k++) { dur = clamp(Math.hypot(p.x - sx, p.y - sy) / I.speed, I.min[kind] || 2.5, I.max); p = shipAhead(f, dur); }
@@ -770,7 +770,8 @@ function fireAtShip(n, kind) {
     if (partner) return toast(`That would hit ${sideName(partner)}: break the truce first`);
   }
   const C = countryAt(b.i), price = shotCost(Wp, b.i);
-  if (missingFor(price, C)) return askFor(C, price, Wp.name.toLowerCase(), [sx, sy]);
+  const lack = missingFor(price, C);
+  if (lack) { notFired(f.x, f.y, '', `not enough ${lack}`, true); return askFor(C, price, Wp.name.toLowerCase(), [sx, sy]); }
   for (const [r, k] of Object.entries(price)) C.res[r] -= k;
   b.rd = Wp.reload / (CFG.buildings[b.type].use ? Math.max(0.25, C.sat) : 1);
   b.ready = game.time + b.rd; b.shots = (b.shots || 0) + 1;

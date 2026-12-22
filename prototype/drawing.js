@@ -454,6 +454,9 @@ function render() {
 
   drawTravel(z);                                   // where your vehicles are going, and the flag while you pick a destination
 
+  drawMyTargets(z);                                // the spots your missiles are on their way to, until they land
+  drawMissedShots();
+
   // floating texts
   for (const f of game.floats) {
     const [sx, sy] = (f.space ? toScreenRaw : toScreen)(f.x, f.y);

@@ -449,6 +449,9 @@ canvas.addEventListener('mousedown', e => {
   mouse.offX = cam.offX; mouse.offY = cam.offY;
   if (e.button === 1) e.preventDefault();   // no browser autoscroll on middle-drag
   if (e.button === 2) startHold(e.clientX, e.clientY);
+  // aiming a silo: the press itself is the shot. Clicking fast, the mouse is often still moving when the button comes up, and
+  // that would be a drag (a box to copy buildings), so no shot
+  if (e.button === 0 && game.aiming && !centreAim() && !picking && !dest) { mouse.down = -1; clickAt(0, e.clientX, e.clientY); return; }
   if (e.button === 0 && laserMode && game.flying && game.flying.ship) { laserHeld = true; mouse.laser = true; mouse.down = -1; }   // firing, not dragging
 });
 window.addEventListener('mousemove', e => {
@@ -503,7 +506,7 @@ function clickAt(btn, x, y) {
   // a plain click on any body (or your world from far out) locks onto it
   if (btn === 0 && centreAim()) return;           // aiming a missile: drag the map, press Fire
   if (btn === 0 && game.aiming) { const sh = shipAt(x, y); if (sh) { act({ t: 'fire', ship: sh.n, w: game.aimKind || 'missile' }); return; } }
-  if (btn === 0 && game.aiming) { const A = aimAt(x, y); if (A) act(fireCmd(A, game.aimKind || 'missile')); return; }   // (a spot past the rim: out through a launch window)
+  if (btn === 0 && game.aiming) { const A = aimAt(x, y); if (A) sendShot(fireCmd(A, game.aimKind || 'missile')); return; }   // (a spot past the rim: out through a launch window)
   if (btn === 2 && game.aiming) { setAiming(false); return; }
   if (blueprint && !game.tool) {                   // holding a copy: a click places it (and keeps it, for another), a right-click lets go
     if (blueprint.at) toast('Drag the copy to move it · Place builds it · Cancel puts it away');   // (phones: a tap never places by mistake)
@@ -604,7 +607,7 @@ function stepZoom(dt) {
 // double-click a body to lock onto it; double-click empty space to let go. A double-click on the body you're locked
 // onto (quick clicks pushing your border on the Moon) is just two clicks: it keeps the lock
 canvas.addEventListener('dblclick', e => {
-  if (performance.now() - lastTouch < 800 || dest) return;
+  if (performance.now() - lastTouch < 800 || dest || game.aiming) return;   // (aiming a silo: two quick shots)
   const [wx, wy] = toWorld(e.clientX, e.clientY);
   if (onLockedBody(wx, wy)) return;
   const body = bodyUnder(wx, wy);
@@ -639,7 +642,7 @@ window.addEventListener('keydown', e => {
   else if ((k === ' ' || k === 'enter') && !TOUCH && game.aiming && (game.aimKind || 'missile') === 'missile' && !game.flying) {
     e.preventDefault();                            // computers: Space fires a missile at the spot under the mouse
     const A = mouse.in ? aimAt(mouse.x, mouse.y) : null;
-    if (!e.repeat && A) act(fireCmd(A, 'missile'));
+    if (!e.repeat && A) sendShot(fireCmd(A, 'missile'));
   }
   if (k === 'x' && !e.repeat) nextVehicle();
   if (k === 'l' && !e.repeat && game.flying && game.flying.ship) toggleLaser();

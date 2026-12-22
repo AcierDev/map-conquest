@@ -757,7 +757,7 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
 #launchpad .note.bad { color: #ff9a8a; }
 #launchpad .row { display: flex; gap: 10px; align-items: flex-end; }
 #launchbtn { width: 92px; height: 92px; border-radius: 12px; border: 2px solid #7a0d0d; background: #e02424; color: #fff;
-  font: 800 20px system-ui, sans-serif; cursor: pointer; box-shadow: 0 5px 0 #7a0d0d, 0 6px 14px rgba(0,0,0,0.4); touch-action: manipulation; }
+  font: 800 20px system-ui, sans-serif; cursor: pointer; box-shadow: 0 5px 0 #7a0d0d, 0 6px 14px rgba(0,0,0,0.4); touch-action: none; }   /* (none: a quick press that slides a little still fires) */
 #launchbtn:hover { background: #f03030; }
 #launchbtn:active, #launchbtn.hit { transform: translateY(4px); box-shadow: 0 1px 0 #7a0d0d, 0 2px 6px rgba(0,0,0,0.4); }
 #launchbtn.off { background: #8a5a5a; border-color: #4a2a2a; box-shadow: 0 5px 0 #4a2a2a, 0 6px 14px rgba(0,0,0,0.4); font-size: 14px; }

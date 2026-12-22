@@ -2261,14 +2261,17 @@ function updateHoverTip() {
     // your own cities anywhere in the blast, not just under the aim point (a target next to one still hits it)
     const ownBlast = ownCitiesInBlast(t.x, t.y, kind);
     const cost = o ? Object.entries(shotCost(o.Wp, o.b.i)).map(([r, n]) => `${n} ${r}`).join(' · ') : '';
+    // how many silos are loaded, or when the next one is; short while your missiles fly, so it hides less of the targets
+    const loaded = inR.filter(q => (q.b.ready || 0) <= game.time).length, lack = ready && missingFor(shotCost(ready.Wp, ready.b.i), countryAt(ready.b.i)), ok = !!ready && !lack;
+    const brief = !nuke && game.missiles.some(m => m.w === 'missile' && !m.done && shotPlayer(m) === ME);
     placeTip(`<div class="t">${o ? 'Fire a ' + o.Wp.name.toLowerCase() : 'Fire'}: click</div>
-      <div class="${ready ? 'g' : 'r'}">${ready ? `${Math.round(o.d)} tiles from your ${CFG.buildings[o.b.type].name.toLowerCase()}` : o ? `Reloading: ${Math.ceil(o.b.ready - game.time)}s` : `Out of range (${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles)`}</div>
+      <div class="${ok ? 'g' : 'r'}">${lack ? `Not enough ${lack}` : ready ? `${inR.length > 1 ? `${loaded} of ${inR.length} silos ready` : 'Ready'} · ${Math.round(o.d)} tiles away` : o ? reloadWait(inR, kind).line : `Out of range (${CFG.buildings[AIMED[kind]].name.toLowerCase()}s reach ${CFG.weapons[kind].range} tiles)`}</div>
       ${nuke ? `<div class="r">Destroys everything within ${CFG.weapons.nuke.radius} tiles: cities, people, buildings. Air defense can't stop it.</div>` : ''}
       ${!nuke && wallNear(t.x, t.y) >= 0 ? `<div class="g">Wall: ${missilesWord(wallAt[wallNear(t.x, t.y)])} on this spot to break it</div>` : ''}
       ${mine ? `<div class="r">That's your own land!</div>` : rival ? `<div class="d">Target: ${rival.full} (${playerName(rival.player)}) · ${fmtNum(rival.people || 0)} people</div>` : ''}
       ${ownBlast ? `<div class="r">Your own ${ownBlast} inside the blast!</div>` : ''}
-      ${o ? `<div class="d">Cost: ${cost} · ${o.Wp === CFG.weapons.missile ? `destroys all but cities within ${o.Wp.radius} tiles` : `blast radius ${o.Wp.radius}`}</div>` : ''}
-      <div class="d">${nuke ? 'K' : 'F'} or Esc to stop aiming${!nuke && silosOf('nuke').length ? ' · K for a nuclear bomb' : ''}</div>`, !ready);
+      ${o && !brief ? `<div class="d">Cost: ${cost} · ${o.Wp === CFG.weapons.missile ? `destroys all but cities within ${o.Wp.radius} tiles` : `blast radius ${o.Wp.radius}`}</div>` : ''}
+      ${brief ? '' : `<div class="d">${nuke ? 'K' : 'F'} or Esc to stop aiming${!nuke && silosOf('nuke').length ? ' · K for a nuclear bomb' : ''}</div>`}`, !ok);
     return;
   }
   if (!game.tool && blueprint) {
