@@ -1557,9 +1557,8 @@ function drawBuildPreview(z) {
   if (game.tool === 'bridge' && game.bridgeStart != null && !mouse.in) return drawBridgeStart(game.bridgeStart, z);   // (a phone between drags)
   if (game.tool === 'wall') return drawWallGhost(z);
   if (!game.tool || !mouse.in) return;
-  const t = hoverTile();
+  const type = game.tool, t = placeSpot(type, hoverTile());
   if (!t) return;
-  const type = game.tool;
   const box = (i, ok) => {
     const [sx, sy] = toScreen(i % W, (i / W) | 0);
     ctx.fillStyle = ok ? 'rgba(123,211,137,0.3)' : 'rgba(255,122,107,0.3)'; ctx.fillRect(sx, sy, z, z);
@@ -1601,6 +1600,14 @@ function drawBuildPreview(z) {
     ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2; ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 3;
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(cx, cy + r); ctx.lineTo(barDrag.fx, barDrag.fy - 14); ctx.stroke();
+    ctx.restore();
+  }
+  if (z < CFG.cityZoom) {                          // zoomed out a tile is a speck: the building's picture in a ring, green where it can go
+    const s = farIconSize(z) + 3;
+    ctx.save(); ctx.translate(sx + z / 2, sy + z / 2);
+    ctx.fillStyle = 'rgba(12,16,24,0.92)'; ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = ok ? '#7bd389' : '#ff7a6b'; ctx.lineWidth = s * 0.26; ctx.beginPath(); ctx.arc(0, 0, s * 0.84, 0, Math.PI * 2); ctx.stroke();
+    farIconPicture(ctx, type, t.i, s);
     ctx.restore();
   }
   if (z >= CFG.cityZoom) {                         // the building itself, faded, at the size it will really be

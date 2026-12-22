@@ -367,6 +367,26 @@ function hoverTile() {
   return inb(x, y) ? { x, y, i: idx(x, y) } : null;
 }
 
+// Where the building you hold would go when you point at tile t (from hoverTile). One that must stand on the coast (a port, a
+// nuclear plant at home) snaps to the nearest spot of your shore it can stand on, within COAST_SNAP pixels: a long way on the map
+// zoomed out, a few tiles up close. No such spot: t itself, and the reason it can't go there shows as always. Any other building: t.
+// (Screen only: the build order names the tile. Looked up again 5 times a second, as the land may change.)
+const COAST_SNAP = 90, snapped = { i: -1, type: '', z: 0, at: 0, to: null };
+function placeSpot(type, t) {
+  if (!t || !(type === 'port' || CFG.buildings[type].coast) || !worldOf(t.i).sheet.ground.sea) return t;
+  const now = performance.now();
+  if (snapped.i === t.i && snapped.type === type && snapped.z === cam.zoom && now - snapped.at < 200) return snapped.to;
+  const w = worldOf(t.i), R = Math.min(90, COAST_SNAP / cam.zoom), fits = i => isMine(i) && isCoastal(i) && worldOf(i) === w && !canBuild(i, type);
+  let to = t, bd = R * R + 0.01;
+  if (!fits(t.i)) for (let r = 1; r <= R && r * r < bd; r++)   // ring by ring outwards, until nothing further out can be nearer
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx += Math.abs(dy) === r ? 1 : 2 * r) {
+      const x = t.x + dx, y = t.y + dy, d = dx * dx + dy * dy;
+      if (d < bd && inb(x, y) && fits(idx(x, y))) { bd = d; to = { x, y, i: idx(x, y) }; }
+    }
+  snapped.i = t.i; snapped.type = type; snapped.z = cam.zoom; snapped.at = now; snapped.to = to;
+  return to;
+}
+
 // no browser menu on a right click anywhere in the game (map, cards, menus); text boxes keep theirs, to copy and paste
 addEventListener('contextmenu', e => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
 // Hold right-click (on a touch screen: keep holding the long press) on one of your buildings to demolish it.
@@ -525,7 +545,7 @@ function clickAt(btn, x, y) {
   if (game.over) { if (ARENA) return; const d = $('died'); if (d) d.classList.remove('min'); else youDied(); return; }
   if (btn === 0) {
     if (isSpan(game.tool)) spanClick(t.i);
-    else if (game.tool) act({ t: 'build', i: t.i, type: game.tool });
+    else if (game.tool) act({ t: 'build', i: placeSpot(game.tool, t).i, type: game.tool });
     else if ((pb = pickEasy(x, y)) && mineOf(pb)) {   // anything of yours: open its card
       const ic = farIconAt(x, y), g = ic && ic.g.i === pb.i ? ic.g : null;
       if (g && g.n > 1) { inspect(null); game.active = countryAt(pb.i)?.id ?? game.active; flyToIcons(g); return; }   // an icon for several: closer, to pick one
@@ -995,7 +1015,7 @@ function bindBarDrag() {
     barDrag = null;
     if (!d.moved) { if (!cancelled) sayBarSlot(d.type); return; }
     const t = !cancelled && mouse.in ? hoverTile() : null;
-    const keep = t && !game.over && dropBuilding(d.type, t.i) === 'keep';
+    const keep = t && !game.over && dropBuilding(d.type, placeSpot(d.type, t).i) === 'keep';
     if (!keep) setTool(null);                      // (a bridge's first end put down: the tool stays out for the other)
     mouse.in = false;
   };

@@ -2200,7 +2200,7 @@ function updateHoverTip() {
       return;
     }
   }
-  const t = blueprint && blueprint.at && !game.tool && !game.aiming ? pasteSpot() : mouse.in && !dest ? hoverTile() : null;   // (phones: a copy out shows its card where it sits)
+  let t = blueprint && blueprint.at && !game.tool && !game.aiming ? pasteSpot() : mouse.in && !dest ? hoverTile() : null;   // (phones: a copy out shows its card where it sits)
   if (!t) { setHudText($('hover-info'), '\u00a0'); tip.style.display = 'none'; return; }
   const b = biome[t.i];
   let info = nuked[t.i] === 2 ? 'Scorched ground' : nuked[t.i] ? 'Nuked wasteland' : worldOf(t.i).biome ? `${worldOf(t.i).name} · ${groundName(t.i)}` : BIOME_NAME[b];   // (another world's ground; the empty space between the worlds' squares is your world's, and Space)
@@ -2316,6 +2316,7 @@ function updateHoverTip() {
     return;
   }
   const type = game.tool, bdef = CFG.buildings[type];
+  t = placeSpot(type, t);                          // (a coast building: the spot on the shore it snaps to)
   const why = canBuild(t.i, type);
   const plan = planFor(t.i, type);
   const cost = totalCost(type, plan, t.i);
