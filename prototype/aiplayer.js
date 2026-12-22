@@ -128,7 +128,19 @@ function botBuilt(C, type) {
   const m = botIdx.get(C);
   return (m && m[type]) || [];
 }
-function botCmd(pid, c) { botIdx = botCities = null; const r = applyCommand(pid, c); botIdx = botCities = null; return r; }
+// ...and the collectors (cabins, camps, rigs) on each deposit, kept and dropped the same way
+let botDeps = null;
+function botWorks(k) {
+  if (!botDeps) {
+    botDeps = new Map();
+    for (const b of game.buildings) if (b.type === 'cabin' || b.type === 'camp' || b.type === 'rig') {
+      const d = depositOf[b.i], L = botDeps.get(d);
+      if (L) L.push(b); else botDeps.set(d, [b]);
+    }
+  }
+  return botDeps.get(k) || [];
+}
+function botCmd(pid, c) { botIdx = botCities = botDeps = null; const r = applyCommand(pid, c); botIdx = botCities = botDeps = null; return r; }
 // is a city (or ruins) too close to tile i for a new one (as canBuild says: crowdingCity)? From the cities filed by
 // 32x32 block, so trying a hundred spots doesn't walk every building a hundred times
 let botCities = null;
@@ -153,7 +165,7 @@ function botCrowded(i) {
 // every step: steer their trucks and boats; every `think` seconds: decide
 function botsStep(dt) {
   if (!game.bots || !game.bots.length) return;
-  botIdx = botCities = null;
+  botIdx = botCities = botDeps = null;
   // (more than CROWD (20) alive: each thinks a little less often, up to half as often at 80 and more, so a world of a
   // hundred costs about what forty would. Their trucks and boats still steer every step)
   let live = 0;
@@ -207,8 +219,8 @@ function botThink(B) {
       if (S >= 1 && !colony && r === 'wood' && ((C.prod || {}).wood || 0) >= 3 && ((C.prod || {}).stone || 0) <= 0) continue;   // (cabins cost stone: keep it for a camp)
       // (a spot well away from every collector already on this deposit: the harvest map only catches up with a new
       // one after it's built, so without this the next thinks piled cabins up side by side on the same trees)
-      const near = game.buildings.filter(b => depositOf[b.i] === k && (b.type === 'cabin' || b.type === 'camp' || b.type === 'rig')), gap = (CFG.collectorReach * 1.75) ** 2;
-      const free = d.tiles.filter(t => countryAt(t) === C && !isHarvested(t) && !building[t]
+      const near = botWorks(k), gap = (CFG.collectorReach * 1.75) ** 2;
+      const free = d.tiles.filter(t => !building[t] && !isHarvested(t) && countryAt(t) === C
         && near.every(b => (t % W - b.i % W) ** 2 + (((t / W) | 0) - ((b.i / W) | 0)) ** 2 > gap));
       if (free.length < 3) continue;
       const mid = t => (t % W - d.cx) ** 2 + (((t / W) | 0) - d.cy) ** 2;

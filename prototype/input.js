@@ -100,15 +100,34 @@ function pasteAt(tx, ty, items) {
 // Anything can be picked: a building, a truck or boat you drove out, a train or cargo ship on its route, a bridge.
 const kindOf = o => !o ? null : o.rival ? 'rival' : o.wall ? 'wall' : o.type ? 'building' : o.throttle !== undefined ? 'flight' : o.trail && o.kit ? 'exp' : o.path && o.dir !== undefined ? 'link' : o.tiles && o.s !== undefined ? 'bridge' : null;
 const expSize = () => clamp(cam.zoom * 2.6, 26, 60);
-// what's at a screen point: a vehicle first (they move over everything), then the building on the tile (zoomed in,
+// the settlement a screen point is on, by its reach or anywhere on its picture: { b, d: how far from it }, or null
+function townUnder(x, y) {
+  const z = cam.zoom, R = Math.max(18, z * 1.6);
+  let best = null, bd = R;
+  for (const b of game.buildings) {
+    if (b.type !== 'settlement') continue;
+    const [tx0, ty0] = tileCenter(b.i), lift = citySpriteLift(b, settlementLevel(b));
+    const [sx, sy] = toScreen(tx0, ty0 - lift * 0.8);
+    let d = Math.hypot(sx - x, sy - y) - (lift ? z * 2.4 : 0);   // (a Moonopolis: anywhere on its domes)
+    if (d >= R && d < z * 8) { const k = boxReach(b, z, x, y); if (k <= 1) d = R * 0.99 * k; }
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best && { b: best, d: bd };
+}
+// what's at a screen point: a vehicle first (they move over everything; but a train or ship passing a settlement never
+// gets in the way of the settlement), then the building on the tile (zoomed in,
 // or a station/port/pad icon from far out), then a bridge under the pointer, else the nearest settlement within reach
 function pickAt(x, y) {
   const z = cam.zoom, [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy);
   const near = (p, r, f = toScreen) => { const [sx, sy] = f(p[0], p[1]); return Math.hypot(sx - x, sy - y) < r; };
   for (const f of game.flights) if (!f.done && near(shownFlight(f), Math.max(rocketSize(z) * 0.6, (f.player ?? 0) === ME ? 24 : 0), toScreenRaw)) return f;
-  for (const e of game.expeditions) if (!e.auto && !e.done && near(shownPos(e), expSize() * 0.55)) return e;
+  for (const e of game.expeditions) if (!e.auto && !e.done && near(shownPos(e), Math.max(expSize() * 0.55, TOUCH && (e.player ?? 0) === ME ? 22 : 0))) return e;
   // (a supply shuttle waiting on its home pad isn't picked: the pad under it is, whose card has the shuttle's controls)
-  if (z >= 1) for (const L of game.links) if (!shuttleGrounded(L) && near(vehiclePos(L), Math.max(10, z * 1.1))) return L;
+  const town = townUnder(x, y), marks = lodA(z, LOD.marks) > 0.3;   // (marks: what isn't towns shows at all; too faint, it isn't what you point at)
+  if (marks && !town) for (const L of game.links) if (!shuttleGrounded(L) && near(vehiclePos(L), Math.max(10, z * 1.1))) return L;
+  // zoomed out, one of your weapons, silos or power plants: anywhere on its icon (which lies over the towns)
+  const icon = farIconAt(x, y);
+  if (icon && icon.on) return buildingAt(icon.g.i);
   // a station: its hall as drawn (beside the track), not the track tile it stands on
   const halls = z >= CFG.detailZoom && !!RAS.stationHouse;
   if (halls) for (const b of game.buildings) if (b.type === 'station' && onStationHall(b, z, x, y)) return b;
@@ -116,7 +135,7 @@ function pickAt(x, y) {
     const t = idx(tx, ty);
     if (building[t] && building[t] !== BLD_CODE.settlement && !(halls && building[t] === BLD_CODE.station)) {
       const b = buildingAt(t);
-      if (b && (z >= CFG.cityZoom || b.type === 'station' || b.type === 'port' || b.type === 'pad')) return b;
+      if (b && (z >= CFG.cityZoom || MAP_DOTS.has(b.type) && marks)) return b;
     }
   }
   // the big ones (a star dock, launch pad, nuclear, fusion or charcoal plant, a station's hall): anywhere on them as drawn, the
@@ -132,11 +151,11 @@ function pickAt(x, y) {
     }
     if (hit) return hit;
   }
-  // on a touch screen a fingertip covers more than a tile: a station, port or pad near the tap counts
-  if (TOUCH) {
-    let hit = null, hd = Math.max(26, z * 0.9);
+  // a station, port or the like (MAP_DOTS) near the pointer counts: a fingertip covers more than a tile, and zoomed out its mark does too
+  if (marks && (TOUCH || z < CFG.detailZoom && !town)) {
+    let hit = null, hd = TOUCH ? Math.max(26, z * 0.9) : 9;
     for (const b of game.buildings) {
-      if (b.type !== 'station' && b.type !== 'port' && b.type !== 'pad') continue;
+      if (!MAP_DOTS.has(b.type)) continue;
       const [sx, sy] = toScreen(...tileCenter(b.i)), d = Math.hypot(sx - x, sy - y);
       if (d < hd) { hd = d; hit = b; }
     }
@@ -157,13 +176,8 @@ function pickAt(x, y) {
     if (at >= 0 && (at === idx(tx, ty) || owner[at] === owner[idx(tx, ty)])) return wallObj(at);
   }
   let best = null, bd = Math.max(18, z * 1.6);
-  for (const b of game.buildings) {
-    if (b.type !== 'settlement') continue;
-    const [tx0, ty0] = tileCenter(b.i), lift = citySpriteLift(b, settlementLevel(b));
-    const [sx, sy] = toScreen(tx0, ty0 - lift * 0.8), d = Math.hypot(sx - x, sy - y) - (lift ? z * 2.4 : 0);   // (a Moonopolis: anywhere on its domes)
-    if (d < bd) { bd = d; best = b; }
-  }
-  return best;
+  if (icon) { best = buildingAt(icon.g.i); bd = Math.min(bd, icon.d); }   // (a fingertip just off an icon: that one, unless a city is nearer)
+  return town && town.d < bd ? town.b : best;
 }
 // how far screen point (x, y) is into what boxGeom frames round b, give or take pad pixels: 0 at its middle, 1 on
 // its edge, more outside
@@ -171,10 +185,34 @@ function boxReach(b, z, x, y, pad = 0) {
   const [wx, wy, hw, hh] = boxGeom(b, z), [sx, sy] = toScreen(wx, wy);
   return Math.max(Math.abs(x - sx) / (hw + pad), Math.abs(y - sy) / (hh + pad));
 }
+// Trains, ships and shuttles move, so yours are easy to catch: a wider reach than pickAt gives them, and once the mouse has
+// touched one it stays caught for CATCH_MS while the mouse keeps about still, so a click just after it has moved on still gets it.
+// On a settlement none is ever caught, and a truck or boat, or a building the pointer is right on, comes first. (Screen only: which card a click opens.)
+const CATCH_MS = 1000, caught = { o: null, x: 0, y: 0, t: 0 };
+function pickEasy(x, y) {
+  const o = pickAt(x, y), k = kindOf(o), now = performance.now();
+  const mine = L => [L.a, L.b].some(i => { const C = countryAt(i); return C && C.player === ME; });
+  const take = L => { caught.o = L; caught.x = x; caught.y = y; caught.t = now; return L; };
+  if (k === 'link') return mine(o) ? take(o) : o;
+  if (o && k !== 'bridge' || townUnder(x, y)) return o;
+  if (cam.zoom >= 1) {
+    const gap = p => { const [sx, sy] = toScreen(p[0], p[1]); return Math.hypot(sx - x, sy - y); };
+    let best = null, bd = Math.max(TOUCH ? 24 : 18, cam.zoom * 1.3);
+    for (const L of game.links) {
+      if (shuttleGrounded(L)) continue;
+      const d = gap(vehiclePos(L));
+      if (d < bd && mine(L)) { bd = d; best = L; }
+    }
+    if (best) return take(best);
+  }
+  const L = caught.o;
+  if (L && now - caught.t < CATCH_MS && Math.hypot(x - caught.x, y - caught.y) < 40 && game.links.includes(L) && !shuttleGrounded(L)) return L;
+  return o;
+}
 const buildingNear = (x, y) => { const o = pickAt(x, y); return kindOf(o) === 'building' ? o : null; };
 // what the mouse is pointing at right now (nothing while you build, aim, paste, drag or drive)
 const pointedAt = () => !mouse.in || mouse.dragged || mouse.down >= 0 || game.tool || game.aiming || blueprint || dest
-  || pointingAtBody() ? null : pickAt(mouse.x, mouse.y);
+  || pointingAtBody() ? null : pickEasy(mouse.x, mouse.y);
 // far out (your world is one small disk) or over a moon or planet, the pointer is about that body: nothing on the
 // ground lights up as well, so only one ring and one label show at a time
 const pointingAtBody = () => cam.zoom < WORLD_LOCK_ZOOM || !!bodyUnder(...toWorld(mouse.x, mouse.y));
@@ -212,8 +250,9 @@ function ringGeom(o, z) {
       return [(ax + bx) / 2, (ay + by) / 2, Math.max(14, Math.hypot(bx - ax, by - ay) * z * 0.5 + z * 0.6)];
     }
   }
-  const [cx, cy] = tileCenter(o.i);
+  const [cx, cy] = tileCenter(o.i), icon = o.wall ? null : farIconOf(o);
   if (o.wall) return [cx, cy, Math.max(0.9 * z, 12)];
+  if (icon) return [icon.x, icon.y, farIconSize(z) + 3];   // (zoomed out: round its icon)
   if (o.type === 'nuclear' && z >= CFG.detailZoom) { const G = nukeGeom(o, z); return [...toWorld(G.bx, G.by - 24 * G.p), 52 * G.p]; }
   if (o.type === 'fusion' && z >= CFG.detailZoom) { const G = fusionGeom(o, z); return [...toWorld(G.bx, G.by - 40 * G.p), 46 * G.p]; }
   if (o.type === 'station' && z >= CFG.detailZoom && RAS.stationHouse) { const G = stationGeom(o, z, popScale(o)); return [...toWorld(G.hx, G.hy - G.u * 0.2), Math.max(0.8 * z, 12)]; }
@@ -248,6 +287,8 @@ function boxGeom(o, z) {
     return [x, y, c * 50 * u + s * 17 * u, s * 50 * u + c * 17 * u];
   }
   if (k !== 'building') { const [x, y, r] = ringGeom(o, z), h = Math.max(8, r * 0.78); return [x, y, h, h]; }
+  const icon = farIconOf(o);
+  if (icon) { const s = farIconSize(z); return [icon.x, icon.y, s, s]; }
   const [cx, cy] = tileCenter(o.i), far = z < CFG.cityZoom, u = z / 20;
   const fitted = (name, wx, wy, S) => { const [fx, fy, fw, fh] = spriteFit(name); return [wx + fx * S / z, wy + fy * S / z, Math.max(8, fw * S), Math.max(8, fh * S)]; };
   if (o.type === 'settlement') {                   // its centre building, not the houses round it
@@ -326,6 +367,26 @@ function hoverTile() {
   return inb(x, y) ? { x, y, i: idx(x, y) } : null;
 }
 
+// Where the building you hold would go when you point at tile t (from hoverTile). One that must stand on the coast (a port, a
+// nuclear plant at home) snaps to the nearest spot of your shore it can stand on, within COAST_SNAP pixels: a long way on the map
+// zoomed out, a few tiles up close. No such spot: t itself, and the reason it can't go there shows as always. Any other building: t.
+// (Screen only: the build order names the tile. Looked up again 5 times a second, as the land may change.)
+const COAST_SNAP = 90, snapped = { i: -1, type: '', z: 0, at: 0, to: null };
+function placeSpot(type, t) {
+  if (!t || !(type === 'port' || CFG.buildings[type].coast) || !worldOf(t.i).sheet.ground.sea) return t;
+  const now = performance.now();
+  if (snapped.i === t.i && snapped.type === type && snapped.z === cam.zoom && now - snapped.at < 200) return snapped.to;
+  const w = worldOf(t.i), R = Math.min(90, COAST_SNAP / cam.zoom), fits = i => isMine(i) && isCoastal(i) && worldOf(i) === w && !canBuild(i, type);
+  let to = t, bd = R * R + 0.01;
+  if (!fits(t.i)) for (let r = 1; r <= R && r * r < bd; r++)   // ring by ring outwards, until nothing further out can be nearer
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx += Math.abs(dy) === r ? 1 : 2 * r) {
+      const x = t.x + dx, y = t.y + dy, d = dx * dx + dy * dy;
+      if (d < bd && inb(x, y) && fits(idx(x, y))) { bd = d; to = { x, y, i: idx(x, y) }; }
+    }
+  snapped.i = t.i; snapped.type = type; snapped.z = cam.zoom; snapped.at = now; snapped.to = to;
+  return to;
+}
+
 // no browser menu on a right click anywhere in the game (map, cards, menus); text boxes keep theirs, to copy and paste
 addEventListener('contextmenu', e => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
 // Hold right-click (on a touch screen: keep holding the long press) on one of your buildings to demolish it.
@@ -333,7 +394,7 @@ addEventListener('contextmenu', e => { if (!e.target.closest?.('input, textarea'
 const HOLD_MS = 900;
 const hold = { i: -1, t0: 0, fired: 0 };
 function startHold(x, y) {
-  const b = pickAt(x, y), [wx, wy] = toWorld(x, y);
+  const b = farIconAt(x, y) ? null : pickAt(x, y), [wx, wy] = toWorld(x, y);   // (never from an icon far out: too easy to hit the wrong thing)
   if (!b || kindOf(b) !== 'building' || !isMine(b.i) || game.tool || game.aiming || blueprint || dest) return;
   if (Math.max(Math.abs(Math.floor(wx) - b.i % W), Math.abs(Math.floor(wy) - ((b.i / W) | 0))) > 1) return;   // right on it, not just near
   hold.i = b.i; hold.t0 = performance.now();
@@ -484,13 +545,14 @@ function clickAt(btn, x, y) {
   if (game.over) { if (ARENA) return; const d = $('died'); if (d) d.classList.remove('min'); else youDied(); return; }
   if (btn === 0) {
     if (isSpan(game.tool)) spanClick(t.i);
-    else if (game.tool) act({ t: 'build', i: t.i, type: game.tool });
-    else if ((pb = pickAt(x, y)) && mineOf(pb)) {   // anything of yours: open its card
+    else if (game.tool) act({ t: 'build', i: placeSpot(game.tool, t).i, type: game.tool });
+    else if ((pb = pickEasy(x, y)) && mineOf(pb)) {   // anything of yours: open its card
+      const ic = farIconAt(x, y), g = ic && ic.g.i === pb.i ? ic.g : null;
+      if (g && g.n > 1) { inspect(null); game.active = countryAt(pb.i)?.id ?? game.active; flyToIcons(g); return; }   // an icon for several: closer, to pick one
       inspect(pb);
-      if (kindOf(pb) === 'building') {             // a building: view its country too
+      if (kindOf(pb) === 'building') {             // a building: its country is the one the HUD shows (the view stays: upgrade from far away)
         const c = countryAt(pb.i);
-        if (c && cam.zoom < CFG.cityZoom) flyToCountry(c);
-        else if (c) game.active = c.id;
+        if (c) game.active = c.id;
       }
     }
     else if (truceAt(t.i, ME)) toast(`You have a truce with ${sideName(rivalAt(t.i))}: ${say('click', 'tap')} its name to break it first`);   // never an attack
@@ -519,6 +581,7 @@ canvas.addEventListener('wheel', e => {
   // (a mouse wheel's click is about 100: the zoom moves a fifth; one line or page at a time on some mice)
   const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 300 : 1);
   zoomGoal = { z: clamp(from * Math.exp(-dy * 0.0022), CFG.zoomMin, CFG.zoomMax), sx: e.clientX, sy: e.clientY, last: cam.zoom, v: on ? zoomGoal.v || 0 : 0 };
+  look.at = [e.clientX, e.clientY];
 }, { passive: false });
 let zoomGoal = null;
 function stepZoom(dt) {
@@ -696,6 +759,7 @@ canvas.addEventListener('pointerdown', e => {
   if (fingers.size > 1 && cdrag) { cdrag = null; mouse.selecting = false; }   // (a second finger: a pinch after all)
   if (fingers.size === 1) {
     tch.drag = false; tch.long = false; tch.sx = e.clientX; tch.sy = e.clientY;
+    if (dest) return;                              // choosing a destination: a slow, careful press is a tap too
     // on another country's name: hold to open its card (see drawNameHold), not a right-click
     const side = !game.tool && !game.aiming && !blueprint && !game.over && !picking && !dest ? labelHit(e.clientX, e.clientY, 16) : null;
     nameHold = side && sideAlive(side) ? { side, x: e.clientX, y: e.clientY, t0: lastTouch } : null;
@@ -734,6 +798,7 @@ canvas.addEventListener('pointermove', e => {
     const [ax, ay] = toWorldRaw(mx1, my1);
     nudgeCam(bx - ax, by - ay);
     nudgeScreen(-(mx1 - mx0) / cam.zoom, -(my1 - my0) / cam.zoom);
+    look.at = [mx1, my1];
     return;
   }
   if (bdrag && bdrag.id === e.pointerId && fingers.size === 1) { bridgeMove(e); f.x = e.clientX; f.y = e.clientY; return; }
@@ -915,8 +980,7 @@ function toBar(type) {
     slots[3] = type; used[3] = ++game.useTick; k = 3;
   }
   renderBuildBar();
-  const el = $('build').children[k];
-  if (el) { el.classList.add('just'); setTimeout(() => el.classList.remove('just'), 900); }
+  flashSlot(k);
   if (barHints++ < 3) toast(`${CFG.buildings[type].name}: drag it from the bar onto the map to build`);
 }
 // the map between the bars, where a drop builds
@@ -951,7 +1015,7 @@ function bindBarDrag() {
     barDrag = null;
     if (!d.moved) { if (!cancelled) sayBarSlot(d.type); return; }
     const t = !cancelled && mouse.in ? hoverTile() : null;
-    const keep = t && !game.over && dropBuilding(d.type, t.i) === 'keep';
+    const keep = t && !game.over && dropBuilding(d.type, placeSpot(d.type, t).i) === 'keep';
     if (!keep) setTool(null);                      // (a bridge's first end put down: the tool stays out for the other)
     mouse.in = false;
   };
@@ -1364,7 +1428,7 @@ function panKeys(dt) {
 // giants the camera just rides along, so you can watch things orbit around them.
 function followBody(id, { zoom, quiet, keepView } = {}) {
   const e = LOCK[id], key = WORLD[id] && WORLD[id].sheet.key;
-  cam.follow = id;
+  cam.follow = id; cam.anim = null;                // (a glide still under way would go on changing the zoom)
   setCamRot(0);
   cam.a0 = e.frame === 'rotating' && !WORLD[id] ? e.pos()[2] : 0;   // the body's spin angle at the moment you lock on (a world with tiles: square to them)
   cam.zoom = clamp(zoom || (e.zoom ? e.zoom() : Math.min(cw, ch - 200) / (e.r() * 2.4)), CFG.zoomMin, CFG.zoomMax);
@@ -1394,6 +1458,38 @@ function flyToCountry(c) {
   if (mapStage) { savedView = null; mapStage = 0; }
   const z = clamp(Math.min(cw / (x1 - x0 + 16), (ch - 230) / (y1 - y0 + 16)), 1.2, 24);
   flyCam((x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5, z);
+}
+// (screen only) The HUD follows where you look: zoom in on another of your countries (the wheel: at the pointer; a pinch:
+// between your fingers) and it becomes the one the HUD shows, with no click. Move the view somewhere the current one can't
+// be seen at all, and the one of yours nearest the middle takes over. Looked at once, when the view has come to rest, so
+// one you picked by a click or from the list stays picked until you move the view again.
+const LOOK_ZOOM = LOD.near, LOOK_REST = 150;            // from this zoom in; ms the view must have been still
+const look = { x: 0, y: 0, z: 0, on: null, t: 0, moved: false, z0: 0, at: null };   // z0: the zoom last time; at: where on the screen you zoomed
+function stepLook() {
+  const now = performance.now(), x = cam.follow ? cam.offX : cam.x, y = cam.follow ? cam.offY : cam.y;
+  if (x !== look.x || y !== look.y || cam.zoom !== look.z || cam.follow !== look.on) {
+    look.x = x; look.y = y; look.z = cam.zoom; look.on = cam.follow; look.t = now; look.moved = true;
+    return;
+  }
+  if (!look.moved || now - look.t < LOOK_REST || cam.anim || zoomGoal || touchesDown.size || mouse.down >= 0) return;
+  const at = cam.zoom > look.z0 * 1.03 ? look.at : null;   // (zoomed in by hand since last time: where)
+  look.moved = false; look.z0 = cam.zoom; look.at = null;
+  if (cam.zoom < LOOK_ZOOM || game.over || game.lobby || game.flying || game.aiming || dest || picking || camRide) return;
+  const cur = activeCountry();
+  if (!cur || myCountries().length < 2) return;
+  const [top, bottom] = mapBand(), [fx, fy] = at || [cw / 2, (top + bottom) / 2], step = clamp(cam.zoom * 0.8, 8, 20), near = Math.min(cw, ch) * 0.3;
+  let best = null, bd = Infinity, seen = false;
+  for (let sy = top + step / 2; sy < bottom; sy += step) for (let sx = step / 2; sx < cw; sx += step) {
+    const d = Math.hypot(sx - fx, sy - fy);
+    if (d >= bd && seen) continue;
+    let [wx, wy] = toWorld(sx, sy);
+    if (!inb(Math.floor(wx), Math.floor(wy))) { const a = awaySpot(...toWorldRaw(sx, sy)); if (!a) continue; [wx, wy] = a; }   // (another world, the view not locked onto it)
+    const i = idx(Math.floor(wx), Math.floor(wy)), C = owner[i] === ME + 1 ? countryAt(i) : null;
+    if (!C) continue;
+    if (C === cur) seen = true;
+    if (d < bd) { bd = d; best = C; }
+  }
+  if (best && best !== cur && (at && bd < near || !seen)) game.active = best.id;
 }
 // (screen only) the little arrow beside your country's name: a list of all your countries, on Earth and on other worlds.
 // Pick one to make it the one the HUD shows and fly there (onto its world, or back down to Earth)
@@ -1425,6 +1521,7 @@ function flyCam(x, y, z, dur) {
   cam.anim = { x0: cam.x, y0: cam.y, z0: cam.zoom, x1: x, y1: y, z1: zz, t: 0, hop: Math.max(0, hop), dur: dur || clamp(0.45 + span * 0.12, 0.45, 1.3) };
 }
 function stepCamAnim(dt) {
+  if (dest && dest.glide) destGlide(dt);
   const a = cam.anim;
   if (!a) return;
   a.t = Math.min(1, a.t + dt / (a.dur || 0.7));

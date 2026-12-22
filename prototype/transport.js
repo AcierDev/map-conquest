@@ -29,15 +29,23 @@ function roadPath(ax, ay, bx, by, side) {
   }
   return null;
 }
+// Working them all out takes a while with hundreds of towns, so it goes on over several frames (a millisecond or two in each);
+// the roads from before stay up until the new ones are all there. The first ones are done at once.
+let roadJob = null;
 function buildRoads() {
-  const S = game.buildings.filter(b => b.type === 'settlement' && sideOf(b.i));
-  const pos = S.map(b => [b.i % W, (b.i / W) | 0, sideOf(b.i)]);
-  const seen = new Set();
-  roads = [];
-  S.forEach((b, k) => {
-    const near = [];
-    for (let j = 0; j < S.length; j++) {
-      if (j === k || pos[j][2] !== pos[k][2]) continue;
+  if (!roadJob) {
+    const S = game.buildings.filter(b => b.type === 'settlement' && sideOf(b.i)), of = new Map();
+    const pos = S.map(b => [b.i % W, (b.i / W) | 0, sideOf(b.i)]);
+    pos.forEach((p, k) => { const L = of.get(p[2]); if (L) L.push(k); else of.set(p[2], [k]); });   // (each country's towns)
+    roadJob = { S, pos, of, seen: new Set(), out: [], k: 0 };
+    roadsDirty = false;                            // (land that changes while it goes on: they are worked out again after)
+  }
+  const { S, pos, of, seen, out } = roadJob, until = roads.length ? performance.now() + 1.5 : Infinity;
+  while (roadJob.k < S.length) {
+    if (performance.now() > until) return;
+    const k = roadJob.k++, b = S[k], near = [];
+    for (const j of of.get(pos[k][2])) {
+      if (j === k) continue;
       const d = Math.hypot(pos[j][0] - pos[k][0], pos[j][1] - pos[k][1]);
       if (d <= CFG.roadMax) near.push({ j, d });
     }
@@ -54,16 +62,15 @@ function buildRoads() {
       for (let q = 1; q < pts.length; q++) at.push(at[q - 1] + Math.abs(pts[q][0] - pts[q - 1][0]) + Math.abs(pts[q][1] - pts[q - 1][1]));
       const x0 = Math.min(pos[k][0], pos[j][0]), x1 = Math.max(pos[k][0], pos[j][0]);   // (every bend lies in the box between the towns)
       const y0 = Math.min(pos[k][1], pos[j][1]), y1 = Math.max(pos[k][1], pos[j][1]);
-      roads.push({ pts, at, x0, x1, y0, y1, len: at[at.length - 1], mine: pos[k][2] > 0, ph: hash2(b.i % 9973, S[j].i % 9973, 81), on: worldOf(b.i) });
+      out.push({ pts, at, x0, x1, y0, y1, len: at[at.length - 1], mine: pos[k][2] > 0, ph: hash2(b.i % 9973, S[j].i % 9973, 81), on: worldOf(b.i) });
     }
-  });
-  roadsDirty = false; roadsAt = game.time;
+  }
+  roads = out; roadJob = null; roadsAt = game.time;
 }
 // whether a tile box { x0, y0, x1, y1 } overlaps any of the tile ranges on screen (viewRanges), with `pad` tiles to spare
 const inView = (box, ranges, pad = 0) => ranges.some(v => box.x1 >= v.x0 - pad && box.x0 <= v.x1 + pad && box.y1 >= v.y0 - pad && box.y0 <= v.y1 + pad);
 function drawRoads(z, ranges = viewRanges()) {
-  if (roadsDirty && Math.abs(game.time - roadsAt) > 1) buildRoads();   // at most once a second, however fast the border moves
-  if (z < 1) return;
+  if (roadJob || (roadsDirty && Math.abs(game.time - roadsAt) > 1)) buildRoads();   // at most once a second, however fast the border moves
   const visible = roads.filter(r => inView(r, ranges, 3));   // (only the roads on screen, and the trucks on them)
   const w = Math.max(1.3, z * 0.22);
   ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
@@ -77,7 +84,8 @@ function drawRoads(z, ranges = viewRanges()) {
   }
   drawTracks(z, visible);
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
-  if (z < 1.8) return;
+  const truckA = ease((z - 1.6) / 0.6);           // (the trucks on them a little closer in)
+  if (truckA <= 0) return;
   const dt = clamp(game.time - TRUCK_DUST.t, 0, 0.1); TRUCK_DUST.t = game.time;
   const dusty = z >= 5;
   drawGrains(z, dt, dusty);
@@ -96,7 +104,7 @@ function drawRoads(z, ranges = viewRanges()) {
       const pic = (ANG[kind] || RAS.truck) ? sprites : 0;   // (a dot far out, its picture close up; between, the one fades into the other)
       if (pic < 1) {
         const p = Math.max(2, z * 0.42);   // (a plain dot, no frame: flat on the map like the houses)
-        ctx.globalAlpha = zOld(pic); ctx.fillStyle = r.mine ? '#f2c14e' : '#ffffff'; ctx.fillRect(sx - p / 2, sy - p / 2, p, p);
+        ctx.globalAlpha = zOld(pic) * truckA; ctx.fillStyle = r.mine ? '#f2c14e' : '#ffffff'; ctx.fillRect(sx - p / 2, sy - p / 2, p, p);
       }
       ctx.globalAlpha = zNew(pic);
       if (pic > 0 && ANG[kind]) {
@@ -272,7 +280,7 @@ const drillRate = i => { const net = pipeNetOf(i); return net && net.drills.leng
 // collars where pipes meet. The icy fuel rides along it as glowing blue drops, from the drills to the pads filling.
 function drawPipes(z, ranges = viewRanges()) {
   if (pipesDirty) buildPipes();
-  if (!pipes.length || z < 0.6) return;
+  if (!pipes.length) return;
   const visible = [], pad = 2 + 10 / z;
   for (const v of ranges) for (const e of pipes) {
     const a = e.pts[0], b = e.pts[e.pts.length - 1];
@@ -804,10 +812,10 @@ function strokeRoute(path, kind, z, ghost = false) {
     tracePath(path);
     ctx.setLineDash([6, 6]); ctx.lineWidth = 3; ctx.strokeStyle = '#7bd389'; ctx.stroke(); ctx.setLineDash([]);
   } else if (kind === 'rail') {
-    const close = zIn(z, PIXEL_BORDER_BELOW);      // (far out a plain line, close up sleepers and rails: between, the one fades into the other)
+    const close = zIn(z, LOD.lines);      // (far out a plain line, close up sleepers and rails: between, the one fades into the other)
     if (close < 1) {
       tracePath(path);
-      ctx.globalAlpha = zOld(close); ctx.lineWidth = 2.5; ctx.strokeStyle = '#3d2e24'; ctx.stroke();
+      ctx.globalAlpha = zOld(close); ctx.lineWidth = clamp(0.8 + z * 0.35, 1, 3); ctx.strokeStyle = '#3d2e24'; ctx.stroke();   // (thinner further out)
     }
     ctx.globalAlpha = zNew(close);
     if (close > 0) {
@@ -837,7 +845,7 @@ function drawBridge(s, b, z, ghost = null) {
     seg(); ctx.setLineDash([6, 6]); ctx.lineWidth = Math.max(3, z * 0.8); ctx.strokeStyle = ghost; ctx.stroke(); ctx.setLineDash([]);
     return;
   }
-  const close = zIn(z, PIXEL_BORDER_BELOW);        // map view: a plain stone line; close up its piers and stones (between, the one fades into the other)
+  const close = zIn(z, LOD.lines);        // map view: a plain stone line; close up its piers and stones (between, the one fades into the other)
   if (close < 1) {
     ctx.globalAlpha = zOld(close); seg(); ctx.lineWidth = Math.max(1.5, z * 0.9); ctx.strokeStyle = '#8b8376'; ctx.stroke(); ctx.globalAlpha = 1;
     if (close <= 0) return;
@@ -905,74 +913,77 @@ function vehiclePos(L) {
   return [lerp(ax, bx, f), lerp(ay, by, f), Math.atan2(by - ay, bx - ax)];
 }
 function cargoLabel(c) {
-  const parts = [];
-  for (const r of ['iron', 'stone', 'wood', 'people']) if (c[r] >= 1) parts.push(`${c[r]} ${r}`);
-  return parts.slice(0, 2).join(' · ') + (parts.length > 2 ? ' …' : '');
+  const parts = cargoList(c).map(([r, n]) => `${kNum(n)} ${r === 'people' ? r : resWord(r)}`);
+  return parts.slice(0, 3).join(' · ') + (parts.length > 3 ? ' …' : '');
 }
-const VEH_FAR = 2;                                // below this zoom trains and ships are a few pixels, not pictures
-// Screen-only: a ship or train of yours bringing goods one of your countries ordered (see addOrder) wears a small
-// badge with those goods' icons (at most two, "+" for more) and a gold rim. Sized and faded like the troop badges
-// (BADGE_ZOOM): full size up close, smaller and fainter further out, none on the map and space views. Badges that
-// would overlap merge into one, with "x N" for the ships and trains under it.
+const trainLen = z => Math.max(z, 3 + z * 0.66), shipLen = z => Math.max(z * 1.6, 8 + z);   // how long an engine or wagon, and a ship, is drawn
+// what's aboard, most first: [[what, how many], ...]. Goods one of your countries ordered (see addOrder) come before the rest
+const cargoList = (c, first = []) => ['wood', 'stone', 'iron', 'uranium', 'helium', 'people'].filter(r => (c[r] || 0) >= 1).map(r => [r, Math.floor(c[r])])
+  .sort((a, b) => first.includes(b[0]) - first.includes(a[0]) || (a[0] === 'people') - (b[0] === 'people') || b[1] - a[1]);
 function orderGoods(L) {
-  if (!L.cargo || L.kind === 'rocket') return null;
-  const C = liveCountry(L.to);
-  if (!C || C.player !== ME || !C.orders) return null;
-  const rs = CARGO_RES.filter(r => (L.cargo[r] || 0) >= 1 && C.orders.left[r] > 0).sort((a, b) => L.cargo[b] - L.cargo[a]);
-  return rs.length ? rs : null;
+  const C = L.cargo && liveCountry(L.to);
+  if (!C || C.player !== ME || !C.orders) return [];
+  return CARGO_RES.filter(r => (L.cargo[r] || 0) >= 1 && C.orders.left[r] > 0);
 }
-function drawOrderBadges(list, z) {
-  // (full from zoom 3, a region view, and gone below 1.5: the map and whole-Earth views)
-  const bt = clamp((z - 1.5) / 1.5, 0, 1), alpha = ease(bt);
+// Screen-only: every loaded train and ship wears a badge that says what it carries and how much: an icon and a number for
+// each good (at most three, "+" for more), with a gold rim when it brings something you ordered. Badges that would overlap
+// merge into one with the sums, and "x N" for the trains and ships under it. None on the map and space views.
+function drawCargoBadges(list, z) {
+  const alpha = ease((z - LOD.badges) / 0.5);
   if (alpha <= 0 || !list.length) return;
-  const k = 0.65 + 0.35 * clamp(bt, 0, 1), ic = Math.round(16 * k), pad = Math.round(4 * k), h = ic + pad * 2;
+  const k = 0.75 + 0.25 * clamp((z - LOD.badges) / 2, 0, 1), ic = Math.round(16 * k), pad = Math.round(4 * k), h = ic + pad * 2;
   const groups = [];
   for (const b of list) {                          // (top of the screen first, so a merged badge sits over the highest)
-    const g = groups.find(g => Math.abs(g.x - b.x) < h * 3 && Math.abs(g.y - b.y) < h * 1.6);
-    if (g) { g.n++; for (const r of b.rs) if (!g.rs.includes(r)) g.rs.push(r); g.y = Math.min(g.y, b.y); g.x = (g.x * (g.n - 1) + b.x) / g.n; }
-    else groups.push({ x: b.x, y: b.y, rs: [...b.rs], n: 1 });
+    const g = groups.find(g => Math.abs(g.x - b.x) < h * 4 && Math.abs(g.y - b.y) < h * 1.3);
+    if (g) {
+      g.n++; g.x += (b.x - g.x) / g.n; g.y = Math.min(g.y, b.y);
+      for (const r of b.first) if (!g.first.includes(r)) g.first.push(r);
+      for (const r in b.cargo) if (r !== 'from') g.cargo[r] = (g.cargo[r] || 0) + (b.cargo[r] || 0);
+    } else groups.push({ x: b.x, y: b.y, cargo: { ...b.cargo }, first: [...b.first], n: 1 });
   }
   ctx.save(); ctx.globalAlpha = alpha;
-  ctx.font = `800 ${Math.round(11 * k)}px 'Segoe UI', Inter, Arial, sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.font = `800 ${Math.round(12 * k)}px 'Segoe UI', Inter, Arial, sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   for (const g of groups) {
-    const shown = g.rs.slice(0, 2), more = g.rs.length > 2 ? '+' : '', tail = more + (g.n > 1 ? ` ×${g.n}` : '');
-    const tw = tail ? ctx.measureText(tail).width + pad : 0, w = pad * 2 + shown.length * ic + (shown.length - 1) * 2 + tw;
-    const left = g.x - w / 2, top = g.y - h;
+    const all = cargoList(g.cargo, g.first), shown = all.slice(0, 3).map(([r, n]) => { const t = kNum(n); return { r, t, w: ic + 2 + ctx.measureText(t).width }; });
+    if (!shown.length) continue;
+    const tail = (all.length > 3 ? '+' : '') + (g.n > 1 ? ` ×${g.n}` : ''), gap = pad * 1.5;
+    const w = pad * 3 + shown.reduce((s, q) => s + q.w, 0) + gap * (shown.length - 1) + (tail ? gap + ctx.measureText(tail).width : 0);
+    const left = g.x - w / 2, top = g.y - h, ordered = g.first.length > 0;
     ctx.beginPath(); ctx.roundRect(left, top, w, h, h / 2.4);
     ctx.fillStyle = 'rgba(20,26,37,0.88)'; ctx.fill();
-    ctx.lineWidth = 1.5; ctx.strokeStyle = '#f2c14e'; ctx.stroke();
-    shown.forEach((r, j) => {
-      const bmp = RAS[RES_ICON[r]], x = left + pad + j * (ic + 2);
-      if (bmp) ctx.drawImage(ic > 40 ? bmp[0] : bmp[1], x, top + pad, ic, ic);
+    if (ordered) { ctx.lineWidth = 1.5; ctx.strokeStyle = '#f2c14e'; ctx.stroke(); }
+    let x = left + pad;
+    for (const q of shown) {
+      const bmp = RAS[RES_ICON[q.r]], im = q.r === 'people' ? SPR.person.complete && SPR.person : bmp && bmp[ic > 40 ? 0 : 1];
+      if (im) ctx.drawImage(im, x, top + pad, ic, ic);
       else { ctx.fillStyle = '#f2c14e'; ctx.fillRect(x + ic * 0.25, top + pad + ic * 0.25, ic * 0.5, ic * 0.5); }
-    });
-    if (tail) { ctx.fillStyle = '#f2c14e'; ctx.fillText(tail, left + pad + shown.length * ic + (shown.length - 1) * 2 + pad * 0.6, top + h / 2 + 0.5); }
+      ctx.fillStyle = g.first.includes(q.r) ? '#f2c14e' : '#eef2f8'; ctx.fillText(q.t, x + ic + 2, top + h / 2 + 0.5);
+      x += q.w + gap;
+    }
+    if (tail) { ctx.fillStyle = '#aab4c4'; ctx.fillText(tail, x, top + h / 2 + 0.5); }
   }
   ctx.restore();
 }
 function drawVehicles(z) {
-  if (z < VEH_FAR) return drawVehiclesFar(z);
-  const badges = [];
+  const badges = [], pic = zIn(z, LOD.mid), picA = zNew(pic);   // (a few pixels far out, their pictures from the middle view: the one fades into the other)
+  if (pic < 1) { ctx.globalAlpha = zOld(pic) * lodA(z, LOD.marks); if (ctx.globalAlpha > 0.004) drawVehiclesFar(z); ctx.globalAlpha = 1; }
   for (const L of game.links) {
     if (L.kind === 'rocket') { drawShuttle(L, z); continue; }
     const [wx, wy, ang] = vehiclePos(L);
     const [sx, sy] = toScreen(wx, wy);
     if (sx < -60 || sy < -60 || sx > cw + 60 || sy > ch + 60) continue;
-    const ord = orderGoods(L);
-    if (ord) badges.push({ x: sx, y: sy - (L.kind === 'sea' ? Math.max(18, z * 1.6) : Math.max(9, z * 1.0)) * 0.55 - 3, rs: ord });
-    else if (L.cargo) {                            // loaded: a gold crate marker, and what it carries up close
-      const off = Math.max(14, z * 1.2);
-      if (z >= 2) pill(sx, sy - off - 6, cargoLabel(L.cargo), { size: 10, fg: '#f2c14e', dot: '#a67c52' });
-      else { ctx.fillStyle = '#f2c14e'; ctx.fillRect(sx - 3, sy - off, 6, 6); }
-    }
+    if (L.cargo) badges.push({ x: sx, y: sy - (L.kind === 'sea' ? shipLen(z) : trainLen(z)) * 0.55 - 3, cargo: L.cargo, first: orderGoods(L) });
+    if (picA <= 0) continue;
+    ctx.globalAlpha = picA;
     const heading = ang + (L.dir < 0 ? Math.PI : 0), sa = screenAngle(wx, wy, heading), dx = Math.cos(sa), dy = Math.sin(sa);
     if (L.kind === 'sea') {                        // a cargo ship, facing the way it sails, with its wake behind it
-      const s = Math.max(18, z * 1.6);
-      drawWake(sx - dx * s * 0.3, sy - dy * s * 0.18 + s * 0.12, dx, dy, s * 0.9, 1, L.a);
+      const s = shipLen(z);
+      drawWake(sx - dx * s * 0.3, sy - dy * s * 0.18 + s * 0.12, dx, dy, s * 0.9, picA, L.a);
+      ctx.globalAlpha = picA;                      // (the wake leaves it at 1)
       if (!drawAngled('ship', sx, sy, s, sa)) drawTurnedSprite('ship', sx, sy, s, 0, Math.cos(heading) < 0);
       continue;
     }
-    const len = Math.max(9, z * 1.0), S = len * 32 / 28;   // the train sprites' bodies are 28 of their 32 pixels long
+    const len = trainLen(z), S = len * 32 / 28;   // the train sprites' bodies are 28 of their 32 pixels long
     const hx = dx * len * 0.5, hy = dy * len * 0.5, wagon = L.cargo && cargoSum(L.cargo) > 0 ? 'wagonFull' : 'wagon';
     if (ANG.engine && ANG[wagon]) {                // back to front: whichever is higher up the screen first
       const cars = [[wagon, sx - hx, sy - hy], ['engine', sx + hx, sy + hy]].sort((p, q) => p[2] - q[2]);
@@ -982,26 +993,29 @@ function drawVehicles(z) {
     drawTurnedSprite('wagon', sx - hx, sy - hy, S, heading);
     drawTurnedSprite('engine', sx + hx, sy + hy, S, heading);
   }
+  ctx.globalAlpha = 1;
   badges.sort((a, b) => a.y - b.y);
-  drawOrderBadges(badges, z);                      // (after every vehicle: a badge is never under a ship)
+  drawCargoBadges(badges, z);                      // (after every vehicle: a badge is never under a ship)
 }
 // Zoomed out: a ship is a little white-over-red hull, a train a short red-and-grey dash along its track, a gold
-// dot above anything carrying goods. All of them go into a few shapes, filled once each.
+// dot above anything carrying goods (until its badge shows). They shrink as you zoom out. All of them go into a few
+// shapes, filled once each, at the alpha it is called with. (Shuttles are drawn by drawVehicles, at every zoom.)
 function drawVehiclesFar(z) {
   const hullE = new Path2D(), deck = new Path2D(), hull = new Path2D(), crateE = new Path2D(), crate = new Path2D();
-  const rail = new Path2D(), wagon = new Path2D(), engine = new Path2D();
+  const rail = new Path2D(), wagon = new Path2D(), engine = new Path2D(), a0 = ctx.globalAlpha;
+  const tl = clamp(2 + z * 0.9, 2.4, 6), k = clamp(0.5 + z * 0.2, 0.55, 1.4), box = (p, x, y, w, h) => p.rect(x, y, w * k, h * k);
   for (const L of game.links) {
-    if (L.kind === 'rocket') { drawShuttle(L, z); continue; }
+    if (L.kind === 'rocket') continue;
     const [wx, wy, ang] = vehiclePos(L);
     const [sx, sy] = toScreen(wx, wy);
     if (sx < -20 || sy < -20 || sx > cw + 20 || sy > ch + 20) continue;
-    if (L.cargo) { crateE.rect(sx - 2.5, sy - 8.5, 5, 5); crate.rect(sx - 1.75, sy - 7.75, 3.5, 3.5); }
+    if (L.cargo) { box(crateE, sx - 2.5 * k, sy - 8.5 * k, 5, 5); box(crate, sx - 1.75 * k, sy - 7.75 * k, 3.5, 3.5); }
     if (L.kind === 'sea') {
-      hullE.rect(sx - 4, sy - 2.5, 8, 5);
-      deck.rect(sx - 3, sy - 1.5, 6, 1.5); hull.rect(sx - 3, sy, 6, 1.5);
+      box(hullE, sx - 4 * k, sy - 2.5 * k, 8, 5);
+      box(deck, sx - 3 * k, sy - 1.5 * k, 6, 1.5); box(hull, sx - 3 * k, sy, 6, 1.5);
       continue;
     }
-    const heading = ang + (L.dir < 0 ? Math.PI : 0), ux = Math.cos(heading) * 4.5, uy = Math.sin(heading) * 4.5;
+    const heading = ang + (L.dir < 0 ? Math.PI : 0), sa = screenAngle(wx, wy, heading), ux = Math.cos(sa) * tl, uy = Math.sin(sa) * tl;
     rail.moveTo(sx - ux, sy - uy); rail.lineTo(sx + ux, sy + uy);
     wagon.moveTo(sx - ux * 0.85, sy - uy * 0.85); wagon.lineTo(sx - ux * 0.1, sy - uy * 0.1);
     engine.moveTo(sx + ux * 0.1, sy + uy * 0.1); engine.lineTo(sx + ux * 0.85, sy + uy * 0.85);
@@ -1010,11 +1024,13 @@ function drawVehiclesFar(z) {
   ctx.fillStyle = '#e8ecef'; ctx.fill(deck);
   ctx.fillStyle = '#b8432f'; ctx.fill(hull);
   ctx.lineCap = 'butt';
-  ctx.lineWidth = 3.6; ctx.strokeStyle = 'rgba(20,26,37,0.9)'; ctx.stroke(rail);
-  ctx.lineWidth = 2; ctx.strokeStyle = '#8d969e'; ctx.stroke(wagon);
+  ctx.lineWidth = 3.6 * k; ctx.strokeStyle = 'rgba(20,26,37,0.9)'; ctx.stroke(rail);
+  ctx.lineWidth = 2 * k; ctx.strokeStyle = '#8d969e'; ctx.stroke(wagon);
   ctx.strokeStyle = '#d9654a'; ctx.stroke(engine);
+  ctx.globalAlpha = a0 * (1 - ease(clamp((z - LOD.badges) / 0.5, 0, 1)));
   ctx.fillStyle = 'rgba(20,26,37,0.9)'; ctx.fill(crateE);
   ctx.fillStyle = '#f2c14e'; ctx.fill(crate);
+  ctx.globalAlpha = a0;
 }
 
 // a truck or boat on its way: the dotted way ahead of it, and the vehicle itself (its card says the rest)

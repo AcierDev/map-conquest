@@ -497,12 +497,19 @@ function start(fresh) {
 
 // The owner's settings for a new map (prototype/world-settings.js): the small gear next to New map. They go in the new
 // world's link, only those that aren't the default, and this device remembers them for next time.
-const wset = worldSettingsFrom(k => { try { return JSON.parse(store.get('mc-world-settings') || '{}')[k]; } catch (e) { return null; } });
+const wsetDef = S => touch && S.phone != null ? S.phone : S.def;   // (a phone starts with fewer AI players)
+const wsetSave = () => store.set('mc-world-settings', JSON.stringify({ ...wset, v: 2 }));
+const wset = (() => {
+  let old = {};
+  try { old = JSON.parse(store.get('mc-world-settings') || '{}') || {}; } catch (e) { /* unreadable: the defaults */ }
+  // (before v 2 the defaults were stored too, chosen or not: those move to where this device starts them)
+  return worldSettingsFrom(k => { const S = WORLD_SETTINGS.find(s => s.key === k); return old[k] == null || (!old.v && old[k] === S.def) ? wsetDef(S) : old[k]; });
+})();
 function wsetShow() {
-  const P = $('wsetpanel'), words = worldSettingsWords(wset);
+  const P = $('wsetpanel'), words = worldSettingsWords(wset, wsetDef);
   $('wset').classList.toggle('on', !!words);
   $('wset').title = words ? `New map settings: ${words}` : 'Settings for a new map';
-  store.set('mc-world-settings', JSON.stringify(wset));
+  wsetSave();
   if (P.hidden) return;
   // the kind of game (`mode`) as tabs along the top, the other settings under them
   const mode = WORLD_SETTINGS.find(S => S.key === 'mode');
@@ -519,7 +526,7 @@ $('wsetpanel').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.id === 'wset-done') { $('wsetpanel').hidden = true; $('wset').setAttribute('aria-expanded', 'false'); }
-  else if (b.id === 'wset-reset') for (const S of WORLD_SETTINGS) wset[S.key] = S.def;
+  else if (b.id === 'wset-reset') for (const S of WORLD_SETTINGS) wset[S.key] = wsetDef(S);
   else if (b.dataset.k) wset[b.dataset.k] = +b.dataset.v;
   wsetShow();
 });
@@ -528,9 +535,9 @@ $('wsetpanel').addEventListener('input', e => {
   if (!S || e.target.value === '') return;
   wset[k] = cleanWorldSetting(S, e.target.value);
   for (const el of $('wsetpanel').querySelectorAll(`input[data-k="${k}"]`)) if (el !== e.target) el.value = wset[k];
-  const words = worldSettingsWords(wset);
+  const words = worldSettingsWords(wset, wsetDef);
   $('wset').classList.toggle('on', !!words);
-  store.set('mc-world-settings', JSON.stringify(wset));
+  wsetSave();
 });
 wsetShow();
 syncName();

@@ -68,7 +68,7 @@ function reachDisk(R) {
 // tiles, plus the reach of any settlement that appeared, vanished or changed hands, and re-totals only the
 // settlements within reach of that area (found through 32 x 32-tile chunks). The result is the same as a full
 // pass, which still runs when countries merge or split (every tile's country can change then), when very many
-// tiles changed at once, and every 20 s as a safety net. servBy holds the serving settlement's id (b.sid).
+// tiles changed at once, and every two minutes as a safety net (it's a hitch on a phone). servBy holds the serving settlement's id (b.sid).
 const landStamp = new Uint8Array(N), landTouched = [];
 let landGen = 1, landFull = true, landFullAt = -1e9, landPrev = new Map(), settleSid = 0;
 const LCH = 32, LCW = Math.ceil(W / LCH), landChunk = new Uint8Array(LCW * Math.ceil(H / LCH));
@@ -80,7 +80,7 @@ function landTouch(i) {
 function recomputeLand() {
   const S = [], { dx, dy, d2, n } = reachDisk(CFG.settlement.reach), R = CFG.settlement.reach;
   for (const b of game.buildings) if (b.type === 'settlement') { S.push(b); if (!b.sid) b.sid = ++settleSid; }
-  if (landFull || game.time - landFullAt > 20 || game.time < landFullAt) {
+  if (landFull || game.time - landFullAt > 120 || game.time < landFullAt) {
     servN = nextStamp(servN, servStamp);
     for (const b of S) {
       const side = sideOf(b.i), cx = b.i % W, cy = (b.i / W) | 0;
@@ -490,15 +490,16 @@ function syncCityPop() {
   }
   for (const [w, L] of by) {
     let sum = 0;
-    for (const b of L) { b.pop = Math.min(b.pop || 0, settlementCap(b)); sum += b.pop; }
+    const cap = L.map(b => settlementCap(b));      // (worked out once: nothing below changes it)
+    for (let k = 0; k < L.length; k++) { const b = L[k]; b.pop = Math.min(b.pop || 0, cap[k]); sum += b.pop; }
     const d = w.people - sum;
     if (d < -1e-6) {
       const k = Math.max(0, w.people) / sum;
       for (const b of L) b.pop *= k;
     } else if (d > 1e-6) {
       let room = 0;
-      for (const b of L) if (!underFire(b)) room += Math.max(0, settlementCap(b) - b.pop);
-      if (room > 0) { const k = Math.min(1, d / room); for (const b of L) if (!underFire(b)) b.pop += Math.max(0, settlementCap(b) - b.pop) * k; }
+      for (let j = 0; j < L.length; j++) if (!underFire(L[j])) room += Math.max(0, cap[j] - L[j].pop);
+      if (room > 0) { const k = Math.min(1, d / room); for (let j = 0; j < L.length; j++) if (!underFire(L[j])) L[j].pop += Math.max(0, cap[j] - L[j].pop) * k; }
     }
   }
 }
@@ -637,14 +638,17 @@ function recomputeHarvest() {
   harvN = nextStamp(harvN, harvStamp);
   const harvBy = scratch;                          // which collector works the tile (its place in the list)
   const list = harvList = game.buildings.filter(b => CFG.buildings[b.type].on && sideOf(b.i)), { dx, dy, d2, n } = reachDisk(CFG.collectorReach);
+  const can = [], from = [];                       // the tiles each could work, as places in the disk: the second pass only looks at those
   for (let k = 0; k < list.length; k++) {
     const b = list[k], side = sideOf(b.i), kinds = CFG.buildings[b.type].on, cx = b.i % W, cy = (b.i / W) | 0;
     b.work = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
+    from.push(can.length);
     for (let j = 0; j < n; j++) {
       const x = cx + dx[j], y = cy + dy[j];
       if (x < 0 || y < 0 || x >= W || y >= H) continue;
       const t = y * W + x;
       if (!harvestable(t, side, kinds)) continue;
+      can.push(j);
       if (harvStamp[t] !== harvN || d2[j] < nearD[t]) { harvStamp[t] = harvN; nearD[t] = d2[j]; harvBy[t] = k; }
     }
   }
@@ -653,11 +657,9 @@ function recomputeHarvest() {
     const pw = game.countries[countryOf[b.i]].pw, into = POWERED(b.type) ? pw.rigDep : pw.colDep;
     let d1 = 1e9, d2b = 1e9;
     b.spots = [];                                  // the two nearest tiles it works: where its workers stand (not saved)
-    for (let j = 0; j < n; j++) {
-      const x = cx + dx[j], y = cy + dy[j];
-      if (x < 0 || y < 0 || x >= W || y >= H) continue;
-      const t = y * W + x;
-      if (harvStamp[t] !== harvN || harvBy[t] !== k || depositOf[t] < 0) continue;
+    for (let q = from[k], end = k + 1 < list.length ? from[k + 1] : can.length; q < end; q++) {
+      const j = can[q], t = (cy + dy[j]) * W + cx + dx[j];
+      if (harvBy[t] !== k) continue;
       const kind = deposits[depositOf[t]].type;
       if (building[t]) { /* a building stands there (its own, or another): nowhere for a worker to stand */ }
       else if (d2[j] < d1) { d2b = d1; b.spots[1] = b.spots[0]; d1 = d2[j]; b.spots[0] = t; }
@@ -666,6 +668,33 @@ function recomputeHarvest() {
       into[kind]++;
     }
   }
+}
+// A new collector `b`, the last in game.buildings, with nothing else changed since the last recount: only the tiles within its
+// reach can change hands, from the few collectors near it. The same outcome as recomputeHarvest, for a hundredth of the work
+// (AI players build one every other second). The country totals are added up after (tallyHarvest).
+function addCollector(b) {
+  const { dx, dy, d2, n } = reachDisk(CFG.collectorReach), R = CFG.collectorReach * 2, side = sideOf(b.i), kinds = CFG.buildings[b.type].on;
+  const cx = b.i % W, cy = (b.i / W) | 0, own = [];
+  const near = harvList.filter(o => Math.abs(o.i % W - cx) <= R && Math.abs(((o.i / W) | 0) - cy) <= R && sideOf(o.i) === side);
+  b.work = { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
+  for (let j = 0; j < n; j++) {
+    const x = cx + dx[j], y = cy + dy[j];
+    if (x < 0 || y < 0 || x >= W || y >= H) continue;
+    const t = y * W + x;
+    if (!harvestable(t, side, kinds)) continue;
+    const kind = deposits[depositOf[t]].type;
+    if (harvStamp[t] === harvN) {                  // someone works it: whoever is nearest (the first of them, if two are as near)
+      let was = null, wd = CFG.collectorReach ** 2 + 1;
+      for (const o of near) { const d = (o.i % W - x) ** 2 + (((o.i / W) | 0) - y) ** 2; if (d < wd && CFG.buildings[o.type].on.includes(kind)) { wd = d; was = o; } }
+      if (was && wd <= d2[j]) continue;
+      if (was) { was.work[kind]--; if (was.spots) was.spots = was.spots.filter(q => q !== t); }
+    }
+    harvStamp[t] = harvN; b.work[kind]++;
+    if (!building[t]) own.push([d2[j], t]);
+  }
+  for (const o of near) if (o.spots) o.spots = o.spots.filter(q => q !== b.i);   // (nobody stands where it was built)
+  b.spots = own.sort((p, q) => p[0] - q[0]).slice(0, 2).map(q => q[1]);
+  harvList.push(b);
 }
 // what a new collector of this type on tile i would work: tiles nobody works yet, by kind, and tiles already taken
 // how many tiles a work tally covers, every kind counted (uranium included)
@@ -1241,7 +1270,7 @@ function tryBuild(i, type, to = -1) {               // (to: where a truck or boa
   if (freePeople(C) < settlers) return toast(`${C.short} needs ${settlers} free people to found a settlement`);
   for (const [r, n] of Object.entries(cost)) C.res[r] -= n;
   noteSpend(C, cost);
-  const before = empireCap();
+  const before = empireCap(), lone = !!CFG.buildings[type].on && !building[i] && !game.bldDirty && !!harvList;
   placeBuilding(i, type);
   if (type === 'dock') { depCache.clear(); depMem = 0; }   // (looks only: the rocks under its deck stop being drawn)
   if (settlers) {                                  // they leave their old homes and live here now
@@ -1254,7 +1283,8 @@ function tryBuild(i, type, to = -1) {               // (to: where a truck or boa
   popIn(i);
   if (plan && plan.path) layLink(i, type, plan);
   if (type === 'pad') padJoins(i);
-  recomputeBuildings(!CFG.buildings[type].on && !game.bldDirty);   // (a building that collects nothing leaves the collectors' tiles as they were)
+  if (lone && !game.bldDirty) addCollector(game.buildings[game.buildings.length - 1]);
+  recomputeBuildings((lone || !CFG.buildings[type].on) && !game.bldDirty);   // (a building that collects nothing leaves the collectors' tiles as they were)
   const gained = empireCap() - before;
   if (gained >= 1) floatText(i % W + 0.5, ((i / W) | 0) - 1, `+${Math.round(gained)} capacity in ${C.short}`, '#7bd389');
 }

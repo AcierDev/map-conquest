@@ -106,16 +106,16 @@ const ITEMS = {
   // ---------- transport ----------
   station: {
     name: 'Station', group: 'Transport', code: 3, color: '#8f979f',
-    desc: 'Launch trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.',
-    howTo: 'Launch a truck from it and pick where it goes. Rail runs back here from the new colony.',
+    desc: 'Send trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.',
+    howTo: 'Send a truck from it and pick where it goes. Rail runs back here from the new colony.',
     unlock: 0, cost: { base: { wood: 50, stone: 50 }, moon: { stone: 50, iron: 50 } },
     pictures: { base: { card: 'station', map: 'stationHouse', far: 'station' }, moon: { card: 'moonStation', map: 'moonStationHouse' } },
     find: { draw: ['drawRailStation'], rules: ['launchVehicle', 'railHome'], settings: ['joinReach', 'routeReach', 'railReach', 'railPerTile'] },
   },
   port: {
     name: 'Port', group: 'Transport', code: 4, color: '#a67c52',
-    desc: 'On the coast. Launch boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.',
-    howTo: 'Goes on the coast. Launch a boat from it and pick a coast. Ships run back here from the new colony.',
+    desc: 'On the coast. Send boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.',
+    howTo: 'Goes on the coast. Send a boat from it and pick a coast. Ships run back here from the new colony.',
     unlock: 0, cost: { base: { wood: 60, stone: 60 } }, cantBuild: { moon: 'No sea' },
     pictures: { base: { card: 'port', map: 'portHouse', far: 'port' } },
     find: { draw: ['drawPort', 'portPier'], rules: ['launchVehicle'], settings: ['joinReach', 'routeReach'] },
@@ -137,7 +137,7 @@ const ITEMS = {
   // settlers and a starter package, finds its own way to the spot you picked and founds a colony there (see launchVehicle, travel.js).
   truck: {
     name: 'Truck', group: 'Vehicles', vehicle: 'station',
-    desc: 'Launched from a station, or with the Transport button. Pick where it goes and it finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.',
+    desc: 'Sent from a station, or with the Transport button. Pick where it goes and it finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.',
     unlock: 0, cost: { base: { wood: 20, stone: 10 }, moon: { stone: 10, iron: 20 } },
     pictures: { base: { card: 'truck', far: 'truck', turning: 'truck' }, moon: { card: 'moonTruck', turning: 'crawler' } },
     find: {
@@ -147,7 +147,7 @@ const ITEMS = {
   },
   boat: {
     name: 'Boat', group: 'Vehicles', vehicle: 'port',
-    desc: 'Launched from a port, or with the Transport button. Pick a coast and it finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.',
+    desc: 'Sent from a port, or with the Transport button. Pick a coast and it finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.',
     unlock: 0, cost: { base: { wood: 30 } }, cantBuild: { moon: 'No sea' },
     pictures: { base: { card: 'boat', far: 'boat', turning: 'boat' } },
     find: {
@@ -209,7 +209,7 @@ const ITEMS = {
   // = 776 MW to fill, so one plant powers 3 of them with a little to spare (fusion is the step up).
   nuclear: {
     name: 'Nuclear plant', short: 'Nuclear', group: 'Energy', code: 17, color: '#cfd6dc',
-    desc: 'Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship\'s laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.',
+    desc: 'Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship\'s laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.',
     howTo: 'Huge power from uranium. Goes on the coast, or anywhere on another world.',
     unlock: 1500, cost: { base: { iron: 2000, uranium: 100 } }, gen: 2400, coast: true,
     pictures: { base: { card: 'nuclear', far: 'nuclear' }, moon: { card: 'moonNuclear' } },
@@ -306,7 +306,7 @@ const ITEMS = {
   },
   silo: {
     name: 'Missile silo', short: 'Missile', group: 'Military', code: 11, color: '#6c7480',
-    desc: 'Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: each missile takes one of a city\'s hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, one more for each level, and it stops growing for a while. A destroyed city\'s share of its country\'s goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.',
+    desc: 'Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and destroys every weapon and building within 3.4 tiles of where it lands (the circle you aim with); a big plant, if the circle touches any part of it. Cities there are damaged: each missile takes one of a city\'s hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, one more for each level, and it stops growing for a while. A destroyed city\'s share of its country\'s goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.',
     howTo: () => `${say('Press F, then click', 'Tap Fire, then tap')} a target to fire a missile.`,
     unlock: 600, cost: { base: { stone: 100, iron: 400 } }, use: 3, weapon: 'missile', aimed: true,
     pictures: { base: { card: 'silo', map: 'silo' }, moon: { card: 'moonSilo' } },
@@ -314,7 +314,7 @@ const ITEMS = {
   },
   nuke: {
     name: 'Nuclear silo', short: 'Nuke silo', group: 'Military', code: 18, color: '#4a5a3a',
-    desc: 'Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 20 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city\'s share of its country\'s goods burns with it. Air defense can\'t stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.',
+    desc: 'Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 20 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city\'s share of its country\'s goods burns with it. Air defense can\'t stop it. If the silo itself is destroyed, it goes up in the same blast, so build it away from your cities. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.',
     howTo: () => `${say('Press K, then click', 'Tap Nuke, then tap')} a target. Wipes out everything nearby, yours too.`,
     unlock: 2500, cost: { base: { iron: 400, uranium: 60 } }, use: 15, weapon: 'nuke', aimed: true,
     pictures: { base: { card: 'nuke', map: 'nuke' }, moon: { card: 'moonNuke' } },
@@ -353,8 +353,8 @@ const ITEMS = {
   },
   pad: {
     name: 'Launch pad', group: 'Transport', code: 16, color: '#c9ced3',
-    desc: 'Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Launch a rocket from its card and pick a spot on Earth or another world: it flies and lands there by itself. A pad built within 8 tiles of one on a shuttle route, at either end, joins that route with one more shuttle.',
-    howTo: 'Builds rockets. Ice drills fuel them. Launch one and pick where it lands.',
+    desc: 'Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Send a rocket from its card and pick a spot on Earth or another world: it flies and lands there by itself. A pad built within 8 tiles of one on a shuttle route, at either end, joins that route with one more shuttle.',
+    howTo: 'Builds rockets. Ice drills fuel them. Send one and pick where it lands.',
     unlock: 800, cost: { base: { stone: 80, iron: 60 } },
     store: { base: { stone: 100, iron: 150 }, moon: { stone: 500, iron: 2500, uranium: 150 } },   // a big depot on another world, for the shuttles' loads
     pictures: { base: { card: 'pad', map: 'padDeck', far: 'pad' } }, size: 1.7,
@@ -393,14 +393,14 @@ const WEAPONS = {
   shell:   { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, weaponHits: 3, kill: 0.02, hpHit: 15, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } },
   // a missile: `perLevel` = a city it lands on loses one level's worth of its health (1 / its level), so a Village falls
   // to 1 missile, a Town to 2, a City to 3, a Metropolis to 4 and so on (a shell knocks off `hpHit` hit points instead)
-  missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35,
+  missile: { name: 'Missile', range: 110, reload: 10, radius: 3.4, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35,
              cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } },   // no wood on the Moon; damage 999: one missile wrecks any building but a city (turrets and air defense too)
   // a nuclear bomb: `wipe` destroys every building in the blast, cities included, and kills everyone living there;
   // `noIntercept`: air defense can't touch it
   nuke:    { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 20 } } },
   // not a weapon you fire: what a warship's reactor or a nuked fusion plant does. `noBlame`: no one started a war by it
   fusion:  { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 },   // shape 1: inShrapnel
-  // nor this: a nuclear plant that is destroyed goes up like a nuclear bomb (same size and shape). Its blame goes to
+  // nor this: a nuclear plant or silo that is destroyed goes up like a nuclear bomb (same size and shape). Its blame goes to
   // whoever destroyed it (m.player, carried over from the shot), as if they had nuked it
-  meltdown: { name: 'Nuclear plant blast', radius: 16, wipe: true, noIntercept: true, shape: 1 },
+  meltdown: { name: 'Nuclear plant or silo blast', radius: 16, wipe: true, noIntercept: true, shape: 1 },
 };

@@ -9,15 +9,15 @@
 // A fusion plant that is destroyed, however it happens (a bomb, a missile, shelling, a warship's laser, another
 // fusion blast), goes up in a fusion blast of its own, after the blast that got it (see later()): so plants built
 // near each other set each other off. (Demolishing your own, or losing it with your land, just shuts it down.)
-// A nuclear plant does the same with a nuclear bomb's blast (see meltdown). `m`: what destroyed it (for the blame).
+// A nuclear plant or a nuclear silo does the same with a nuclear bomb's blast (see meltdown). `m`: what destroyed it (for the blame).
 function plantGoesUp(i, lead, m) {
   const [fx, fy] = tileCenter(i);
-  if (building[i] === BLD_CODE.nuclear) later(() => meltdown(fx, fy, lead, m));
+  if (building[i] !== BLD_CODE.fusion) later(() => meltdown(fx, fy, lead, m));
   else later(() => fusionBlast(fx, fy, lead, worldOf(i)));
 }
-const isPlant = b => b.type === 'fusion' || b.type === 'nuclear';
-const plantWord = b => b.type === 'nuclear' ? 'nuclear plant' : 'fusion plant';
-// A destroyed nuclear plant's blast. Whoever destroyed it gets the blame, as for a nuclear bomb they fired: a shot's
+const isPlant = b => b.type === 'fusion' || b.type === 'nuclear' || b.type === 'nuke';   // (what goes up when it's destroyed: a nuclear silo too)
+const plantWord = b => b.type === 'nuke' ? 'nuclear silo' : b.type === 'nuclear' ? 'nuclear plant' : 'fusion plant';
+// A destroyed nuclear plant's or silo's blast. Whoever destroyed it gets the blame, as for a nuclear bomb they fired: a shot's
 // player carries over, a warship's laser is its player's, a fusion blast (no one's) none.
 function meltdown(x, y, lead, m) {
   const pid = !m || CFG.weapons[m.w]?.noBlame ? -1 : m.w === 'laser' ? m.player : shotPlayer(m);
@@ -345,7 +345,7 @@ function drawSpaceAim(st, z, mx, my) {
       ctx.setLineDash([5, 7]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(220,228,240,0.6)';
       ctx.beginPath(); ctx.arc(gx, gy, Math.max(rr, 6), 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
       if (nuke) drawHazardTarget(tx, ty, z, st.ok);
-      else { const r = Math.max(9, (CFG.weapons.missile.radius + 0.5) * z); ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(tx, ty, r, 0, Math.PI * 2); ctx.stroke(); }
+      else { const r = Math.max(9, CFG.weapons.missile.radius * z); ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(tx, ty, r, 0, Math.PI * 2); ctx.stroke(); }
       if (mx != null) { ctx.setLineDash([2, 5]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(220,228,240,0.7)'; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([]); }
       pill(tx, ty - Math.max(18, (nuke ? CFG.weapons.nuke.radius : 4) * z) - 12, `${w.name} here in ${Math.round(p.T)} s`, { fg: '#dfe4ee', size: 11 });
     }
@@ -482,7 +482,7 @@ function drawMyTargets(z) {
     const sp = spots.find(q => Math.hypot(q.x - m.x1, q.y - m.y1) <= R);
     if (sp) sp.n++; else spots.push({ x: m.x1, y: m.y1, n: 1 });
   }
-  const r = Math.max(9, (R + 0.5) * z * 0.8);
+  const r = Math.max(9, R * z * 0.9);
   for (const sp of spots) {
     const [sx, sy] = toScreen(sp.x, sp.y);
     if (sx < -r * 2 || sx > cw + r * 2 || sy < -r * 2 || sy > ch + r * 2) continue;
@@ -760,32 +760,53 @@ function explode(x, y, m) {
   const was = boomQ; boomQ = [];
   try { explodeOnce(x, y, m); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
 }
-// A missile's blast is the size of what it lands on (on its tile or right next to it): a weapon or any other building
-// just that and the tiles round it (a big plant a little more), a city as wide as its picture, so bigger for bigger
-// cities. On open ground: the missile's own radius. Worked out from the map as it is, so every screen agrees.
-const MISSILE_R = { building: 1, big: 2, bigTypes: ['charcoal', 'nuclear', 'fusion'], city: 1.5, wall: 1.5 };
+// A missile's blast is the same wherever it lands (WEAPONS.missile.radius, the circle you aim with): every weapon and other
+// building in it is destroyed, every city damaged. Only a city whose picture is wider than that (on its tile or right next
+// to it) makes it wider: the picture and a tile more. Worked out from the map as it is, so every screen agrees.
 const NEAR8 = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 function missileR(x, y) {
-  const cx = Math.floor(x), cy = Math.floor(y);
+  const cx = Math.floor(x), cy = Math.floor(y), R = CFG.weapons.missile.radius;
   for (const [dx, dy] of NEAR8) {
-    if (!inb(cx + dx, cy + dy) || !building[idx(cx + dx, cy + dy)]) continue;
+    if (!inb(cx + dx, cy + dy) || building[idx(cx + dx, cy + dy)] !== BLD_CODE.settlement) continue;
     const b = buildingAt(idx(cx + dx, cy + dy));
-    if (!b) continue;
-    if (b.type === 'settlement') return Math.max(MISSILE_R.city, citySpriteSize(b, settlementLevel(b), 1) / 2);
-    if (b.type === 'ruin') return MISSILE_R.city;
-    return MISSILE_R.bigTypes.includes(b.type) ? MISSILE_R.big : MISSILE_R.building;
+    if (b) return Math.max(R, citySpriteSize(b, settlementLevel(b), 1) / 2 + 1);
   }
-  if (wallNear(cx, cy) >= 0) return MISSILE_R.wall;
-  return CFG.weapons.missile.radius;
+  return R;
 }
 const blastR = (w, x, y) => w === 'missile' ? missileR(x, y) : CFG.weapons[w].radius;
-// The tiles a blast covers. The truce check at launch uses the same footprint as the impact, so aiming just
+// The big buildings stand on one tile but are drawn far wider: where building `type` on tile i stands as drawn, [left, top,
+// right, bottom] in tiles (as nukeGeom, fusionGeom and drawDock place them), or null for one about as big as its tile.
+// Part of the rules: worked out from the map alone, never from the screen.
+function bigBox(type, i) {
+  const [x, y] = tileCenter(i), p = NUKE.px;
+  if (type === 'nuclear' && !drySide(i)) {         // set back from its shore
+    const S = seaFrom(i), gap = 0.7 + 0.9 * Math.max(0, -S.vy), bx = x - S.vx * gap - 38 * (S.vx < -0.2 ? -1 : 1) * p, by = y - S.vy * gap - 4 * p;
+    return [bx - 48 * p, by - 62 * p, bx + 48 * p, by + 8 * p];
+  }
+  if (type === 'nuclear') return [x - 48 * p, y - 56 * p, x + 48 * p, y + 14 * p];
+  if (type === 'fusion') return [x - 56 * p, y - 75 * p, x + 56 * p, y + 13 * p];
+  if (type === 'dock') { const d = CFG.warship.size / WARSHIP.LEN; return [x - 57 * d, y - 34 * d, x + 57 * d, y + 25 * d]; }
+  const h = (type === 'charcoal' || type === 'extractor') && ITEMS[type].size * 0.42;
+  return h ? [x - h, y - h, x + h, y + h] : null;
+}
+const BIG_CODES = new Set(['nuclear', 'fusion', 'dock', 'charcoal', 'extractor'].map(t => BLD_CODE[t]));
+const BIG_REACH = 8;                               // no big building is drawn further than this many tiles from its own
+// The tiles a blast covers; for a missile, also the tile of every big building it touches anywhere on its picture. The truce check at launch uses the same footprint as the impact, so aiming just
 // outside a truce partner's border can't hit their land. (Shots already in the air still land.) Only on the world it hit.
 function* blastTiles(cx, cy, Wp, R = Wp.radius) {
   const reach = Wp.wipe ? blastReach(R, Wp.shape) : Math.ceil(R), w = worldXY(cx, cy);
   for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
     if (!inb(cx + dx, cy + dy) || worldOf(idx(cx + dx, cy + dy)) !== w) continue;
     if (Wp.wipe ? inBlast(cx, cy, R, dx, dy, Wp.shape) : dx * dx + dy * dy <= R * R + 0.5) yield idx(cx + dx, cy + dy);
+  }
+  if (Wp !== CFG.weapons.missile) return;
+  const far = reach + BIG_REACH, x = cx + 0.5, y = cy + 0.5;
+  for (let dy = -far; dy <= far; dy++) for (let dx = -far; dx <= far; dx++) {
+    if (dx * dx + dy * dy <= R * R + 0.5 || !inb(cx + dx, cy + dy)) continue;
+    const i = idx(cx + dx, cy + dy);
+    if (!BIG_CODES.has(building[i]) || worldOf(i) !== w) continue;
+    const B = bigBox(buildingAt(i).type, i), ox = Math.max(B[0] - x, 0, x - B[2]), oy = Math.max(B[1] - y, 0, y - B[3]);
+    if (ox * ox + oy * oy <= R * R) yield i;
   }
 }
 // a side (other than `side` itself) that `side` has a truce with, with land in the blast of weapon w at x, y (or null)
@@ -838,7 +859,7 @@ function explodeOnce(x, y, m) {
   for (const f of game.flights) {
     if (on !== HOME || !f.ship || f.done || (f.over !== FLY_HOME && !(f.trip && !f.over)) || Math.hypot(f.x - x, f.y - y) > R + 1) continue;
     caught++;
-    if (Wp.wipe) later(() => shipDies(f, m.w === 'fusion' ? 'was caught in a fusion blast' : m.w === 'meltdown' ? 'was caught in a nuclear plant\'s blast' : 'was hit by a nuclear bomb'));
+    if (Wp.wipe) later(() => shipDies(f, m.w === 'fusion' ? 'was caught in a fusion blast' : m.w === 'meltdown' ? 'was caught in a nuclear blast' : 'was hit by a nuclear bomb'));
     else if (m.w === 'missile') shipHit(f, 'missile', shotPlayer(m));
   }
   let lost = 0;                                    // expeditions caught in the blast are gone
@@ -872,13 +893,13 @@ function explodeOnce(x, y, m) {
     return;
   }
   const big = m.w === 'missile';
-  game.blasts.push({ x, y, t: 0, R, life: big ? 2 : 1.2, big, seed: (x * 31 + y * 17) | 0, debris: true });
+  game.blasts.push({ x, y, t: 0, R, life: big ? 3 : 1.2, big, boom: big, seed: (x * 31 + y * 17) | 0, debris: true });
   game.scorch.push({ x, y, R, t: 0 });
   // dark smoke that hangs over the crater and climbs slowly after the fire is out
-  for (let j = 0; j < (big ? 14 : 5); j++) {
+  for (let j = 0; j < (big ? 18 : 5); j++) {
     const a = Math.random() * Math.PI * 2, d = Math.random() * R * 0.7;
     addSmoke(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7, 0, 0, big,
-      { life: (big ? 4.5 : 2.6) * (0.7 + Math.random() * 0.5), size: big ? 2.6 : 1.5, rise: big ? 9 : 6, dark: 1,
+      { life: (big ? 4.5 : 2.6) * (0.7 + Math.random() * 0.5), size: big ? 2.6 : 1.5, rise: big ? 6 + Math.random() * 11 : 6, dark: 1,
         vx: Math.cos(a) * 0.25, vy: Math.sin(a) * 0.15 });
   }
   const parts = [];
@@ -913,6 +934,73 @@ function nukeBlast(x, y, R, fusion) {
   // (the mushroom cloud, its dust skirt and shockwave are drawn from game.fallout: see drawMushroom)
 }
 
+// A missile going off, drawing only (every bit placed by its seed: the same on every screen). Under the fireball: the crater
+// glowing red hot, and a skirt of dust rolling out over the ground. `r`: the blast on the screen, `secs`: since it hit.
+const easeOut3 = u => 1 - (1 - clamp(u, 0, 1)) ** 3;
+function missileBlastUnder(b, sx, sy, r, secs) {
+  const hot = 0.6 * Math.max(0, 1 - secs / 2.9) ** 1.5, g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+  g.addColorStop(0, `rgba(255,150,50,${hot})`); g.addColorStop(0.5, `rgba(230,70,20,${hot * 0.7})`); g.addColorStop(1, 'rgba(160,30,10,0)');
+  ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.75, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  const u = secs / 1.5;
+  if (u < 1) for (let j = 0; j < 16; j++) {
+    const a = (j + hash2(b.seed, j, 91) * 0.7) / 16 * Math.PI * 2, d = r * (0.4 + 1.7 * easeOut3(u)) * (0.85 + hash2(b.seed, j, 92) * 0.3), sh = hash2(b.seed, j, 93) * 24 | 0;
+    ctx.beginPath(); ctx.arc(sx + Math.cos(a) * d, sy + Math.sin(a) * d * 0.7 - r * 0.12 * u, r * (0.16 + 0.26 * u), 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${142 + sh},${122 + sh},${98 + sh},${0.4 * (1 - u)})`; ctx.fill();
+  }
+}
+// Over it: fireballs bursting one after another and rolling upward, burning wreckage thrown out in arcs with fire and smoke
+// behind it, embers drifting up, and first of all a hard white flash with a star in it.
+function missileBlastOver(b, sx, sy, r, secs, z) {
+  const H = (j, k) => hash2(b.seed, j, k), T2 = Math.PI * 2;
+  for (let j = 0; j < 10; j++) {
+    const u = (secs - (j ? H(j, 94) * 0.35 : 0)) / (0.55 + H(j, 95) * 0.4);
+    if (u <= 0 || u >= 1) continue;
+    const a = H(j, 96) * T2, d = j ? r * (0.25 + 0.65 * H(j, 97)) * easeOut3(u) : 0, k = r * (j ? 0.3 + 0.3 * H(j, 98) : 0.8) * (0.35 + 0.65 * easeOut3(u * 1.4));
+    const x = sx + Math.cos(a) * d, y = sy + Math.sin(a) * d * 0.7 - r * (0.25 + 0.9 * H(j, 99)) * u, f = (1 - u) ** 0.8, g = ctx.createRadialGradient(x, y - k * 0.15, 0, x, y, k);
+    g.addColorStop(0, `rgba(255,${250 - 90 * u | 0},${215 - 170 * u | 0},${f})`); g.addColorStop(0.4, `rgba(255,${175 - 80 * u | 0},45,${0.95 * f})`);
+    g.addColorStop(0.75, `rgba(${215 - 90 * u | 0},${75 - 40 * u | 0},22,${0.75 * f})`); g.addColorStop(1, 'rgba(60,20,12,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, k, 0, T2); ctx.fill();
+  }
+  ctx.lineCap = 'round';
+  for (let j = 0; j < 11; j++) {
+    const T = 0.7 + H(j, 101) * 0.8, e = secs / T;
+    if (e >= 1.25) continue;                       // (its trail hangs on a moment after it lands)
+    const a = (j + H(j, 102)) / 11 * T2, far = r * (1.3 + 1.5 * H(j, 103)), up = r * (0.7 + 1.1 * H(j, 104));
+    const at = q => [sx + Math.cos(a) * far * q, sy + Math.sin(a) * far * 0.7 * q - up * 4 * q * (1 - q)];
+    for (let n = 5; n > 0; n--) {
+      const q1 = Math.min(1, e - (n - 1) * 0.055), q0 = Math.max(0, e - n * 0.055), f = 1 - n / 6;
+      if (q0 >= q1) continue;
+      ctx.beginPath(); ctx.moveTo(...at(q0)); ctx.lineTo(...at(q1));
+      ctx.strokeStyle = n > 3 ? `rgba(70,64,60,${0.5 * f + 0.15})` : `rgba(255,${100 + 45 * (3 - n)},40,${0.9 * f})`; ctx.lineWidth = Math.max(1.2, r * 0.07 * (0.5 + f)); ctx.stroke();
+    }
+    if (e < 1) { const [x, y] = at(e); ctx.beginPath(); ctx.arc(x, y, Math.max(1.3, r * 0.045), 0, T2); ctx.fillStyle = '#ffe9a8'; ctx.fill(); }
+  }
+  ctx.lineCap = 'butt';
+  const px = Math.max(1.5, z * 0.08);
+  for (let j = 0; j < 18; j++) {
+    const u = (secs - 0.25 - H(j, 105) * 0.7) / (0.9 + H(j, 106) * 1.1);
+    if (u <= 0 || u >= 1) continue;
+    const a = H(j, 107) * T2, d = r * (0.15 + 0.9 * H(j, 108)), x = sx + Math.cos(a) * d + Math.sin(secs * 3 + j) * r * 0.1, y = sy + Math.sin(a) * d * 0.6 - r * (0.8 + 1.4 * H(j, 109)) * u;
+    ctx.fillStyle = `rgba(255,${130 + 90 * H(j, 110) | 0},60,${(1 - u) * (0.65 + 0.35 * Math.sin(secs * 17 + j * 2))})`; ctx.fillRect(x - px / 2, y - px / 2, px, px);
+  }
+  const f = 1 - secs / 0.2;
+  if (f <= 0) return;
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r * 1.9);
+  g.addColorStop(0, `rgba(255,255,245,${f})`); g.addColorStop(0.4, `rgba(255,232,180,${0.7 * f})`); g.addColorStop(1, 'rgba(255,170,80,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, r * 1.9, 0, T2); ctx.fill();
+  if (!calmScreen) {
+    ctx.fillStyle = `rgba(255,250,230,${0.9 * f})`;
+    for (let k = 0; k < 8; k++) {
+      const a = H(0, 111) + k * Math.PI / 4, len = r * (k % 2 ? 1.6 : 3) * (0.6 + 0.4 * f), w = r * 0.07 * f, c = Math.cos(a), s = Math.sin(a);
+      ctx.beginPath(); ctx.moveTo(sx - s * w, sy + c * w); ctx.lineTo(sx + c * len, sy + s * len); ctx.lineTo(sx + s * w, sy - c * w); ctx.closePath(); ctx.fill();
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+
 const WEAPON_RING = { shell: 'rgba(255,170,70,0.9)', missile: 'rgba(255,122,107,0.85)', nuke: 'rgba(255,211,107,0.9)' };
 function drawMissiles(z) {
   // burnt ground where something landed, fading over time
@@ -944,7 +1032,7 @@ function drawMissiles(z) {
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.85, 0, 0, Math.PI * 2); ctx.fill();
   }
   // reload bars under every weapon that's reloading (yours and theirs)
-  if (z >= CFG.cityZoom * 0.5) for (const b of game.buildings) {   // a damaged city (or one under attack): its hit points
+  if (z >= LOD.near) for (const b of game.buildings) {   // a damaged city (or one under attack): its hit points
     if (b.type !== 'settlement' || !(b.harm > 0.005 || underFire(b))) continue;
     const [sx, sy] = toScreen(...tileCenter(b.i)), w = Math.max(36, z * 2.4), f = cityHp(b), up = Math.max(18, z * 2.6) + 15;   // (just over its name tag)
     ctx.fillStyle = 'rgba(20,26,37,0.9)'; ctx.fillRect(sx - w / 2 - 1, sy - up - 1, w + 2, 7);
@@ -1014,7 +1102,7 @@ function drawMissiles(z) {
     if (cs && cs.space) drawSpaceAim(cs, z, null, null);
     if (centreAim() && aimKindNow() === 'nuke') { const s = cs, [x, y] = aimScreen(); drawHazardTarget(x, y, z, s.ok); }
     else if (centreAim()) {                        // a crosshair fixed in the middle of the screen, turning slowly
-      const s = launchState(), [x, y] = aimScreen(), [gx, gy] = toWorld(x, y), r = Math.max(14, (missileR(gx, gy) + 0.5) * z), col = s.ok ? '#ff4b3a' : 'rgba(210,210,210,0.8)', rot = performance.now() / 1600;
+      const s = launchState(), [x, y] = aimScreen(), [gx, gy] = toWorld(x, y), r = Math.max(14, missileR(gx, gy) * z), col = s.ok ? '#ff4b3a' : 'rgba(210,210,210,0.8)', rot = performance.now() / 1600;
       ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
       ctx.lineWidth = 3; for (let j = 0; j < 4; j++) { const a = rot + j * Math.PI / 2; ctx.beginPath(); ctx.arc(x, y, r + 7, a, a + 0.7); ctx.stroke(); }
       ctx.lineWidth = 2; ctx.beginPath();
@@ -1027,7 +1115,7 @@ function drawMissiles(z) {
     const t = A && !ST && inb(A.x, A.y) ? A : null;
     if (t) {
       const { inR, ready } = pickWeapon(t.x, t.y, game.aimKind || 'missile'), o = ready || inR[0];
-      const [sx, sy] = toScreen(t.x + 0.5, t.y + 0.5), r = Math.max(8, ((o ? o.Wp.radius : 1.5) + 0.5) * z);
+      const [sx, sy] = toScreen(t.x + 0.5, t.y + 0.5), r = Math.max(8, blastR(game.aimKind || 'missile', t.x, t.y) * z);
       if (game.aimKind === 'nuke') drawHazardTarget(sx, sy, z, !!ready);
       else {
         ctx.lineWidth = 2; ctx.strokeStyle = ready ? '#ff7a6b' : 'rgba(255,122,107,0.45)';
@@ -1099,10 +1187,11 @@ function drawMissiles(z) {
   }
   // explosions: a flash, a fireball, a shockwave ring, sparks, then smoke that hangs and rises
   for (const b of game.blasts) {
-    const [sx, sy] = lifted(b.x, b.y, b.air, z), r0 = Math.max(b.big ? 16 : 9, (b.R + 1) * z);
+    const [sx, sy] = lifted(b.x, b.y, b.air, z), r0 = Math.max(b.boom ? 20 : b.big ? 16 : 9, (b.R + 1) * z);
     const fx = FX[b.air ? 'blastA' : b.big ? 'blastM' : 'blastS'];
     if (fx) {                                      // the pixel strip: flash, fireball, smoke, one frame per slice of its life
-      const secs = b.t * b.life;
+      const secs = b.t * b.life, boom = b.boom && !(sx < -4 * r0 || sy < -4 * r0 || sx > cw + 4 * r0 || sy > ch + 4 * r0);
+      if (boom) missileBlastUnder(b, sx, sy, r0, secs);
       if (!b.air) {
         if (secs < 0.5) {                          // the ground lit up round it
           const gl = r0 * (b.big ? 3.2 : 2.2), g = ctx.createRadialGradient(sx, sy, 0, sx, sy, gl);
@@ -1118,7 +1207,8 @@ function drawMissiles(z) {
           ctx.strokeStyle = `rgba(255,245,225,${0.75 * (1 - te)})`; ctx.lineWidth = (b.big ? 5 : 3) * (1 - te) + 0.5; ctx.stroke();
         }
       }
-      drawFx(fx, Math.min(fx.frames - 1, Math.floor(b.t * fx.frames)), sx, sy, r0 * (b.air ? 1.9 : 2.5), 0.56);
+      const ft = b.boom ? secs / 2 : b.t;          // (a missile's fire is over in 2 s; its embers glow on)
+      if (ft < 1) drawFx(fx, Math.min(fx.frames - 1, Math.floor(ft * fx.frames)), sx, sy, r0 * (b.air ? 1.9 : 2.5), 0.56);
       if (b.debris) {                              // dirt, stones and embers thrown up and falling back
         const px = Math.max(2, Math.round(z * 0.14)) * (b.big ? 1.4 : 1);
         for (let j = 0; j < (b.big ? 18 : 9); j++) {
@@ -1131,6 +1221,7 @@ function drawMissiles(z) {
           ctx.fillRect(sx + Math.cos(a) * d - px / 2, sy + Math.sin(a) * d * 0.7 - up - px / 2, px, px);
         }
       }
+      if (boom) missileBlastOver(b, sx, sy, r0, secs, z);
       continue;
     }
     const tf = Math.min(1, b.t * 2.2), ease = 1 - (1 - tf) * (1 - tf);     // the fire is over in under half the blast's life

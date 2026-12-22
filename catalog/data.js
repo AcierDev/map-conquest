@@ -1524,7 +1524,7 @@ window.CATALOG = {
    "id": "nuclear",
    "name": "Nuclear plant",
    "group": "Power",
-   "about": "Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.",
+   "about": "Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.",
    "facts": [
     [
      "Unlocks at",
@@ -1636,7 +1636,7 @@ window.CATALOG = {
     },
     {
      "key": "weapons.meltdown",
-     "value": "{ name: 'Nuclear plant blast', radius: 16, wipe: true, noIntercept: true, shape: 1 }"
+     "value": "{ name: 'Nuclear plant or silo blast', radius: 16, wipe: true, noIntercept: true, shape: 1 }"
     },
     {
      "key": "supply.nuke",
@@ -1770,7 +1770,7 @@ window.CATALOG = {
    "id": "station",
    "name": "Station",
    "group": "Transport",
-   "about": "Launch trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.",
+   "about": "Send trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.",
    "facts": [
     [
      "Unlocks at",
@@ -1955,7 +1955,7 @@ window.CATALOG = {
    "id": "port",
    "name": "Port",
    "group": "Transport",
-   "about": "On the coast. Launch boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.",
+   "about": "On the coast. Send boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.",
    "facts": [
     [
      "Unlocks at",
@@ -2066,7 +2066,7 @@ window.CATALOG = {
    "id": "pad",
    "name": "Launch pad",
    "group": "Transport",
-   "about": "Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Launch a rocket from its card and pick a spot on Earth or another world: it flies and lands there by itself. A pad built within 8 tiles of one on a shuttle route, at either end, joins that route with one more shuttle.",
+   "about": "Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Send a rocket from its card and pick a spot on Earth or another world: it flies and lands there by itself. A pad built within 8 tiles of one on a shuttle route, at either end, joins that route with one more shuttle.",
    "facts": [
     [
      "Unlocks at",
@@ -2668,7 +2668,7 @@ window.CATALOG = {
    "id": "silo",
    "name": "Missile silo",
    "group": "Weapons",
-   "about": "Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: each missile takes one of a city's hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, one more for each level, and it stops growing for a while. A destroyed city's share of its country's goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.",
+   "about": "Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and destroys every weapon and building within 3.4 tiles of where it lands (the circle you aim with); a big plant, if the circle touches any part of it. Cities there are damaged: each missile takes one of a city's hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, one more for each level, and it stops growing for a while. A destroyed city's share of its country's goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.",
    "facts": [
     [
      "Unlocks at",
@@ -2695,7 +2695,7 @@ window.CATALOG = {
     ],
     [
      "Blast",
-     "3 tiles"
+     "3.4 tiles"
     ],
     [
      "Each shot",
@@ -2792,7 +2792,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "weapons.missile",
-     "value": "{ name: 'Missile', range: 110, reload: 10, radius: 3, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }"
+     "value": "{ name: 'Missile', range: 110, reload: 10, radius: 3.4, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }"
     },
     {
      "key": "spaceShot",
@@ -2806,7 +2806,7 @@ window.CATALOG = {
    "id": "nuke",
    "name": "Nuclear silo",
    "group": "Weapons",
-   "about": "Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 20 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city's share of its country's goods burns with it. Air defense can't stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.",
+   "about": "Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 20 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city's share of its country's goods burns with it. Air defense can't stop it. If the silo itself is destroyed, it goes up in the same blast, so build it away from your cities. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.",
    "facts": [
     [
      "Unlocks at",
@@ -2997,7 +2997,7 @@ window.CATALOG = {
    "id": "truck",
    "name": "Truck",
    "group": "Vehicles",
-   "about": "Launched from a station, or with the Transport button. Pick where it goes and it finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.",
+   "about": "Sent from a station, or with the Transport button. Pick where it goes and it finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.",
    "facts": [
     [
      "Unlocks at",
@@ -3085,7 +3085,7 @@ window.CATALOG = {
    "id": "boat",
    "name": "Boat",
    "group": "Vehicles",
-   "about": "Launched from a port, or with the Transport button. Pick a coast and it finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.",
+   "about": "Sent from a port, or with the Transport button. Pick a coast and it finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.",
    "facts": [
     [
      "Unlocks at",
@@ -4117,7 +4117,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "weapons",
-     "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, weaponHits: 3, kill: 0.02, hpHit: 15, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 20 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }"
+     "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, weaponHits: 3, kill: 0.02, hpHit: 15, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3.4, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 20 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant or silo blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }"
     }
    ],
    "table": null,
@@ -4415,7 +4415,7 @@ window.CATALOG = {
   },
   {
    "key": "weapons",
-   "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, weaponHits: 3, kill: 0.02, hpHit: 15, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 20 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }",
+   "value": "{ shell: { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 1, weaponHits: 3, kill: 0.02, hpHit: 15, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } }, missile: { name: 'Missile', range: 110, reload: 10, radius: 3.4, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35, cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } }, nuke: { name: 'Nuclear bomb', range: 220, reload: 45, radius: 16, shape: 1, wipe: true, noIntercept: true, speed: 16, minDur: 6, arc: 0.35, cost: { base: { iron: 200, uranium: 20 } } }, fusion: { name: 'Fusion blast', radius: 90, wipe: true, noIntercept: true, noBlame: true, shape: 1 }, meltdown: { name: 'Nuclear plant or silo blast', radius: 16, wipe: true, noIntercept: true, shape: 1 } }",
    "about": "what the weapons fire. One entry each, in items.js"
   },
   {

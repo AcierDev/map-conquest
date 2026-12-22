@@ -11,6 +11,7 @@
  *   name      what the panel calls it;  hint: one line under it (optional)
  *   choices   [[value, label], ...] (a third item: one line the panel shows under the chosen one)  or  min/max: a whole number in that range
  *   def       the default
+ *   phone     what the home page starts it at on a phone, if not the default (it goes in the link like any other choice)
  *
  * The home page loads this file too (home/index.html, root index.html): after changing it, raise its ?v= there by hand.
  * Nothing at the top level may use another file of the game.
@@ -19,7 +20,7 @@ const WORLD_SETTINGS = [
   // Test flight: the game as usual, but you start flying a fusion warship in low orbit over home whose helium-3 never
   // runs out (startTestShip in warship.js). For trying out flight. The panel shows this one as tabs at its top.
   { key: 'mode', name: 'Game', def: 0, choices: [[0, 'Normal'], [1, 'Test flight']] },
-  { key: 'ai', name: 'AI players', hint: 'How many computer players the new map starts with', min: 0, max: 100, def: 50 },
+  { key: 'ai', name: 'AI players', hint: 'How many computer players the new map starts with', min: 0, max: 100, def: 50, phone: 20 },   // (a phone that hosts works out every one of them)
   { key: 'aiskill', name: 'AI strength', def: 1,
     choices: [[1, 'Novice'], [2, 'Learner'], [3, 'Player'], [4, 'Veteran'], [5, 'Expert'], [0, 'Mix']] },
   { key: 'aiturret', name: 'AI build gun turrets', def: 0, choices: [[0, 'No'], [1, 'Yes']] },
@@ -50,9 +51,9 @@ function worldSettingsFrom(get) {
 function worldSettingsLink(set) {
   return WORLD_SETTINGS.filter(S => set[S.key] != null && set[S.key] !== S.def).map(S => `&${S.key}=${set[S.key]}`).join('');
 }
-// the settings that differ from the default, in words ('' when none)
-function worldSettingsWords(set) {
-  return WORLD_SETTINGS.filter(S => set[S.key] != null && set[S.key] !== S.def)
+// the settings that differ from the default (`def`: where this device starts them), in words ('' when none)
+function worldSettingsWords(set, def = S => S.def) {
+  return WORLD_SETTINGS.filter(S => set[S.key] != null && set[S.key] !== def(S))
     .map(S => `${S.name}: ${S.choices ? (S.choices.find(c => c[0] === set[S.key]) || [0, set[S.key]])[1] : set[S.key]}`).join(', ');
 }
 // this world's setting (game.settings; the default when the world has none)

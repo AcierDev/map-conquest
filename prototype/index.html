@@ -19,7 +19,7 @@
   <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@900&display=swap">
-  <link rel="stylesheet" href="style.css?v=473">
+  <link rel="stylesheet" href="style.css?v=488">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -61,7 +61,7 @@
   </div>
   <!-- the Transport menu, and choosing where a vehicle goes (travel.js) -->
   <div id="rides" class="panel" hidden></div>
-  <div id="destban" class="panel" hidden><div><b id="destban-t"></b><span id="destban-s"></span></div><button type="button" id="destban-x" aria-label="Cancel">×</button></div>
+  <div id="destban" class="panel" hidden><button type="button" id="destban-b" hidden>‹ Worlds</button><div><b id="destban-t"></b><span id="destban-s"></span></div><button type="button" id="destban-x" aria-label="Cancel">×</button></div>
   <div id="desthint" hidden></div>
   <div id="destworlds" class="panel" hidden></div>
   <div id="destzoom" hidden><button type="button" data-z="in" aria-label="Zoom in">+</button><button type="button" data-z="out" aria-label="Zoom out">−</button></div>
@@ -129,7 +129,7 @@
     <div id="help" class="panel">
       <div class="lbl">CONTROLS</div>
       <div class="help-row"><b>Click</b> near your border: expand (into a nation: conquer) · <b>Click</b> a country: view it (zoomed out: fly to it) · <b>Click</b> anything of yours (building, city, vehicle, train, bridge): its stats</div>
-      <div class="help-row">Press <b>Transport</b> (or <b>Launch</b> on a station, port or launch pad), then click where the truck, boat or rocket should go: it finds its own way · <b>Click</b> it on the way to change its destination</div>
+      <div class="help-row">Press <b>Transport</b> (or <b>Send</b> on a station, port or launch pad), then click where the truck, boat or rocket should go: it finds its own way · <b>Click</b> it on the way to change its destination</div>
       <div class="help-row"><b>Drag</b> a box over solar panels, burners or ice drills to copy them, then <b>click</b> to place copies (or <b>C</b> / <b>Ctrl+V</b>) · right-click or <b>Esc</b> to stop</div>
       <div class="help-row"><b>E</b> build menu · <b>1–5</b> build bar (Settlement, cabin, camp, then your 2 latest builds) · <b>T</b> tech tree · <b>F</b> aim and fire weapons · <b>K</b> nuclear bomb · <b>Tab</b> next country · <b>Esc</b> cancel · <b>M</b> map / orbit · <b>⌫</b> latest alert · <b>N</b> new map</div>
       <div class="help-row"><b>Scroll</b> zoom · <b>Right-drag</b> or <b>WASD</b> pan · <b>Click</b> any planet, moon or the Sun to lock on</div>
@@ -223,30 +223,30 @@
       }
     }, true);
   </script>
-  <script src="world-settings.js?v=473"></script>
-  <script src="world-sheets.js?v=473"></script>
-  <script src="items.js?v=473"></script>
-  <script src="mp.js?v=473"></script>
-  <script src="aiplayer.js?v=473"></script>
-  <script src="config.js?v=473"></script>
-  <script src="pictures.js?v=473"></script>
-  <script src="worlds.js?v=473"></script>
-  <script src="ground.js?v=473"></script>
-  <script src="sky.js?v=473"></script>
-  <script src="countries.js?v=473"></script>
-  <script src="economy.js?v=473"></script>
-  <script src="transport.js?v=473"></script>
-  <script src="weapons.js?v=473"></script>
-  <script src="walls.js?v=473"></script>
-  <script src="flight.js?v=473"></script>
-  <script src="cruise.js?v=473"></script>
-  <script src="travel.js?v=473"></script>
-  <script src="warship.js?v=473"></script>
-  <script src="drawing.js?v=473"></script>
-  <script src="interface.js?v=473"></script>
-  <script src="input.js?v=473"></script>
-  <script src="game.js?v=473"></script>
-  <script src="gamelog.js?v=473"></script>
-  <script src="recorder.js?v=473"></script>
+  <script src="world-settings.js?v=488"></script>
+  <script src="world-sheets.js?v=488"></script>
+  <script src="items.js?v=488"></script>
+  <script src="mp.js?v=488"></script>
+  <script src="aiplayer.js?v=488"></script>
+  <script src="config.js?v=488"></script>
+  <script src="pictures.js?v=488"></script>
+  <script src="worlds.js?v=488"></script>
+  <script src="ground.js?v=488"></script>
+  <script src="sky.js?v=488"></script>
+  <script src="countries.js?v=488"></script>
+  <script src="economy.js?v=488"></script>
+  <script src="transport.js?v=488"></script>
+  <script src="weapons.js?v=488"></script>
+  <script src="walls.js?v=488"></script>
+  <script src="flight.js?v=488"></script>
+  <script src="cruise.js?v=488"></script>
+  <script src="travel.js?v=488"></script>
+  <script src="warship.js?v=488"></script>
+  <script src="drawing.js?v=488"></script>
+  <script src="interface.js?v=488"></script>
+  <script src="input.js?v=488"></script>
+  <script src="game.js?v=488"></script>
+  <script src="gamelog.js?v=488"></script>
+  <script src="recorder.js?v=488"></script>
 </body>
 </html>

@@ -437,7 +437,6 @@ const layersOf = w => w.layers || (w.layers = { fill: makeLayer(w), border: make
 function clearLayers() {                           // nobody holds anything (before painting a loaded world)
   for (const k in WORLD) for (const L of Object.values(WORLD[k].layers || {})) { L.img.data.fill(0); markDirty(L, 0, 0); markDirty(L, L.c.width - 1, L.c.height - 1); }
 }
-const PIXEL_BORDER_BELOW = 6;   // zoom where the border switches from pixels to lines
 const COL = {
   fill: [47, 125, 225, 72], border: [28, 98, 214, 230],
 };
@@ -1079,7 +1078,7 @@ const sendFrom = (C, pct = pctNow()) => Math.floor((C ? freePeople(C) : 0) * pct
 function startPush(tx, ty, pct = pctNow()) {
   if (!Number.isInteger(tx) || !Number.isInteger(ty) || !inb(tx, ty)) return;
   const target = idx(tx, ty), b = biome[target];
-  if (b === OCEAN) return toast(`Can't expand into water. Build a port and launch a boat from it.`);
+  if (b === OCEAN) return toast(`Can't expand into water. Build a port and send a boat from it.`);
   if (b === LAVA) return toast('That is lava: nobody can hold it. Your land grows round it.');
   if (b === WALL || b === VOID) return toast('Nothing to claim there: that is the edge of the world.');
   if (truceAt(target, PID)) return toast(`You have a truce with ${sideName(rivalAt(target, PID))}: break it first to attack`);
@@ -1118,6 +1117,27 @@ function haltPushes() {
 }
 const myPushes = () => game.pushes.some(p => !p.done && liveCountry(p.country)?.player === ME);
 
+// Hands out a list's items ({ s, n }) from the lowest s up (equal ones: the lower n first), one a call, then undefined. The list
+// itself keeps its length and loses its order.
+function leastFirst(L) {
+  const H = L.slice(), under = (a, b) => a.s < b.s || (a.s === b.s && a.n < b.n);
+  const sink = k => {
+    for (const v = H[k]; ;) {
+      let c = 2 * k + 1;
+      if (c >= H.length) { H[k] = v; return; }
+      if (c + 1 < H.length && under(H[c + 1], H[c])) c++;
+      if (!under(H[c], v)) { H[k] = v; return; }
+      H[k] = H[c]; k = c;
+    }
+  };
+  for (let k = (H.length >> 1) - 1; k >= 0; k--) sink(k);
+  return () => {
+    if (!H.length) return undefined;
+    const top = H[0], last = H.pop();
+    if (H.length) { H[0] = last; sink(0); }
+    return top;
+  };
+}
 function stepPush(p, dt) {
   const owner0 = liveCountry(p.country);           // follow merges
   if (!owner0 || truceAt(idx(p.tx, p.ty), owner0.player)) { p.done = true; return; }   // (a truce since: the push stops)
@@ -1142,6 +1162,7 @@ function stepPush(p, dt) {
     if (owner[i] === me1) return;
     const x = i % W, y = (i / W) | 0;
     if (Math.abs(x - p.tx) > minD + band || Math.abs(y - p.ty) > minD + band) return;
+    if ((x - p.tx) ** 2 + (y - p.ty) ** 2 > (minD + band) ** 2 + 0.01 && !wallAt[i]) return;   // (past the band as the crow flies: dropped below anyway)
     let on = 0, ours = false;
     for (let k = 0; k < 4; k++) {                  // (its four neighbours, written out: this runs for every border tile near the target)
       if (k === 0 ? x >= W - 1 : k === 1 ? x < 1 : k === 2 ? i >= N - W : i < W) continue;
@@ -1171,6 +1192,11 @@ function stepPush(p, dt) {
       for (let cx = bx - r; cx <= bx + r; cx += edgeRow ? 1 : 2 * r || 1) {
         if (cx < 0 || cx >= BLK_W) continue;
         const k = cy * BLK_W + cx, f = frontier.blk.get(k), q = pfront.blk.get(k);
+        // (a block wholly past the band, sideways or up and down: every tile of it would be turned away by `look`)
+        if (Math.max(cx * BLK - p.tx, p.tx - (cx * BLK + BLK - 1), cy * BLK - p.ty, p.ty - (cy * BLK + BLK - 1)) > minD + band) {
+          if (q) for (const i of q) if (!owner[i]) pfront.delete(i);
+          continue;
+        }
         if (f) for (const i of f) look(i);
         if (q) for (const i of q) { if (!owner[i]) pfront.delete(i); else look(i); }   // (stale: no one's now. Our own border tiles stay: they're where the other player pushes into us)
       }
@@ -1178,22 +1204,40 @@ function stepPush(p, dt) {
   }
   // the far end of a bridge from our land is on the front too: it's in neither set unless it touches land of someone's
   for (const br of game.bridges) for (const t of [br.s, br.b]) if (isLand(t) && !frontier.has(t) && !pfront.has(t)) look(t);
-  mine.sort((a, b) => a.i - b.i);                  // (a fixed order for the dice below, whatever order the sets hold them in)
-  const cands = [], cities = allCities();
-  for (const m of mine) {
-    if (m.d > minD + band || truceAt(m.i, owner0.player)) continue;
+  // (a fixed order for the dice below, whatever order the sets hold them in: by tile. Sorted as plain numbers, tile and place
+  // in the list in one, which is many times quicker than sorting the list itself)
+  const front = mine.filter(m => m.d <= minD + band), order = new Float64Array(front.length);
+  for (let k = 0; k < front.length; k++) order[k] = front[k].i * 1048576 + k;
+  order.sort();
+  const cands = [];
+  for (const key of order) {
+    const m = front[key % 1048576];
+    if (truceAt(m.i, owner0.player)) continue;
     if (p.foe && rivalAt(m.i, owner0.player) !== p.foe) continue;   // an attack takes the land of the side it was sent at, nobody else's
     const r = p.calm ? calmBlock(m.i, owner0.player) : null;
     if (r) { if (!p.stopped) { p.stopped = 1; tell(owner0.player, `Your advance stopped at the border of ${sideName(r)}${warWith(r, owner0.player) ? '' : `: you're at peace`}. ${TOUCH ? 'Tap' : 'Click'} their land to ${warWith(r, owner0.player) ? 'push into' : 'attack'} them.`, { list: true, at: [m.i % W + 0.5, ((m.i / W) | 0) + 0.5] }); } continue; }
-    cands.push({ i: m.i, s: (m.d - minD) / band * 1.2 - m.on * 0.45 + pushRand() });
+    cands.push({ i: m.i, s: (m.d - minD) / band * 1.2 - m.on * 0.45 + pushRand(), n: cands.length });
   }
-  cands.sort((a, b) => a.s - b.s);
+  const next = leastFirst(cands), tried = [];      // the best of them first, worked out one at a time: a step takes only a few of hundreds
+  // the cities whose zone could reach any of them (guardAt looks through these for every tile)
+  const cities = [];
+  if (cands.length) {
+    let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+    for (const c of cands) { const x = c.i % W, y = (c.i / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const Z = Math.max(...CFG.settlement.levels.map(l => l.zone)) + 1;
+    for (const b of game.buildings) {
+      if (b.type !== 'settlement') continue;
+      const x = b.i % W, y = (b.i / W) | 0;
+      if (x >= x0 - Z && x <= x1 + Z && y >= y0 - Z && y <= y1 + Z) cities.push(b);
+    }
+  }
   const fought = new Set(), guns = turretsNow(), forts = fortsNow(), held = new Set();
   let guarded = 0, stuck = -1;
   const took = [];
   p.hit = [];                                      // the front this step: what turrets in reach shoot at
   logFront(p);                              // (screen only: the glow along the land it takes)
-  for (const c of cands) {
+  for (let c; (c = next());) {
+    tried.push(c);
     if (owner[c.i] === me1) continue;             // (another player's land can be taken: that's war between you)
     // in reach of a Fortress turret: no one gets in. They stand at its ring and are shot (one tile each turret is enough)
     const fort = forts.length && fortHolds(c.i, forts);
@@ -1247,7 +1291,8 @@ function stepPush(p, dt) {
     p.lx = best % W + 0.5; p.ly = ((best / W) | 0) + 0.5;
   }
   let cheapest = Infinity;
-  for (let j = 0; j < Math.min(cands.length, 40); j++) cheapest = Math.min(cheapest, tileCost(cands[j].i));
+  for (let c; tried.length < 40 && (c = next());) tried.push(c);
+  for (let j = 0; j < Math.min(tried.length, 40); j++) cheapest = Math.min(cheapest, tileCost(tried[j].i));
   if (!cands.length || p.budget < 0.5 || (!guarded && p.budget < Math.max(cheapest, grassCost))) p.done = true;
   if (!cands.length && walled >= 0) stoppedByWall(p, owner0, walled);   // (nowhere else to go: they turn back, and go home)
 }

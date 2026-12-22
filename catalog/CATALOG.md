@@ -217,7 +217,7 @@ A brick works that bakes wood into charcoal and burns it for 300 MW, enough for 
 <a id="nuclear"></a>
 ## Nuclear plant
 
-Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant in the blast. Demolishing it yourself is safe.
+Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.
 
 - **Defined in:** `ITEMS.nuclear` in `prototype/items.js`
 - **Unlocks at:** 1,500 people
@@ -253,7 +253,7 @@ Makes 24,000 MW from helium-3, ten nuclear plants' worth, up to 0.04 helium-3/s,
 <a id="station"></a>
 ## Station
 
-Launch trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.
+Send trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.
 
 - **Defined in:** `ITEMS.station` in `prototype/items.js`
 - **Unlocks at:** the start
@@ -269,7 +269,7 @@ Launch trucks from its card. Where a truck settles, the colony gets its own stat
 <a id="port"></a>
 ## Port
 
-On the coast. Launch boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.
+On the coast. Send boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.
 
 - **Defined in:** `ITEMS.port` in `prototype/items.js`
 - **Unlocks at:** the start
@@ -298,7 +298,7 @@ Click your own coast, then the land across the water. Costs stone for every tile
 <a id="pad"></a>
 ## Launch pad
 
-Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Launch a rocket from its card and pick a spot on Earth or another world: it flies and lands there by itself. A pad built within 8 tiles of one on a shuttle route, at either end, joins that route with one more shuttle.
+Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Send a rocket from its card and pick a spot on Earth or another world: it flies and lands there by itself. A pad built within 8 tiles of one on a shuttle route, at either end, joins that route with one more shuttle.
 
 - **Defined in:** `ITEMS.pad` in `prototype/items.js`
 - **Unlocks at:** 800 people
@@ -381,7 +381,7 @@ Shoots down shells and missiles aimed at anything within 14 tiles of it. Each in
 <a id="silo"></a>
 ## Missile silo
 
-Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and hits everything in a wide blast hard: each missile takes one of a city's hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, one more for each level, and it stops growing for a while. A destroyed city's share of its country's goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.
+Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and destroys every weapon and building within 3.4 tiles of where it lands (the circle you aim with); a big plant, if the circle touches any part of it. Cities there are damaged: each missile takes one of a city's hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, one more for each level, and it stops growing for a while. A destroyed city's share of its country's goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.
 
 - **Defined in:** `ITEMS.silo` in `prototype/items.js`
 - **Unlocks at:** 600 people
@@ -389,7 +389,7 @@ Press F, then click a target up to 110 tiles away. Each missile costs 10 wood an
 - **Uses:** 3 MW
 - **Range:** 110 tiles
 - **Reload:** 10 seconds
-- **Blast:** 3 tiles
+- **Blast:** 3.4 tiles
 - **Each shot:** 10 wood, 60 iron
 - **Each shot on the Moon:** 70 iron
 - **Pictures (tools/pixel_sprites.py):** Everywhere `silo`
@@ -402,7 +402,7 @@ Press F, then click a target up to 110 tiles away. Each missile costs 10 wood an
 <a id="nuke"></a>
 ## Nuclear silo
 
-Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 20 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city's share of its country's goods burns with it. Air defense can't stop it. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.
+Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 iron and 20 uranium and wipes out everything within 16 tiles: every building, every city and everyone living there, yours too, and each city's share of its country's goods burns with it. Air defense can't stop it. If the silo itself is destroyed, it goes up in the same blast, so build it away from your cities. Reloads for 45 seconds. Uses 15 MW; short on power, it reloads slower.
 
 - **Defined in:** `ITEMS.nuke` in `prototype/items.js`
 - **Unlocks at:** 2,500 people
@@ -438,7 +438,7 @@ The late-game goal. Goes on any world, Earth too, with nothing else built close 
 <a id="truck"></a>
 ## Truck
 
-Launched from a station, or with the Transport button. Pick where it goes and it finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.
+Sent from a station, or with the Transport button. Pick where it goes and it finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.
 
 - **Defined in:** `ITEMS.truck` in `prototype/items.js`
 - **Unlocks at:** the start
@@ -455,7 +455,7 @@ Launched from a station, or with the Transport button. Pick where it goes and it
 <a id="boat"></a>
 ## Boat
 
-Launched from a port, or with the Transport button. Pick a coast and it finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.
+Sent from a port, or with the Transport button. Pick a coast and it finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.
 
 - **Defined in:** `ITEMS.boat` in `prototype/items.js`
 - **Unlocks at:** the start
