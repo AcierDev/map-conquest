@@ -2,7 +2,8 @@
 /*
  * Sending trucks, boats and rockets: you pick where they go, and they find their own way there and settle.
  * The first half is the world's (every screen works it out alike): finding the way, moving along it, arriving. The second
- * half is this screen's only: the Transport menu, the flag you pick a destination with, and the dotted line of the way.
+ * half is this screen's only: the Transport menu, the flag you pick a destination with, the card for a place you right-clicked
+ * (how to get there: truck, boat or rocket), and the dotted line of the way.
  *
  * Commands: { t: 'send', i, type: 'truck' | 'boat', to } from the station or port on tile i to tile `to`,
  * { t: 'reroute', id, to } a truck or boat on its way, { t: 'rocket', i, to } from the launch pad on tile i.
@@ -498,7 +499,7 @@ function renderRides() {
     const sub = T ? `On its way to ${theName(WORLD_N[T.to])}: change where it goes` : o.type === 'dock' ? `In its star dock on ${theName(on)}${he}` : on ? `Landed on ${theName(on)}${he}` : `Out flying${he}`;
     const why = shipReady(o) ? '' : 'No helium-3 in its tank yet';
     return `<button type="button" class="ride" data-ride="ship" data-ship="${o.type === 'dock' ? 'd' + o.i : 'f' + o.n}"${why ? ' data-off="1"' : ''}><span class="rpic ship">${shipPic()}</span><span><b>Warship ${o.type === 'dock' ? k.n : o.sn}</b><small class="${why ? 'why' : ''}">${why || sub}</small></span></button>`;
-  }).join('');
+  }).join('') + `<p>Quicker: ${say('right-click', 'hold your finger on')} the land you want to go to</p>`;
   setHudHTML($('rides'), html);
 }
 // your warships that are built: the star docks they are in, then those that are out
@@ -528,12 +529,7 @@ function openDest(kind, from = null, e = null) {
   } else {
     const w = e ? worldXY(e.x, e.y) : worldOf(src[0]), here = e ? [e.x, e.y] : tileCenter(src[0]);
     dest.w = w;
-    dest.starts = new Map();                       // where each sets out: the tile it stands on, or the water by its port -> its building
-    for (const i of e ? [-1] : src.filter(i => worldOf(i) === w)) {
-      const [x, y] = i < 0 ? here : tileCenter(i), s = openNear(kind, x, y, ME, i < 0 ? 8 : kind === 'boat' ? 2 : 1);
-      if (s >= 0 && !dest.starts.has(s)) dest.starts.set(s, i);
-    }
-    dest.F = new WayFlood(kind, w, [...dest.starts.keys()], ME, true);
+    destFlood(dest, e ? [[-1, ...here]] : src.filter(i => worldOf(i) === w).map(i => [i, ...tileCenter(i)]));
     // the view stays just as it is, at the scale it has; it only goes there if it's looking at another world, or from far out in space
     if (w === HOME) {
       if (cam.follow) stopFollow();
@@ -544,6 +540,15 @@ function openDest(kind, from = null, e = null) {
   document.body.classList.add('picking-dest');
   destUI();
   if (destAir()) destSpace();
+}
+// where each of them sets out, and the flood that finds their ways. from: [its building's tile (-1: already on its way), x, y]
+function destFlood(d, from) {
+  d.starts = new Map();                            // the tile it stands on, or the water by its port -> its building
+  for (const [i, x, y] of from) {
+    const s = openNear(d.kind, x, y, ME, i < 0 ? 8 : d.kind === 'boat' ? 2 : 1);
+    if (s >= 0 && !d.starts.has(s)) d.starts.set(s, i);
+  }
+  d.F = new WayFlood(d.kind, d.w, [...d.starts.keys()], ME, true);
 }
 // phones, choosing a world: the green labels name Earth and the Moon, so the grey ones step aside
 const destNames = () => TOUCH && destAir() && !dest.w;
@@ -578,7 +583,7 @@ function destSpace() {
 }
 // phones: the part of the screen left free by the title above and the panel below, top and bottom
 function destRoom() {
-  const top = $('destban').getBoundingClientRect(), low = ['destsend', 'destworlds'].map(id => $(id).getBoundingClientRect()).find(r => r.height);
+  const ban = $('destban').getBoundingClientRect(), top = ban.height ? ban : $('topbar').getBoundingClientRect(), low = ['destsend', 'destworlds', 'destpick'].map(id => $(id).getBoundingClientRect()).find(r => r.height);
   return [top.height ? top.bottom : 0, low ? low.top : ch];
 }
 // ...then the world picked, closer
@@ -749,6 +754,10 @@ function destSet(sx, sy) {
 }
 // a click or tap on the map while picking. (Computers: one click sends it. Phones: a tap puts the flag there, Send sends it.)
 function destClick(btn, sx, sy) {
+  if (dest.place) {                                // the card for a place is open: another place, or (a plain click on a computer) never mind
+    const t = btn === 2 || TOUCH ? hoverTile() : null;
+    return t ? openPlace(t) : closeDest(true);
+  }
   if (btn === 2) { if (!TOUCH) closeDest(true); return; }
   if (btn !== 0) return;
   if (destAir() && !dest.w) {
@@ -800,6 +809,141 @@ function backHome() {
   if (C && C.tiles && C.player === ME) flyToCountry(C); else goHome();
 }
 
+// ---------- the place first ----------
+// Right-click free or enemy land (phones: hold a finger on it) and a card asks how to get there: truck, boat or rocket, each with
+// its time, who goes and what they take. Then `dest` is that place instead of a vehicle's choice: { place: [x, y], i, w, how,
+// opts, k }. Each of `opts` is one way to go: { kind, why } if it can't, else { kind, d, S } with `d` a `dest` of its own (what
+// openDest would make) and S the spot as destJudge gives it, once its way is known (`set`). k: the one picked out.
+const withDest = (d, f) => { const was = dest; dest = d; try { return f(); } finally { dest = was; } };
+// the land meant by a click on tile i: the tile itself, or the nearest one close by that settlers can go ashore on (the same side's). -1: none
+function placeLand(i) {
+  const ok = q => { const L = landingAt(q, ME); return L.how === 'found' || L.how === 'take'; };
+  if (ok(i)) return i;
+  const x = i % W, y = (i / W) | 0, r = TOUCH ? clamp(Math.round(18 / cam.zoom), 3, 12) : 3, them = rivalAt(i, ME);
+  let best = -1, bd = r * r + 1;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const d = dx * dx + dy * dy;
+    if (d >= bd || !inb(x + dx, y + dy)) continue;
+    const q = idx(x + dx, y + dy);
+    if (worldOf(q) === worldOf(i) && ok(q) && (!them || rivalAt(q, ME) === them)) { bd = d; best = q; }
+  }
+  return best;
+}
+// one way to get to world w. old: the same way as it was worked out for the last place, whose flood still counts
+function placeRide(kind, w, old) {
+  const { list, why } = ridesFrom(kind), rocket = kind === 'rocket', shut = rocket && w !== HOME && worldLocked(w, ME);
+  if (shut) return { kind, why: shut };
+  const src = list.filter(b => rocket || worldOf(b.i) === w).map(b => b.i);
+  if (!src.length) return { kind, why: why || `You have no ${RIDES[kind].where.slice(2)} on ${theName(w)}` };
+  if (old && old.d && old.d.src.join() === src.join()) return { kind, d: old.d };
+  const d = { kind, src, id: null, w, F: null, spot: null };
+  if (!rocket) destFlood(d, src.map(i => [i, ...tileCenter(i)]));
+  return { kind, d };
+}
+// t: the tile clicked (see hoverTile)
+function openPlace(t) {
+  if (game.over || game.lobby || game.flying || picking) return;
+  const L = landingAt(t.i, ME), them = rivalAt(t.i, ME);
+  if (L.how === 'join') return closeDest(true);    // (your own land)
+  const i = placeLand(t.i);
+  if (i < 0) {
+    if (them && sideAlive(them)) { closeDest(true); return inspect(rivalObj(them)); }   // a truce, or a place nobody can land on
+    if (biome[t.i] === OCEAN) return toast(`${say('Right-click', 'Hold your finger on')} some land to send a truck, boat or rocket there`);
+    return biome[t.i] === VOID || worldOf(t.i) === GAP ? undefined : toast(`${L.why}. ${L.note}`);
+  }
+  const w = worldOf(i), was = dest && dest.place ? dest : null;
+  if (!was) {
+    toggleRides(false); if (game.aiming) setAiming(false); clearSelection(); inspect(null);
+    if (menuOpen) toggleBuildMenu(false);
+    if (techOpen) toggleTechTree(false);
+    if (logOpen) toggleLog(false);
+  }
+  const kinds = Object.keys(RIDES).filter(k => k !== 'boat' || w.sheet.ground.sea);
+  dest = { was: was ? was.was : watched, place: tileCenter(i), i, w, src: [], opts: kinds.map(k => placeRide(k, w, was && was.w === w && was.opts.find(o => o.kind === k))), k: null, still: performance.now() };
+  dest.spot = { x: dest.place[0], y: dest.place[1] };
+  watched = null; camRide = null;
+  if (TOUCH) document.body.classList.add('picking-dest');   // (the card takes the buttons' place)
+  placeStep();
+  destUI();
+  if (TOUCH) destInSight();
+}
+// every frame while the card is open: the ways are looked for a slice at a time, then looked at again every second
+function placeStep() {
+  const now = travelT(), D = dest;
+  let ms = 16;
+  for (const o of D.opts) {
+    if (!o.d) {                                    // it can't go yet (a rocket being fuelled, no wood...): perhaps by now
+      if (now - (o.t || (o.t = now)) > 1) { const q = placeRide(o.kind, D.w); if (q.d) D.fresh = true; Object.assign(o, q, { t: q.d ? 0 : now }); }
+      continue;
+    }
+    const F = o.d.F;
+    if (!o.set && F && !F.done && ms > 0) { const t = performance.now(); F.run(null, ms); ms -= performance.now() - t; }
+    if (o.set ? o.slow || now - o.t < 1 : F && !F.done && now - (o.t || 0) < 0.15) continue;
+    placeJudge(o);
+  }
+  const ready = o => o.S && o.S.how !== 'no';
+  if (!D.sorted && D.opts.every(o => !o.d || o.set)) {   // all known: the quickest first (once: rows never move under your finger again)
+    const was = D.opts.map(o => o.kind).join(), secs = o => ready(o) ? o.S.secs : Infinity;
+    D.sorted = true; D.fresh = true;
+    D.opts.sort((a, b) => secs(a) === secs(b) ? 0 : secs(a) - secs(b));
+    if (D.opts.map(o => o.kind).join() !== was) D.still = performance.now();
+    if (!D.chose) D.k = null;
+  }
+  const o = D.opts.find(q => q.kind === D.k);
+  if (!o || (o.set && !ready(o)) || !o.d) { const q = D.opts.find(ready); if ((q ? q.kind : null) !== D.k) { D.k = q ? q.kind : null; D.fresh = true; } }
+  if (D.fresh) { D.fresh = false; destUI(); }
+}
+// what one way means for the place: settled once no quicker way can turn up
+function placeJudge(o) {
+  const t = performance.now(), D = dest;
+  withDest(o.d, () => {
+    const S = destJudge(...D.place), F = dest.F, set = !S.wait && (S.how === 'no' || !F || F.done || (S.i === D.i && F.secs(S.stop) * 1000 <= F.at));
+    if (set) { destWay(S); o.S = S; o.load = destLoad(S); }
+    if (set !== !!o.set) D.fresh = true;
+    o.set = set;
+  });
+  o.t = travelT(); o.slow = performance.now() - t > 6;
+}
+function placeSend(k) {
+  const D = dest, o = D && D.place && D.opts.find(q => q.kind === k);
+  if (!o || performance.now() - D.still < 350) return;   // (the card only just opened, or its rows just changed places)
+  if (!o.d) return toast(o.why);
+  if (!o.set) return toast('Still looking for a way there');
+  if (!o.slow) placeJudge(o);
+  if (!o.set) return;
+  if (o.S.how === 'no') return toast(`${o.S.title}${o.S.note ? '. ' + o.S.note : ''}`);
+  dest = o.d; dest.spot = o.S; dest.was = D.was;
+  destSend();
+}
+function placeUI() {
+  const D = dest, el = $('destpick'), L = landingAt(D.i, ME), them = rivalAt(D.i, ME), how = L.how || 'no';
+  const title = how === 'found' ? `Free land: a new colony${D.w === HOME ? '' : ` on ${theName(D.w)}`}` : how === 'take' ? `${sideName(them)}'s land: an invasion` : how === 'join' ? 'Your land: the crew joins it' : L.why;
+  const note = how === 'take' ? 'Takes the land there. They will be told' : L.note || 'Choose how to get there';
+  D.how = how;
+  const rows = D.opts.map(o => {
+    const S = o.S, off = !o.d || (o.set && S.how === 'no'), wait = !off && !o.set;
+    const far = !off && !wait && Math.hypot(S.x - D.place[0], S.y - D.place[1]) > 6 ? 'Lands on the nearest coast. ' : '', other = !off && !wait && S.how !== how ? S.title + '. ' : '';
+    const sub = !o.d ? o.why : off ? S.title : wait ? 'Looking for the way…' : far + other + o.load;
+    return `<button type="button" class="ride${o.kind === D.k ? ' on' : ''}" data-go="${o.kind}"${off ? ' data-off="1"' : ''}>${ridePic(o.kind)}<span><b>${CFG.buildings[o.kind] ? CFG.buildings[o.kind].name : 'Rocket'}</b><small class="${off ? 'why' : ''}">${esc(sub)}</small></span><i>${off || wait ? '' : mmss(S.secs)}</i></button>`;
+  }).join('');
+  const go = !D.k ? '' : TOUCH ? `<button type="button" class="dgo">Send the ${D.k}</button>` : '<p>Point at one to see its way. Click to send it</p>';
+  el.className = 'panel ' + how;
+  setHudHTML(el, `<div class="dh"><div><b>${esc(title)}</b><small>${esc(note)}</small></div><button type="button" class="dx" aria-label="Close">×</button></div><div class="drows">${rows}</div>${go}${them ? `<button type="button" class="dcard">${esc(sideName(them))}: truce or war</button>` : ''}`);
+}
+// the way picked out, its flag, and on a computer the card beside the place
+function drawPlace() {
+  placeStep();
+  const D = dest, o = D.opts.find(q => q.kind === D.k), S = o && o.set && o.S.how !== 'no' ? o.S : null;
+  const at = (x, y) => toScreenRaw(...worldToSpace(D.w, x, y)), [px, py] = at(...D.place);
+  if (S) destLine(S);
+  destFlag(...(S ? at(S.x, S.y) : [px, py]), S ? S.how : D.how || 'no');
+  const el = $('destpick');
+  if (TOUCH || el.hidden) return;
+  const w = el.offsetWidth, h = el.offsetHeight, top = Math.max(barH.top, 0) + 8, low = ch - Math.max(barH.bottom, 0) - 8;
+  const x = px + 36 + w > cw - 10 ? px - w - 30 : px + 36, y = clamp(py - h / 2 - 14, top, Math.max(top, low - h));
+  el.style.transform = `translate(${Math.round(clamp(x, 8, Math.max(8, cw - w - 8)))}px, ${Math.round(y)}px)`;
+}
+
 // ---------- the words and buttons round the map ----------
 // who would go and what they'd take to spot S, in words ('' for a warship, or one that's on its way already)
 function destLoad(S) {
@@ -811,6 +955,12 @@ function destLoad(S) {
 let destShown = '';
 function destUI() {
   const ban = $('destban'), worlds = $('destworlds'), zoom = $('destzoom'), send = $('destsend'), back = $('destback'), hint = $('desthint');
+  $('destpick').hidden = !(dest && dest.place);
+  if (dest && dest.place) {
+    for (const el of [ban, worlds, zoom, send, back, hint, $('destredo')]) el.hidden = true;
+    document.body.classList.remove('watching');
+    return placeUI();
+  }
   if (dest && dest.kind === 'ship' && !destShip()) { closeDest(); return toast('That warship is gone'); }
   if (dest && TOUCH) destAgain();
   const r = destAir(), S = dest && dest.spot, ship = destShip(), craft = ship ? `Warship ${ship.type === 'dock' ? ship.ship.n : ship.sn}` : 'the rocket';
@@ -851,6 +1001,12 @@ function destUI() {
   else { send.className = 'panel ' + S.how; setHudHTML(send, `${words}<button type="button" class="dgo"${S.how === 'no' ? ' disabled' : ''}>${S.wait ? 'One moment…' : S.how === 'no' ? 'Can\'t go here' : dest.id != null || (ship && ship.trip) ? 'Go here instead' : `Send the ${ship ? 'warship' : k}`}</button>`); }
 }
 // ---------- drawing ----------
+// the dotted way to spot S. ship: the warship that goes
+function destLine(S, ship) {
+  if (S.way) wayDots(S.way.map(p => toScreenRaw(...worldToSpace(dest.w, p[0], p[1]))));
+  else if (S.T) wayDots(goCurve({ ...S.T, t0: game.time, go: { ...S.T.go, ...shipStart(ship) } }, 0, 1));   // (a warship: from where it is by now)
+  else if (S.src >= 0) wayDots(goCurve({ to: dest.w.num, t0: 0, dur: 1, go: { wa: worldOf(S.src).num, a: S.src, b: S.i } }, 0, 1));   // a rocket: the curve it will fly, as the worlds stand now
+}
 // The dotted line of a way, its dots drifting the way the vehicle goes. pts: points on the screen
 function wayDots(pts, col = '#fff') {
   if (pts.length < 2) return;
@@ -900,6 +1056,7 @@ function drawTravel(z) {
     pill(sx, sy + clamp(z * 1.6, 20, 40), e.way ? `Reaching destination in ${mmss(wayLen(e.way) - e.wt)}` : 'Stopped: pick a new destination', { size: 11, dot: e.way ? '#7fe0a0' : '#ff8a7c' });
   }
   if (!dest) return;
+  if (dest.place) return drawPlace();
   if (dest.F && !dest.F.done) dest.F.run(null, dest.spot && dest.spot.wait ? 24 : 7);   // (a big map: a slice of the flood each frame)
   if (dest.F && dest.F.done && !dest.shade && dest.kind !== 'boat') dest.shade = destShade();
   if (dest.shade) {
@@ -928,14 +1085,7 @@ function drawTravel(z) {
   const S = dest.spot;
   if (!S) return;
   const [sx, sy] = toScreenRaw(...worldToSpace(dest.w, S.x, S.y));
-  if (S.how !== 'no') {
-    if (S.way) wayDots(S.way.map(p => toScreenRaw(...worldToSpace(dest.w, p[0], p[1]))));
-    else if (S.T) wayDots(goCurve({ ...S.T, t0: game.time, go: { ...S.T.go, ...shipStart(ship) } }, 0, 1));   // (a warship: from where it is by now)
-    else if (S.src >= 0) {                         // a rocket: the curve it will fly, as the worlds stand now
-      const T = { to: dest.w.num, t0: 0, dur: 1, go: { wa: worldOf(S.src).num, a: S.src, b: S.i } };
-      wayDots(goCurve(T, 0, 1));
-    }
-  }
+  if (S.how !== 'no') destLine(S, ship);
   destFlag(sx, sy, S.how);
   const hint = $('desthint');
   if (!TOUCH && !hint.hidden) {
@@ -994,6 +1144,22 @@ function bindTravel() {
   $('destworlds').addEventListener('click', e => { const b = e.target.closest('[data-w]'); if (b && dest) destWorld(b.dataset.w === HOME.key ? HOME : WORLD[b.dataset.w]); });
   $('destsend').addEventListener('click', e => { if (e.target.closest('.dgo')) destSend(); });
   $('destzoom').addEventListener('click', e => { const b = e.target.closest('button'); if (b && dest) destZoom(b.dataset.z === 'in' ? 1.6 : 1 / 1.6); });
+  const pick = $('destpick'), rowOf = e => e.target.closest('[data-go]');
+  pick.addEventListener('click', e => {
+    if (!dest || !dest.place) return;
+    if (e.target.closest('.dx')) return closeDest(true);
+    if (e.target.closest('.dcard')) { const s = rivalAt(dest.i, ME); closeDest(true); if (s && sideAlive(s)) inspect(rivalObj(s)); return; }
+    if (e.target.closest('.dgo')) return placeSend(dest.k);
+    const b = rowOf(e);
+    if (!b) return;
+    if (!TOUCH || b.dataset.off) return placeSend(b.dataset.go);
+    dest.k = b.dataset.go; dest.chose = true; destUI();   // (phones: a tap picks it out and shows its way, Send sends it)
+  });
+  pick.addEventListener('pointerover', e => {      // computers: point at one to see its way
+    const b = e.pointerType === 'mouse' && dest && dest.place && rowOf(e);
+    if (!b || b.dataset.off || dest.k === b.dataset.go) return;
+    dest.k = b.dataset.go; dest.chose = true; destUI();
+  });
   $('destback').addEventListener('click', backHome);
   $('destredo').addEventListener('click', () => { const f = game.flights.find(q => q.n === watched && q.ship && q.trip && !q.done); if (f) openDest('ship', null, f); });
 }

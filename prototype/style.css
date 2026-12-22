@@ -1096,20 +1096,20 @@ body.picking #bottom,body.picking #tbar,body.picking #inspect,body.picking #mtab
 @media (max-width: 760px) { #recmark { top: calc(var(--top-h, 40px) + 60px); left: 6px; min-height: 30px; } }
 
 /* ---------- Transport: the menu, picking a destination, and the way there (travel.js) ---------- */
-:is(#rides, #destban, #desthint, #destworlds, #destzoom, #destsend, #destback, #destredo)[hidden] { display: none; }
-:is(#rides, #destban, #destworlds, #destsend) { position: fixed; border-color: #3a4560; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
-:is(#rides, #destban, #desthint, #destworlds, #destzoom, #destsend, #destback, #destredo) { font-family: 'Segoe UI', Inter, Helvetica, Arial, sans-serif; color: var(--text); line-height: 1.35; }
-:is(#rides, #destban, #destworlds, #destzoom, #destsend, #destback) button, #destback, #destredo { font: inherit; color: inherit; cursor: pointer; }
+:is(#rides, #destban, #desthint, #destworlds, #destzoom, #destsend, #destpick, #destback, #destredo)[hidden] { display: none; }
+:is(#rides, #destban, #destworlds, #destsend, #destpick) { position: fixed; border-color: #3a4560; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+:is(#rides, #destban, #desthint, #destworlds, #destzoom, #destsend, #destpick, #destback, #destredo) { font-family: 'Segoe UI', Inter, Helvetica, Arial, sans-serif; color: var(--text); line-height: 1.35; }
+:is(#rides, #destban, #destworlds, #destzoom, #destsend, #destpick, #destback) button, #destback, #destredo { font: inherit; color: inherit; cursor: pointer; }
 #rides { right: 160px; top: 112px; width: 326px; padding: 10px; z-index: 10; font-size: 13px; max-height: calc(100vh - 150px); overflow-y: auto; }
 #rides h3 { margin: 2px 6px 8px; font-size: 15px; }
-#rides .ride { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 66px; padding: 9px 10px; margin-top: 6px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); text-align: left; }
-#rides .ride:hover { background: var(--panel-hi); border-color: #7fe0a0; }
-#rides .ride[data-off] { background: #171d2a; } #rides .ride[data-off] .rpic { filter: grayscale(0.8); opacity: 0.6; }
-#rides .rpic { flex: none; width: 48px; height: 48px; border-radius: 10px; background: #86ad5f; display: grid; place-items: center; overflow: hidden; }
-#rides .rpic.boat { background: #3a73a8; } #rides .rpic:is(.rocket, .ship) { background: #1a2140; }
-#rides .rpic :is(img, svg) { width: 42px; height: 42px; object-fit: contain; image-rendering: pixelated; display: block; }
-#rides .ride > span:not(.rpic) { flex: 1; min-width: 0; }
-#rides b { display: block; font-size: 15px; } #rides small { display: block; color: var(--dim); font-size: 12.5px; } #rides small.why { color: #ffab5c; }
+:is(#rides, #destpick) .ride { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 66px; padding: 9px 10px; margin-top: 6px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); text-align: left; }
+:is(#rides, #destpick) .ride:hover { background: var(--panel-hi); border-color: #7fe0a0; }
+:is(#rides, #destpick) .ride[data-off] { background: #171d2a; } :is(#rides, #destpick) .ride[data-off] .rpic { filter: grayscale(0.8); opacity: 0.6; }
+:is(#rides, #destpick) .rpic { flex: none; width: 48px; height: 48px; border-radius: 10px; background: #86ad5f; display: grid; place-items: center; overflow: hidden; }
+:is(#rides, #destpick) .rpic.boat { background: #3a73a8; } :is(#rides, #destpick) .rpic:is(.rocket, .ship) { background: #1a2140; }
+:is(#rides, #destpick) .rpic :is(img, svg) { width: 42px; height: 42px; object-fit: contain; image-rendering: pixelated; display: block; }
+:is(#rides, #destpick) .ride > span:not(.rpic) { flex: 1; min-width: 0; }
+:is(#rides, #destpick) b { display: block; font-size: 15px; } :is(#rides, #destpick) small { display: block; color: var(--dim); font-size: 12.5px; } :is(#rides, #destpick) small.why { color: #ffab5c; }
 #rides .rcost { display: flex; gap: 9px; margin-top: 2px; font-size: 12.5px; font-weight: 700; }
 #rides em { display: flex; align-items: center; gap: 3px; font-style: normal; } #rides em svg { width: 15px; height: 15px; display: block; }
 
@@ -1135,7 +1135,24 @@ body.picking #bottom,body.picking #tbar,body.picking #inspect,body.picking #mtab
 #destsend .dgo:disabled { background: #2a3348; box-shadow: none; color: var(--dim); cursor: default; }
 #destredo { position: fixed; left: 50%; bottom: calc(var(--bottom-h, 130px) + 66px); transform: translateX(-50%); min-height: 44px; padding: 0 18px; border: 1px solid #7fe0a0; border-radius: 10px; background: #2a3348; font-weight: 700; font-size: 14px; z-index: 7; }
 #destback { position: fixed; left: 50%; bottom: calc(var(--bottom-h, 130px) + 14px); transform: translateX(-50%); min-height: 44px; padding: 0 18px; border: 1px solid #3a4560; border-radius: 10px; background: #2a3348; font-weight: 700; font-size: 14px; z-index: 7; }
-body.dead :is(#rides, #destban, #destback, #destredo) { display: none !important; }
+:is(#rides, #destpick) p { margin: 9px 6px 2px; color: var(--dim); font-size: 12.5px; }
+#destpick { left: 0; top: 0; width: 360px; padding: 12px; z-index: 9; font-size: 13px; border: 2px solid #7fe0a0; }
+#destpick.take { border-color: #ffab5c; } #destpick.join { border-color: #6aa8ff; } #destpick.no { border-color: #7d889c; }
+#destpick .dh { display: flex; align-items: flex-start; gap: 10px; } #destpick .dh > div { flex: 1; min-width: 0; } #destpick .dh b { font-size: 16px; }
+#destpick .dx { flex: none; width: 44px; height: 44px; border: 1px solid #3a4560; border-radius: 9px; background: #2a3348; font-size: 24px; line-height: 1; }
+#destpick .ride > i { flex: none; font-style: normal; font-size: 17px; font-weight: 700; color: #7fe0a0; font-variant-numeric: tabular-nums; }
+#destpick .ride.on:not([data-off]) { background: var(--panel-hi); border-color: #7fe0a0; }
+#destpick .ride[data-off]:hover { border-color: var(--line); }
+#destpick .dcard { display: block; width: 100%; min-height: 40px; margin-top: 8px; border: 1px solid #3a4560; border-radius: 9px; background: #2a3348; font-weight: 600; }
+#destpick .dgo { display: block; width: 100%; min-height: 50px; margin: 10px 0 4px; border: 0; border-radius: 10px; background: linear-gradient(#ffd86a, #f2b53a); box-shadow: 0 4px 0 #a8701c; color: #1d1405; font-weight: 800; font-size: 16px; }
+@media (pointer: coarse) { #destpick { left: 6px; right: 6px; top: auto; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: auto; max-width: 520px; margin: 0 auto; max-height: 72vh; overflow-y: auto; } #destpick .dcard { min-height: 44px; } }
+@media (pointer: coarse) and (max-height: 500px) {   /* a phone on its side: the three side by side */
+  #destpick { max-width: none; padding: 7px 10px; } #destpick .dh b { font-size: 14.5px; }
+  #destpick .drows { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+  #destpick .ride { margin-top: 4px; min-height: 54px; padding: 4px 8px; gap: 8px; } #destpick .rpic { width: 34px; height: 34px; } #destpick .rpic :is(img, svg) { width: 30px; height: 30px; }
+  #destpick .ride > i { font-size: 14px; } #destpick small { font-size: 11.5px; } #destpick :is(.dgo, .dcard) { min-height: 44px; margin-top: 6px; }
+}
+body.dead :is(#rides, #destban, #destback, #destredo, #destpick) { display: none !important; }
 /* choosing where it goes: only the map, the question and its buttons */
 body.picking-dest :is(#bottom, #tbar, #inspect, #haltbtn, #mt-morepanel, #dpad, #launchpad, #tooltip) { display: none !important; }
 @media (pointer: coarse) { #rides { right: 50%; transform: translateX(50%); top: 116px; } }
@@ -1183,7 +1200,7 @@ body.picking-dest :is(#bottom, #tbar, #inspect, #haltbtn, #mt-morepanel, #dpad, 
   body.picking-dest :is(#topbar, #mt-topbtns, #mp-list) { display: none !important; }
   #rides { width: auto; max-height: calc(100vh - 124px); }
   #rides:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  #rides h3 { grid-column: 1 / -1; margin: 2px 40px 2px 6px; } #rides .ride { margin: 0; min-height: 60px; padding: 5px 10px; }
+  #rides p { grid-column: 1 / -1; margin: 0 6px; } #rides h3 { grid-column: 1 / -1; margin: 2px 40px 2px 6px; } #rides .ride { margin: 0; min-height: 60px; padding: 5px 10px; }
   #destban { top: calc(6px + env(safe-area-inset-top, 0px)); left: 50%; right: auto; transform: translateX(-50%); padding: 4px 4px 4px 12px; }
   #destban b { font-size: 14px; } #destban span { font-size: 12px; }
   #destworlds { bottom: calc(6px + env(safe-area-inset-bottom, 0px)); left: calc(6px + env(safe-area-inset-left, 0px)); right: calc(6px + env(safe-area-inset-right, 0px)); transform: none; max-width: none; padding: 3px; }

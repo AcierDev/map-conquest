@@ -566,8 +566,7 @@ function clickAt(btn, x, y) {
   } else if (btn === 2) {
     if (isSpan(game.tool) && game.bridgeStart != null) game.bridgeStart = null;   // pick another start
     else if (game.tool) setTool(null);
-    else if (rivalAt(t.i) && !TOUCH) inspect(rivalObj(rivalAt(t.i)));   // a rival's land (right-click): its card, to offer a truce
-    else if (!owner[t.i]) toast(`Press Transport to send a truck, boat or rocket there.`);
+    else if (!isMine(t.i)) openPlace(t);           // free or a rival's land: how to get there, truck, boat or rocket (travel.js; under a truce, the rival's card)
   }
 }
 canvas.addEventListener('mouseenter', () => { mouse.in = true; });
