@@ -463,11 +463,24 @@ const travelT = () => performance.now() / 1000, calm = matchMedia('(prefers-redu
 
 // ---------- the Transport menu ----------
 let rideOpen = false;
-// the stations, ports or pads that could send one now, and if none, why not
-function ridesFrom(kind) {
-  const type = RIDES[kind].from, all = game.buildings.filter(b => b.type === type && owner[b.i] === ME + 1);
+// the world the view is on: the one it's locked onto, else the one in the middle of it, else (out in space) your country's
+function rideWorld() {
+  if (WORLD[cam.follow]) return WORLD[cam.follow];
+  if (!cam.follow) {
+    if (Math.hypot(cam.x - DISK.cx, cam.y - DISK.cy) <= DISK.R) return HOME;
+    const a = awaySpot(cam.x, cam.y);
+    if (a) return a[2];
+  }
+  return countryWorld(activeCountry());
+}
+// the stations, ports or pads that could send one now, and if none, why not. Trucks and boats stay on their world, so only
+// those on world w count: the one you look at (else picking a destination would take the view off to another one)
+function ridesFrom(kind, w = rideWorld()) {
+  const type = RIDES[kind].from, mine = game.buildings.filter(b => b.type === type && owner[b.i] === ME + 1);
+  const all = kind === 'rocket' ? mine : mine.filter(b => worldOf(b.i) === w);
   if (!isUnlocked(type, ME)) return { list: [], why: `Locked: ${RIDES[kind].where} comes first` };
-  if (!all.length) return { list: [], why: `Build ${RIDES[kind].where} first` };
+  if (kind === 'boat' && !w.sheet.ground.sea) return { list: [], why: `No sea on ${theName(w)}` };
+  if (!all.length) return { list: [], why: `Build ${RIDES[kind].where}${kind !== 'rocket' && (w !== HOME || mine.length) ? ` on ${theName(w)}` : ''} first` };
   if (kind === 'rocket') {
     const fuel = all.filter(b => makesFuel(worldOf(b.i))), list = fuel.filter(b => canFly(b) && crewFor(countryAt(b.i), 'rocket') >= 2);
     if (list.length) return { list };
@@ -490,7 +503,7 @@ function toggleRides(force) {
 }
 const ridePic = k => `<span class="rpic ${k}">${k === 'rocket' ? SVG.rocket || SVG.pad : angIcon(k)}</span>`;
 function renderRides() {
-  const w = worldAt(activeCountry() ? idx(Math.floor(activeCountry().lx), Math.floor(activeCountry().ly)) : 0);
+  const w = rideWorld().key;
   const html = '<h3>Transport</h3><button type="button" class="rx" aria-label="Close">×</button>' + Object.keys(RIDES).map(k => {
     const { why } = ridesFrom(k), cost = k === 'rocket' ? '' : Object.entries(forWorld(CFG.buildings[k].cost, w)).filter(([, n]) => n > 0).map(([r, n]) => `<em>${SVG[RES_ICON[r]] || ''}${n}</em>`).join('');
     return `<button type="button" class="ride" data-ride="${k}"${why ? ' data-off="1"' : ''}>${ridePic(k)}<span><b>${CFG.buildings[k] ? CFG.buildings[k].name : 'Rocket'}</b><small class="${why ? 'why' : ''}">${why || RIDES[k].sub}</small>${why || !cost ? '' : `<span class="rcost">${cost}</span>`}</span></button>`;
@@ -831,7 +844,7 @@ function placeLand(i) {
 }
 // one way to get to world w. old: the same way as it was worked out for the last place, whose flood still counts
 function placeRide(kind, w, old) {
-  const { list, why } = ridesFrom(kind), rocket = kind === 'rocket', shut = rocket && w !== HOME && worldLocked(w, ME);
+  const { list, why } = ridesFrom(kind, w), rocket = kind === 'rocket', shut = rocket && w !== HOME && worldLocked(w, ME);
   if (shut) return { kind, why: shut };
   const src = list.filter(b => rocket || worldOf(b.i) === w).map(b => b.i);
   if (!src.length) return { kind, why: why || `You have no ${RIDES[kind].where.slice(2)} on ${theName(w)}` };
