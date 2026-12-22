@@ -2920,7 +2920,7 @@ window.CATALOG = {
    "id": "dock",
    "name": "Star dock",
    "group": "Weapons",
-   "about": "The late-game goal. Goes on any world, Earth too, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (short of any of it, it goes on more slowly, using what comes in). As soon as it's built the dock fills the warship's tank with helium-3: the only place a warship can refuel. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.",
+   "about": "The late-game goal. Goes on any world, Earth too, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (short of any of it, it goes on more slowly, using what comes in). As soon as it's built the dock fills the warship's tank with helium-3: the only place a warship can refuel. Send it somewhere: pick a world and a spot, and it flies there and lands by itself. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.",
    "facts": [
     [
      "Unlocks at",
@@ -2971,7 +2971,10 @@ window.CATALOG = {
    "code": [
     "stepDocks",
     "startShip",
-    "launchShip"
+    "launchShip",
+    "sendShip",
+    "shipPlan",
+    "landShip"
    ],
    "settings": [
     {
@@ -3336,6 +3339,9 @@ window.CATALOG = {
    ],
    "code": [
     "stepDocks",
+    "sendShip",
+    "shipPlan",
+    "landShip",
     "stepLasers",
     "laserBurn",
     "shipHit",
@@ -3344,7 +3350,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "warship",
-     "value": "{ dockR: 3, dockSnap: 12, heReserve: 0.5, intercept: { reach: { missile: 200, nuke: 300 }, speed: 40, min: { missile: 5, nuke: 7 }, max: 9 }, build: 60, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 2.5, size: 8.5, hit: { r: { missile: 25, nuke: 60 }, nukeBlast: 16, damage: { missile: 1, nuke: 1 } }, flight: { dry: 3, wet: 1, ve: 6500, thrust: 24, turn: 1.5, airBrake: 40, sink: 1.5, land: { v: 4, vh: 4 } }, laser: { reserve: 0.05, sweep: 14, sweepBurns: 80, step: 2, every: 0.5, fuel: 1.2, heatUp: 12, cool: 7, reset: 0.35, flush: 0.5, beam: { focus: 300, R: 4, spread: 0.012, ground: 2000, ship: 0.25, rocket: 1, min: 0.12, strong: 0.6, max: 6000 } }, blastR: 90 }"
+     "value": "{ dockR: 3, dockSnap: 12, heReserve: 0.5, intercept: { reach: { missile: 200, nuke: 300 }, speed: 40, min: { missile: 5, nuke: 7 }, max: 9 }, build: 60, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 2.5, size: 8.5, hit: { r: { missile: 25, nuke: 60 }, nukeBlast: 16, damage: { missile: 1, nuke: 1 } }, flight: { dry: 3, wet: 1, ve: 6500, thrust: 24, turn: 1.5, airBrake: 40, sink: 1.5, land: { v: 4, vh: 4 } }, auto: { helium: 0.3333333333333333, slowest: 3, least: 8 }, laser: { reserve: 0.05, sweep: 14, sweepBurns: 80, step: 2, every: 0.5, fuel: 1.2, heatUp: 12, cool: 7, reset: 0.35, flush: 0.5, beam: { focus: 300, R: 4, spread: 0.012, ground: 2000, ship: 0.25, rocket: 1, min: 0.12, strong: 0.6, max: 6000 } }, blastR: 90 }"
     }
    ],
    "table": null,
@@ -4253,6 +4259,9 @@ window.CATALOG = {
   "stepDocks": "warship.js",
   "startShip": "warship.js",
   "launchShip": "warship.js",
+  "sendShip": "travel.js",
+  "shipPlan": "travel.js",
+  "landShip": "travel.js",
   "lookOf": "pictures.js",
   "ruinHouseLook": "pictures.js",
   "drawVehicles": "transport.js",
@@ -4416,7 +4425,7 @@ window.CATALOG = {
   },
   {
    "key": "warship",
-   "value": "{ dockR: 3, dockSnap: 12, heReserve: 0.5, intercept: { reach: { missile: 200, nuke: 300 }, speed: 40, min: { missile: 5, nuke: 7 }, max: 9 }, build: 60, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 2.5, size: 8.5, hit: { r: { missile: 25, nuke: 60 }, nukeBlast: 16, damage: { missile: 1, nuke: 1 } }, flight: { dry: 3, wet: 1, ve: 6500, thrust: 24, turn: 1.5, airBrake: 40, sink: 1.5, land: { v: 4, vh: 4 } }, laser: { reserve: 0.05, sweep: 14, sweepBurns: 80, step: 2, every: 0.5, fuel: 1.2, heatUp: 12, cool: 7, reset: 0.35, flush: 0.5, beam: { focus: 300, R: 4, spread: 0.012, ground: 2000, ship: 0.25, rocket: 1, min: 0.12, strong: 0.6, max: 6000 } }, blastR: 90 }",
+   "value": "{ dockR: 3, dockSnap: 12, heReserve: 0.5, intercept: { reach: { missile: 200, nuke: 300 }, speed: 40, min: { missile: 5, nuke: 7 }, max: 9 }, build: 60, cost: { iron: 15000, stone: 6000, uranium: 400 }, tank: 150, refuel: 2.5, size: 8.5, hit: { r: { missile: 25, nuke: 60 }, nukeBlast: 16, damage: { missile: 1, nuke: 1 } }, flight: { dry: 3, wet: 1, ve: 6500, thrust: 24, turn: 1.5, airBrake: 40, sink: 1.5, land: { v: 4, vh: 4 } }, auto: { helium: 0.3333333333333333, slowest: 3, least: 8 }, laser: { reserve: 0.05, sweep: 14, sweepBurns: 80, step: 2, every: 0.5, fuel: 1.2, heatUp: 12, cool: 7, reset: 0.35, flush: 0.5, beam: { focus: 300, R: 4, spread: 0.012, ground: 2000, ship: 0.25, rocket: 1, min: 0.12, strong: 0.6, max: 6000 } }, blastR: 90 }",
    "about": "The fusion warship, built at a star dock (see stepDocks). `build`: seconds it takes on full power; `cost`: what it takes in all, paid a slice at a time as it goes up (it waits while the dock's country is short of any of it). `tank`: helium-3 it holds, filled from the country's stock at `refuel` a second, only while it sits on its dock (2.5 with a 150 tank: empty to full in a minute). `size`: how long it is, in tiles. `flight`: how it flies, over the rocket's (CFG.rocket.flight): heavier when empty, its fuel a smaller share of it, and a fusion drive that throws it out far faster, so a full tank lasts ve x wet / thrust = 270 s at full throttle and is worth ve x ln(4/3) = 1870 tiles/s: the Moon to low Earth orbit takes about half of it. Its hull takes a harder landing than a rocket's (`land`), and it can set down on water. heReserve: seconds of a fusion plant's full burn the dock leaves in its country for each plant there (0.5 s: just enough that the plants keep running while the tank fills; otherwise the ship starts fuelling as soon as it's built) intercept: a silo's shot at a warship in flight. It reaches a ship up to `reach` tiles from the silo (by weapon: far enough for low orbit over a silo near the rim, which is past 120 up), flies `speed` tiles a second and takes `min` to `max` seconds: time enough for its pilot, warned, to burn off course."
   },
   {
@@ -4620,6 +4629,11 @@ window.CATALOG = {
      "v": 4,
      "vh": 4
     }
+   },
+   "auto": {
+    "helium": 0.3333333333333333,
+    "slowest": 3,
+    "least": 8
    },
    "laser": {
     "reserve": 0.05,

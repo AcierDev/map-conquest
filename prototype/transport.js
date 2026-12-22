@@ -634,15 +634,15 @@ function launchExpedition(tx, ty) {
   src.people -= n;
   game.expeditions.push({ id: ++expeditionId, player: src.player, x: tile % W + 0.5, y: ((tile / W) | 0) + 0.5, tx: tx + 0.5, ty: ty + 0.5, n, kit: packKit(src), from: src.id, auto: true });
 }
-// what you can fly by hand: your warships that are out (Drive and X offer the same ones)
-const canPilot = v => !!v.ship && !v.done && (v.player ?? 0) === ME;
+// what you can fly by hand: your warships that are out and not on autopilot (Drive and X offer the same ones)
+const canPilot = v => !!v.ship && !v.done && !v.trip && (v.player ?? 0) === ME;
 const hasVehicle = () => game.flights.some(canPilot);
 // X: hop into the next warship
 function nextVehicle() {
   const A = rocketAlarm();
   if (A) return takeRocket(A.f);                   // one about to reach something: that one first
   const list = game.flights.filter(canPilot);
-  if (!list.length) return toast('No warship is out. Trucks, boats and rockets find their own way: press Transport to send one.');
+  if (!list.length) return toast(`${game.flights.some(f => f.ship && f.trip && !f.done && (f.player ?? 0) === ME) ? 'Your warship is on autopilot: fly it once it has landed' : 'No warship is out'}. Press Transport to send a vehicle.`);
   takeRocket(list[(list.indexOf(game.flying) + 1) % list.length]);
 }
 

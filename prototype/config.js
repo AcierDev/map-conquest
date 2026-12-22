@@ -181,6 +181,10 @@ const CFG = {
     // airBrake / sink: its broad hull catches the air far more than a rocket does (over the world only), so coming in from
     // orbit the air takes the speed off and it settles slowly: you can steer it down instead of hitting the ground.
     flight: { dry: 3, wet: 1, ve: 6500, thrust: 24, turn: 1.5, airBrake: 40, sink: 1.5, land: { v: 4, vh: 4 } },
+    // The autopilot (travel.js): it flies as long as a rocket does and burns `helium` helium-3 a second of the way. Short of
+    // that, it only goes to an empty star dock of its player's, taking longer: up to `slowest` times as long. Sent somewhere
+    // else on its way, it is never there in under `least` seconds.
+    auto: { helium: 1 / 3, slowest: 3, least: 8 },
     // The laser. It fires from anywhere, but its beam spreads (see `beam`): sharp at low-orbit range, wider and weaker
     // farther off. Held on, its spot follows your aim at once, burning a trench along every tile it sweeps (the Shock
     // Furrow): a burn every `step` tiles it moves (or every `every` s standing still) that hurts what it hits, cities too,

@@ -514,7 +514,7 @@ function newGame() {
 // action can come from this screen or (with multiplayer) from another player's screen over the network.
 // Checks that a player's own screen can't be trusted with (is that city, pad or station theirs?) live here.
 //   build {i, type} · bridge {s, i} · wall {s, i} · unwall {i, all} · push {x, y, pct} · halt {} (stop your advances) · fire {x, y} · paste {x, y, items} · upgrade {i}
-//   send {i, type, to} (truck or boat) · rocket {i, to} · reroute {id, to} · shuttle {i, to} (pad, the pad it supplies)
+//   send {i, type, to} (truck or boat) · rocket {i, to} · reroute {id, to} · shipgo {i or id, to} (a warship, by its star dock or its number) · shuttle {i, to} (pad, the pad it supplies)
 //   supply {i, n} (n = null: stop) · expand {n} (station number) · demolish {i}
 //   truce {to} · truceAns {from, yes} · untruce {to} (to: 'p' + player id) · addbot {skill} (host)
 //   lobbypick {x, y} (a new game, waiting to start: where to start) · lobbystart {who} (host: start it; who: the players still here)
@@ -539,6 +539,12 @@ function applyAs(pid, cmd) {
       case 'send': return own && (cmd.type === 'truck' || cmd.type === 'boat') && okTile(cmd.to) ? tryBuild(cmd.i, cmd.type, cmd.to) : undefined;
       case 'rocket': return own && b.type === 'pad' && okTile(cmd.to) ? sendRocket(b, cmd.to) : undefined;
       case 'reroute': return okTile(cmd.to) ? rerouteCmd(cmd.id, cmd.to) : undefined;
+      case 'shipgo': {                             // a warship on autopilot: from the star dock it's in, or one that's out
+        if (!okTile(cmd.to)) return;
+        if (cmd.id == null) return own && b.type === 'dock' ? sendShip(b, cmd.to) : undefined;
+        const f = game.flights.find(q => q.n === cmd.id && q.ship && !q.done && (q.player ?? 0) === PID);
+        return f ? sendShip(f, cmd.to) : toast('That warship is gone');
+      }
       case 'clearOrders': { const C = liveCountry(cmd.c); if (C && C.player === PID) C.orders = null; return; }
       case 'bridge': return buildBridge(cmd.s, cmd.i);
       case 'wall': return buildWall(cmd.s, cmd.i);
@@ -563,23 +569,23 @@ function applyAs(pid, cmd) {
       case 'shuttle': return own && b.type === 'pad' ? shuttleCmd(b, cmd.to) : undefined;   // which country this pad supplies
       case 'steer': {                              // the keys a player steers their warship with
         const v = game.flights.find(f => f.n === cmd.id && !f.done);
-        if (v && v.ship && (v.player ?? 0) === PID) v.in = cmd.k & 31;
+        if (v && v.ship && !v.trip && (v.player ?? 0) === PID) v.in = cmd.k & 31;
         return;
       }
       case 'land': case 'settlehere': case 'shipdock': {   // straight down where it is, slow enough over the ground (landNow, flight.js)
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
-        if (f && f.ship && (f.player ?? 0) === PID) landNow(f);
+        if (f && f.ship && !f.trip && (f.player ?? 0) === PID) landNow(f);
         return;
       }
       case 'engine': {
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
-        if (!f || !f.ship || (f.player ?? 0) !== PID) return;
+        if (!f || !f.ship || f.trip || (f.player ?? 0) !== PID) return;
         if (cmd.on === false) { f.engine = false; return; }
         return toggleEngine(f, !!cmd.keep);
       }
       case 'throttle': {                           // the touch throttle lever: a throttle setting, 0..1
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
-        return f && f.ship && (f.player ?? 0) === PID ? setThrottle(f, cmd.v) : undefined;
+        return f && f.ship && !f.trip && (f.player ?? 0) === PID ? setThrottle(f, cmd.v) : undefined;
       }
       case 'war': return declareWar(cmd.to);        // declare war on a player ('p1'): mortars open fire
       case 'truce': return offerTruce(cmd.to);   // offer a truce to a player ('p1')
@@ -675,12 +681,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=468';
+    sc.src = 'arena.js?v=469';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=468';
+    sc.src = 'bot.js?v=469';
     document.body.appendChild(sc);
   }
   if (params.has('smoke')) smokeTuner(+params.get('smoke'));   // ?smoke: a slider for the charcoal plants' smoke length

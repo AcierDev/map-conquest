@@ -299,9 +299,10 @@ const canSettleHere = f => !!f && !f.ship && canLandHere(f);
 // where a ship over a world (yours or another) is on the grid
 const gridAt = f => awayOver(f) ? [f.gx, f.gy] : [f.x, f.y];
 // A warship over a world, yours too: the nearest empty star dock of its player's there ({ b, d: tiles away }), or null
-function shipDockAt(f) {
-  if (!f.over) return null;
-  const p1 = (f.player ?? 0) + 1, w = WORLD_N[f.over], [gx, gy] = gridAt(f);
+const shipDockAt = f => f.over ? dockNear(WORLD_N[f.over], ...gridAt(f), f.player ?? 0) : null;
+// ...the one nearest grid point (gx, gy) of world w, for player pid
+function dockNear(w, gx, gy, pid) {
+  const p1 = pid + 1;
   let best = null, bd = Infinity;
   for (const b of game.buildings) {
     if (b.type !== 'dock' || owner[b.i] !== p1 || b.ship || worldOf(b.i) !== w) continue;
@@ -374,7 +375,9 @@ function viewWorldAt(gx, gy) {
 }
 function stepFlight(f, dt) {
   if (f.inf) f.fuel = tankOf(f);                  // a test flight's warship: its tank never runs down (startTestShip)
-  if (!f.ship) return f.trip && f.trip.go ? stepGo(f, dt) : recallRocket(f);   // a rocket flies itself (travel.js)
+  if (f.trip && f.trip.go) return stepGo(f, dt);   // a rocket, or a warship on autopilot, flies itself (travel.js)
+  if (!f.ship) return recallRocket(f);
+  f.trip = null;
   const F = flightCfg(f), k = f.in || 0;          // its pilot's keys (see feedSteer)
   if (k & IN.max) f.throttle = 1;
   if (k & IN.up) f.throttle = Math.min(1, f.throttle + F.throttleRate * dt);
@@ -1035,7 +1038,7 @@ function drawFlights(z) {
       ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(sx, sy, hr, 0, Math.PI * 2); ctx.fill();
     }
     if (f.ship) {                                    // the warship: its engines and steering jets lit by its pilot's keys
-      const k = f.in || 0, img = WARSHIP.paint({ t: game.time, thrust: f.burning ? Math.max(0.15, f.throttle) : 0, lit: true,
+      const k = f.in || 0, img = WARSHIP.paint({ t: game.time, thrust: f.burning ? f.trip ? 1 : Math.max(0.15, f.throttle) : 0, lit: true,
         turn: (k & IN.right ? 1 : 0) - (k & IN.left ? 1 : 0), heat: Math.max(f.burning ? 0.3 : 0.1, f.heat || 0),
         aim: shipAim(f, sx, sy), fire: !!(f.las && f.las.on) });
       WARSHIP.stamp(img, sx, sy, f.a + (cam.rot || 0), shipUnit(z, f) * (1 + hgt / 90));
@@ -1054,7 +1057,7 @@ function drawFlights(z) {
       ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(242,193,78,0.85)'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(sx, sy, pr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
       ctx.font = "600 11px 'Segoe UI', Arial, sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      const txt = `${vName(f)} · ${say('click', 'tap')} to fly`;
+      const txt = f.trip ? `${vName(f)} · on autopilot` : `${vName(f)} · ${say('click', 'tap')} to fly`;
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,6,12,0.85)'; ctx.strokeText(txt, sx, sy + pr + 4);
       ctx.fillStyle = '#f2c14e'; ctx.fillText(txt, sx, sy + pr + 4);
     }
@@ -1097,7 +1100,7 @@ const ALARM_S = 20, alarmOf = new WeakMap();
 function rocketAlarms() {
   const now = performance.now();
   for (const f of game.flights) {
-    if (f.done || !f.ship || f.landed || f === game.flying || (f.player ?? 0) !== ME) { const s0 = alarmOf.get(f); if (s0) { s0.eta = null; s0.next = 0; } continue; }
+    if (f.done || !f.ship || f.trip || f.landed || f === game.flying || (f.player ?? 0) !== ME) { const s0 = alarmOf.get(f); if (s0) { s0.eta = null; s0.next = 0; } continue; }
     let st = alarmOf.get(f);
     if (!st) alarmOf.set(f, st = { next: 0, warned: null });
     if (now < st.next) continue;
@@ -1182,6 +1185,7 @@ function flightHud() {
       if (!b || !game.flying) return;
       e.preventDefault();
       if (b.dataset.act === 'park') parkRocket();
+      if (b.dataset.act === 'auto') return openDest('ship', null, game.flying);
       if (b.dataset.act === 'back') backToShip();
       if (b.dataset.act === 'land' && landCmd(game.flying)) act(landCmd(game.flying));
       if (b.dataset.act === 'fold') { hudFold = !hudFold; try { localStorage.setItem('mc.flightFold', hudFold ? '1' : '0'); } catch (err) { /* private mode */ } el.dataset.html = ''; }
@@ -1213,17 +1217,18 @@ function flightHud() {
   const head = `<div style="font-size:${small ? 12 : 13}px;letter-spacing:0.04em">${vName(f).toUpperCase()} · <span style="color:${stCol}">${st.toUpperCase()}</span></div>
     <div style="display:flex;align-items:baseline;gap:5px;margin-top:1px"><span style="font-size:10px;letter-spacing:0.12em;opacity:0.6;white-space:nowrap">SPEED vs ${rel.name.toUpperCase()}</span><b style="font:800 ${small ? 15 : 17}px 'Consolas','Courier New',monospace;color:#9fe3ff;text-shadow:0 0 6px rgba(95,196,240,0.5)">${spd.toFixed(1)}</b><span style="font-size:10px;opacity:0.6">tiles/s</span></div>`;
   const shipMore = TOUCH && f.ship ? `<div style="opacity:0.6;font-size:11px;margin-top:4px">Laser: sharpest ${LZ().beam.focus} tiles away; it spreads and weakens farther off · keeps ${Math.round(LZ().reserve * 100)}% helium-3 to fly home</div>` : '';
+  const auto = `<div style="display:flex;margin-top:6px">${btn('auto', 'Send it somewhere')}</div>`;   // (it flies there and lands by itself: travel.js)
   // touch: the engine, throttle, fuel and laser are on the steering pad, so the card is one line with its buttons, plus
   // whatever the moment needs; tapping the name folds it to just the name (and the hull), tapping again opens it
   const fold = `<div data-act="fold" style="flex:1;min-width:0;cursor:pointer;display:flex;align-items:center;gap:6px"><span style="flex:none;font-size:12px;opacity:0.7">${hudFold ? '▾' : '▴'}</span><div style="min-width:0">${head}</div></div>`;
   const html = TOUCH ? (hudFold ? `<div style="display:flex;align-items:center;gap:8px">${fold}${f.ship ? hullChip(f) : ''}</div>`
     : `<div style="display:flex;align-items:center;gap:6px">${fold}${f.ship ? hullChip(f) : ''}<div style="display:flex;gap:6px;flex:none">${btn('park', 'Stop flying', true)}</div></div>
-${landBtn(f, small)}${f.ship ? laserTip(f) : ''}${dockNote(f)}
+${landBtn(f, small)}${f.ship ? laserTip(f) : ''}${dockNote(f)}${laserMode ? '' : auto}
     ${more ? more.replace('<div style="border-top', shipMore + '<div style="border-top') : ''}`) : `${head}
     <div style="margin-top:3px;display:flex;justify-content:space-between"><span>ENGINE <b style="color:${f.engine ? (f.fuel > 0 ? '#ff9a3c' : '#ff7a6b') : '#97a3b6'}">${f.engine ? (f.fuel > 0 ? 'ON' : 'NO FUEL') : 'OFF'}</b></span><span style="opacity:0.75">${Math.round(f.throttle * 100)}%</span></div>${bar(f.throttle, f.engine ? '#ff9a3c' : 'rgba(255,154,60,0.35)')}
     <div style="display:flex;justify-content:space-between;opacity:0.75"><span>${f.ship ? 'HELIUM-3' : 'FUEL'}</span><span>${Math.round(f.fuel / tankOf(f) * 100)}%</span></div>${f.ship ? fuelBarShip(f) : bar(f.fuel / tankOf(f), '#5fc4f0')}
 ${landBtn(f, small)}${f.ship ? laserHud(f, bar, btn) : ''}${dockNote(f)}
-    <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Stop flying (Esc)', 'Stop flying'), true)}</div>${more}`;
+    ${auto}<div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Stop flying (Esc)', 'Stop flying'), true)}</div>${more}`;
   const back = flyFree === f ? `<div style="display:flex;gap:6px;margin-top:6px">${btn('back', `<svg width="12" height="12" viewBox="0 0 14 14" style="vertical-align:-2px;margin-right:5px" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7" cy="7" r="2" fill="currentColor"/><path d="M7 0v3M7 11v3M0 7h3M11 7h3" stroke="currentColor" stroke-width="1.5"/></svg>${say('Back to ship (C)', 'Back to ship')}`, true)}</div>` : '';
   setHudHTML(el, TOUCH && hudFold ? html : html + back);   // (unchanged: leave the buttons alone, so a press lands)
   // a phone: the card sits beside the messages bubble, so the messages themselves go under the card (style.css: --fly-b)

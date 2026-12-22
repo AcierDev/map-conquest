@@ -255,11 +255,24 @@ function sendRocket(b, to) {
 }
 // where a rocket on its way by itself is at time t: from its pad to its spot, both turning with their worlds, in one easy
 // curve. (No real orbit.)
-function goAt(T, t) {
-  const G = T.go, wa = WORLD_N[G.wa], wb = WORLD_N[T.to], p = clamp((t - T.t0) / T.dur, 0, 1), e = p * p * (3 - 2 * p);
-  const [ax, ay] = gridToWorldAt(wa, G.a % W + 0.5, ((G.a / W) | 0) + 0.5, placeAt(wa, t)), [bx, by] = gridToWorldAt(wb, G.b % W + 0.5, ((G.b / W) | 0) + 0.5, placeAt(wb, t));
-  const dx = bx - ax, dy = by - ay, k = 4 * e * (1 - e) * (wa === wb ? 0.16 : 0.12) * (dx < 0 ? 1 : -1);
+const goAt = (T, t) => goPoint(T, clamp((t - T.t0) / T.dur, 0, 1), t);
+// ...and share p of the way, with both ends where they are at time t
+function goPoint(T, p, t) {
+  const [ax, ay] = goStart(T, t), wb = WORLD_N[T.to], b = T.go.b, [bx, by] = gridToWorldAt(wb, b % W + 0.5, ((b / W) | 0) + 0.5, placeAt(wb, t));
+  const e = p * p * (3 - 2 * p), dx = bx - ax, dy = by - ay, k = 4 * e * (1 - e) * goBow(T, dx);
   return [ax + dx * e - dy * k, ay + dy * e + dx * k];
+}
+// how far to the side its way bends, as a share of its length
+const goBow = (T, dx) => T.go.k ?? (T.go.wa === T.to ? 0.16 : 0.12) * (dx < 0 ? 1 : -1);
+// where its way starts, at time t: its pad, going round with its world. A warship can set out from anywhere (`p`: where, and how
+// fast it was going): over the ground of world `wa`, or in space beside `at` (sphereAt). It gives up that speed over a few seconds.
+function goStart(T, t) {
+  const G = T.go;
+  if (!G.p) { const wa = WORLD_N[G.wa]; return gridToWorldAt(wa, G.a % W + 0.5, ((G.a / W) | 0) + 0.5, placeAt(wa, t)); }
+  const s = 3 * (1 - Math.exp(-Math.max(0, t - T.t0) / 3)), x = G.p[0] + G.p[2] * s, y = G.p[1] + G.p[3] * s;
+  if (G.wa) return gridToWorldAt(WORLD_N[G.wa], x, y, placeAt(WORLD_N[G.wa], t));
+  const M = bodyAt(G.at === 'sun' ? SUN_B : G.at === HOME.key ? HOME : GIANT[G.at] || WORLD[G.at], t);
+  return [M.x + x, M.y + y];
 }
 function startGo(f, a, b, dur) {
   f.trip = { to: worldOf(b).num, t0: game.time, dur, go: { wa: worldOf(a).num, a, b } };
@@ -269,12 +282,13 @@ function startGo(f, a, b, dur) {
 function stepGo(f, dt) {
   const T = f.trip, t = game.time, p = (t - T.t0) / T.dur;
   f.t += dt;
-  if (p >= 1) return landGo(f);
+  if (p >= 1) return f.ship ? landShip(f) : landGo(f);
+  if (f.ship && !f.inf) f.fuel = Math.max(0, T.f0 - T.he * p);   // (its helium-3, evenly over the way)
   const [x, y] = goAt(T, t), [nx, ny] = goAt(T, t + dt), back = p > 0.86;
   f.x = x; f.y = y; f.vx = (nx - x) / dt; f.vy = (ny - y) / dt;   // (its speed is to where it is next, so it is drawn gliding there)
   f.burning = back ? p > 0.88 : p < 0.2;
   const [bx, by] = goAt(T, T.t0 + T.dur), nose = back ? Math.atan2(y - by, x - bx) : Math.atan2(f.vy, f.vx);
-  const turn = Math.atan2(Math.sin(nose - f.a), Math.cos(nose - f.a)), most = CFG.rocket.flight.turn * dt;
+  const turn = Math.atan2(Math.sin(nose - f.a), Math.cos(nose - f.a)), most = flightCfg(f).turn * dt;
   f.a += clamp(turn, -most, most);
 }
 // how high it looks (as drawn): up from its pad, and down again
@@ -305,6 +319,109 @@ function recallRocket(f) {
   tell(f.player ?? 0, `${vName(f)} is back home. Rockets fly by themselves now: pick a destination on a launch pad's card.`);
   endFlight(f);
 }
+// ---------- a warship on autopilot ----------
+// Sent to a spot of any world, a warship flies there and lands by itself, as a rocket does; then it is flown by hand again
+// (or sent on). Its numbers: CFG.warship.auto. `o`, here: a star dock with its warship in it, or a warship that is out.
+// trip: a rocket's, and { from: the world it left (0: open space), out: how long it had been out at t0, slow, he: the
+// helium-3 the way takes, f0: what it had at t0, dock }
+const shipOf = o => o.type === 'dock' ? o.ship : o;
+const shipReady = o => { const k = shipOf(o); return !!k && (o.type !== 'dock' || (k.built >= 1 && k.fuel >= 1)); };
+// the world it sets out from (null: open space, round the Sun)
+function shipFrom(o) {
+  if (o.type === 'dock') return worldOf(o.i);
+  if (o.trip) return WORLD_N[o.trip.from] || null;
+  if (o.over) return WORLD_N[o.over];
+  const b = sphereAt(o.x, o.y, game.time);
+  return b === SUN_B ? null : isGiant(b) ? moonsOf(b)[0] || null : b;
+}
+// seconds from where it is to world w. On its way already: what is left for the world it is going to, as long as it has been
+// out for the one it left, and a whole trip to any other
+function shipSecs(o, w) {
+  const from = shipFrom(o), T = o.trip, least = CFG.warship.auto.least;
+  const leg = from ? rocketSecs(from, w) : Math.max(w.flight.cruise || 0, Math.min(...AWAY.filter(farWorld).map(q => q.flight.cruise || Infinity)));
+  if (!T) return leg;
+  const gone = (game.time - T.t0) / T.slow, left = T.dur / T.slow - gone;
+  if (w.num === T.to) return Math.max(least, left, w === from ? gone : 0);
+  return w === from ? Math.max(least, T.out + gone) : leg;
+}
+// its trip to world w: { secs, he (helium-3 it takes), left (in its tank after), slow, short: it has less than a trip at full speed takes }
+function shipLeg(o, w) {
+  const A = CFG.warship.auto, k = shipOf(o), secs = shipSecs(o, w), need = secs * A.helium, has = k.inf ? Infinity : k.fuel;
+  const short = need > has + (o.trip ? A.least * A.helium : 0.01);   // (on its way: it can always change the spot it lands on)
+  const slow = short ? Math.min(A.slowest, need / Math.max(has, 1e-6)) : 1, he = k.inf ? 0 : Math.min(need, has);
+  return { secs: secs * slow, need, he, left: has - he, slow, short };
+}
+// the empty star docks of player pid it could go to, but the one it is in
+const shipDocks = (o, pid) => game.buildings.filter(b => b.type === 'dock' && b !== o && !b.ship && owner[b.i] === pid + 1);
+// Sending it to tile `to`: { how: 'no', why, note }, or { how: 'yes', i (the spot), dock (the empty star dock it lands in),
+// warn, and shipLeg's }. It lands anywhere but on lava, as by hand; near an empty star dock of its player's, in it. Short of
+// helium-3, only a star dock will do.
+function shipPlan(o, to, pid) {
+  const no = (why, note) => ({ how: 'no', why, note }), k = shipOf(o), A = CFG.warship.auto, S = CFG.warship, x = to % W + 0.5, y = ((to / W) | 0) + 0.5;
+  if (!shipReady(o)) return no('The warship isn\'t ready', 'It needs to be built, with some helium-3 in its tank');
+  if (worldOf(to) === GAP || biome[to] === VOID || biome[to] === WALL) return no('The edge of the world', 'Pick a spot further in');
+  const w = worldOf(to), near = dockNear(w, x, y, pid), dock = near && near.d <= S.dockSnap ? near.b : null, L = shipLeg(o, w), i = dock ? dock.i : to;
+  if (!dock && biome[i] === LAVA) return no('Lava', 'It can land anywhere else');
+  if (!dock && o.type === 'dock' && worldOf(o.i) === w && tileDist(o.i, x, y) <= S.dockR) return no('It is here now', 'Pick another spot');
+  if (!dock && L.short) return no('Not enough helium-3', `It takes ${Math.ceil(L.need)}, its tank has ${Math.floor(k.fuel)}. It can always go to an empty star dock of yours`);
+  let warn = '';
+  if (!dock && !k.inf) {                           // what it needs after, to get back to a star dock
+    const back = Math.min(...[...shipDocks(o, pid), ...(o.type === 'dock' ? [o] : [])].map(b => rocketSecs(w, worldOf(b.i)) * A.helium));
+    if (back === Infinity) warn = 'You have no empty star dock to refuel at';
+    else if (L.left < back) warn = `The way back to a star dock takes ${Math.ceil(back)}: it would get there, but slowly`;
+  }
+  return { how: 'yes', i, dock, warn, ...L };
+}
+// where its way starts (see goStart)
+function shipStart(o) {
+  if (o.type === 'dock') return { wa: worldOf(o.i).num, p: [o.i % W + 0.5, ((o.i / W) | 0) + 0.5, 0, 0] };
+  if (o.over) return { wa: o.over, p: [...gridAt(o), ...(o.landed ? [0, 0] : awayOver(o) ? [o.gvx || 0, o.gvy || 0] : [o.vx, o.vy])] };
+  const b = sphereAt(o.x, o.y, game.time), M = bodyAt(b, game.time);
+  return { wa: 0, at: b.key, p: [o.x - M.x, o.y - M.y, o.vx - M.vx, o.vy - M.vy] };
+}
+// its way there from now: bent to the side that keeps it clear of the Sun
+function shipWay(o, P) {
+  const T = { to: worldOf(P.i).num, t0: game.time, dur: P.secs, go: { ...shipStart(o), b: P.i } };
+  const mid = T.t0 + T.dur / 2, k0 = goBow(T, goPoint(T, 1, mid)[0] - goStart(T, mid)[0]);
+  let best = k0, far = -1;
+  for (const k of [k0, -k0, 2.5 * k0, -2.5 * k0]) {
+    let d = Infinity;
+    T.go.k = k;
+    for (let n = 1; n < 24; n++) { const t = T.t0 + T.dur * n / 24, S = sunAt(t), [x, y] = goAt(T, t); d = Math.min(d, Math.hypot(x - S.x, y - S.y)); }
+    if (d > far) { far = d; best = k; }
+    if (d > SUN.r * 1.4) break;
+  }
+  T.go.k = best;
+  return T;
+}
+// { t: 'shipgo', i or id, to }: off it goes
+function sendShip(o, to) {
+  const P = shipPlan(o, to, PID);
+  if (P.how === 'no') return toast(`${P.why}. ${P.note}`);
+  const T0 = o.trip, from = shipFrom(o), w = worldOf(P.i), T = shipWay(o, P), f = o.type === 'dock' ? shipOut(o) : o;
+  Object.assign(T, { from: from ? from.num : 0, out: 0, slow: P.slow, he: P.he, f0: f.fuel, dock: P.dock ? 1 : 0 });
+  if (T0) {                                        // (sent somewhere else on its way)
+    const gone = (game.time - T0.t0) / T0.slow;
+    if (w === from && T0.to !== T0.from) { T.from = T0.to; T.out = T0.dur / T0.slow - gone; } else T.out = T0.out + gone;
+  }
+  f.trip = T;
+  Object.assign(f, { landed: false, left: true, over: 0, h: 0, vh: 0, engine: false, burning: false, in: 0, orbit: false, trail: [] });
+  if (f.las) f.las.on = false;
+  if (game.flying === f) game.flying = null;       // (no hands on the controls until it has landed)
+  toast(`${vName(f)} is on its way to ${P.dock ? 'your star dock' : theName(w)}: it lands by itself in ${mmss(P.secs)}`);
+}
+// there: it lands as if set down by hand, in the star dock if that is still empty
+function landShip(f) {
+  const T = f.trip, b = T.go.b, w = worldOf(b), [x, y] = tileCenter(b);
+  f.trip = null; f.burning = false; f.h = 0; f.vh = 0; f.vx = f.vy = 0;
+  if (w === HOME) Object.assign(f, { x, y, over: FLY_HOME });
+  else { Object.assign(f, { gx: x, gy: y, gvx: 0, gvy: 0, over: w.num }); [f.x, f.y] = gridToWorldAt(w, x, y, placeAt(w, game.time)); }
+  watchLanding(f, x, y);
+  const k = T.dock && shipDockAt(f);
+  if (T.dock && !(k && k.d <= CFG.warship.dockR)) tell(f.player ?? 0, `The star dock ${vName(f)} was going to is taken or gone: it lands there anyway.`, { alert: true, cat: 'space' });
+  shipTouch(f, w === HOME ? null : w);
+}
+
 // A new launch pad within CFG.joinReach tiles of one of the same country that is on a shuttle route, at either end, joins that
 // route with a shuttle of its own. By the pad that sends the shuttles, the new one fills its own; by the one that takes them in,
 // the extra shuttle fuels where the others do.
@@ -341,7 +458,7 @@ const RIDES = {
   rocket: { from: 'pad', sub: 'To another world, or across Earth', where: 'a launch pad' }
 };
 const FLAG_COL = { found: '#7fe0a0', take: '#ffab5c', join: '#6aa8ff', no: '#99a1af' };
-let dest = null;                                   // choosing a destination: { kind, src: [tiles], id, F, w, spot, shade }
+let dest = null;                                   // choosing a destination: { kind, src: [tiles], id, F, w, spot, shade } (a warship: ship, took)
 let watched = null;                                // the rocket whose flight the view is showing (its number)
 const travelT = () => performance.now() / 1000, calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -378,23 +495,37 @@ function renderRides() {
   const html = '<h3>Send a vehicle</h3>' + Object.keys(RIDES).map(k => {
     const { why } = ridesFrom(k), cost = k === 'rocket' ? '' : Object.entries(forWorld(CFG.buildings[k].cost, w)).filter(([, n]) => n > 0).map(([r, n]) => `<em>${SVG[RES_ICON[r]] || ''}${n}</em>`).join('');
     return `<button type="button" class="ride" data-ride="${k}"${why ? ' data-off="1"' : ''}>${ridePic(k)}<span><b>${CFG.buildings[k] ? CFG.buildings[k].name : 'Rocket'}</b><small class="${why ? 'why' : ''}">${why || RIDES[k].sub}</small>${why || !cost ? '' : `<span class="rcost">${cost}</span>`}</span></button>`;
+  }).join('') + myShips().map(o => {
+    const k = shipOf(o), T = o.trip, on = !T && (o.type === 'dock' || o.landed) ? shipFrom(o) : null, he = k.inf ? '' : ` · ${Math.floor(k.fuel)} helium-3`;
+    const sub = T ? `On its way to ${theName(WORLD_N[T.to])}: change where it goes` : o.type === 'dock' ? `In its star dock on ${theName(on)}${he}` : on ? `Landed on ${theName(on)}${he}` : `Out flying${he}`;
+    const why = shipReady(o) ? '' : 'No helium-3 in its tank yet';
+    return `<button type="button" class="ride" data-ride="ship" data-ship="${o.type === 'dock' ? 'd' + o.i : 'f' + o.n}"${why ? ' data-off="1"' : ''}><span class="rpic ship">${shipPic()}</span><span><b>Warship ${o.type === 'dock' ? k.n : o.sn}</b><small class="${why ? 'why' : ''}">${why || sub}</small></span></button>`;
   }).join('');
   setHudHTML($('rides'), html);
 }
+// your warships that are built: the star docks they are in, then those that are out
+const myShips = () => [...game.buildings.filter(b => b.type === 'dock' && owner[b.i] === ME + 1 && b.ship && b.ship.built >= 1), ...game.flights.filter(f => f.ship && !f.done && (f.player ?? 0) === ME)];
+let shipPicUrl = '';
+const shipPic = () => `<img src="${shipPicUrl || (shipPicUrl = WARSHIP.paint({ t: 0, lit: true, heat: 0.1 }).toDataURL())}" alt="">`;
 // ---------- picking ----------
 // kind: truck, boat or rocket. from: the building whose card it was pressed on (else the one that gets there soonest).
-// e: a truck or boat on its way, to be given another destination
+// e: a truck or boat on its way, to be given another destination. A warship: `from` its star dock, or `e` if it is out (flown
+// by hand, landed or on its way)
 function openDest(kind, from = null, e = null) {
-  if (game.over || game.lobby || game.flying) return;
-  const src = e ? [] : from ? [from.i] : ridesFrom(kind).list.map(b => b.i);
-  if (!e && !src.length) return toast(ridesFrom(kind).why);
+  if (game.over || game.lobby || (game.flying && game.flying !== e)) return;
+  const ship = kind === 'ship', src = e || ship ? [] : from ? [from.i] : ridesFrom(kind).list.map(b => b.i);
+  if (!e && !ship && !src.length) return toast(ridesFrom(kind).why);
+  const took = game.flying;                        // (its pilot lets go while they choose, and takes it back if they call it off)
+  if (took) { if (took.engine) act({ t: 'engine', id: took.n, on: false }); game.flying = null; }
   toggleRides(false); setTool(null); if (game.aiming) setAiming(false); clearSelection(); inspect(null);
   if (menuOpen) toggleBuildMenu(false);
   if (techOpen) toggleTechTree(false);
   if (logOpen) toggleLog(false);
+  const was = watched;
   watched = null; camRide = null;
-  dest = { kind, src, id: e ? e.id : null, F: null, w: null, spot: null, shade: null, key: '' };
-  if (kind === 'rocket') {
+  dest = { was, kind, src, id: e && !ship ? e.id : null, F: null, w: null, spot: null, shade: null, key: '' };
+  if (ship) Object.assign(dest, { ship: e ? { id: e.n } : { i: from.i }, took });
+  if (destAir()) {
     dest.back = { x: cam.x, y: cam.y, zoom: cam.zoom, follow: cam.follow, offX: cam.offX, offY: cam.offY };
     destSpace();
   } else {
@@ -412,22 +543,33 @@ function openDest(kind, from = null, e = null) {
   document.body.classList.add('picking-dest');
   destUI();
 }
+// a rocket or a warship: first the world, then the spot on it
+const destAir = () => !!dest && (dest.kind === 'rocket' || dest.kind === 'ship');
+// the warship being sent: its star dock or itself (null: gone)
+function destShip() {
+  const s = dest && dest.ship, b = s && s.i != null ? buildingAt(s.i) : null;
+  if (!s) return null;
+  if (s.i != null) return b && b.type === 'dock' && b.ship && owner[b.i] === ME + 1 ? b : null;
+  return game.flights.find(f => f.n === s.id && f.ship && !f.done) || null;
+}
 function closeDest(back) {
   if (!dest) return;
-  const b = back && dest.back;
+  const b = back && dest.back, took = back && dest.took;
+  if (back && watched == null) watched = dest.was;   // (called off: still watching the flight it was)
   dest = null;
   document.body.classList.remove('picking-dest');
   if (b) {                                         // (called off: the view goes back to where it was)
     if (b.follow && LOCK[b.follow]) { followBody(b.follow, { zoom: b.zoom, quiet: true }); cam.offX = b.offX; cam.offY = b.offY; applyFollow(); }
     else { stopFollow(); flyCam(b.x, b.y, b.zoom); }
   }
+  if (took && canPilot(took)) { Object.assign(cam, { x: b.x, y: b.y, zoom: b.zoom }); takeRocket(took); }
   destUI();
 }
 // a rocket, first: Earth and the Moon from far out
 function destSpace() { stopFollow(); setCamRot(0); savedView = null; mapStage = 0; const z = orbitZoom() * 0.9; flyCam(DISK.cx, DISK.cy + 30 / z, z); }
 // ...then the world picked, closer
 function destWorld(w, x, y) {
-  const why = w !== HOME && worldLocked(w, ME);
+  const why = dest.kind === 'ship' ? shipCant(w) : w !== HOME && worldLocked(w, ME);
   if (why) return toast(why);
   dest.w = w; dest.spot = null; dest.key = '';
   if (w === HOME) { if (cam.follow) stopFollow(); const z = x == null ? fitZoom() * 0.92 : EARTH_NEAR; flyCam(x ?? DISK.cx, y ?? DISK.cy, z); }
@@ -435,7 +577,13 @@ function destWorld(w, x, y) {
   destUI();
 }
 const EARTH_NEAR = 3.4, EARTH_COARSE = 1.7;        // your world is big: further out than this, a click closes in first
-const destCoarse = () => !!dest && dest.kind === 'rocket' && dest.w === HOME && cam.zoom < EARTH_COARSE;
+// why the warship can't be sent to world w, or ''
+function shipCant(w) {
+  const o = destShip(), L = o && shipLeg(o, w);
+  if (!o || !L.short || shipDocks(o, ME).some(b => worldOf(b.i) === w)) return '';
+  return `Not enough helium-3 for ${theName(w)}: it takes ${Math.ceil(L.need)}, the tank has ${Math.floor(shipOf(o).fuel)}. It can always go to an empty star dock of yours`;
+}
+const destCoarse = () => destAir() && dest.w === HOME && cam.zoom < EARTH_COARSE;
 function destZoom(f) {
   const z = clamp(cam.zoom * f, CFG.zoomMin, 24);
   if (cam.follow) { cam.zoom = z; applyFollow(); } else flyCam(cam.x, cam.y, z, 0.25);
@@ -447,6 +595,14 @@ function destJudge(x, y) {
   const kind = dest.kind, word = { found: `Free land: a new colony${kind === 'rocket' ? ` on ${theName(dest.w)}` : ''}`, join: 'Your land: the crew joins it' };
   const good = (t, L, secs, src) => ({ how: L.how, i: t, x: t % W + 0.5, y: ((t / W) | 0) + 0.5, secs, src, title: L.how === 'take' ? `Invades ${sideName(rivalAt(t, ME))}: takes the land there` : word[L.how], note: L.how === 'take' ? 'They will be told' : '' });
   if (worldOf(i) !== dest.w) return no('The edge of the world', 'Pick a spot further in');
+  if (kind === 'ship') {
+    const o = destShip(), P = o && shipPlan(o, i, ME), them = rivalAt(i, ME);
+    if (!P) return no('That warship is gone');
+    if (P.how === 'no') return no(P.why, P.note);
+    return { how: P.dock ? 'join' : P.warn ? 'take' : 'found', i: P.i, x: P.i % W + 0.5, y: ((P.i / W) | 0) + 0.5, secs: P.secs, src: -1, warn: P.warn, T: shipWay(o, P),
+      title: P.dock ? 'Your star dock: it refuels there' : them ? `Lands on ${sideName(them)}'s land and takes none of it` : biome[i] === OCEAN ? 'Lands on the water' : 'Lands here',
+      note: shipOf(o).inf ? '' : P.short ? 'Low on helium-3, so it flies slowly' : `Uses ${Math.ceil(P.he)} helium-3, lands with ${Math.floor(P.left)}` };
+  }
   if (kind === 'rocket') {
     const L = landingAt(i, ME);
     if (!L.how) return no(L.why, L.note);
@@ -482,7 +638,7 @@ function destJudge(x, y) {
 // the dotted way to the spot: worked out once for each spot
 function destWay(S) {
   if (S.way || S.how === 'no') return S.way;
-  if (dest.kind === 'rocket') return null;
+  if (destAir()) return null;
   const e = dest.id != null && game.expeditions.find(q => q.id === dest.id), [x, y] = e ? [e.x, e.y] : tileCenter(S.src >= 0 && dest.kind !== 'boat' ? S.src : S.tiles[0]);
   S.way = smoothWay(dest.kind, S.tiles, x, y, ME); S.secs = wayLen(S.way);
   return S.way;
@@ -508,7 +664,7 @@ function destSet(sx, sy) {
 function destClick(btn, sx, sy) {
   if (btn === 2) { if (!TOUCH) closeDest(true); return; }
   if (btn !== 0) return;
-  if (dest.kind === 'rocket' && !dest.w) {
+  if (destAir() && !dest.w) {
     const [wx, wy] = toWorldRaw(sx, sy), b = bodyUnder(wx, wy), w = b && WORLD[b.id];
     if (w && w !== HOME) return destWorld(w);
     if (Math.hypot(wx - DISK.cx, wy - DISK.cy) <= Math.max(DISK.R, 30 / cam.zoom)) return destWorld(HOME, wx, wy);
@@ -522,21 +678,21 @@ function destSend() {
   const S = dest && dest.spot;
   if (!S) return;
   if (S.how === 'no') return toast(`${S.title}${S.note ? '. ' + S.note : ''}`);
-  const { kind, id, w } = dest;
-  if (id != null) act({ t: 'reroute', id, to: S.i });
+  const { kind, id, w } = dest, ship = destShip(), a = ship ? shipFrom(ship) : kind === 'rocket' ? worldOf(S.src) : null;
+  const [x, y] = !ship ? tileCenter(Math.max(0, S.src)) : ship.type === 'dock' ? tileCenter(ship.i) : ship.over ? gridAt(ship) : [ship.x, ship.y];
+  if (kind === 'ship') act({ t: 'shipgo', ...dest.ship, to: S.i });
+  else if (id != null) act({ t: 'reroute', id, to: S.i });
   else if (kind === 'rocket') act({ t: 'rocket', i: S.src, to: S.i });
   else act({ t: 'send', i: S.src, type: kind, to: S.i });
-  const from = S.src;
   closeDest();
-  if (kind !== 'rocket') return;
+  if (kind !== 'rocket' && !ship) return;
   // the view shows the whole flight: both ends on Earth, the Moon going round it, or all the planets
-  const a = worldOf(from);
-  watched = 'next';                                // (its number, once it has lifted off: see launchRocket)
+  watched = ship && ship.type !== 'dock' ? ship.n : 'next';   // (its number, once it has lifted off: see launchRocket)
   if (a === w && w === HOME) {
-    const [x, y] = tileCenter(from), L = Math.hypot(S.x - x, S.y - y);
+    const L = Math.hypot(S.x - x, S.y - y);
     flyCam((x + S.x) / 2, (y + S.y) / 2, clamp(Math.min(cw, ch) * 0.55 / (L + 30), fitZoom() * 0.9, 6));
   } else if (a === w) followBody(w.key, { quiet: true, zoom: Math.min(cw * 0.94, ch - 300) / (w.r * 2.06) });
-  else if (nearby(a, w) && planetOf(a) === HOME) { stopFollow(); const z = orbitZoom() * 0.9; flyCam(DISK.cx, DISK.cy + 30 / z, z); }
+  else if (a && nearby(a, w) && planetOf(a) === HOME) { stopFollow(); const z = orbitZoom() * 0.9; flyCam(DISK.cx, DISK.cy + 30 / z, z); }
   else followBody('sun', { zoom: systemZoom(), quiet: true, keepView: true });
 }
 // its landing, for the screen that watches the flight: the view goes to the new colony
@@ -555,7 +711,8 @@ function backHome() {
 let destShown = '';
 function destUI() {
   const ban = $('destban'), worlds = $('destworlds'), zoom = $('destzoom'), send = $('destsend'), back = $('destback'), hint = $('desthint');
-  const r = !!dest && dest.kind === 'rocket', S = dest && dest.spot;
+  if (dest && dest.kind === 'ship' && !destShip()) { closeDest(); return toast('That warship is gone'); }
+  const r = destAir(), S = dest && dest.spot, ship = destShip(), craft = ship ? `Warship ${ship.type === 'dock' ? ship.ship.n : ship.sn}` : 'the rocket';
   ban.hidden = !dest;
   zoom.hidden = !(r && dest.w);
   send.hidden = !(dest && TOUCH && S);
@@ -564,33 +721,39 @@ function destUI() {
   const f = typeof watched === 'number' ? game.flights.find(q => q.n === watched && !q.done) : null;
   if (typeof watched === 'number' && !f) watched = null;
   back.hidden = !!dest || !f;
+  const redo = $('destredo');                      // (a warship on its way: somewhere else after all)
+  if (redo.hidden !== !(f && f.ship && f.trip && !dest)) redo.hidden = !redo.hidden;
   if (f) { const C = activeCountry(); setHudText(back, `Back to ${C ? C.short : 'your country'}`); }
   if (!dest) { destShown = ''; return; }
   const c = say('Click', 'Tap'), k = dest.kind;
-  const t = r ? (!dest.w ? 'Where should the rocket go?' : destCoarse() ? `${c} the part of Earth to land in` : 'Where should it land?') : `Where should the ${k} go?`;
+  const t = r ? (!dest.w ? `Where should ${craft} go?` : destCoarse() ? `${c} the part of Earth to land in` : 'Where should it land?') : `Where should the ${k} go?`;
   const s = r ? (!dest.w ? `${c} the Moon, Earth or a world below. It flies and lands by itself` : destCoarse() ? 'The view closes in, then you pick the exact spot' : `${c} the exact spot. ${say('Scroll', 'Pinch')} to zoom, drag to move`)
     : k === 'boat' ? `${c} a coast. The flag turns grey where a boat can't land` : `${c} any bright land. The flag turns grey where a truck can't go`;
   setHudText($('destban-t'), t); setHudText($('destban-s'), s);
   if (r) {
     const from = dest.src.map(worldOf), all = [HOME, ...AWAY];
-    setHudHTML(worlds, all.map(w => {
+    if (ship) setHudHTML(worlds, all.map(w => {    // (how long, and the helium-3 it takes)
+      const L = shipLeg(ship, w), no = !!shipCant(w);
+      return `<button type="button" data-w="${w.key}" class="${no ? 'lock' : ''}${dest.w === w ? ' on' : ''}"><i>${w.icon}</i><b>${w === HOME ? 'Earth' : w.name}</b><small>${no ? `takes ${Math.ceil(L.need)}<br>helium-3` : `${mmss(L.secs)}<br>${L.short ? 'to a star dock' : shipOf(ship).inf ? '' : `${Math.ceil(L.need)} helium-3`}`}</small></button>`;
+    }).join(''));
+    else setHudHTML(worlds, all.map(w => {
       const why = w !== HOME && worldLocked(w, ME, true), secs = Math.min(...from.map(a => rocketSecs(a, w)));
       return `<button type="button" data-w="${w.key}" class="${why ? 'lock' : ''}${dest.w === w ? ' on' : ''}"><i>${w.icon}</i><b>${w === HOME ? 'Earth' : w.name}</b><small>${why ? '🔒 ' + why : mmss(secs)}</small></button>`;
     }).join(''));
   }
   if (!S) return;
-  const words = `<b>${esc(S.title)}</b>${S.how === 'no' ? '' : `<span class="t">Arrives in ${mmss(S.secs)}</span>`}${S.note ? `<span class="n">${esc(S.note)}</span>` : ''}`;
+  const words = `<b>${esc(S.title)}</b>${S.how === 'no' ? '' : `<span class="t">Arrives in ${mmss(S.secs)}</span>`}${S.note ? `<span class="n">${esc(S.note)}</span>` : ''}${S.warn ? `<span class="n warn">${esc(S.warn)}</span>` : ''}`;
   if (!TOUCH) { hint.className = S.how; setHudHTML(hint, words); }
-  else { send.className = 'panel ' + S.how; setHudHTML(send, `${words}<button type="button" class="dgo"${S.how === 'no' ? ' disabled' : ''}>${S.how === 'no' ? 'Can\'t go here' : dest.id != null ? 'Go here instead' : `Send the ${k}`}</button>`); }
+  else { send.className = 'panel ' + S.how; setHudHTML(send, `${words}<button type="button" class="dgo"${S.how === 'no' ? ' disabled' : ''}>${S.how === 'no' ? 'Can\'t go here' : dest.id != null || (ship && ship.trip) ? 'Go here instead' : `Send the ${ship ? 'warship' : k}`}</button>`); }
 }
 // ---------- drawing ----------
 // The dotted line of a way, its dots drifting the way the vehicle goes. pts: points on the screen
 function wayDots(pts, col = '#fff') {
   if (pts.length < 2) return;
-  ctx.beginPath(); pts.forEach((p, k) => k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.setLineDash([0.1, 11]); ctx.lineDashOffset = calm.matches ? 0 : -travelT() * 14 % 11.1;
-  ctx.lineWidth = 7.5; ctx.strokeStyle = 'rgba(12,24,44,0.75)'; ctx.stroke(); ctx.lineWidth = 4.6; ctx.strokeStyle = col; ctx.stroke();
-  ctx.setLineDash([]); ctx.lineDashOffset = 0; ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+  const dots = [0.1, 11], off = calm.matches ? 0 : -travelT() * 14 % 11.1;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';   // (only what is on the screen: sky.js)
+  ctx.lineWidth = 7.5; ctx.strokeStyle = 'rgba(12,24,44,0.75)'; strokeDashed(pts, dots, off); ctx.lineWidth = 4.6; ctx.strokeStyle = col; strokeDashed(pts, dots, off);
+  ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
 }
 // The destination: a little flag planted in soft rings, waving. Where it can't go: the same flag, grey, hanging limp, no rings.
 function destFlag(sx, sy, how, big = 1) {
@@ -647,19 +810,22 @@ function drawTravel(z) {
     ctx.transform((ux - ox) / B.w, (uy - oy) / B.w, (vx - ox) / B.h, (vy - oy) / B.h, ox, oy);
     ctx.drawImage(dest.shade, 0, 0); ctx.restore();
   }
-  if (dest.kind === 'rocket' && !dest.w) {         // worlds asking to be clicked
+  const ship = destShip();
+  if (dest.kind === 'ship' && !ship) return;       // (gone: destUI closes this)
+  if (destAir() && !dest.w) {                      // worlds asking to be clicked
     for (const w of [HOME, ...NEAR]) {
-      if (w !== HOME && worldLocked(w, ME, true)) continue;
+      if (ship ? shipCant(w) : w !== HOME && worldLocked(w, ME, true)) continue;
       const [x, y] = toScreenRaw(...(w === HOME ? [DISK.cx, DISK.cy] : worldToSpace(w, w.gx, w.gy))), r = Math.max(w.r * z, 14), p = calm.matches ? 0.4 : travelT() * 0.6 % 1;
       for (const u of [p, (p + 0.5) % 1]) { ctx.globalAlpha = 1 - u; ctx.beginPath(); ctx.arc(x, y, r + 5 + u * 22, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = '#7fe0a0'; ctx.stroke(); }
       ctx.globalAlpha = 1;
-      pill(x, y - r - 40, `${w === HOME ? 'Earth' : w.name} · ${mmss(Math.min(...dest.src.map(i => rocketSecs(worldOf(i), w))))}`, { border: '#7fe0a0' });
+      pill(x, y - r - 40, `${w === HOME ? 'Earth' : w.name} · ${mmss(ship ? shipLeg(ship, w).secs : Math.min(...dest.src.map(i => rocketSecs(worldOf(i), w))))}`, { border: '#7fe0a0' });
     }
     canvas.style.cursor = 'pointer';
     return;
   }
   canvas.style.cursor = 'pointer';
   if (dest.kind === 'rocket') for (const i of dest.src) if (worldOf(i) === dest.w && z < 4) { const [x, y] = tileOnScreen(i); pill(x, y - 20, dest.src.length > 1 ? 'A launch pad' : 'Your launch pad', { border: '#6aa8ff', size: 11 }); }
+  if (ship) for (const b of shipDocks(ship, ME)) if (worldOf(b.i) === dest.w && z < 4) { const [x, y] = tileOnScreen(b.i); pill(x, y - 20, 'Your star dock', { border: '#6aa8ff', size: 11 }); }
   if (destCoarse()) {
     if (!TOUCH) dest.spot = null;
     if (!TOUCH && mouse.in && !cam.anim) {         // what the view will close in on
@@ -674,9 +840,10 @@ function drawTravel(z) {
   const [sx, sy] = toScreenRaw(...worldToSpace(dest.w, S.x, S.y));
   if (S.how !== 'no') {
     if (S.way) wayDots(S.way.map(p => toScreenRaw(...worldToSpace(dest.w, p[0], p[1]))));
+    else if (S.T) wayDots(goCurve({ ...S.T, t0: game.time, go: { ...S.T.go, ...shipStart(ship) } }, 0, 1));   // (a warship: from where it is by now)
     else if (S.src >= 0) {                         // a rocket: the curve it will fly, as the worlds stand now
       const T = { to: dest.w.num, t0: 0, dur: 1, go: { wa: worldOf(S.src).num, a: S.src, b: S.i } };
-      wayDots(goCurve(T, 0, 1, () => game.time));
+      wayDots(goCurve(T, 0, 1));
     }
   }
   destFlag(sx, sy, S.how);
@@ -686,24 +853,19 @@ function drawTravel(z) {
     hint.style.transform = `translate(${Math.round(clamp(x, 8, cw - w - 8))}px, ${Math.round(clamp(sy - h / 2 - 14, 130, ch - h - 80))}px)`;
   }
 }
-// points of the curve of flight T from share p0 to p1 of the way, on the screen, with both worlds standing where they are at `when`
-function goCurve(T, p0, p1, when) {
-  const out = [], G = T.go;
-  const wa = WORLD_N[G.wa], wb = WORLD_N[T.to], t = when(), A = gridToWorldAt(wa, G.a % W + 0.5, ((G.a / W) | 0) + 0.5, placeAt(wa, t)), B = gridToWorldAt(wb, G.b % W + 0.5, ((G.b / W) | 0) + 0.5, placeAt(wb, t));
-  const dx = B[0] - A[0], dy = B[1] - A[1], q = (wa === wb ? 0.16 : 0.12) * (dx < 0 ? 1 : -1);
-  for (let n = 0; n <= 48; n++) {
-    const p = lerp(p0, p1, n / 48), e = p * p * (3 - 2 * p), k = 4 * e * (1 - e) * q;
-    out.push(toScreenRaw(A[0] + dx * e - dy * k, A[1] + dy * e + dx * k));
-  }
+// points of the curve of flight T from share p0 to p1 of the way, on the screen, with both worlds standing where they are now
+function goCurve(T, p0, p1) {
+  const out = [];
+  for (let n = 0; n <= 48; n++) out.push(toScreenRaw(...goPoint(T, lerp(p0, p1, n / 48), game.time)));
   return out;
 }
 // a rocket on its way: the dots ahead of it and the flag where it lands
 function drawGo(f, z) {
   const T = f.trip, mine = (f.player ?? 0) === ME, p = clamp((game.time - T.t0) / T.dur, 0, 1);
   if (!mine) return;                               // (another player's: you see the rocket, not where it is going)
-  const pts = goCurve(T, p, 1, () => game.time);
+  const pts = goCurve(T, p, 1);
   wayDots(pts);
-  const [sx, sy] = pts[pts.length - 1], L = landingAt(T.go.b, ME), how = L.how || 'no';
+  const [sx, sy] = pts[pts.length - 1], how = f.ship ? (T.dock && buildingAt(T.go.b) && !buildingAt(T.go.b).ship ? 'join' : 'found') : landingAt(T.go.b, ME).how || 'no';   // (a warship lands on anything)
   destFlag(sx, sy, how, z < 1 ? 0.7 : 0.9);
   if (!dest) pill(sx, sy + 26, `Reaching destination in ${mmss(T.t0 + T.dur - game.time)}`, { border: FLAG_COL[how], size: 11 });
 }
@@ -723,6 +885,11 @@ function bindTravel() {
   $('rides').addEventListener('click', e => {
     const b = e.target.closest('[data-ride]');
     if (!b) return;
+    if (b.dataset.ride === 'ship') {
+      const o = myShips().find(q => (q.type === 'dock' ? 'd' + q.i : 'f' + q.n) === b.dataset.ship);
+      if (!o || !shipReady(o)) return toast('That warship has no helium-3 in its tank yet');
+      return o.type === 'dock' ? openDest('ship', o) : openDest('ship', null, o);
+    }
     if (b.dataset.off) return toast(ridesFrom(b.dataset.ride).why || 'Not yet');
     openDest(b.dataset.ride);
   });
@@ -732,4 +899,5 @@ function bindTravel() {
   $('destsend').addEventListener('click', e => { if (e.target.closest('.dgo')) destSend(); });
   $('destzoom').addEventListener('click', e => { const b = e.target.closest('button'); if (b && dest) destZoom(b.dataset.z === 'in' ? 1.6 : 1 / 1.6); });
   $('destback').addEventListener('click', backHome);
+  $('destredo').addEventListener('click', () => { const f = game.flights.find(q => q.n === watched && q.ship && q.trip && !q.done); if (f) openDest('ship', null, f); });
 }

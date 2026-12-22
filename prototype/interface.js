@@ -563,8 +563,10 @@ function cardBuilding(b, ui) {
         row('Helium-3', `${fmtNum(Math.floor(k.fuel))} / ${S.tank}${b.useHe > 0 ? ` · +${b.useHe.toFixed(2)}/s` : ''}`, b.useHe > 0 ? 'g' : '');
         if (on && st === 'fuelling' && b.stall === 'helium') warn(`No helium-3 in ${c.short}: ${countryWorld(c) === HOME ? 'shuttles bring it from the Moon and other worlds' : 'mine it with a helium-3 extractor'}`);
         if (on && st === 'fuelling' && b.stall === 'reserve') warn(`Keeping ${fmtNum(heKeep(c))} helium-3 for ${c.short}'s fusion power: it refuels from what's mined above that`);
-        button(st === 'ready' ? 'Launch the warship' : `Launch with ${Math.round(k.fuel / S.tank * 100)}% fuel`, 'docklaunch', k.fuel >= 1);
-        note('It flies like a rocket, on helium-3. Park it in low orbit round Earth: its laser is sharpest about 300 tiles from its target and spreads, weaker, farther off. To refuel, land it back on an empty star dock of yours.');
+        const low = st === 'ready' ? '' : ` (${Math.round(k.fuel / S.tank * 100)}% fuel)`;
+        button(`Send it somewhere${low}`, 'docksend', k.fuel >= 1);
+        button(`Fly it yourself${low}`, 'docklaunch', k.fuel >= 1);
+        note('Send it somewhere: pick a world and a spot, and it flies there and lands by itself. Then you can fly it. Flying it yourself, park it in low orbit round Earth: its laser is sharpest about 300 tiles from its target and spreads, weaker, farther off. To refuel, land it back on an empty star dock of yours.');
       }
       if (st !== 'none') button(on ? 'Pause the dock' : 'Resume the dock', 'dockpause');
       powerWarn();
@@ -802,7 +804,7 @@ function compactCard(o) {
           stat('helium', `${fmtNum(Math.floor(k.fuel))} / ${S.tank}`, st === 'ready' ? 'g' : 'p');
           if (b.stall === 'helium' && !b.paused) stat('warn', 'No helium-3', 'r');
           if (b.stall === 'reserve' && !b.paused) stat('warn', 'Saving helium-3 for power', 'r');
-          if (mine && k.fuel >= 1) button(st === 'ready' ? 'Launch the warship' : `Launch · ${pct(k.fuel / S.tank)} fuel`, 'docklaunch', 'gold');
+          if (mine && k.fuel >= 1) { button('Send it somewhere', 'docksend', 'gold'); const send = btn; button('Fly it yourself', 'docklaunch', ''); btn = send + btn; }
         }
         lowPower();
         break;
@@ -951,6 +953,7 @@ function buildMenu() {
     else if (what === 'launch' && (o.type === 'station' || o.type === 'port')) launchFrom(o);
     else if (what === 'pad' && o.type === 'pad') openDest('rocket', o);
     else if (what === 'padpause' && o.type === 'pad') act({ t: 'padpause', i: o.i });
+    else if (what === 'docksend' && o.type === 'dock' && o.ship) openDest('ship', o);
     else if ((what === 'dockbuild' || what === 'dockpause' || what === 'docklaunch') && o.type === 'dock') act({ t: 'dock', i: o.i, a: what === 'dockbuild' ? 'build' : what === 'docklaunch' ? 'launch' : 'pause' });
     else if ((what === 'wallone' || what === 'wallall') && o.wall) act({ t: 'unwall', i: o.i, all: what === 'wallall' });
     else if (what === 'redest' && kindOf(o) === 'exp' && !o.done) openDest(o.kind, null, o);

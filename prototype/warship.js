@@ -134,7 +134,7 @@ const WARSHIP = (() => {
 // 60px, so it stays easy to find over the whole Earth; but further out still, a warship you aren't focused on (flying
 // it, or the camera riding it) stops at about the world's own size on screen and then shrinks with the world.
 const shipFocused = f => !!f && (f === game.flying || (typeof camRide !== 'undefined' && camRide?.o === f));
-const shipUnit = (z, f) => Math.max(z * CFG.warship.size, f && !shipFocused(f) ? Math.min(60, DISK.R * 2 * z * 0.8) : 60) / WARSHIP.LEN;
+const shipUnit = (z, f) => Math.max(z * CFG.warship.size, f && !shipFocused(f) && !(f.trip && (f.player ?? 0) === ME) ? Math.min(60, DISK.R * 2 * z * 0.8) : 60) / WARSHIP.LEN;
 
 // A star dock (detail view): a long gunmetal deck with chasing orange lights down both edges, cradle clamps holding
 // the warship, and a control tower; the warship lies on it, going up from its engines forward while it's built.
@@ -279,16 +279,23 @@ function startShip(b) {
   b.paused = false;
   tell(PID, `Warship ${b.ship.n} is going up at the star dock: about ${secs(CFG.warship.build)} on full power, paid as it's built`);
 }
-// Launch: the warship lifts off its dock with what's in its tank (on another world's ground, so it starts in that world's frame)
-function launchShip(b) {
+// The warship leaves its dock with what's in its tank (on another world's ground, so it starts in that world's frame):
+// to be flown by hand (launchShip), or on autopilot (sendShip, travel.js)
+function shipOut(b) {
   const k = b.ship;
-  if (!k || k.built < 1 || k.fuel < 1) return;
   const gx = b.i % W + 0.5, gy = ((b.i / W) | 0) + 0.5, w = worldOf(b.i), M = placeAt(w, game.time), [x, y] = gridToWorldAt(w, gx, gy, M), C = countryAt(b.i);
   const f = { x, y, vx: M.vx, vy: M.vy, a: M.a, fuel: k.fuel, throttle: 1, engine: false, landed: true, left: false, orbit: false, t: 0, trail: [[x, y]],
     n: ++rocketCount, over: w.num, h: 0, vh: 0, gx, gy, gvx: 0, gvy: 0, pad: null, home: C ? C.id : null, player: PID,
     crew: 0, kit: { wood: 0, stone: 0, iron: 0 }, ship: true, sn: k.n, hp: k.hp ?? 1, dock: b.i, ...(k.inf ? { inf: true } : {}) };
   b.ship = null;
   game.flights.push(f);
+  if (PID === ME && watched === 'next') watched = f.n;   // (this screen watches it go)
+  return f;
+}
+// Launch: out of its dock, to fly by hand
+function launchShip(b) {
+  if (!b.ship || b.ship.built < 1 || b.ship.fuel < 1) return;
+  const w = worldOf(b.i), f = shipOut(b);
   if (PID !== ME) return;
   takeRocket(f);
   const go = w === HOME ? 'ly past the edge of the world and park in low orbit' : 'ly to Earth and park in low orbit';
@@ -356,6 +363,7 @@ const lasReserveMsg = f => `Warship ${f.sn}: helium-3 down to ${Math.round(LZ().
 // the reserve is reached: said once (again only after a refuel above it)
 function lasReserveTell(f) { if (!f.lasRes) { f.lasRes = true; tell(f.player ?? 0, lasReserveMsg(f), { alert: true }); } }
 function laserBlock(f) {
+  if (f.trip) return 'The laser is off while the warship is on autopilot';
   if (f.hot) return 'The laser is overheated: it fires again once it cools';
   if (f.fuel <= lasKeep(f)) return LAS_RESERVE;
   return '';
@@ -408,6 +416,7 @@ function shipLaserBlock(f, g) {
   if (!g || g.done || !g.ship || (g.hp ?? 1) <= 0) return 'That warship is gone';
   const a = f.player ?? 0, b = g.player ?? 0;
   if (a === b) return 'That warship is yours';
+  if (f.trip) return laserBlock(f);
   if (inTruce('p' + a, 'p' + b)) return `A truce with ${playerName(b)}: their warships are off limits`;
   if (f.hot) return 'The laser is overheated: it fires again once it cools';
   if (f.fuel <= lasKeep(f)) return LAS_RESERVE;
@@ -651,7 +660,7 @@ function shipHit(f, w) {
   f.hitT = game.time;                              // (the flash on its hull: see drawFlights)
   if (f.hp <= 0.001) { f.hp = 0; return later(() => shipDies(f, w === 'nuke' ? 'was caught in a nuclear blast' : 'was hit by a missile')); }
   floatSpace(f.x, f.y - 5, `HULL ${Math.round(f.hp * 100)}%`, '#ff7a6b', f.player ?? 0);
-  tell(f.player ?? 0, `Warship ${f.sn} was hit by a ${CFG.weapons[w].name.toLowerCase()}: hull at ${Math.round(f.hp * 100)}%. Change orbit to dodge the next one.`, { alert: true });
+  tell(f.player ?? 0, `Warship ${f.sn} was hit by a ${CFG.weapons[w].name.toLowerCase()}: hull at ${Math.round(f.hp * 100)}%. ${f.trip ? 'Change its destination' : 'Change orbit'} to dodge the next one.`, { alert: true });
 }
 // a warship's hitbox (see CFG.warship.hit), and the first point where a shot's stretch this step, from (ax, ay) to
 // (bx, by), comes inside it: measured against the ship as it moved over the same `dt` (the shot's path relative to the
@@ -715,6 +724,7 @@ function shipDies(f, why) {
 // it gets there if it keeps coasting as it is. Only a silo that reaches that spot can fire. Air defense can't touch it.
 function shipAhead(f, dur) {
   if (f.landed) return { x: f.x, y: f.y };
+  if (f.trip) { const [x, y] = goAt(f.trip, game.time + dur); return { x, y }; }   // on autopilot: along the way it is flying
   const s = { x: f.x, y: f.y, vx: f.vx, vy: f.vy, over: f.over || 0, h: f.h || 0, vh: f.vh || 0, gx: f.gx, gy: f.gy, gvx: f.gvx, gvy: f.gvy, landed: false, m: rocketMass(f), ship: true };
   let t = 0;
   while (t < dur) {
@@ -761,7 +771,7 @@ function fireAtShip(n, kind) {
   m.ship = f.n;
   if (dur) m.dur = dur;                            // (an interceptor: there in a few seconds)
   toast(`${Wp.name} fired at Warship ${f.sn}: it hits${dur ? ` in ${dur.toFixed(1)}s` : ''} if the ship keeps its course`, { at: [p.x, p.y] });
-  tell(f.player ?? 0, `A ${Wp.name.toLowerCase()} is flying at Warship ${f.sn}${dur ? `, there in ${dur.toFixed(1)}s` : ''}! Burn the engine or turn to dodge it.`, { alert: true });
+  tell(f.player ?? 0, `A ${Wp.name.toLowerCase()} is flying at Warship ${f.sn}${dur ? `, there in ${dur.toFixed(1)}s` : ''}! ${f.trip ? 'Change its destination' : 'Burn the engine or turn'} to dodge it.`, { alert: true });
 }
 // A shot at a warship reaching its spot. Over the world, it's an ordinary blast there (and catches the ship if it's
 // still there: see explode). Out in space: a hit if the ship is within reach of the burst, else a miss in empty sky.

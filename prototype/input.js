@@ -458,8 +458,8 @@ function clickAt(btn, x, y) {
   if (camRide && !game.flying && pickAt(x, y) !== camRide.o) camRide = null;   // a click anywhere else lets go of a station
   if (btn === 0 && !game.tool) {
     const fl = pickAt(x, y);
-    if (kindOf(fl) === 'flight' && !fl.ship) {     // a rocket flies itself: watch it go
-      if ((fl.player ?? 0) !== ME) return toast('That rocket belongs to another player');
+    if (kindOf(fl) === 'flight' && (!fl.ship || fl.trip)) {   // a rocket, or a warship on autopilot, flies itself: watch it go (and a button changes where the warship goes)
+      if ((fl.player ?? 0) !== ME) return toast(`That ${fl.ship ? 'warship' : 'rocket'} belongs to another player`);
       watched = fl.n;
       return toast(`${vName(fl)} lands by itself in ${mmss(fl.trip ? fl.trip.t0 + fl.trip.dur - game.time : 0)}`);
     }

@@ -421,7 +421,7 @@ Press K, then click a target up to 220 tiles away. Each nuclear bomb costs 200 i
 <a id="dock"></a>
 ## Star dock
 
-The late-game goal. Goes on any world, Earth too, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (short of any of it, it goes on more slowly, using what comes in). As soon as it's built the dock fills the warship's tank with helium-3: the only place a warship can refuel. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.
+The late-game goal. Goes on any world, Earth too, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (short of any of it, it goes on more slowly, using what comes in). As soon as it's built the dock fills the warship's tank with helium-3: the only place a warship can refuel. Send it somewhere: pick a world and a spot, and it flies there and lands by itself. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.
 
 - **Defined in:** `ITEMS.dock` in `prototype/items.js`
 - **Unlocks at:** a landing on the Moon, and 5,000 people
@@ -431,7 +431,7 @@ The late-game goal. Goes on any world, Earth too, with nothing else built close 
 - **Drawn looks:** Build menu `dock`
 - **Painted by code:** On the map
 - **Drawing:** warship.js: `drawDock`
-- **Rules:** warship.js: `stepDocks`, `startShip`, `launchShip`
+- **Rules:** warship.js: `stepDocks`, `startShip`, `launchShip` · travel.js: `sendShip`, `shipPlan`, `landShip`
 - **Settings:** `CFG.warship.dockR`, `CFG.warship.build`, `CFG.warship.cost`
 - **Note:** On the map it is painted by code, not from a PNG.
 
@@ -507,7 +507,7 @@ Built at a star dock, with a laser that burns whatever it sweeps over.
 
 - **Painted by code:** Ready to fly · Half built
 - **Drawing:** warship.js: `WARSHIP`, `drawLasers` · flight.js: `drawFlights`
-- **Rules:** warship.js: `stepDocks`, `stepLasers`, `laserBurn`, `shipHit`, `shipDies`
+- **Rules:** warship.js: `stepDocks`, `stepLasers`, `laserBurn`, `shipHit`, `shipDies` · travel.js: `sendShip`, `shipPlan`, `landShip`
 - **Settings:** `CFG.warship`
 - **Note:** Painted by code, not from a PNG: edit WARSHIP in warship.js.
 

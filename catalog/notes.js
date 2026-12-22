@@ -39,7 +39,7 @@ module.exports = {
     },
     warship: {
       name: 'Fusion warship', group: 'Vehicles', about: 'Built at a star dock, with a laser that burns whatever it sweeps over.', live: [['Ready to fly', 'warship'], ['Half built', 'warshipHalf']],
-      draw: ['WARSHIP', 'drawFlights', 'drawLasers'], code: ['stepDocks', 'stepLasers', 'laserBurn', 'shipHit', 'shipDies'], settings: ['warship'],
+      draw: ['WARSHIP', 'drawFlights', 'drawLasers'], code: ['stepDocks', 'sendShip', 'shipPlan', 'landShip', 'stepLasers', 'laserBurn', 'shipHit', 'shipDies'], settings: ['warship'],
       note: 'Painted by code, not from a PNG: edit WARSHIP in warship.js.',
     },
     trees: {

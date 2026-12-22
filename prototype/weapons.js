@@ -841,10 +841,10 @@ function explodeOnce(x, y, m) {
       }
     }
   }
-  // a warship over the world (landed or flying low) caught in it: a nuke or fusion blast destroys it, a missile damages it
+  // a warship over the world (landed, flying low, or passing on autopilot) caught in it: a nuke or fusion blast destroys it, a missile damages it
   let caught = 0;
   for (const f of game.flights) {
-    if (on !== HOME || !f.ship || f.done || f.over !== FLY_HOME || Math.hypot(f.x - x, f.y - y) > R + 1) continue;
+    if (on !== HOME || !f.ship || f.done || (f.over !== FLY_HOME && !(f.trip && !f.over)) || Math.hypot(f.x - x, f.y - y) > R + 1) continue;
     caught++;
     if (Wp.wipe) later(() => shipDies(f, m.w === 'fusion' ? 'was caught in a fusion blast' : m.w === 'meltdown' ? 'was caught in a nuclear plant\'s blast' : 'was hit by a nuclear bomb'));
     else if (m.w === 'missile') shipHit(f, 'missile');

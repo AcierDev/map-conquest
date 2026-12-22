@@ -368,13 +368,13 @@ const ITEMS = {
   // what a warship is built from, and it is the only place a warship refuels its helium-3.
   dock: {
     name: 'Star dock', group: 'Military', code: 21, color: '#ff8a2a',
-    desc: 'The late-game goal. Goes on any world, Earth too, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (short of any of it, it goes on more slowly, using what comes in). As soon as it\'s built the dock fills the warship\'s tank with helium-3: the only place a warship can refuel. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.',
+    desc: 'The late-game goal. Goes on any world, Earth too, with nothing else built close by, and only once you have a fusion plant. Press Build a warship on its card: a fusion warship takes about a minute and a vast amount of iron, stone and uranium, paid a little at a time as it goes up (short of any of it, it goes on more slowly, using what comes in). As soon as it\'s built the dock fills the warship\'s tank with helium-3: the only place a warship can refuel. Send it somewhere: pick a world and a spot, and it flies there and lands by itself. Uses 4,000 MW. Its depot holds 6,000 iron, 3,000 stone, 300 uranium and 300 helium-3.',
     howTo: () => `The late-game goal: builds fusion warships. Goes on any world, once you have a fusion plant, on a clear patch of your land ${2 * DOCK_SPAN.w + 1} tiles across and ${2 * DOCK_SPAN.h + 1} deep.`,
     unlock: 5000, landing: 'moon', peak: 5000, cost: { base: { stone: 2500, iron: 2400, uranium: 100, helium: 100 } }, use: 4000,
     store: { base: { stone: 3000, iron: 6000, uranium: 300, helium: 300 } },
     pictures: { base: { card: 'dock', far: 'dock' } }, size: 4,
     find: {
-      painted: { base: 'dock' }, draw: ['drawDock'], rules: ['stepDocks', 'startShip', 'launchShip'], settings: ['warship.dockR', 'warship.build', 'warship.cost'],
+      painted: { base: 'dock' }, draw: ['drawDock'], rules: ['stepDocks', 'startShip', 'launchShip', 'sendShip', 'shipPlan', 'landShip'], settings: ['warship.dockR', 'warship.build', 'warship.cost'],
       note: 'On the map it is painted by code, not from a PNG.',
     },
   },
