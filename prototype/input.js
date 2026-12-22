@@ -544,6 +544,7 @@ canvas.addEventListener('wheel', e => {
   // (a mouse wheel's click is about 100: the zoom moves a fifth; one line or page at a time on some mice)
   const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 300 : 1);
   zoomGoal = { z: clamp(from * Math.exp(-dy * 0.0022), CFG.zoomMin, CFG.zoomMax), sx: e.clientX, sy: e.clientY, last: cam.zoom, v: on ? zoomGoal.v || 0 : 0 };
+  look.at = [e.clientX, e.clientY];
 }, { passive: false });
 let zoomGoal = null;
 function stepZoom(dt) {
@@ -759,6 +760,7 @@ canvas.addEventListener('pointermove', e => {
     const [ax, ay] = toWorldRaw(mx1, my1);
     nudgeCam(bx - ax, by - ay);
     nudgeScreen(-(mx1 - mx0) / cam.zoom, -(my1 - my0) / cam.zoom);
+    look.at = [mx1, my1];
     return;
   }
   if (bdrag && bdrag.id === e.pointerId && fingers.size === 1) { bridgeMove(e); f.x = e.clientX; f.y = e.clientY; return; }
@@ -1418,6 +1420,38 @@ function flyToCountry(c) {
   if (mapStage) { savedView = null; mapStage = 0; }
   const z = clamp(Math.min(cw / (x1 - x0 + 16), (ch - 230) / (y1 - y0 + 16)), 1.2, 24);
   flyCam((x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5, z);
+}
+// (screen only) The HUD follows where you look: zoom in on another of your countries (the wheel: at the pointer; a pinch:
+// between your fingers) and it becomes the one the HUD shows, with no click. Move the view somewhere the current one can't
+// be seen at all, and the one of yours nearest the middle takes over. Looked at once, when the view has come to rest, so
+// one you picked by a click or from the list stays picked until you move the view again.
+const LOOK_ZOOM = 2.5, LOOK_REST = 150;            // from this zoom in; ms the view must have been still
+const look = { x: 0, y: 0, z: 0, on: null, t: 0, moved: false, z0: 0, at: null };   // z0: the zoom last time; at: where on the screen you zoomed
+function stepLook() {
+  const now = performance.now(), x = cam.follow ? cam.offX : cam.x, y = cam.follow ? cam.offY : cam.y;
+  if (x !== look.x || y !== look.y || cam.zoom !== look.z || cam.follow !== look.on) {
+    look.x = x; look.y = y; look.z = cam.zoom; look.on = cam.follow; look.t = now; look.moved = true;
+    return;
+  }
+  if (!look.moved || now - look.t < LOOK_REST || cam.anim || zoomGoal || touchesDown.size || mouse.down >= 0) return;
+  const at = cam.zoom > look.z0 * 1.03 ? look.at : null;   // (zoomed in by hand since last time: where)
+  look.moved = false; look.z0 = cam.zoom; look.at = null;
+  if (cam.zoom < LOOK_ZOOM || game.over || game.lobby || game.flying || game.aiming || dest || picking || camRide) return;
+  const cur = activeCountry();
+  if (!cur || myCountries().length < 2) return;
+  const [top, bottom] = mapBand(), [fx, fy] = at || [cw / 2, (top + bottom) / 2], step = clamp(cam.zoom * 0.8, 8, 20), near = Math.min(cw, ch) * 0.3;
+  let best = null, bd = Infinity, seen = false;
+  for (let sy = top + step / 2; sy < bottom; sy += step) for (let sx = step / 2; sx < cw; sx += step) {
+    const d = Math.hypot(sx - fx, sy - fy);
+    if (d >= bd && seen) continue;
+    let [wx, wy] = toWorld(sx, sy);
+    if (!inb(Math.floor(wx), Math.floor(wy))) { const a = awaySpot(...toWorldRaw(sx, sy)); if (!a) continue; [wx, wy] = a; }   // (another world, the view not locked onto it)
+    const i = idx(Math.floor(wx), Math.floor(wy)), C = owner[i] === ME + 1 ? countryAt(i) : null;
+    if (!C) continue;
+    if (C === cur) seen = true;
+    if (d < bd) { bd = d; best = C; }
+  }
+  if (best && best !== cur && (at && bd < near || !seen)) game.active = best.id;
 }
 // (screen only) the little arrow beside your country's name: a list of all your countries, on Earth and on other worlds.
 // Pick one to make it the one the HUD shows and fly there (onto its world, or back down to Earth)
