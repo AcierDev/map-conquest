@@ -1255,7 +1255,7 @@ function drawSelection(z) {
         const [sx, sy] = toScreen(o.x, o.y);
         ctx.fillStyle = o.ok ? 'rgba(123,211,137,0.32)' : 'rgba(255,122,107,0.32)';
         ctx.fillRect(sx, sy, z, z);
-        if (z >= CFG.cityZoom) drawSprite(o.type, o.x + 0.5, o.y + 0.5, z * 1.25, 0.55);
+        if (z >= CFG.cityZoom) drawSprite(skinOf(o.type, idx(o.x, o.y)), o.x + 0.5, o.y + 0.5, z * spriteTiles(o.type), 0.55);
       }
     }
   }
