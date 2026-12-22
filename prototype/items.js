@@ -42,6 +42,7 @@
  *                   far      on the map from further away and while placing it, if that differs from `map`
  *                   top      the part that turns            turning  a strip in sprites/angles/, for a vehicle
  *                   ruin     what is left of it when destroyed (cities only)
+ *                 A place the Moon leaves out shows the base picture there: give it its own `far` when its `card` or `map` differs.
  *                 Only base and moon: the other worlds' are the Moon's in their own dust (`dusty` in world-sheets.js)
  *                 With no `map`, code in pictures.js or warship.js paints it.
  *   size          how many tiles across it is drawn (1.25 if left out)
@@ -81,7 +82,7 @@ const ITEMS = {
     pictures: {
       base: { card: 'settlement', map: ['settle1', 'settle2', 'settle3', 'cityMetro', 'cityMega', 'cityMegalo'], far: 'settlement',
               ruin: ['ruin1', 'ruin2', 'ruin3', 'ruinMetro', 'ruinMega', 'ruinMegalo'] },   // (from Metropolis up: tools/city_sprites.py)
-      moon: { card: 'moonSettlement', map: ['moonSettle1', 'moonSettle2', 'moonSettle3', 'moonSettle4', 'moonSettle4', 'moonSettle4', 'moonSettle5'],
+      moon: { card: 'moonSettlement', far: 'moonSettlement', map: ['moonSettle1', 'moonSettle2', 'moonSettle3', 'moonSettle4', 'moonSettle4', 'moonSettle4', 'moonSettle5'],
               ruin: ['moonRuin1', 'moonRuin2', 'moonRuin3', 'moonRuin4', 'moonRuin4', 'moonRuin4', 'moonRuin5'] },   // (the last is the Moonopolis, 64x64)
     },
     find: {
@@ -109,7 +110,7 @@ const ITEMS = {
     desc: 'Send trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.',
     howTo: 'Send a truck from it and pick where it goes. Rail runs back here from the new colony.',
     unlock: 0, cost: { base: { wood: 50, stone: 50 }, moon: { stone: 50, iron: 50 } },
-    pictures: { base: { card: 'station', map: 'stationHouse', far: 'station' }, moon: { card: 'moonStation', map: 'moonStationHouse' } },
+    pictures: { base: { card: 'station', map: 'stationHouse', far: 'station' }, moon: { card: 'moonStation', map: 'moonStationHouse', far: 'moonStation' } },
     find: { draw: ['drawRailStation'], rules: ['launchVehicle', 'railHome'], settings: ['joinReach', 'routeReach', 'railReach', 'railPerTile'] },
   },
   port: {
@@ -228,7 +229,7 @@ const ITEMS = {
     desc: 'Makes 24,000 MW from helium-3, ten nuclear plants\' worth, up to 0.04 helium-3/s, only as much as your country needs. Goes anywhere. Takes 100 helium-3 to light it: mine it first with a helium-3 extractor on a nuclear plant\'s power. Helium-3 comes from the Moon and other worlds: shuttles bring it home.',
     howTo: 'Vast power from helium-3, mined on the Moon and other worlds. Goes anywhere.',
     unlock: 2000, landing: 'moon', cost: { base: { iron: 2000, helium: 100 } }, gen: 24000,
-    pictures: { base: { card: 'fusion', far: 'fusion' }, moon: { card: 'moonFusion' } },
+    pictures: { base: { card: 'fusion', far: 'fusion' }, moon: { card: 'moonFusion', far: 'moonFusion' } },
     find: {
       painted: { base: 'fusion' }, draw: ['drawFusion', 'paintFusionBody', 'drawFarIcons'], rules: ['fusionLoad', 'fusionBlast'],
       settings: ['power.fusionHelium', 'weapons.fusion', 'supply.fusion'],
