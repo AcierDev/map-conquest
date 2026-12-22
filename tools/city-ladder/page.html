@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Map Conquest city ladder</title>
+<style>
+  :root { color-scheme: light; --page: #f3f1ea; --card: #ffffff; --ink: #1c1a17; --soft: #625d54; --line: #dedacf; --grid: #e8e5dc; --one: #257de0; --two: #f47230; --three: #00b894; --track: #efede6; }
+  @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #14130f; --card: #1d1c18; --ink: #f0ede4; --soft: #a8a294; --line: #35322b; --grid: #2c2a24; --one: #338ced; --two: #e76624; --three: #00a888; --track: #26241f; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.55 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.08; letter-spacing: -0.02em; margin: 0 0 14px; text-wrap: balance; }
+  h2 { font-size: 25px; line-height: 1.2; letter-spacing: -0.01em; margin: 60px 0 8px; text-wrap: balance; }
+  h3 { font-size: 17px; margin: 0 0 2px; }
+  p { max-width: 68ch; margin: 0 0 14px; }
+  .lead { font-size: 18px; }
+  .soft { color: var(--soft); }
+  .small { font-size: 14px; }
+  .tag { display: inline-block; font-size: 13px; font-weight: 600; color: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; margin-bottom: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin: 16px 0; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 24px 0; }
+  .facts div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; font-size: 14px; color: var(--soft); line-height: 1.4; }
+  .facts b { display: block; font-size: 29px; line-height: 1.15; color: var(--ink); letter-spacing: -0.02em; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .pair > .card { margin: 0; min-width: 0; }
+  @media (max-width: 860px) { .pair { grid-template-columns: 1fr; } [id^="c-"] { overflow-x: auto; } [id^="c-"] svg { width: 760px; } .pair [id^="c-"] svg { width: 520px; } }
+  .scroll { overflow-x: auto; }
+  .map { border-radius: 8px; overflow-x: auto; border: 1px solid var(--line); background: #7f9f58; }
+  .map canvas { display: block; }
+  canvas { image-rendering: auto; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { font: 12px system-ui, "Segoe UI", sans-serif; fill: var(--soft); }
+  svg text.v { fill: var(--ink); font-weight: 600; }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--soft); margin: 6px 0 8px; }
+  .key i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .seg { display: inline-flex; flex-wrap: wrap; gap: 4px; background: var(--track); border-radius: 8px; padding: 4px; margin: 6px 0; }
+  .seg button { font: inherit; font-size: 14px; border: 0; background: none; color: var(--soft); padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--one); outline-offset: 2px; }
+  table { border-collapse: collapse; font-size: 13.5px; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 7px 7px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--soft); font-weight: 600; vertical-align: bottom; white-space: normal; line-height: 1.25; }
+  th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--card); }
+  td:first-child { font-weight: 600; }
+  td.l, th.l { text-align: left; }
+  ul { max-width: 72ch; padding-left: 20px; margin: 8px 0 14px; }
+  li { margin-bottom: 9px; }
+  #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--page); font-size: 13px; line-height: 1.4; padding: 7px 10px; border-radius: 6px; opacity: 0; z-index: 9; max-width: 260px; }
+  #tip b { display: block; }
+  .grow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+  .grow input { flex: 1 1 240px; accent-color: var(--one); height: 28px; }
+  .grow output { min-width: 13ch; font-weight: 700; font-size: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <span class="tag">A proposal to look at. Nothing here is in the game yet.</span>
+  <h1>Sixteen city levels, so one giant city beats many</h1>
+  <p class="lead" id="verdict"></p>
+  <div class="facts" id="facts"></div>
+
+  <h2>The skins</h2>
+  <p>Six pictures are the ones already in the game: Village, Town, City, Metropolis, Megacity and Megalopolis. The other ten are new.</p>
+  <div class="map" id="skins"></div>
+
+  <h2>All 16 cities with their houses</h2>
+  <p>Every city is drawn to the same scale. As a city grows it gets more houses, they reach further out, and office blocks and then glass towers push the cottages to the edge.</p>
+  <div class="map" id="line"></div>
+  <p class="soft small" style="margin-top:10px">On a narrow screen, slide the picture sideways.</p>
+
+  <h2>Growing next to neighbours</h2>
+  <p>The four towns around the middle are 10 tiles away, the closest the game allows. Move the slider to grow the middle city. New houses fill in and reach further out, and small neighbours always keep the 3 tiles around them.</p>
+  <div class="card">
+    <div class="grow"><label for="lvl">City level</label><input id="lvl" type="range" min="1" max="16" value="16"><output id="lvlname"></output></div>
+    <div class="map" id="near"></div>
+    <p class="soft small" id="nearnote" style="margin:10px 0 0"></p>
+  </div>
+
+  <h2>Zoomed out</h2>
+  <p>First as you see them from the middle distance, then from far away, where each house is one square. Today every city's middle turns grey from far out. From Megalopolis up I'd make it dark glass with lit windows, so a giant stands out.</p>
+  <div class="map" id="mid"></div>
+  <div class="map" id="far" style="margin-top:10px"></div>
+
+  <h2>Does upgrading win?</h2>
+  <p id="wins"></p>
+  <div class="card">
+    <h3>Goods you pay for each new home</h3>
+    <p class="soft small" style="margin:0">Lower is better. "Second city" means building one from nothing up to the level you already have.</p>
+    <div class="seg" id="power" role="group" aria-label="Count power?"></div>
+    <div class="key"><span><i style="background:var(--one)"></i>Next upgrade of your city</span><span><i style="background:var(--two)"></i>A second city from zero</span></div>
+    <div id="c-perhome"></div>
+    <p class="soft small" id="powernote" style="margin:8px 0 0"></p>
+  </div>
+  <div class="card">
+    <h3>Homes you own for the goods you've spent</h3>
+    <p class="soft small" style="margin:0">Homes that need no power. A flat stretch is you saving up for the next step.</p>
+    <div class="key"><span><i style="background:var(--one)"></i>New ladder, one city at a time</span><span><i style="background:var(--two)"></i>New ladder, stopping each city at Megacity</span><span><i style="background:var(--three)"></i>Today's ladder, stopping each city at Megacity</span></div>
+    <div id="c-spend"></div>
+  </div>
+  <div class="pair">
+    <div class="card"><h3>Goods you need for it</h3><p class="soft small" style="margin:0">The next upgrade is paid in one go. The second city is paid in pieces, but they add up.</p>
+      <div class="key"><span><i style="background:var(--one)"></i>Next upgrade</span><span><i style="background:var(--two)"></i>Second city from zero</span></div><div id="c-once"></div></div>
+    <div class="card"><h3>Price of each level</h3><p class="soft small" style="margin:0">Wood, stone and iron together. The Village is the price of a new settlement.</p><div class="key"><span>&nbsp;</span></div><div id="c-price"></div></div>
+  </div>
+  <div class="card">
+    <h3>Homes at each level</h3>
+    <div class="key"><span><i style="background:var(--one)"></i>Homes without power</span><span><i style="background:var(--two)"></i>More homes with full power</span></div>
+    <div id="c-homes"></div>
+  </div>
+
+  <h2>How fast would you get there?</h2>
+  <p id="speed"></p>
+  <div class="card scroll"><table id="t-speed"></table></div>
+
+  <h2>The numbers</h2>
+  <div class="card scroll"><table id="t-all"></table></div>
+  <p class="soft small">"Lit by" is how many power plants fill that one city: wood burner 8 MW, charcoal plant 300 MW, nuclear plant 2,400 MW. "Missiles" is also how many mortar shells it takes.</p>
+
+  <h2>Where it is weakest</h2>
+  <ul id="weak"></ul>
+
+  <h2>Two rules I added</h2>
+  <ul>
+    <li><b>Big cities use power better.</b> Today every city houses 12.5 people for each MW. If that stayed, the price of power plants would eat most of the advantage: with wood burners, the last upgrade would be only 4% cheaper per home than a second city. So from Grand City up it climbs slowly, to 25 people for each MW in an Ecumenopolis.</li>
+    <li><b>Upgrades use wood too.</b> Today everything past Town is only stone and iron. For stone alone, a new village is as good a deal as a Megalopolis, so anyone short of stone is right to spread. Sharing the price over all three goods fixes that at every level.</li>
+  </ul>
+
+  <h2>What else would change in the game</h2>
+  <ul>
+    <li><b>Old saved games:</b> each city keeps its name. A Megacity stays a Megacity, and a Megalopolis gains homes. The game counts levels by number, so old saves need converting once: 1, 2, 3, 4, 5, 6 become 1, 3, 5, 7, 9, 12.</li>
+    <li><b>Other worlds:</b> they keep today's levels, prices and names for now, so they need a list of their own. The Moonopolis stays the only great city up there, but at 40,000 people it would fall between a Titanopolis and a Gigalopolis. You may want to raise it later.</li>
+    <li><b>Missiles:</b> today a city takes as many as its level number. That becomes a number of its own, so the six old names keep theirs (1 to 6) and the four giants take 7 to 10. A nuclear bomb still wipes out any city.</li>
+    <li><b>Capital:</b> still the first City, which is now level 5 instead of 3.</li>
+    <li><b>Computer players:</b> their top levels (Metropolis for a Novice, Megalopolis for an Expert) need the new numbers, and we should decide who may build giants.</li>
+    <li><b>Drawing:</b> the picture list, house counts, ruins, map dots and the city card's text all go by level. Ten new ruins pictures are still to be made.</li>
+  </ul>
+
+  <h2>What is worked out and what was tried</h2>
+  <ul>
+    <li><b>Worked out:</b> everything about the new ladder. It has not been played, not even by computer players.</li>
+    <li><b>Tried in a game:</b> only today's version. I ran 4 worlds with 12 expert computer players each, for 30 minutes of game time, to see what countries really earn. How fast you'd climb comes from that.</li>
+    <li><b>Still to try:</b> the same worlds with the new ladder, to see whether computer players end with a few giants, how many people that makes, and whether wars and nuclear bombs still feel right.</li>
+  </ul>
+</main>
+<div id="tip" role="status"></div>
+<script>
+/*LADDER*/
+/*SPRAWL*/
+/*INCOME*/
+/*PICS*/
+/*PAGE*/
+</script>
+</body>
+</html>

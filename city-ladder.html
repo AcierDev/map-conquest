@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Map Conquest city ladder</title>
+<style>
+  :root { color-scheme: light; --page: #f3f1ea; --card: #ffffff; --ink: #1c1a17; --soft: #625d54; --line: #dedacf; --grid: #e8e5dc; --one: #257de0; --two: #f47230; --three: #00b894; --track: #efede6; }
+  @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #14130f; --card: #1d1c18; --ink: #f0ede4; --soft: #a8a294; --line: #35322b; --grid: #2c2a24; --one: #338ced; --two: #e76624; --three: #00a888; --track: #26241f; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.55 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.08; letter-spacing: -0.02em; margin: 0 0 14px; text-wrap: balance; }
+  h2 { font-size: 25px; line-height: 1.2; letter-spacing: -0.01em; margin: 60px 0 8px; text-wrap: balance; }
+  h3 { font-size: 17px; margin: 0 0 2px; }
+  p { max-width: 68ch; margin: 0 0 14px; }
+  .lead { font-size: 18px; }
+  .soft { color: var(--soft); }
+  .small { font-size: 14px; }
+  .tag { display: inline-block; font-size: 13px; font-weight: 600; color: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; margin-bottom: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin: 16px 0; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 24px 0; }
+  .facts div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; font-size: 14px; color: var(--soft); line-height: 1.4; }
+  .facts b { display: block; font-size: 29px; line-height: 1.15; color: var(--ink); letter-spacing: -0.02em; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .pair > .card { margin: 0; min-width: 0; }
+  @media (max-width: 860px) { .pair { grid-template-columns: 1fr; } [id^="c-"] { overflow-x: auto; } [id^="c-"] svg { width: 760px; } .pair [id^="c-"] svg { width: 520px; } }
+  .scroll { overflow-x: auto; }
+  .map { border-radius: 8px; overflow-x: auto; border: 1px solid var(--line); background: #7f9f58; }
+  .map canvas { display: block; }
+  canvas { image-rendering: auto; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { font: 12px system-ui, "Segoe UI", sans-serif; fill: var(--soft); }
+  svg text.v { fill: var(--ink); font-weight: 600; }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--soft); margin: 6px 0 8px; }
+  .key i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .seg { display: inline-flex; flex-wrap: wrap; gap: 4px; background: var(--track); border-radius: 8px; padding: 4px; margin: 6px 0; }
+  .seg button { font: inherit; font-size: 14px; border: 0; background: none; color: var(--soft); padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--one); outline-offset: 2px; }
+  table { border-collapse: collapse; font-size: 13.5px; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 7px 7px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--soft); font-weight: 600; vertical-align: bottom; white-space: normal; line-height: 1.25; }
+  th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--card); }
+  td:first-child { font-weight: 600; }
+  td.l, th.l { text-align: left; }
+  ul { max-width: 72ch; padding-left: 20px; margin: 8px 0 14px; }
+  li { margin-bottom: 9px; }
+  #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--page); font-size: 13px; line-height: 1.4; padding: 7px 10px; border-radius: 6px; opacity: 0; z-index: 9; max-width: 260px; }
+  #tip b { display: block; }
+  .grow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+  .grow input { flex: 1 1 240px; accent-color: var(--one); height: 28px; }
+  .grow output { min-width: 13ch; font-weight: 700; font-size: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <span class="tag">A proposal to look at. Nothing here is in the game yet.</span>
+  <h1>Sixteen city levels, so one giant city beats many</h1>
+  <p class="lead" id="verdict"></p>
+  <div class="facts" id="facts"></div>
+
+  <h2>The skins</h2>
+  <p>Six pictures are the ones already in the game: Village, Town, City, Metropolis, Megacity and Megalopolis. The other ten are new.</p>
+  <div class="map" id="skins"></div>
+
+  <h2>All 16 cities with their houses</h2>
+  <p>Every city is drawn to the same scale. As a city grows it gets more houses, they reach further out, and office blocks and then glass towers push the cottages to the edge.</p>
+  <div class="map" id="line"></div>
+  <p class="soft small" style="margin-top:10px">On a narrow screen, slide the picture sideways.</p>
+
+  <h2>Growing next to neighbours</h2>
+  <p>The four towns around the middle are 10 tiles away, the closest the game allows. Move the slider to grow the middle city. New houses fill in and reach further out, and small neighbours always keep the 3 tiles around them.</p>
+  <div class="card">
+    <div class="grow"><label for="lvl">City level</label><input id="lvl" type="range" min="1" max="16" value="16"><output id="lvlname"></output></div>
+    <div class="map" id="near"></div>
+    <p class="soft small" id="nearnote" style="margin:10px 0 0"></p>
+  </div>
+
+  <h2>Zoomed out</h2>
+  <p>First as you see them from the middle distance, then from far away, where each house is one square. Today every city's middle turns grey from far out. From Megalopolis up I'd make it dark glass with lit windows, so a giant stands out.</p>
+  <div class="map" id="mid"></div>
+  <div class="map" id="far" style="margin-top:10px"></div>
+
+  <h2>Does upgrading win?</h2>
+  <p id="wins"></p>
+  <div class="card">
+    <h3>Goods you pay for each new home</h3>
+    <p class="soft small" style="margin:0">Lower is better. "Second city" means building one from nothing up to the level you already have.</p>
+    <div class="seg" id="power" role="group" aria-label="Count power?"></div>
+    <div class="key"><span><i style="background:var(--one)"></i>Next upgrade of your city</span><span><i style="background:var(--two)"></i>A second city from zero</span></div>
+    <div id="c-perhome"></div>
+    <p class="soft small" id="powernote" style="margin:8px 0 0"></p>
+  </div>
+  <div class="card">
+    <h3>Homes you own for the goods you've spent</h3>
+    <p class="soft small" style="margin:0">Homes that need no power. A flat stretch is you saving up for the next step.</p>
+    <div class="key"><span><i style="background:var(--one)"></i>New ladder, one city at a time</span><span><i style="background:var(--two)"></i>New ladder, stopping each city at Megacity</span><span><i style="background:var(--three)"></i>Today's ladder, stopping each city at Megacity</span></div>
+    <div id="c-spend"></div>
+  </div>
+  <div class="pair">
+    <div class="card"><h3>Goods you need for it</h3><p class="soft small" style="margin:0">The next upgrade is paid in one go. The second city is paid in pieces, but they add up.</p>
+      <div class="key"><span><i style="background:var(--one)"></i>Next upgrade</span><span><i style="background:var(--two)"></i>Second city from zero</span></div><div id="c-once"></div></div>
+    <div class="card"><h3>Price of each level</h3><p class="soft small" style="margin:0">Wood, stone and iron together. The Village is the price of a new settlement.</p><div class="key"><span>&nbsp;</span></div><div id="c-price"></div></div>
+  </div>
+  <div class="card">
+    <h3>Homes at each level</h3>
+    <div class="key"><span><i style="background:var(--one)"></i>Homes without power</span><span><i style="background:var(--two)"></i>More homes with full power</span></div>
+    <div id="c-homes"></div>
+  </div>
+
+  <h2>How fast would you get there?</h2>
+  <p id="speed"></p>
+  <div class="card scroll"><table id="t-speed"></table></div>
+
+  <h2>The numbers</h2>
+  <div class="card scroll"><table id="t-all"></table></div>
+  <p class="soft small">"Lit by" is how many power plants fill that one city: wood burner 8 MW, charcoal plant 300 MW, nuclear plant 2,400 MW. "Missiles" is also how many mortar shells it takes.</p>
+
+  <h2>Where it is weakest</h2>
+  <ul id="weak"></ul>
+
+  <h2>Two rules I added</h2>
+  <ul>
+    <li><b>Big cities use power better.</b> Today every city houses 12.5 people for each MW. If that stayed, the price of power plants would eat most of the advantage: with wood burners, the last upgrade would be only 4% cheaper per home than a second city. So from Grand City up it climbs slowly, to 25 people for each MW in an Ecumenopolis.</li>
+    <li><b>Upgrades use wood too.</b> Today everything past Town is only stone and iron. For stone alone, a new village is as good a deal as a Megalopolis, so anyone short of stone is right to spread. Sharing the price over all three goods fixes that at every level.</li>
+  </ul>
+
+  <h2>What else would change in the game</h2>
+  <ul>
+    <li><b>Old saved games:</b> each city keeps its name. A Megacity stays a Megacity, and a Megalopolis gains homes. The game counts levels by number, so old saves need converting once: 1, 2, 3, 4, 5, 6 become 1, 3, 5, 7, 9, 12.</li>
+    <li><b>Other worlds:</b> they keep today's levels, prices and names for now, so they need a list of their own. The Moonopolis stays the only great city up there, but at 40,000 people it would fall between a Titanopolis and a Gigalopolis. You may want to raise it later.</li>
+    <li><b>Missiles:</b> today a city takes as many as its level number. That becomes a number of its own, so the six old names keep theirs (1 to 6) and the four giants take 7 to 10. A nuclear bomb still wipes out any city.</li>
+    <li><b>Capital:</b> still the first City, which is now level 5 instead of 3.</li>
+    <li><b>Computer players:</b> their top levels (Metropolis for a Novice, Megalopolis for an Expert) need the new numbers, and we should decide who may build giants.</li>
+    <li><b>Drawing:</b> the picture list, house counts, ruins, map dots and the city card's text all go by level. Ten new ruins pictures are still to be made.</li>
+  </ul>
+
+  <h2>What is worked out and what was tried</h2>
+  <ul>
+    <li><b>Worked out:</b> everything about the new ladder. It has not been played, not even by computer players.</li>
+    <li><b>Tried in a game:</b> only today's version. I ran 4 worlds with 12 expert computer players each, for 30 minutes of game time, to see what countries really earn. How fast you'd climb comes from that.</li>
+    <li><b>Still to try:</b> the same worlds with the new ladder, to see whether computer players end with a few giants, how many people that makes, and whether wars and nuclear bombs still feel right.</li>
+  </ul>
+</main>
+<div id="tip" role="status"></div>
+<script>
+// The proposed 16-level Earth city ladder and its sums. Used by city-ladder.html (build-page.js puts it in the page)
+// and by node: `node tools/city-ladder/ladder.js` prints the checks. NOT in the game yet.
+const LADDER = (() => {
+  // homes without power, homes with full power, price (wood, stone, iron), hit points, protected zone, storage, missiles it takes, people a MW serves (12.5 today for every city)
+  const rows = [
+    ['Village',      120,    120, [100, 100, 0],      60,  5, 1,  1, 12.5],
+    ['Township',     170,    190, [40, 40, 0],        80,  5, 1.5, 1, 12.5],
+    ['Town',         240,    290, [50, 50, 0],       100,  6, 2,  2, 12.5],
+    ['Borough',      340,    540, [70, 70, 0],       130,  7, 3,  2, 12.5],
+    ['City',         480,    960, [70, 90, 20],      160,  8, 4,  3, 12.5],
+    ['Grand City',   680,   1500, [85, 115, 40],     200,  9, 6,  3, 13],
+    ['Metropolis',   960,   2400, [110, 140, 70],    240, 10, 8,  4, 13.5],
+    ['Supercity',    1360,  3700, [150, 180, 100],   290, 11, 11, 4, 14],
+    ['Megacity',     1920,  5760, [195, 230, 135],   340, 12, 16, 5, 15],
+    ['Hypercity',    2750,  8800, [270, 320, 190],   390, 13, 20, 5, 16],
+    ['Ultracity',    4000, 13400, [380, 440, 270],   440, 13, 26, 6, 17],
+    ['Megalopolis',  5900, 20700, [540, 625, 385],   480, 14, 32, 6, 18],
+    ['Titanopolis',  9000, 31500, [830, 950, 590],   600, 15, 40, 7, 19.5],
+    ['Gigalopolis', 14000, 49000, [1250, 1430, 890], 700, 16, 50, 8, 21],
+    ['Teralopolis', 22500, 79000, [1990, 2270, 1420], 850, 17, 64, 9, 23],
+    ['Ecumenopolis', 37500, 131000, [3280, 3750, 2340], 1000, 18, 80, 10, 25],
+  ].map(([name, base, full, cost, hp, zone, store, hits, perMW], k) => ({ lvl: k + 1, name, base, full, cost, price: cost[0] + cost[1] + cost[2], hp, zone, store, hits, perMW, mw: Math.round((full - base) / perMW) }));
+  const today = [['Village', 120, 120, [100, 100, 0], 1], ['Town', 240, 288, [100, 100, 0], 2], ['City', 480, 960, [0, 300, 80], 4], ['Metropolis', 960, 2400, [0, 450, 150], 8],
+    ['Megacity', 1920, 5760, [0, 850, 350], 16], ['Megalopolis', 3840, 13440, [0, 1700, 700], 32]]
+    .map(([name, base, full, cost, store], k) => ({ lvl: k + 1, name, base, full, cost, store, price: cost[0] + cost[1] + cost[2], mw: (full - base) / 12.5 }));
+  // power plants: what a MW costs to build, in goods (items.js)
+  const plants = [['wood burner', 100, 8], ['charcoal plant', 1300, 300], ['nuclear plant', 2100, 2400]].map(([name, cost, mw]) => ({ name, cost, mw, perMW: cost / mw }));
+  // each level against a second city built from nothing up to the level below it (`per`: goods a MW costs, 0 leaves power out)
+  const compare = (L, per = 0) => {
+    let cum = L[0].price;
+    return L.slice(1).map((b, i) => {
+      const a = L[i], next = b.price + (b.mw - a.mw) * per, second = cum + a.mw * per;
+      const gain = per ? b.full - a.full : b.base - a.base, homes = per ? a.full : a.base;
+      cum += b.price;
+      return { from: a.name, name: b.name, price: b.price, gain, perHome: next / gain, second: cum - b.price, secondHomes: homes, secondPer: second / homes, biggest: Math.max(...L.slice(0, i + 1).map(x => x.price)) };
+    });
+  };
+  const total = (L, n = L.length) => L.slice(0, n).reduce((s, x) => s + x.price, 0);
+  // homes after spending G goods: one city as far as it goes and then the next, or every city only up to level `stop`
+  const homesFor = (L, G, stop = L.length) => { let h = 0; for (;;) { let q = 0; while (q < stop && G >= L[q].price) { G -= L[q].price; q++; } if (q) h += L[q - 1].base; if (q < stop) return h; } };
+  // the best order to buy up to three cities in, counting the time spent saving up: the most homes, on average, by the time `G` goods are spent
+  const bestOrder = (L, G) => {
+    const N = L.length, C = [0], H = [0]; L.forEach((x, k) => { C.push(C[k] + x.price); H.push(x.base); });
+    const V = new Map([['0,0,0', [0, null]]]); let best = [-1, ''];
+    for (let a = 0; a <= N; a++) for (let b = 0; b <= a; b++) for (let c = 0; c <= b; c++) {
+      const spent = C[a] + C[b] + C[c]; if (spent > G) continue;
+      let v = a + b + c ? [-1, null] : [0, null];
+      for (const [p, q, r] of [[a - 1, b, c], [a, b - 1, c], [a, b, c - 1]]) {
+        if (r < 0 || q < r || p < q) continue;
+        const w = V.get([p, q, r].join()), val = w[0] + (H[p] + H[q] + H[r]) * (spent - C[p] - C[q] - C[r]);
+        if (val > v[0]) v = [val, [p, q, r].join()];
+      }
+      V.set([a, b, c].join(), v);
+      const end = v[0] + (H[a] + H[b] + H[c]) * (G - spent);
+      if (end > best[0]) best = [end, [a, b, c].join()];
+    }
+    const path = []; for (let s = best[1]; s; s = V.get(s)[1]) path.unshift(s);
+    return { avg: best[0] / G, path };
+  };
+  return { rows, today, plants, compare, total, homesFor, bestOrder };
+})();
+if (typeof module !== 'undefined') module.exports = LADDER;
+if (typeof require !== 'undefined' && require.main === module) {
+  const { rows, today, plants, compare, total, homesFor, bestOrder } = LADDER, f = x => x.toFixed(2);
+  let ok = true; const no = t => { ok = false; console.log('  FAILS', t); };
+  for (const [n, L] of [['today', today], ['proposed', rows]]) {
+    console.log('\n' + n, 'total', total(L));
+    for (const c of compare(L)) console.log(' ', c.name.padEnd(13), String(c.price).padStart(5), '+' + c.gain, f(c.perHome), '| second', c.second, f(c.secondPer), '| next/biggest step', f(c.price / c.biggest));
+    for (const p of plants) console.log('  with power from a', p.name, compare(L, p.perMW).map(c => f(c.perHome) + '/' + f(c.secondPer)).join(' '));
+    for (const G of [2000, 5000, 10000, 20000, 40000, 80000]) { const b = bestOrder(L, G); console.log('  best order for', G, 'goods:', b.path.slice(-1)[0], 'second city starts at', b.path.find(s => s.split(',')[1] === '1') || 'never', '| homes: one city', homesFor(L, G), 'many Megacities', homesFor(L, G, n === 'today' ? 5 : 9)); }
+  }
+  let last = 1.6667, each = [1, 1, 1];
+  for (let k = 1; k < 16; k++) {
+    const a = rows[k - 1], b = rows[k], per = b.price / (b.base - a.base);
+    if (per >= last) no(`${b.name}: goods a home rise ${f(last)} -> ${f(per)}`); last = per;
+    b.cost.forEach((x, r) => { const q = x / (b.base - a.base); if (r < 2 && q > each[r]) no(`${b.name}: ${['wood', 'stone', 'iron'][r]} a home ${f(each[r])} -> ${f(q)}`); each[r] = q; });
+    const st = r => [100, 100, 1300][r] + [300, 300, 100][r] * a.store;
+    b.cost.forEach((x, r) => { if (x > st(r) * 0.6) no(`${b.name}: needs ${x} of a store of ${st(r)}`); });
+    if (b.base / a.base < rows[Math.max(1, k - 1)].base / rows[Math.max(0, k - 2)].base - 0.03) no(`${b.name}: step smaller than the last`);
+    console.log(b.name.padEnd(13), 'x' + f(b.base / a.base), 'power x' + f(b.full / b.base), 'MW', b.mw, 'price/store', b.cost.map((x, r) => Math.round(x / st(r) * 100) + '%').join(' '), 'goods/home', b.cost.map(x => (x / (b.base - a.base)).toFixed(3)).join(' '));
+  }
+  console.log(ok ? 'all checks pass' : 'SOME CHECKS FAIL');
+}
+
+// How a city's houses spread as it grows, level by level (the game's own sprawlOf, with three changes, marked NEW).
+const SPRAWL = (() => {
+  const LOOKS = [   // each level's picture, how many tiles across, its houses and how far out they go
+    ['settle1', 2.5, 14, 3.2], ['township', 2.6, 18, 3.7], ['settle2', 2.85, 22, 4.3], ['borough', 3.2, 28, 4.9], ['settle3', 3.2, 34, 5.6], ['grandCity', 4, 42, 6.2],
+    ['cityMetro', 4.4, 50, 6.8], ['supercity', 5, 61, 7.5], ['cityMega', 5.6, 72, 8.2], ['hypercity', 6.2, 82, 8.8], ['ultracity', 6.8, 92, 9.3], ['cityMegalo', 7.2, 102, 9.8],
+    ['titanopolis', 8, 114, 10.4], ['gigalopolis', 8.8, 126, 11], ['teralopolis', 9.7, 138, 11.6], ['ecumenopolis', 10.6, 150, 12.2],
+  ].map(([pic, tiles, n, reach]) => ({ pic, tiles, n, reach }));
+  function hash2(x, y, s) {
+    let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 982451653);
+    h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  }
+  const pick = (a, v) => a[Math.min(a.length - 1, Math.floor(v * a.length))];
+  const SETS = { cottage: ['house', 'houseB', 'houseC', 'houseD'], town: ['house2', 'house2B', 'house2C'], block: ['house3', 'house3B', 'house3C'], tower: ['house4', 'house4B'] };
+  // NEW: what stands d of the way out (0 middle, 1 edge). Blocks come in from City up and push the cottages outward as it
+  // grows; glass towers come in from Megalopolis up
+  function kind(lvl, d) {
+    const tower = lvl >= 12 ? 0.3 + (lvl - 12) * 0.075 : 0, block = lvl >= 6 ? 0.36 + (lvl - 6) * 0.045 : 0, town = lvl >= 4 ? Math.min(0.94, 0.42 + (lvl - 4) * 0.05) : 0;
+    return d < tower ? 'tower' : d < block ? 'block' : d < town ? 'town' : 'cottage';
+  }
+  // the houses of city c = { x, y, lvl, id } among `all` cities
+  function houses(c, all = [c]) {
+    const L = LOOKS[c.lvl - 1], out = [], used = new Set([c.x + ',' + c.y]), S = c.lvl >= 6 ? L.tiles : 0;
+    const near = all.filter(o => o !== c && Math.hypot(o.x - c.x, o.y - c.y) < L.reach + LOOKS[o.lvl - 1].reach);
+    for (let k = 0; k < 1100 && out.length < L.n; k++) {
+      const a = hash2(c.id, k, 71) * Math.PI * 2, rad = 1.7 + hash2(c.id, k, 72) * (1.2 + Math.sqrt(k) * 0.55);
+      if (rad > L.reach) continue;
+      const x = Math.round(c.x + Math.cos(a) * rad), y = Math.round(c.y + Math.sin(a) * rad), key = x + ',' + y, d = Math.hypot(x - c.x, y - c.y);
+      if (used.has(key)) continue;
+      if (S && Math.abs(x - c.x) < S * 0.42 && y - c.y >= -S * 0.75 && y <= c.y) continue;         // hidden behind its own tall middle
+      // NEW: a spot goes to the city it lies deeper inside, by each one's own reach, and every city always keeps the 3 tiles
+      // round itself. (Today it is simply the nearest city's, so a giant would stop halfway to a village.)
+      if (near.some(o => { const e = Math.hypot(x - o.x, y - o.y); return e < 3.2 || e / LOOKS[o.lvl - 1].reach < d / L.reach; })) continue;
+      used.add(key);
+      const v = hash2(x, y, 73);
+      let what = kind(c.lvl, d / L.reach + (v - 0.5) * 0.12);
+      if (what === 'tower' && hash2(x, y, 78) < 0.5) what = 'block';                               // glass towers stand here and there, not in a wall
+      if (S && y > c.y && y - c.y < 3 && Math.abs(x - c.x) < S * 0.45 && what !== 'cottage') what = 'town';   // low houses at its foot, so its front shows
+      out.push({ x, y, d: d / L.reach, v, kind: what });
+    }
+    for (const h of out) h.pic = pick(SETS[h.kind], h.v);
+    return out;
+  }
+  // zoomed far out a house is one square of the map: concrete in the middle, brick at the edge, as today.
+  // NEW: from Megalopolis up the middle is dark glass with lit windows, so a giant shows from far away
+  const far = (lvl, h) => {
+    const d = h.d + (h.v - 0.5) * 0.25;
+    if (lvl >= 12 && d < 0.3 + (lvl - 12) * 0.075) return h.v * 7 % 1 < 0.22 + (lvl - 12) * 0.05 ? '#ffd866' : '#2f3a66';
+    return ['#4a5260', '#6b7180', '#9a7c68', '#c4977a'][Math.max(0, Math.min(3, Math.floor(d * 4)))];
+  };
+  // NEW: far out, the ground its tall middle covers is built up too (today it stays a gap, which on a giant looks like a hole)
+  const under = c => { const S = LOOKS[c.lvl - 1].tiles, out = []; if (c.lvl < 6) return out; for (let y = -Math.floor(S * 0.6); y <= 0; y++) for (let x = -Math.floor(S * 0.4); x <= S * 0.4; x++) out.push({ x: c.x + x, y: c.y + y, d: Math.abs(x) / S * 0.6, v: hash2(x + c.x, y + c.y, 73) }); return out; };
+  return { LOOKS, SETS, houses, under, far, hash2, lift: L => L.tiles >= 4 ? L.tiles * 0.41 - 1 : 0 };
+})();
+if (typeof module !== 'undefined') module.exports = SPRAWL;
+
+const INCOME = {"step":0.5,"strong":[{"wood":3,"stone":1.9,"iron":0},{"wood":4,"stone":2.8,"iron":0},{"wood":4.6,"stone":3.5,"iron":0},{"wood":5.6,"stone":4,"iron":0.2},{"wood":6.6,"stone":4.7,"iron":0.2},{"wood":7.9,"stone":5.4,"iron":0.5},{"wood":9.3,"stone":6.1,"iron":0.5},{"wood":10.3,"stone":6.6,"iron":1.1},{"wood":13.4,"stone":7.4,"iron":1.1},{"wood":16.9,"stone":8.9,"iron":1.1},{"wood":19.1,"stone":10.4,"iron":2.5},{"wood":19.6,"stone":12.7,"iron":4.4},{"wood":23.4,"stone":18.3,"iron":4.4},{"wood":24.2,"stone":19.7,"iron":5.9},{"wood":32.4,"stone":25.4,"iron":9.5},{"wood":35.2,"stone":32.6,"iron":11.9},{"wood":39.7,"stone":39.2,"iron":14.3},{"wood":43.4,"stone":48.4,"iron":17.4},{"wood":46.8,"stone":56.7,"iron":19.6},{"wood":54,"stone":60.6,"iron":21},{"wood":60.9,"stone":62,"iron":23.7},{"wood":62.7,"stone":64,"iron":26.3},{"wood":68.1,"stone":68.8,"iron":28.7},{"wood":71.9,"stone":71.3,"iron":35},{"wood":82.9,"stone":76.6,"iron":43.2},{"wood":84.9,"stone":90.1,"iron":46.4},{"wood":95.4,"stone":94.5,"iron":46.4},{"wood":111.5,"stone":102.1,"iron":49.7},{"wood":121.5,"stone":112.3,"iron":52.9},{"wood":128.5,"stone":127.4,"iron":52.9},{"wood":147.3,"stone":134.4,"iron":53.9},{"wood":154,"stone":142.9,"iron":56.5},{"wood":165.7,"stone":143.8,"iron":58.4},{"wood":172.5,"stone":163.2,"iron":64.5},{"wood":184.9,"stone":170.5,"iron":76.3},{"wood":196.9,"stone":171.1,"iron":81.2},{"wood":207.3,"stone":172.3,"iron":83.9},{"wood":213.8,"stone":169.9,"iron":85.4},{"wood":220.3,"stone":169.2,"iron":90.5},{"wood":224.8,"stone":177.9,"iron":94.4},{"wood":224.8,"stone":186.8,"iron":94.4},{"wood":224.8,"stone":186.8,"iron":94.4},{"wood":223.9,"stone":185.2,"iron":94.4},{"wood":223.8,"stone":184.1,"iron":92},{"wood":223.7,"stone":183.7,"iron":92.3},{"wood":221,"stone":180.9,"iron":92.3},{"wood":223.3,"stone":185,"iron":92.6},{"wood":223.3,"stone":185,"iron":92.6},{"wood":223.3,"stone":185,"iron":92.6},{"wood":223.3,"stone":185,"iron":92.6},{"wood":223.3,"stone":185,"iron":92.6},{"wood":223.3,"stone":185,"iron":92.6},{"wood":223.3,"stone":185,"iron":92.6},{"wood":223.3,"stone":185,"iron":92.6},{"wood":223.3,"stone":185,"iron":92.6},{"wood":223.3,"stone":185,"iron":92.6},{"wood":223.3,"stone":185,"iron":92.6},{"wood":223.3,"stone":185,"iron":92.6},{"wood":223.3,"stone":185,"iron":92.6},{"wood":223.3,"stone":185,"iron":92.6}],"middle":[{"wood":3,"stone":2.1,"iron":0},{"wood":4,"stone":2.6,"iron":0.1},{"wood":4.8,"stone":2.8,"iron":0.2},{"wood":5.3,"stone":3.1,"iron":0.6},{"wood":6.4,"stone":3.6,"iron":1.1},{"wood":7.4,"stone":4.3,"iron":1.3},{"wood":8.5,"stone":4.8,"iron":1.7},{"wood":9.7,"stone":5.1,"iron":2},{"wood":11.6,"stone":5.8,"iron":2.3},{"wood":12.8,"stone":6.3,"iron":2.7},{"wood":12.9,"stone":6.3,"iron":3.6},{"wood":15.3,"stone":7.5,"iron":5},{"wood":14.4,"stone":9.8,"iron":7.3},{"wood":15.7,"stone":13,"iron":8.9},{"wood":14.8,"stone":17.6,"iron":11.6},{"wood":17.7,"stone":21.9,"iron":13.3},{"wood":23.8,"stone":26.7,"iron":14.1},{"wood":26.4,"stone":29.1,"iron":16.3},{"wood":31.1,"stone":32.1,"iron":18.7},{"wood":34.1,"stone":35.7,"iron":21.6},{"wood":37.5,"stone":38.6,"iron":23.2},{"wood":41.6,"stone":43.8,"iron":26.2},{"wood":44.2,"stone":45.4,"iron":27.9},{"wood":46.7,"stone":47.8,"iron":30.5},{"wood":48.4,"stone":49,"iron":31.6},{"wood":50.2,"stone":50.1,"iron":34.2},{"wood":52,"stone":52.8,"iron":37.2},{"wood":54.9,"stone":56.1,"iron":38.1},{"wood":57.1,"stone":59.6,"iron":41},{"wood":62.7,"stone":65.9,"iron":42.7},{"wood":67.9,"stone":70.3,"iron":44.9},{"wood":70.8,"stone":73.4,"iron":48.4},{"wood":75.7,"stone":74.8,"iron":49.3},{"wood":77.8,"stone":78.3,"iron":50.4},{"wood":80.6,"stone":78.4,"iron":50.7},{"wood":81.1,"stone":78.7,"iron":51.4},{"wood":81.9,"stone":79.6,"iron":51.4},{"wood":84.7,"stone":81.8,"iron":55.8},{"wood":85.5,"stone":82.5,"iron":56},{"wood":85.9,"stone":83,"iron":56.1},{"wood":86.7,"stone":84,"iron":56.1},{"wood":87.1,"stone":84.7,"iron":56.1},{"wood":87.8,"stone":85.8,"iron":56.1},{"wood":88.1,"stone":85.8,"iron":56.1},{"wood":88.8,"stone":85.8,"iron":56.1},{"wood":88.8,"stone":85.8,"iron":56.1},{"wood":88.9,"stone":86.1,"iron":56.3},{"wood":88.9,"stone":86.1,"iron":56.3},{"wood":88.9,"stone":86.1,"iron":57},{"wood":88.9,"stone":86.1,"iron":57},{"wood":88.9,"stone":86.1,"iron":57},{"wood":88.9,"stone":86.1,"iron":57.2},{"wood":88.9,"stone":86.1,"iron":57.3},{"wood":88.9,"stone":86.3,"iron":58.1},{"wood":88.9,"stone":86.3,"iron":58.7},{"wood":88.9,"stone":86.3,"iron":58.9},{"wood":88.9,"stone":86.3,"iron":58.9},{"wood":88.9,"stone":86.3,"iron":58.9},{"wood":88.9,"stone":86.3,"iron":58.9},{"wood":88.9,"stone":86.3,"iron":58.9}],"end":[{"world":1,"made":414411,"cities":180660,"n":37,"top":36,"people":255366},{"world":1,"made":159030,"cities":44820,"n":9,"top":9,"people":64504},{"world":1,"made":558120,"cities":234260,"n":48,"top":47,"people":328031},{"world":1,"made":240057,"cities":70120,"n":16,"top":14,"people":94813},{"world":1,"made":8964,"cities":200,"n":1,"top":0,"people":120},{"world":1,"made":504231,"cities":170100,"n":35,"top":34,"people":236979},{"world":1,"made":267054,"cities":61140,"n":13,"top":12,"people":86914},{"world":1,"made":392844,"cities":161940,"n":33,"top":32,"people":228921},{"world":1,"made":142317,"cities":47400,"n":10,"top":9,"people":70566},{"world":1,"made":498495,"cities":131280,"n":40,"top":25,"people":182179},{"world":1,"made":55290,"cities":5180,"n":2,"top":1,"people":6839},{"world":1,"made":291519,"cities":122100,"n":25,"top":24,"people":172954},{"world":2,"made":190905,"cities":24900,"n":14,"top":4,"people":36767},{"world":2,"made":171849,"cities":30280,"n":13,"top":5,"people":45143},{"world":2,"made":551964,"cities":169720,"n":44,"top":33,"people":233696},{"world":2,"made":371559,"cities":81080,"n":23,"top":16,"people":97915},{"world":2,"made":195951,"cities":40040,"n":9,"top":8,"people":53315},{"world":2,"made":196599,"cities":57760,"n":16,"top":11,"people":81560},{"world":2,"made":424857,"cities":154380,"n":31,"top":31,"people":215138},{"world":2,"made":242856,"cities":21160,"n":36,"top":1,"people":27495},{"world":2,"made":418590,"cities":215520,"n":44,"top":43,"people":300531},{"world":2,"made":121110,"cities":34860,"n":7,"top":7,"people":49751},{"world":2,"made":9699,"cities":200,"n":1,"top":0,"people":120},{"world":2,"made":207666,"cities":59760,"n":12,"top":12,"people":87743},{"world":3,"made":299577,"cities":134460,"n":27,"top":27,"people":184702},{"world":3,"made":204111,"cities":49800,"n":10,"top":10,"people":56825},{"world":3,"made":307698,"cities":110940,"n":23,"top":22,"people":156393},{"world":3,"made":331152,"cities":48820,"n":28,"top":8,"people":65228},{"world":3,"made":302709,"cities":84860,"n":18,"top":17,"people":118719},{"world":3,"made":105672,"cities":15140,"n":4,"top":3,"people":11640},{"world":3,"made":232443,"cities":11780,"n":24,"top":0,"people":12384},{"world":3,"made":285648,"cities":119720,"n":25,"top":24,"people":170493},{"world":3,"made":250725,"cities":100980,"n":21,"top":20,"people":144587},{"world":3,"made":540210,"cities":239040,"n":48,"top":48,"people":334707},{"world":3,"made":69411,"cities":5380,"n":2,"top":1,"people":7461},{"world":4,"made":336924,"cities":13380,"n":28,"top":0,"people":13536},{"world":4,"made":401976,"cities":179680,"n":38,"top":36,"people":237012},{"world":4,"made":192597,"cities":55780,"n":15,"top":11,"people":78020},{"world":4,"made":398112,"cities":120900,"n":25,"top":24,"people":171506},{"world":4,"made":430764,"cities":131280,"n":37,"top":25,"people":183594},{"world":4,"made":125544,"cities":13140,"n":5,"top":2,"people":20924},{"world":4,"made":6405,"cities":200,"n":1,"top":0,"people":48},{"world":4,"made":68505,"cities":6760,"n":4,"top":1,"people":9311},{"world":4,"made":380274,"cities":164340,"n":33,"top":33,"people":234483},{"world":4,"made":130203,"cities":25100,"n":6,"top":5,"people":26537},{"world":4,"made":311412,"cities":137040,"n":28,"top":27,"people":197333},{"world":4,"made":238674,"cities":76280,"n":17,"top":15,"people":103867}]};
+const PICS = {"settle1":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAxElEQVR4nGNgGAWjYBSMglFAAdCSl/oPwpSYwUSJ5duirRjmmymA2XR1gBbUchigxBFMlFpOqSOYqGE5JY5gopbl5DqCiZqWk+MIJmpbTqojGAlZnirGw0AJmP3qC8O1h88YyXIAzBH7tvQxkAoe3n3AkJg/Ca/lIEB0IuRiewTGlKoh2wG0AizEKvz2S44qagZdCDBRojktvRuMB8wB1ABMDAMMGIlRRG5VS6gMINYBFgyUgROkOsCCgbbgxKAKAYaBBgC15EiZ5WAbQgAAAABJRU5ErkJggg==","township":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABhUlEQVR4nO2Uv0vDQBTHvxEpUjpXyNC6CfkDRJ2kc51FnCq0dRMKrg6uhQ5OakFHcbY4FjdLFcElICI0HQI6S5EucfFCflzu3l0MLvlul3f3vp/wvndArly5chFkVU0vq94LFPOrtZXMIIQAVtX07vY2AQBZQSQCBM2ZsoDgAvDMqRCqgDEAkbkMQicvIQCKeRKEbl6MYINmuUQyD6r/+QUAYOYfb65fa4wnsB3X4B6MAjCI4aBHMnbeJ2gcnobMowAUCG4Ii4UpioUpCUQ3L0IAqnTzIgWYzSuYzSsAgFa7i1a7G9uzPH4ig4ogFpW6/Op6/1jnGJrlEvowvWAmtAB2L0+Uz7DQRgMZArAd16jVO9xZ1eqd0Ho46PlBZeOKSlYHOBmwHddIujaimq64I7Cqpnd2cxv7frCzHZqf6M8o9UQAAHh8fsH967e/3lpdkjZjt+Xi/Ei6VwpANU2rVA/RXygxULxHw3bcjUD9QdWMF2AewLpqY0WNZABRpQUaybf8o34AZz+e+pfyIOEAAAAASUVORK5CYII=","settle2":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABbklEQVR4nGNgGAWjYBSMglFABNCSl/pPK31MxBgy30yBZEcQq4+JkCHboq3AbFIcQYo+JmIMgQF0w0BsdMOJ0YcMWIi1HNmwRAYGsGEgNS9vPwPzrz18xkiMPpA6ZHFGYiwHWYIOxFWlUOQSTz1gIEYfSB2yIxjRLU8V42EgBAJd9bBacuzBGwZiwOxXX+COYESXBDli35Y+nJp/LF+D15fydXk49T68+4AhMX8SSggw4VLMxfYIjPFZjtWSpkkY+vABFkIK0tK7wfQkB0WiDb1es4Gh9elPMHvWzFLyHPDtlxyc7fj7M8P63ZeIdgBYDwMDw35WXspDgAFqECGfoMd1a9dqotSyoAuAEoiTTxHWQgMWt8ihg0vuztPnYNrJpwjDfLwOwKaI3MoI3RyyowAGsPmcGDmKakNCOQSWS8gFTAwDDJgG2gGMRKixABFa8lLHSTH42sNnllDmCVIdYMFAW3CCrBBgoJKFgw4AAO+8qOjW0pCsAAAAAElFTkSuQmCC","borough":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACQAAAAkCAYAAADhAJiYAAACO0lEQVR4nN2XP0jjUBzHv5FDQW52iGgq3TI6lMPJybE4CeLUwbtJHaQOveIgp4voUCcVLE6KCucgjgcuIl0OOrSCBBKHwt1wg3fIIUgcbB4v6fuXlxaD3yl5+eXbT3/J79tX4D3Ktkzftkz/rTkAvMI8XOX9h6t8V6A+dANq9XalfTST2Ksvyc22ZfpTpRNyPlU6QdIuGUlgstNl5jXn/BsaXkvLWxsogPp+vEHOm/WfKG2casMACR9ZL6QNRL8/xeUdsp6dLid6j7hAItPoyxyVChTvOhPItky/msswb2LBbG4txIIS+XcA2ZbpX85NAACiN8k6owIl8gciU0YX/7prkfVCzQXwmjM8OY06/1o7BkT+wWSSDtHFUVVzGSGMTEGnRP5BpwweDP0NVv6OaMPQOhx/ZvoHKtRcGLZl+vNDH6Vmswdr2iCe4+J6/UCplnTox8W2tHiw/x4A8Pg0GqvWc1xY2Yyw3nNcFJYq4Skb7L8nRr2Qij9z+/H5yyYAYG+3GFpX6YxKLc8fiOTQ49MoMapMjsFbqygDqOjPYQ3N8rmwhpnUlckxctwtqP9HZ+T46/AAt44EY5AD9PjTo2mtLnJNRI8gCsMK3EANr2WEOsQLLkC/UzRMVNVchoCEklqUokmgRDA0FP17phyMtPZ//5PW6Hg2vJYRKxiD8FLZoup69jwY43qmbk8dSmo6XWWjrKq4nqnrUOqAOpJapjh/AnU8Vc0/qUJIdCMrYAF168NVFYJMXYdSpxdjnhjh6e56XwAAAABJRU5ErkJggg==","settle3":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABxklEQVR4nGNgGOpAS17q/4Ba/umg3/8BdwQDBYCJUsuVA2oocgQTJZa7Va0CsylxBBOllsMAuY5goobllDiCiVqWk+sIRlIcAHPE+hVtGOLXL50H01VtqxmuPXzGSJdcQA3AhM+n1ChgCJnDhEvTtmgrhvlmCnjjs7R4Mhjjs5yQOUy4NMEAIUcQspyQOSz4NCFrTmRg+I+euLp7c4myHJ85TIQ0EfIBNkCKOYwwy1PFeIgxm2H2qy8M+LLh/TnbiTYHFBLgKAAxZjNI/d+3pQ+nhod3HzAk5k9CEYMlQOSoABlMjDmwaGBBV8DF9ghMxySuBNOzZpYS5SNyzWHCZ8gkB0WGh02ovkYGIJ/jSogg8G7hKYZqaXa8DmVCF/j2Sw6MQZbDAD5H4LMcBvA5ggXGAMWJk0/Rf5ypeOkmoi3/sXwNhhjIE4mnHsDtwhkC2whkIUKAVP2MMAYpWdFrUhXWbEhqFgSxUaKA2KzohUNeMcWTwcLKkqB+5ChgwaaQ0qxIin4mhgEGLNgEQdkQHwiMwEwDMLBviyVB/ciAEV2AUIVz7eEz3JEM0X+cgH4UOxmxqLFgoC04QcgBDGiAUgehWDjoAAC5ifF3WXFIcgAAAABJRU5ErkJggg==","grandCity":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAYAAACM/rhtAAAC6ElEQVR4nO1YP2gTURj/naROdlEQeg5X0OmGDh2EBoeSQRyKNEIhMYOmoA4iQqVgT0Ga4RxKOygOGohLK8VA06E4JjoJIhgcTqgVEjQpprSgZBCXc0jfeX++d++SayOR/CC8e+/797vvfe/PBejjH+Pnm4tmGLkIR8IYdwOhCKqKbKbWLkBVZDJLInkQ/L8ZVBXZPK+9BACcnrzvyZJIfugEu4U+wbDoiKC9vhjsdSaSHzrBbqJPMCwinRrejX5rPUSPW2Ox9eDyoPAlqCqyaVTrEtX/0fxl6X36+MFjK5KHJqgqsjkyPwo8gGlU65K9z3Rm7zwGAExfOUf6EMmDgFuDI/OjVmuRs413C9wM1jb3rOcTqWFH/6DgLiEKJEFVkc3dlYowwMLiLQD8GqPkjBRVQhRZbgZf3JzkErv8ZF1IngdGylEy+33jat2jzyVYMSrCYJ0sktrmnqdk/ErId6OOzY2TbRjsrlS4P+qs9t0Hiw9fky0FTc8DgBUkntBw5tSQR6/d0un4JAG8i6CwqluyeEIjFwlVOsbXGjdG16e4XX8HNsUAMPR7TRiwHX9AD9xmem+K7Uu93SnePnrJ1nvP1aP8LW/tkLqODKqKbL5KRfH87DC0Upk04I0HBWW/vLUDFte9F1oEGTkGO0k2FVqpbDmKJ7T2iOl5uF8+Njdu+bTHtZOMUOTsyulSGbqNnF0WT2iOvY8dbTxybr9w+XTI0bpESKoim9dOHvN9+2yj6XD0/fPfQz39rgJdm4Km5x0nx1ZtG4VVHfGE5mvrFzvbaEICWhksbiwBAK7fWAAAPHs6i+qXCtK3H/k6YY4AeAgCCGRb3Fgi4xrVuhRoH8w2mkjmMkjmMigNDKI0MIhkLoPovWlkG03o2hRpV1jVhbYsMTwcyEbNLgputLuQKEQAwKjWpdjEjGN5xyZmsC8bUxX5rZ8To1of2289MpEti0PElQDA93vAFYj8X4WRE9iSJEXfIz2BP7Ovpd6kYVDBAAAAAElFTkSuQmCC","cityMetro":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACwAAAAsCAYAAAAehFoBAAACEElEQVR4nO2YMUgCURjHPyM3HXN4y9XQ0DUXJjW2SBCEi7QVTmI4HUSbi+AkRpNoY4sYgShU4FCQ0NZgmCVJcIONuV/TC+/57t477z1Lut/yyfPufX8ef+773wF4eEwHVUGGjH3nZGwqEymCVQUZlaVVKacs7YQvtqNS9vWJ2IT3JNt93XW/ebcbYI7PKrb/Z5MxIX2ECe50e9T1j9eOqBYAINjDWlSnVpEIFZyrI2oVyf9+DnuWoOBZglZF4llCNlyTjjcraFEdcnVkqqmCO4Ek3KPZLivgnEC3hNjRzC34ttEYW3t/exEqhgdHHj49CpoqyTSeElz5VFWQsbZzOLaOT/jz+Q720jnqvTitPdZKXIJYmVlYvORBRGb+E5bodHuWeZrEkeBU4ctUSXgGx+7yPbXyMvXBcdXdpFZe/oQlnOBZgoVnCTtmyhK8k4qFlSWqeY3rfqZgVUFGfT8C5+uLP6JFW6Ka1wD3YEVZW8FYLAaLFmmJbDIGZA870ZaCSbGk6EkZtQIpdrSHlWhq+FEVZCRCAbi8eaI2TYQCUKyVYGFly7Tu5I0jm4wBswcgg0xv1BNu93VfcTCEeDkD8XIGmv4gNP1BiJczEDk5gOJgCLS46cQSres0sHrQouavDw6nTJyHSR/zPJZEfCOmpfsw/qEq6IF2U7uvb7juzN+jNbru5BN+mH2JK1rsS2aQbw95Mr3Zc55IAAAAAElFTkSuQmCC","supercity":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADIAAAAyCAYAAAAeP4ixAAAD0UlEQVR4nO1ZTWgTQRR+FS+CXip42MvWg5cVUmlBYhD6pznkUEV6KPZgPXgxVHIKNGpChTaSi6FSUKT00tocSolQUoihaVGwUoTQYkraqimloVrsoRU8jocw29nNzO5sdrak0g/Cy+6+mTdf5nvvTRKAE5zg+EORJeTU3KecmpiGqYuXHZv7yIgosoQmb/oc25Uj3REncUKk1lDn1MRWciG/WbK9jtN2JzBC/8iUqU/U3yUklqNECuvfmc+2NgpCYzmeI0FfiWpFw3EisZREtaLx31QtW0QUWUKsF/Y5KmnZTnZWZcLVyK608IdiVqJtE8nMzlbcK35bszutSiCQSUP8htfUX0iOvHx0TmNJWJUWlmYgk4ZAJg2vX01yrUFIH+kbPtBYErzSIncAACCZXYSfhR/ca3C0IfIC7wBAmUA1qAlpBTJpSGYXqyYBIIiIXWnZIYBRMw0x0bJHtbwwJcLT9ERUre6FeqrlBVeyz335Sr3f3lz+MUFE1bILLiLvF1cr7hkd0atBomUPuhfqNbbNwkmfO0duXfqosSRqQVpMIvqvqm5vHAAA3q1fBwCA6XhQfVYL0qISUWQJuQaaVDJRfxe4BprUgyC+FglHqhZeJM3SSNSCtKjJvr12+Gmc72kwvAYQL63iYBgaHj9jPldkCemP9RVEFFlCvyeKpsFEA1er4mAYXANNsBwJw5mu+/B3aqysgAig/GapDss+36vdWeqOvPXf5gp+dyQJAGVJ9Q0fqJZE0FeCWEqqsHpgKZEyXo6MaeUdAcTKTSqRYr5oSCC/ta25Fiktq7LGYDbE9v5WmIvOU23+4YThYqpBomVPLfE80OcJk8hcdN7QkhApLauyNiViBSKlZVXWGMzO3t7famhFg2yA1cSmEgllc6peeaWF7dLMKOyuflCfGTXEpZlR9T3ZAFkx3d44jG/s8hNJ9Xhg7GoDhLI56iA9sKTc3rg6FoMlraWZUdW3OBg2jRHK5lR/GhkNEUWWUKrHo16TZMy2Fy+MHEseLElMx4MVviQZfSxMgvRnEtGT0JMxkpaeBI0MlpSeBG1xZCw9CdKfPKHXYRIPLpytcCbx5tcfGGq7AgCHlQNvMc/YO4EYTMeDXL44Tiib4/LXnLsUWUI7Kwm0s5JAnZ5m1OlpRjsrCfQ5+RwpsoT2CzGU7PWh/UIMDXU0oqGORqTIErrnf4rMxj55Ma6+zHxxDGzN/PH6ub8hGklLNKqJxd0QWRWMLKEssJLeShwzaM70rH9i85ula2YTKbL0iXesFV8Tf3X9Vv8Wdlv0twv7P0EeN/wDoWixMjOeq9gAAAAASUVORK5CYII=","cityMega":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADgAAAA4CAYAAACohjseAAAC5UlEQVR4nO2ZsWsUQRTGv4ilthbTrBZp1jpySlotjkBA0llJUIugpnHBvyBwghwRCyOHpU08CBwXELFJwMD1F85LQo7AFqbUfi1kztnZmdnZnZ3J5pgfhA138/bNx3w7b/Yd4PF4KGFAEtc5r7hO6BpnAsOAJNu3bjtfRacr+Pl+02U6AMCcrRsXWanhJLY2j6u2bgwAr99v547ZWFuxOQW7AkfjE+l3Z0cjm6mnWH8Go2YsvLrCusBWnwivrqhtHayqnHiLmlLGolUeCmpr0aoOBbWwaBiQhP0DgC9bbzLflclvtQ4C+hbNOxSUPRBYF6iL7FBgeiAobVHeViKbAcV2URs7rtEKqmxFLVVkFxWPNVtBI4Hfdnczn50e/zS5ZeUY76LvXlxPXXku2qLGAp9v/k5decwtakZtC31VzLxFS7cKwoAkC0urmc/pJnN+uIeH6y1pPK1vg14HAKRj+XE8ee2O2hR6HfiypHO6uZQWHY1PlO0QltwVzDvk2t9F/xf65fl97IwX86acQsuiohOL7W6YiKLigEtq0SJoC1ye309dKS4LPZ9bB22B1B5lbFIV3qICvEUp3qLeot6i2nMogrcoxVvUAd6iAmbeosrXJfZdUNei54d7hSdB6bYjAPL2hSh3GJBE1baQrmAYkKT/6B4+3bmpfPdjLTrodUBjKLq267ajaSwVqrIoO171Ui4USMVRWJEyizYetMHHdNuRtkVVsRSam4pjx8tEZgTy4niRIpvQlRPF0NVQoRu7M17ExtqKdLxIZMq7YUCSJzeuKSfz8def6f8LS6sY9DrQiTn4uo5WnyBqxmj1Cc6ORtqxNA8ArfHsM5l5OMOAJN97bwEAT5/9+5V168MrTI5P8fjl5jSY7YsOeh2oYkSbBtvvVMWyOYaTeE53fpSZb92Xbfw2AHm3mUfnOZShm0OGsH7IdqThJL4ru1EYkB9FY8rGKsZn9JT9baJRMs6UgwvKW1/+AvMlR0UOuTJlAAAAAElFTkSuQmCC","hypercity":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAD4AAAA+CAYAAABzwahEAAAE2ElEQVR4nO1aQWgbRxR9Cr0EmksKOegi9+CLCib4EJQScF0SHXxxCT6E5ORD24MP0SUL0cHFB8fgQllKAkmL8SEh8cEIBxRBFONNwKEiJqBLFVy5ZkWIoA01FAo9qgf3T2ZXs7MzO7uSE+nBslrtvJl989/8mVkJGGKIIYYYQg/ZTLrTT74Mx5KqGADWP/2sr3wZEhOezaQ7Dy5MRY6aKT8MiUb8KGNghaeSqFRkz0arrdyWKV8FH8VZGY9atcA+5/J2z/lhSEz4ciUNAHi9t9sXfhgGdozHGnHZ1EP3ZGPVlK+DWBNGNpPu8GPTj1zeDhVuwtdB7GOcxiYPnXFqyldFImPcmmp7zr3mqyAR4RQ1UfR6wVfBwGb1gRUeS3LT2UGJpiVTfhTEMjWETUN++KclU34UxDadqSQi2bRkytdFrGPcPw3pTkumfB1obxVFFstm0p2LheXQOihiO+WVLqub8KNAK+KFzSqymXQnyZeAvYKW8A2nhsJmNbAD+ml13YBoJ7cNpwbgMPoAYJ/Ps8b8Ky7dFVgUPoktbFZhn8+ryoie1fkO0GmQENc7dwrAndsPtPjGWZ06ANCz6vVb6+yIwqcht+HUtEUDMW9Lday629yHNdX23NPh8x0eBdoRX5s4EJ6jIMndVxi0hV96dlJ4BvSsWrItdkThm6JvVhdtUnT4axMHuPTsJNYmDjDJrWRV38n31eomEDkOALZe/uo5giAUTosB/ghqMKrVRYjD6k9qr/Ck9go37z7CzbuPAssFRly153j0cgET5Ljp0W2ltgKFU8/REdTgUbP6w+Y5Jb50jFPv8b141K2uCqlw6j3VXvwgrB6EodUH3eru4jz7vFxJo2RbSlYVTZXvjdXdxXmMLYyzeyXbwtjCOFuG8stRP0S7Mx301eokmsQGXYusutvcx/ToNnab++w7kcVLtuXh75RXlISFwcjqb347YMcnV0aE10BwVvd/77d2Lm9jbGGc/RVkp7zCOpMcF9Xq2psU2hzwY1uGEiyI3qDKhgHB46DvvI6iTjl04N+Mo2p1qfDp0W08bJ7D9Og2lv7/jh9T9+e+Cm3g8q2NrhcOgHh3RuXoTI4B4HEQf31iJPQRhJAK91rd7rrvNtxAbuP1G/Y5ygJGxREA8BfmcXxmll1TsMIQ2eqEL69/ga2lp13nOKDqKB7GWX1pbkaa1QGg6NSZSP+Zhyirq7yXdxtu4FF5/ByVx88BAP+ur0pFil5OdAnPZtKdypXPsXpmhGVTfy+6i/OgMkWnLm0UEFud+LIFDHDoKNEZAO7tvWX1kHg+SCXbErbTJZxEE1bPjGBpbkYomi9TdOrCBxNhp7zSxZchyFEk2l8PBYlE8/d58Z7Myhf8o/nOnrMvXPZZVubG5Gl2Tcnt3t5b1KoFlrBkfCpnTbWRy9ue+ngUnbq0nrDnbLTaqRSJ/vrUx8JGCD//+Q9UytDD8sIvFpZRsi0lPs35JdvCjcnTXUmz6NSl9ag+pyfiW+UfAADffPs9AOCnO9fQ+t3F7NUfGUlWhn9Qv3ASI+PzCx0SLkLRqUvrCXvORqudiv3PP3FNZUlDeR5vtNqpsB/6gjK86mLEX05lxogKz4v2IGGNVvssV+aXsDIymPJV65HcTwFm/3rKGXDjhNmvh4OG/wBkP+K8G2IJQgAAAABJRU5ErkJggg==","ultracity":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEQAAABECAYAAAA4E5OyAAAFTElEQVR4nO1aTWhcVRT+Ii7NwipG3sLXFhf6IqHEH2b8oWmoWQQXs3ARLBEkWKGlcabiQFqIRJgGKtYhsdBEQkGNySKGLEIKQ0imuOhArVRppm2a1hlKBrUSFxVcPhfDmdx5uffNve/defOi88Fw5yXnnXved893z7kzAzTRRBNNNPHfg2UadqNjAIBHGh0AYW5fe6NDABASQizTsGfe7A1FloSCkDChSYgDTUIcaBLiQJMQBxpKiGUa9m9//mUDwOtvvAYA+Hxy1m5ktQlFhnzxzQIAYOD0ucYGAqClEZOqZEC+WAo0xsAJsUzDXrm2Jm3f/WJ7oKQEMpEqCSIEQU5dnVumYee+fgk3f9rA853PAoCW95F3f6wbMaHYVMOEwCSjo4JMpU7ubsnwoEpOECSwaEjZJdBm+3P+DgDgxq17AIIngUVzD3EgNIRE27KNDgFAiAi58ntX3XyrdMaP1i2KEMDLIVEpQ+p5CtUpGcs0bMs07PhyBvHljNK9yhlCpOiuAmXJ3PPlg2IjEiYuzCj7UCaEJksf7qkLMV7gJGJhNefZlzIhNJksMZZp2DKkRduyuHHrGaVYdBJB8LypyhIzt68dVrFU059XycSXM1qIIPiuMm7EVL6A+nVNKkv8zK8L2vqQhdUcJi7MKO/qBD9VZvbgFnf0Au19SPpwD4BtfX8/+VnVNcDfb/xUmb7Le7ijF3jKkForsnJtTfgiOA92APDCc/sBlD9sbtQn754ypNaKsA9JoJOsCNG2rOf2ffbgFvou79kxekHdWnd6QNkHFdnUypRCahh9+BSAHsl4IkRmRegBdRzahs7PCf83evxt3/5Z1EUyXuCWSbfv7JTb/Y3blfc6JVO34z+VUdlyWiuTkr2lqpGFzALRgY998ebZFZIBgLNLRtWoCqfsRFLbFZKpBZkFWr50CQBQuLvu6osrGV56qfYFYZPM+GCrVBzCDOHt7JRmu1EyJ8YeStkJCaEU42E3SkYWrlWG0kw23VgEKZlITxrA9sLQNQvZZ3AlhNLMmW4yp0s3yfDOMQTRecZNMh0jnSikhgGUO1f2+p+5i+gY6ZSWjHIfUkgNV0mFvfYDr8f/jpHOykhk0DWRoQJlycisBhCcZDbXtyqvJ47sFV77rjLATsmw7P/yybDwmn3AelaZq4tT0vdHptN4+a2BmnZKjdnm+vZeQexzr/ereC3Da5X57nhMyu6d8wtSdq6EjA+24sTYQ4wPtnJ3bhES0zHkMnEtx39CsreEs0tGZSQU8gXX+/L3NyUi3oaSZFRWI8jGrHuoCyujWe6YPzatNI+SZHSvBgs/jdnKaNZ1VIFyleke6nIdCUE2Zjqh3JjJroabZERNGYFtzgi1JOM2qkBIiEpJc0OiP4ZEf0yb3Xw6ifl0supvXiXDO8HvIMQyDXvpyKu4+MreCileJZPoj4F8TaVOCgNj7USkJHtLmE8n4YzNCx7c/KHix0lKFSFEBoEm9iKZSE8aTl88UogM1o5HCs8fQUUyRAbrhyWlQoiTDPYGL6sh8sXCSQZrx5JHmcGzO7V6XXqRri5OCf0QKS1AmYz3n3pM8GhlfPXH3zhz6IBrzf/y2DS+3XgAGV8AtNqdOXSA+z9qBWTjqnzHapmGvbJY3tWPflD+PnZy4mMU7xbw3odjACCclDe5my+qMon+mKvdwOlzlUxxs8tl4q6LRDHV8pMvllpC8ytEP9DZmCl1qqdWrytPwMPTTz4eBQDLNK642X10tC9ay0ZnXIDjp92iT9bzxVJU1bHoQZy+dNv5iKsF0PNb94gGHzqh9ydF/3f8C4my0TtAVoJqAAAAAElFTkSuQmCC","cityMegalo":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAYAAABV7bNHAAAEJ0lEQVR4nO1aMWsUQRR+EUvTWmyzsbBZa8MptqYIihCuswqiFkeSa1zILwicIEtCCiMhpU08EI4EgtgoGEgfiTEhh3CFlrFfi/Nt5mZn9s3Ozu1MdD449tid2Xn7zfveezO7AB6XC1EYpLZtYHHFtgEsojBIt2/ccookpwgCAHh7f9a2CSNwjiDX4Aki4Aki4Aki4AkicNW2AQDi2gfPHfYHE/VbdAGrgyOiMEj399q5842ZxDpBTngQAEBnJ8j+//h+ZNGSUTgVg+LZgW0TcnCKINaLXIF1gqh1l+11mfUgLQvQCNuB2okgLZKWK4HausQQGKBdC9TOEIRe5FqgdoYgV+EMQV5iBLzELimsEqRaBNosFq0WilSRiLBZLNZaKEZhkPIPWhRzXCgWnYhBfAZzKZPVRlDRS0E+g7mUyWr1INdeCqpgrARFYZDiDwDg3cbLkfPYzmWJjT1IL69vS6+ttJoA4LbExk7Q0fFp7pwL2UkVtaT5eHYAnZ0gO+pApVgcR61UC0Ei6Rz0NkvfR0WupmF1R3FYRRcF5MnhYbENjZkEPuzu5lqcnXzL/ou8rKpXWZWYitzYeLW2OAkLq+cjx4dLF215DzPhVbXUQUXZSZbiRal+YfVceORxdHwqTA46qOxBVVfashSvE8wf3fwM74/vVTEnByMSkwVPdHETWQyAlphpcgAMEUQFT0piLHlFZKpKzCSMxaC1xcmRoypMS8w0jBFUNKum1lj8JPCTMQ6J/ZNZzCS8xAh4iRGwshbTWYcBDDfvbz94UkpisjpNdQlijCC+RqFAr8MQo+uxIogKRVGNVmYJokwQVTFTEuNrmzIxht8/0i0UdZYfpWLQ8vp27qcCGSlUBpPFrDISw8CtG8ArBWl2RnSyGJXBymYyEQnoVboBvDRBshmpI4shnC4UdWbkv5UYCy8xzggvMQm8xDThJcYZ4SUmgZeYJrzEOCO8xCTwEhNA5d0XO6sHvU349fUTeV+WuG4SZ9sZqhLjx1GRWDeJSbtYkARFYZDuPL4LW9NTsNJqkhJrzCSA7RGUR3STOOuj8gA4CdgHSaK8mh1H9YVnIUFIDmJreiqbZZExaDTbvpvEhRJDo/k+eF0EnAS2D4WVVjPXR4Uk6YYZTw5743nBjhxPzkj7JIa5did3jX9Qvg9Avk/hOK2m9AMGaR+A3KfJLIQXojBIn16/JusDAABvfv6Gw/5gAmdBpf3+XjuLN6p95tqdbEfxoLep3AcASo0jI0nKXBQG6cfeKwAAePZ8+PHlxusX0D85g/ml1eyGrJsWtWc9qPvXo7pJXNgHCWUJosbhgZOo8iwiVN60FxFlCjrvxkx/hmfqrUaDasBnJ5VsVTYlC2zZ17kBiyK2G1EYfBFdOOwP7ojOl23vWB8hmabckfQgS6jsQR4E/gAPu0l0cXMIaAAAAABJRU5ErkJggg==","titanopolis":"data:image/png;base64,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","gigalopolis":"data:image/png;base64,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","teralopolis":"data:image/png;base64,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","ecumenopolis":"data:image/png;base64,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","house":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAA90lEQVR4nGNgGAWjYBSMglFAJtCSl/oPwoTECAEWci3fFm3F8PL2M4ZEBob/1x4+YwSJKZk4QlXsB4vRxAFaUMthYL6ZAtgRILYd+0uw2D0SzGOixHJkR5ALmCi1nFJHsFDDchiw//2NIfHUAwZi4x8EmKhlOXJIkJITmKhpOTmOYMRneaoYDwMlYParLwSjgxGfJMgR+7b0kWzxw7sPGBLzJxGVFpiIMZCL7REYU6qGbAfQErAQo+jbLzmqqBmUIcBErsa09G4wHjAHUAswMQwwYCSkgNQGBgwQWx8wEqHGghwHMDAwnCDXARYMtAEnBmUIMAw0AAB5y1nREMAWgAAAAABJRU5ErkJggg==","houseB":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAA5ElEQVR4nGNgGAWjYBSMAgqAlrzUfxCmxAwmSix3q1rFoBxQA2bT1QFaUMthgBJHMFFqOaWOYKKG5ZQ4golalpPrCCZqWk6OI5iobTmpjmCiheWkOIIRn+VMym4M1AD/7u5iuPbwGSNJDoA5osxThYFccO7OC4Y9t7/gtBwEiEqEQYU+YExttUQ7gJaAhRhF6/q3EG0gKWpBYMBDgIkSzesufQVjmkfBq0/fKJKn2AFifFw4ZL7ilX/y6tPgTwOMhBRQ2uTCVwgR5QAGBgYLShzAwMBwglQHWDDQFpwYVCHAMNAAABrcWpaVecTcAAAAAElFTkSuQmCC","houseC":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABDUlEQVR4nGNgGAWjYBSMglEwVICWvNR/EKa2uSzEWq5k4gjl7Yc74trDZ4x0cQAI2LG/BNP3GBgY6kJNGB49e8ewgIHhP6WOYCJVA8hyGEiwVgKHDt0cICfFhSFGqSOYKLGcGo5gIqQAZDBysFPbEUzUsJwSRzDis9xEGnew4wNnnn4jOosy4pMEOWL9ijaiLb5+6TxDVdtqksoHJmIUSQq9AmNS5ajmAFIBLB3gokkuCZ+/EyNJzlFbEET9x0UjRxETA4kAFM+lxZPBGFkMhyOw0sghwUSqAzT1DIkS23/1PU6aohCgNmAkpIDUggXkO5AefDQpDrBgoAycIKSAkcoWkuwgRgIaaB4CAw4Aew97dHpJ5UwAAAAASUVORK5CYII=","houseD":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABFklEQVR4nGNgGAWjYBSMglEwCoYb0JKX+j+glp/s1/pPiiOYqGn5ti4FMHt+gQDRIcGIz0B0sWsPnzESsvzlsw9w8cQJH3DqwesALXmp/zrlqhADn3yDi79e+hTDQGTL0R1AjCOY8FmODkSjpVFCBt1ybIBQdDASshw5BJBDAgSwWY4eAoRCghHdASBfEgIgB6Q6MJAMZh/ATEcspBuDMGzflj6i1D68+4AhMX8S1hBgQuaAFMCCFxdAT4hcbI/AmFzAhC6AzxHYcgGlgAmbIDZH4LL82y85MAaBtPRuMKbYAciO0LnwjSY+p3pRTC5gJKQAlDXxFcHEWoTLDEYC+iwYKAMnCClgpLKFJDuIkYAGmofAgAMAgfyYksLmh0gAAAAASUVORK5CYII=","house2":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABDklEQVR4nGNgGAWjYBQMJ6AlL/UfhEnRw0KphSD62sNnjCC2kokjVGb/f5AYTR2gJS/1361qFcPda5cYGDa0gB1ix/4SLHePBHOYKLEcBpQDasgxhjwHaKFZTqkjmKhhOQwcFg1iWHD0GjhNUN0BWgQsRw4JUnICEzUtJ8cRTNS2nFRHMBKynEnZjYES8O/uLrxpgpGQASBH7NvSR7LFD+8+YEjMn0QwQTKRYigX2yOG35+OEc2nSTnALyJDEp/qDqA2YCFF8bdfciTxh0QIMJGimFAio3siTEvvBmNc8jRxwKBKhOhgSCZCRiLUWGjJSx0nx/BrD59ZMjAwnCDVARYMtAUnSA4BBipaOOgAAOezbuEr2hIhAAAAAElFTkSuQmCC","house2B":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABH0lEQVR4nGNgGAWjYBSMguEItOSl/hOrlolYA4k1FKQuwVqJaEcwEWNgXagJAzGGwtSCALGOYCLWQEKGoqsl1hFMxFqOz1BcaolxBBMplmMzlJBaQo5gItVydEOJUYvPEYzolptIczHQEpx5+o3h2sNnjFgdAHPEsV19DITA3Zu3GWJzpzPsm9LJQAy4c/s2Q9rEOSiWgwDeXMDE8Ijh85tjOPnIgEvtOcNvodM4+bjtIAD4RWTw8slVS1JJSEvAgk/yH4McXj4y+HZLEi9/0IYA00AnQhZCCkAJKSaxG8xeMj8czP+HT23pBBS1394N8ihgYRjpiZARmyCxrZlrD59ZaslLHSfWMvRiGN0BFgz0BSfQHYANUMtRYMsGJQAADPKFbKynVucAAAAASUVORK5CYII=","house2C":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABD0lEQVR4nGNgGAWjYBQMZaAlL/UfhCkxg4kSy7dFWzHMN1MAs+nqAC2o5TBAiSOYKLWcUkcwUcNyShzBRC3LyXUEEzUtJ8cRTNS2nFRHMNHCclIcwYjP8lQxHgZqgNmvvjBce/iMkSQHwByxb0sfA7ng4d0HDIn5k3BaDgJE5wIutkcMvz8dI5pPk3KAX0SGJD7VHUALwEJIAZ+sDZh+EJAIphU2zCeaz0sNBzx+cAtMn3j1Gkwzk8inCGjJS/1/cXnF/1ef/2PFflbGYIxL/uSGDoLtBRZiHPL0A2XygzoRMg20A1iIUST5YSVZ8g+JMJuRkAJKG534imFsDrBgoA84gcsBDFgApY6CWzYoAQCzCa3a26aF0AAAAABJRU5ErkJggg==","house3":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAx0lEQVR4nGNgGAWjYIABI7EKteSl/iPzrz18RrRefICFWMsTrKVQxBYwMPynhiNYiFX48MN3Su0izwFaaEFPrBwMEAolRkKWV05dw0AJaM8OwesIFkIG3Lx9jyyLH9+5SZQ6JmIUlXk9I4smBjASioKggi4GSkLg9Ja5eKOAiWGAARMxikajgJaAiRhFo1FAS8BEjKLRKKAlYBrSUXBpdT+Y1gstHOZRMKwdwEhIATHtPmq3CS0YaAtOEHIAAxqg1EEoFg46AAC9JZONrKsNNgAAAABJRU5ErkJggg==","house3B":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAA30lEQVR4nGNgoCLQkpf6f83B9T+IJlYPEwOVwXJXL5LUMzEMMGAaaAewkKuRUDyjy197+IwRmzpGci2vnLqGJD3t2SFYHcHCQGNw8/Y92qUBf9UjRNE0c8DG2zZE0TRzADUAE8NIjwIWbIKklOWUAhZK8jgoiEG+xEd33ZbCawYjNgeY+iTj1PDg7i0wnZKTT1I5sG5CGdaCiAmXxsl5vFhpagMmXBK5kz5jpYddLmDCJTEaBcSA0SjwH40CKgAmXBKjUUAvwEiv9gAx/QILBvqCE+gOwAao5SiwZYMSAADRZrm9Fmx2NwAAAABJRU5ErkJggg==","house3C":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABCUlEQVR4nGNgGAWjgAigJS/1H4Rx8QmJ4wMsxFiuU64K4XQygA1H5l97+IwRmzqYOEUO0CLCN7jUIIvjcwwjPoNtq10I2c/w4sEbgmpuL72A0xEslBpOKWDBJ1nwgWASIQpkk+uAh6/eUWTxrWeEQ5CJGIOCWv3AmFw+xQ6gJWDElwvKTJUY7hoGk234360zwfSGp5/IywUgoHx+LQO54BYRapiIMWg0DZALRtMAMYCJYYABIy6J0TRArzTAwkABWPfsO8RCCsxgIaQAlAa610A50PQA50NB9xpWvPIUOUAZTxq4SEAN1dIALQEjPklS2/i4AKmtYgsG2oIThBzAgAYodRCKhYMOAAAJ9ZRHSaZRVwAAAABJRU5ErkJggg==","house4":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACQAAAAkCAYAAADhAJiYAAABCElEQVR4nGNgGAWjYIgBLXmp//jkWQaLQ2CA5g6COaRgzy4GBgYGhgkubgPjIHSHzJyxnCh9VHcQukM27D9Bkn6qOYhSh1DNQdRyCNUcBHMMpQ6BASZqGEItxzAwUMlBDAwMDCvs3+GliQWM+CSJLcwUqpsIqnl58z4DAwMDw/c18xmuPXyG016CaWjf2at45Z2MtQk6hhRA0EEXr93GKn7lxj0U/gr7dwwRB4Vw0sQCotKQpfgBrDQygFmKi6aqg46/dMBK0wIMulw2GmWEwGiUUcVBo1FGCIxGGTXAaJRho2kBqBZl1AJUaTGSCvC1GNElLGjhACIAvJeAN4SggNqOpF4XhR4AAHhYsG5KPRmxAAAAAElFTkSuQmCC","house4B":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACQAAAAkCAYAAADhAJiYAAAA6ElEQVR4nGNgGAWjYJgBRnI0aclL/SdW7bWHz0iyg4V050DAiUUmBNVYxJ0h2VyyHeTeKItT7t3rRwwMDAwMzGSYy0SmexgYGBgYdk6Xx0pTAshOQ/zKgTjl4SH06SzJaYiiEKIFGI0yQoCoXEZKuUNILyEHEp3tMcudx3hUw+xE1UNMuUS0g/CVO4QAKeUSSYkaVyImRJMCiEpwhBIxIUBKIh/a5dBolA0GMBplo1GGjSYFjEYZITAaZcM7yugBiGmgWTAwMDB8vLuebEtI6TCix6cF2bZSBk7AGMQkamo78gRhJYMIAAAimJZ+q+E5PAAAAABJRU5ErkJggg==","treeA":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABX0lEQVR4nO1WMavCMBBOSyenDqIUHURweKObgrxf/4a3OYoI4qAEHw5OrsrVhnced0kudrMfFDFN7/vy3eUSYzp8OjLtB9V8eKdjdn1Wx3EotOSDrz73KllU1gI5i7/NJUpEnkpeTnr1IwHmc+miyELELhgmprgebslOFO9aDuRYFBXTxLhLIooYciAYjnvmfLzVvxju//bn8pIWnyuqGijR6lbfMzObjrzzYolFAVWE9SCCCqHOxBZkbloGOMG5IInI6QAUC1SuAxdstz/VDwbUBxbRWicsmwJ0xI7MZ7kGecwkvDqARI7d8riwSD4LQsJc/t9KQUV2gW9b0R6ARSQL4CC1X0dE33Mimpa8DAqwz5YZ7AWaM0EiZwVwoIE1OU7aBZb0gpAgaSwGmfY41oKx/zc6Bfb/CFXdhjzkaY3IBlKiIH9ZPUB1m5VOSk6cz/ZkAZ5ruWSzSNyhg2nwAJBgwkozDpnoAAAAAElFTkSuQmCC","treeB":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABZ0lEQVR4nO2WMU/DMBCFbStTUZFAIWo7sHSCBcby/xdWlm4sDKRqq1YiKivoohy6HOeLz6pYyJOstI5z38vZvti5Uf9d3vpAeT//4n37dW2Ogyqs8OtlJd3KNuXPABd1eN0mmQg58On8om2aYLw0XVx+CIzBqDi8qU/ZmfAaXAJfVRN33H62UCkLkhnNRJECRzDV7cNN7z+YwrFaRsxrYEoCzhaXbbt7nA0+k22gjKSeC4xQ8QylLsjg/kgxEwXv6BaLuuc37x/i/OcoWAYDGOEUqqX/rAaOHRSuuB1RhpW/Mhto6tMPFIRwaoIv1NSdECy7AGDQ3l52vftSJlIzEoYG8EBYAeEKRjgw9uZdNXzi/T61EqZKKcUU/mw6DzQsKK2O+NtagtUp2K9rD641QzQruXBQ1ufYIi39IHUKyCfUdBpS4L8UUgINTYkB3nt7kOk0GzsXSua0tGcbUI7lsTRHwaNGuU7fA6/faXS8oPQAAAAASUVORK5CYII=","treeC":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABtklEQVR4nO2WOU/DQBCFx5bLBCoOR0JIRPQUFOH/F3FBQY+MhJBijsokPehF+6LxZtcZH6WfZNlZO/7eHLtrkUmTRtD5cvHX97/pUAjG5zeXvU2kVrgPGRK1VtblYZgQkT04f7zbX7uxw7263CSjZ6AuN8n241uDTgoZsmQps75M//aiPohZ8e61ZiW1wN2LG9p97SR/WByNA2zNEpR0jZqaXc1knp/Jtvo9MkahbKd6IovBQ1EAqkEwQBMhMxZloUHnOmgCIH2mCNcm3TV64ElEihAraXPnZ4IvJ/z69uJw7/P9p5EBloKzJ2YiazPATOgmBBxgADVcG9MGVADrkIlUjGK9NZBnGGI2kIXqZdP2qtXgEkD3q6VQr0V51ISRElCFaRrOA1MvNv8pfyZUz28+vGEgs8K1CYJYEqSc44F1wIfbp6EosREBwAEgTTAzukRWpbEbMMFVDHCkUkenFYO7LXw9aDOqA9nQYJrym866H6SWh/w6EsKzHsezOHAd6YGiz3a8ZkQ+1Gp6lC+ibTMirmx7c5aO77wU+33gzqsuEToFNyKo0/dbbElFiSKGouBJk8TpH7xMF7wssmieAAAAAElFTkSuQmCC"};
+'use strict';
+const $ = id => document.getElementById(id), fmt = n => Math.round(n).toLocaleString('en-US'), { rows, today, plants, compare, total, homesFor } = LADDER, LOOKS = SPRAWL.LOOKS;
+const short = n => n >= 1000 ? (n >= 10000 ? Math.round(n / 1000) : Math.round(n / 100) / 10) + 'k' : String(Math.round(n));
+
+// ---------- the maps ----------
+const IMG = {}, dpr = Math.max(2, window.devicePixelRatio || 1);
+const load = () => Promise.all(Object.entries(PICS).map(([n, src]) => new Promise(ok => { const i = new Image(); i.onload = i.onerror = ok; i.src = src; IMG[n] = i; })));
+// a piece of map, w x h tiles at z pixels a tile
+function map(el, w, h, z, label) {
+  const c = document.createElement('canvas'); c.width = Math.round(w * z * dpr); c.height = Math.round(h * z * dpr); c.style.width = w * z + 'px'; c.style.height = h * z + 'px';
+  c.setAttribute('role', 'img'); c.setAttribute('aria-label', label);
+  el.replaceChildren(c);
+  const g = c.getContext('2d'); g.scale(dpr, dpr); g.z = z;
+  g.fillStyle = '#7f9f58'; g.fillRect(0, 0, w * z, h * z);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = SPRAWL.hash2(x, y, 5); if (v < 0.35) { g.fillStyle = v < 0.17 ? 'rgba(60,90,40,.10)' : 'rgba(255,255,190,.07)'; g.fillRect(x * z, y * z, z, z); } }
+  return g;
+}
+function sprite(g, pic, x, y, tiles) {              // centred on map spot x, y
+  const i = IMG[pic], s = tiles * g.z; g.imageSmoothingEnabled = s * dpr < i.width; g.imageSmoothingQuality = 'high';
+  g.drawImage(i, x * g.z - s / 2, y * g.z - s / 2, s, s);
+}
+function cities(g, list, trees) {                   // everything from the back to the front, as the game does
+  const all = [], taken = new Set();
+  for (const c of list) {
+    const L = LOOKS[c.lvl - 1], H = c.houses = SPRAWL.houses(c, list);
+    for (const h of H) { taken.add(h.x + ',' + h.y); all.push([h.y, () => h.kind === 'tower' ? sprite(g, h.pic, h.x + 0.5, h.y + 0.43, 1.46) : sprite(g, h.pic, h.x + 0.5, h.y + 0.5, 1.3)]); }
+    all.push([c.y + 0.01, () => {
+      const y = c.y + 0.3 - SPRAWL.lift(L);
+      if (c.lvl >= 14) {                            // the giants' glow
+        const R = L.tiles * 0.75 * g.z, q = g.createRadialGradient(c.x * g.z, (y + 0.5) * g.z, 0, c.x * g.z, (y + 0.5) * g.z, R), a = [0.3, 0.4, 0.6][c.lvl - 14];
+        q.addColorStop(0, `rgba(255,226,130,${a})`); q.addColorStop(1, 'rgba(255,226,130,0)'); g.fillStyle = q; g.fillRect(c.x * g.z - R, (y + 0.5) * g.z - R, R * 2, R * 2);
+      }
+      sprite(g, L.pic, c.x + 0.5, y, L.tiles);
+    }]);
+  }
+  if (trees) for (let k = 0; k < trees.n; k++) {
+    const x = Math.floor(SPRAWL.hash2(k, 1, 9) * trees.w), y = Math.floor(SPRAWL.hash2(k, 2, 9) * trees.h);
+    if (taken.has(x + ',' + y) || list.some(c => Math.hypot(c.x - x, c.y - y) < LOOKS[c.lvl - 1].reach * 0.9 + 1.2 || Math.abs(c.x - x) < LOOKS[c.lvl - 1].tiles / 2 + 1 && y < c.y && y > c.y - LOOKS[c.lvl - 1].tiles)) continue;
+    all.push([y, () => sprite(g, 'tree' + 'ABC'[k % 3], x + 0.5, y + 0.4, 1.1)]);
+  }
+  all.sort((a, b) => a[0] - b[0]); for (const [, f] of all) f();
+}
+function caption(g, x, y, a, b, size = 14) {
+  g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = 'rgba(28,34,18,.8)'; g.fillStyle = '#fff'; g.lineWidth = 3.5;
+  g.font = `700 ${size}px system-ui, "Segoe UI", sans-serif`; g.strokeText(a, x, y); g.fillText(a, x, y);
+  if (b) { g.font = `${size - 2}px system-ui, "Segoe UI", sans-serif`; g.strokeText(b, x, y + size + 2); g.fillText(b, x, y + size + 2); }
+}
+function lineUp() {
+  const z = 14, groups = [[1, 7], [8, 11], [12, 14], [15, 16]], W = 77, list = [], caps = [];
+  let y = 0;
+  for (const [a, b] of groups) {
+    const L = LOOKS.slice(a - 1, b), up = Math.max(...L.map(l => Math.max(l.reach + 0.7, l.tiles * 0.91 - 0.8))), down = Math.max(...L.map(l => l.reach)), need = L.reduce((s, l) => s + l.reach * 2 + 1, 0), gap = (W - need) / (L.length + 1);
+    let x = gap; y += Math.ceil(up) + 1;
+    L.forEach((l, k) => { const cx = Math.round(x + l.reach + 0.5); list.push({ x: cx, y, lvl: a + k, id: 100 + a + k }); caps.push([cx + 0.5, y + down + 2.1, a + k]); x += l.reach * 2 + 1 + gap; });
+    y += Math.ceil(down) + 4;
+  }
+  const g = map($('line'), W, y, z, 'All 16 cities at the same scale, from Village to Ecumenopolis');
+  cities(g, list, { n: 420, w: W, h: y });
+  for (const [x, cy, l] of caps) caption(g, x * z, cy * z, `${l}. ${rows[l - 1].name}`, fmt(rows[l - 1].base) + ' homes');
+}
+function closeUp() {
+  const z = 20, W = 54, g = map($('skins'), W, 23, z, 'The 16 city pictures close up, at the same scale'); let y = 6.2;
+  for (const [a, b] of [[1, 10], [11, 16]]) {
+    const L = LOOKS.slice(a - 1, b), gap = (W - L.reduce((s, l) => s + l.tiles, 0)) / (L.length + 1); let x = gap;
+    if (a > 1) y = 19.8;
+    L.forEach((l, k) => { sprite(g, l.pic, x + l.tiles / 2, y - l.tiles / 2, l.tiles); caption(g, (x + l.tiles / 2) * z, (y + 1 + (a === 1 ? k % 2 : 0) * 0.85) * z, rows[a + k - 1].name, '', 13); x += l.tiles + gap; });
+  }
+}
+function neighbours() {
+  const lvl = +$('lvl').value, W = 46, H = 33, z = 23, c = { x: 23, y: 17, lvl, id: 116 };
+  const list = [{ x: 23, y: 7, lvl: 1, id: 41 }, { x: 13, y: 17, lvl: 5, id: 42 }, { x: 33, y: 17, lvl: 7, id: 43 }, { x: 23, y: 27, lvl: 3, id: 44 }, c];
+  const g = map($('near'), W, H, z, 'The city among four neighbours, each 10 tiles away'), t = performance.now();
+  cities(g, list, { n: 150, w: W, h: H });
+  for (const o of list) caption(g, (o.x + 0.5) * z, (o.y + 1.9) * z, rows[o.lvl - 1].name, '', 15);
+  $('lvlname').textContent = `${lvl}. ${rows[lvl - 1].name}`;
+  $('nearnote').textContent = `${c.houses.length} houses around it here, reaching up to ${Math.ceil(Math.max(...c.houses.map(h => Math.hypot(h.x - c.x, h.y - c.y))))} tiles out. The most a city draws today is 100, for a Megalopolis; an Ecumenopolis would draw up to 150.`;
+}
+function zoomed() {
+  const at = [], gap = 1.2; let x = 0;
+  LOOKS.forEach((l, k) => { x += l.reach + gap; at.push({ x: Math.round(x), y: 13, lvl: k + 1, id: 101 + k }); x += l.reach + gap; });
+  const W = Math.ceil(x), z = 1078 / W, g = map($('mid'), W, 28, z, 'The 16 cities from the middle distance');
+  cities(g, at); 
+  const g2 = map($('far'), W, 27, z, 'The 16 cities from far away, one square a house');
+  for (const c of at) for (const h of c.houses) { g2.fillStyle = SPRAWL.far(c.lvl, h); g2.fillRect(h.x * z, h.y * z, z + 0.3, z + 0.3); }
+  for (const c of at) {
+    for (const h of SPRAWL.under(c)) { g2.fillStyle = SPRAWL.far(c.lvl, h); g2.fillRect(h.x * z, h.y * z, z + 0.3, z + 0.3); }
+    if (c.lvl < 6) { const n = 1 + c.lvl * 0.4; g2.fillStyle = c.lvl === 5 ? '#4a5260' : '#9a7c68'; g2.fillRect((c.x + 0.5 - n / 2) * z, (c.y + 0.5 - n / 2) * z, n * z, n * z); }
+  }
+}
+
+// ---------- charts ----------
+const tip = $('tip');
+function tips(svg) {
+  svg.addEventListener('pointermove', e => {
+    const t = e.target.closest('[data-t]'); if (!t) { tip.style.opacity = 0; return; }
+    const [h, ...r] = t.dataset.t.split('|'); tip.replaceChildren(Object.assign(document.createElement('b'), { textContent: h }), ...r.map(x => Object.assign(document.createElement('div'), { textContent: x })));
+    tip.style.opacity = 1; const w = tip.offsetWidth; tip.style.left = Math.min(innerWidth - w - 8, e.clientX + 14) + 'px'; tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 12) + 'px';
+  });
+  svg.addEventListener('pointerleave', () => tip.style.opacity = 0);
+}
+const nice = m => { const p = 10 ** Math.floor(Math.log10(m)); return [1, 1.2, 1.6, 2, 2.4, 3.2, 4, 4.8, 6, 8, 10].map(k => k * p).find(v => v >= m); };
+// columns: groups of { name, bars: [{ v, col, say }], tip }; stacked or side by side; `mark`: which bars get their number on top
+function columns(id, data, { stack = false, H = 280, W = 1040, mark = () => true, f = short } = {}) {
+  const top = nice(Math.max(...data.map(d => stack ? d.bars.reduce((s, b) => s + b.v, 0) : Math.max(...d.bars.map(b => b.v)))) * 1.02), L = 46, B = 74, T = 18, ih = H - T, step = (W - L) / data.length;
+  let s = `<svg viewBox="0 0 ${W} ${H + B}" role="img" aria-label="Column chart">`;
+  for (let k = 0; k <= 4; k++) { const y = T + ih * (1 - k / 4); s += `<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--${k ? 'grid' : 'line'})"/><text x="${L - 8}" y="${y + 4}" text-anchor="end">${f(top * k / 4)}</text>`; }
+  data.forEach((d, i) => {
+    const x0 = L + i * step, n = stack ? 1 : d.bars.length, bw = Math.min(26, (step * 0.72) / n), left = x0 + (step - bw * n - 2 * (n - 1)) / 2; let base = T + ih;
+    d.bars.forEach((b, j) => {
+      const h = Math.max(1.5, b.v / top * ih), x = stack ? left : left + j * (bw + 2), y = (stack ? base : T + ih) - h, r = Math.min(4, h, bw / 2), last = !stack || j === d.bars.length - 1;
+      s += last ? `<path d="M${x} ${y + h}V${y + r}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${y + h}z" fill="${b.col}"/>` : `<rect x="${x}" y="${y}" width="${bw}" height="${h}" fill="${b.col}"/>`;
+      if (stack) base -= h + (h > 4 ? 2 : 0);
+      if (last && mark(i, j)) s += `<text class="v" x="${x + bw / 2}" y="${y - 5}" text-anchor="middle">${f(stack ? d.bars.reduce((q, z) => q + z.v, 0) : b.v)}</text>`;
+    });
+    s += `<text x="${x0 + step / 2 + 4}" y="${T + ih + 14}" text-anchor="end" transform="rotate(-38 ${x0 + step / 2 + 4} ${T + ih + 14})">${d.name}</text>`;
+    s += `<rect x="${x0}" y="${T}" width="${step}" height="${ih + B - 10}" fill="transparent" data-t="${d.tip}"/>`;
+  });
+  $(id).innerHTML = s + '</svg>'; tips($(id).firstChild);
+}
+function lines(id, xs, series, { H = 300, W = 1040, xt, tipOf }) {
+  const L = 46, R = 118, B = 40, T = 14, top = nice(Math.max(...series.flatMap(q => q.v)) * 1.02), max = xs[xs.length - 1], X = v => L + v / max * (W - L - R), Y = v => T + (H - T) * (1 - v / top);
+  let s = `<svg viewBox="0 0 ${W} ${H + B}" role="img" aria-label="Line chart">`;
+  for (let k = 0; k <= 4; k++) s += `<line x1="${L}" x2="${W - R}" y1="${Y(top * k / 4)}" y2="${Y(top * k / 4)}" stroke="var(--${k ? 'grid' : 'line'})"/><text x="${L - 8}" y="${Y(top * k / 4) + 4}" text-anchor="end">${short(top * k / 4)}</text>`;
+  for (let v = 0; v <= max; v += max / 6) s += `<text x="${X(v)}" y="${H + 18}" text-anchor="middle">${short(v)}</text>`;
+  s += `<text x="${(L + W - R) / 2}" y="${H + 37}" text-anchor="middle">${xt}</text><line id="${id}-x" y1="${T}" y2="${H}" stroke="var(--soft)" stroke-width="1" opacity="0"/>`;
+  for (const q of series) { let d = '', was; xs.forEach((x, i) => { d += i ? `H${X(x).toFixed(1)}${q.v[i] !== was ? 'V' + Y(q.v[i]).toFixed(1) : ''}` : `M${X(x)} ${Y(q.v[i])}`; was = q.v[i]; }); s += `<path d="${d}" fill="none" stroke="${q.col}" stroke-width="2.2" stroke-linejoin="round"/><text class="v" x="${W - R + 8}" y="${Y(q.v[q.v.length - 1]) + 4 + (q.dy || 0)}">${q.end}</text>`; }
+  $(id).innerHTML = s + `<rect x="${L}" y="0" width="${W - L - R}" height="${H + 10}" fill="transparent"/></svg>`;
+  const svg = $(id).firstChild, line = svg.querySelector('#' + id + '-x'), hit = svg.lastChild; hit.dataset.t = ' ';
+  svg.addEventListener('pointermove', e => { const r = svg.getBoundingClientRect(), v = ((e.clientX - r.left) / r.width * W - L) / (W - L - R) * max, i = Math.max(0, Math.min(xs.length - 1, Math.round(v / max * (xs.length - 1)))); hit.dataset.t = tipOf(i); line.setAttribute('x1', X(xs[i])); line.setAttribute('x2', X(xs[i])); line.setAttribute('opacity', 0.6); });
+  svg.addEventListener('pointerleave', () => line.setAttribute('opacity', 0)); tips(svg);
+}
+
+const two = v => v.toFixed(2), ONE = 'var(--one)', TWO = 'var(--two)', THREE = 'var(--three)', C0 = compare(rows);
+function perHome(k) {
+  const p = k ? plants[k - 1] : null, C = compare(rows, p ? p.perMW : 0);
+  columns('c-perhome', C.map(c => ({ name: c.name, bars: [{ v: c.perHome, col: ONE }, { v: c.secondPer, col: TWO }], tip: `${c.from} to ${c.name}|Next upgrade: ${two(c.perHome)} goods a home|Second ${c.from}: ${two(c.secondPer)} goods a home|Upgrade is ${Math.round((1 - c.perHome / c.secondPer) * 100)}% cheaper` })), { f: two, mark: (i, j) => i === 0 || i === C.length - 1 });
+  const cut = C.map(c => 1 - c.perHome / c.secondPer), lo = Math.min(...cut), l = C[cut.indexOf(lo)], end = cut[cut.length - 1];
+  $('powernote').textContent = `${p ? `Counts all homes, with the cost of the ${p.name}s that light them.` : 'Counts homes that need no power, and only the price of the city.'} The upgrade wins at every level. Its smallest lead is ${Math.round(lo * 100)}%, at ${l.name}${lo < end ? `; at Ecumenopolis it is ${Math.round(end * 100)}%` : ''}.`;
+  [...$('power').children].forEach((b, i) => b.setAttribute('aria-pressed', i === k));
+}
+['No power', 'With wood burners', 'With charcoal plants', 'With nuclear plants'].forEach((t, k) => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => perHome(k); $('power').append(b); });
+perHome(0);
+columns('c-once', C0.map(c => ({ name: c.name, bars: [{ v: c.price, col: ONE }, { v: c.second, col: TWO }], tip: `At ${c.from}|Next upgrade: ${fmt(c.price)} goods for ${fmt(c.gain)} homes|Second ${c.from}: ${fmt(c.second)} goods for ${fmt(c.secondHomes)} homes` })), { W: 520, H: 250, mark: (i, j) => i === C0.length - 1 && j === 1 });
+columns('c-price', rows.map(r => ({ name: r.name, bars: [{ v: r.price, col: ONE }], tip: `${r.name}: ${fmt(r.price)} goods|${r.cost[0]} wood, ${r.cost[1]} stone, ${r.cost[2]} iron` })), { W: 520, H: 250, mark: i => i === 8 || i > 11 });
+columns('c-homes', rows.map(r => ({ name: r.name, bars: [{ v: r.base, col: ONE }, { v: r.full - r.base, col: TWO }], tip: `${r.name}|Without power: ${fmt(r.base)} homes|With full power: ${fmt(r.full)} homes` })), { stack: true });
+{ const xs = Array.from({ length: 301 }, (_, i) => i * 100), v = (L, stop) => xs.map(g => homesFor(L, g, stop)), a = v(rows, 16), b = v(rows, 9), c = v(today, 5);
+  lines('c-spend', xs, [{ v: a, col: ONE, end: 'One city' }, { v: b, col: TWO, end: 'Megacities', dy: -3 }, { v: c, col: THREE, end: 'Today', dy: 5 }], { xt: 'Goods spent on cities', tipOf: i => `${fmt(xs[i])} goods spent|One city at a time: ${fmt(a[i])} homes|New ladder, Megacities: ${fmt(b[i])} homes|Today, Megacities: ${fmt(c[i])} homes` }); }
+
+// ---------- how fast ----------
+const E = INCOME.end, SHARE = E.reduce((s, x) => s + x.cities, 0) / E.reduce((s, x) => s + x.made, 0);
+function climb(L, who) {                             // when each level is first paid for, and what the budget buys by the end
+  const C = []; L.reduce((s, x) => (C.push(s + x.price), s + x.price), 0);
+  let g = 0; const at = Array(L.length).fill(null);
+  INCOME[who].forEach((x, k) => { g += INCOME.step * 60 * SHARE * (x.wood + x.stone + x.iron); C.forEach((c, i) => { if (at[i] === null && g >= c) at[i] = (k + 1) * INCOME.step; }); });
+  let n = 0, left = g; while (left >= C[C.length - 1]) { n++; left -= C[C.length - 1]; }
+  return { at, n, left: C.filter(c => c <= left).length };
+}
+const strong = climb(rows, 'strong'), middle = climb(rows, 'middle'), wasS = climb(today, 'strong'), wasM = climb(today, 'middle');
+const best = E.slice().sort((a, b) => b.top - a.top)[0], T = total(rows), spreadAtTop = homesFor(rows, T, 9);
+// all the way up, from the first Megacity to the Ecumenopolis: homes with one city against homes with many Megacities
+const race = (() => { let one = 0, many = 0, worst = 9; for (let g = total(rows, 9); g <= T; g += 10) { const a = homesFor(rows, g), b = homesFor(rows, g, 9); one += a; many += b; worst = Math.min(worst, a / b); } return { avg: one / many, worst }; })();
+{ const m = v => v === null ? 'not in 30 min' : v + ' min', left = (r, L) => r.left ? ` and a ${L[r.left - 1].name}` : '', wait = Math.max(strong.at[15] - strong.at[14], middle.at[15] - middle.at[14]);
+  $('t-speed').innerHTML = `<tr><th>First reached</th><th>Strongest of 12</th><th>Middle of the pack</th></tr>` + [5, 7, 9, 11, 12, 13, 14, 15, 16].map(l => `<tr><td>${rows[l - 1].name}</td><td>${m(strong.at[l - 1])}</td><td>${m(middle.at[l - 1])}</td></tr>`).join('') +
+    `<tr><td>After 30 min, new ladder</td><td>${strong.n} Ecumenopolises${left(strong, rows)}</td><td>${middle.n} Ecumenopolises${left(middle, rows)}</td></tr><tr><td>Same goods, today's ladder</td><td>${wasS.n} Megalopolises</td><td>${wasM.n} Megalopolises</td></tr>`;
+  $('speed').textContent = `I ran today's game with expert computer players and measured what they make. They put about ${Math.round(SHARE * 100)}% of it into cities. One of them ended with ${best.top} Megalopolises, which is exactly the habit you want to end. The table shows roughly how they would climb on the new ladder with the same goods, filling one city first. The longest save, for the last step, takes about ${wait} minutes, and every price fits in what a country can store.`; }
+
+// ---------- words that come from the numbers ----------
+{ const last = C0[C0.length - 1], w = compare(today), lw = w[w.length - 1];
+  $('verdict').textContent = `Yes, on paper it works. At every level the next upgrade gives you homes for less than starting a second city would, by about a fifth once you are past City. The day one city becomes an Ecumenopolis, it has ${fmt(rows[15].base)} homes, and the same goods spent on Megacities would have given you ${fmt(spreadAtTop)}. Averaged over the whole climb, saving up included, one city is ${Math.round((race.avg - 1) * 100)}% ahead. It has not been tried in a game yet.`;
+  $('facts').innerHTML = [[fmt(rows[15].base), `homes in an Ecumenopolis without power, ${fmt(rows[15].full)} with it. Today's Megalopolis has 3,840 and 13,440.`],
+    [`${Math.round((1 - last.perHome / last.secondPer) * 100)}% cheaper`, `per home: the last upgrade against a second city. Today's last upgrade is only ${Math.round((1 - lw.perHome / lw.secondPer) * 100)}% cheaper.`],
+    ['1.2 to 1.65 times', 'the price of the step before, for each step past City. Today each one is about double.'],
+    [`${strong.n} instead of ${wasS.n}`, 'top cities for the strongest computer player after 30 minutes, if it spends the same goods. Worked out, not played.']].map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('');
+  $('wins').textContent = `I compared your habit with the alternative at every level: build a second city from nothing up to where you are, or buy the next upgrade. A new village costs 1.67 goods a home. The next upgrade starts at ${two(C0[0].perHome)} and falls at every step to ${two(last.perHome)}. That holds for wood and stone counted alone, too. I also had the computer search for the best order to buy up to three cities in, counting the time spent saving up. With plenty of goods still to come, it always finishes the first city before starting the second.`;
+  $('weak').innerHTML = [
+    `<b>After the top.</b> An Ecumenopolis costs ${fmt(T)} goods in all. A strong country can earn that, and then a second city is the only thing left to grow. So late in a long game you would still see several giants, but about ${strong.n} for the strongest country instead of ${wasS.n}.`,
+    `<b>The last two or three steps are a long save.</b> Teralopolis to Ecumenopolis is ${fmt(rows[15].price)} goods in one go. If the game is about to end, small cities give you homes sooner. Just before a big step, someone who spread into Megacities can have as many homes as you, at the worst moment ${Math.round((1 / race.worst - 1) * 100)}% more. You pull ahead when the step lands.`,
+    `<b>The very first steps.</b> A Township is only ${Math.round((1 - C0[0].perHome / C0[0].secondPer) * 100)}% cheaper per home than another village. The pull grows from Town up.`,
+    `<b>Iron.</b> Small cities need none, so a country with no iron stops at Borough and spreads. That is true today too, after Town.`,
+    `<b>Nuclear bombs.</b> One costs 200 iron and 20 uranium, air defense can't stop it, and it wipes out a city worth ${fmt(T)} goods. You like that a giant is a great target, but against people with bombs, spreading becomes the safe choice. Computer players don't build bombs.`,
+    `<b>More people.</b> The same goods buy about ${(rows[15].base / T / (3840 / 4980)).toFixed(1)} times the homes they do today at the top. Armies and pushes would grow with that.`].map(t => `<li>${t}</li>`).join('');
+}
+{ const lit = mw => mw < 1 ? 'none' : mw <= 80 ? `${Math.ceil(mw / 8)} burner${mw > 8 ? 's' : ''}` : mw <= 1200 ? `${Math.ceil(mw / 300)} charcoal` : `${Math.ceil(mw / 2400)} nuclear`;
+  $('t-all').innerHTML = `<tr><th>City</th><th>Homes, no power</th><th>Homes, full power</th><th>Wood</th><th>Stone</th><th>Iron</th><th>Goods in all</th><th>Goods per new home</th><th>Power, MW</th><th class="l">Lit by</th><th>Hit points</th><th>Missiles</th><th>Protected zone, tiles</th><th>Stores wood, stone</th><th>Stores iron</th></tr>` +
+    rows.map((r, k) => `<tr><td>${r.lvl}. ${r.name}</td><td>${fmt(r.base)}</td><td>${fmt(r.full)}</td>${r.cost.map(c => `<td>${fmt(c)}</td>`).join('')}<td>${fmt(r.price)}</td><td>${two(k ? C0[k - 1].perHome : r.price / r.base)}</td><td>${fmt(r.mw)}</td><td class="l">${lit(r.mw)}</td><td>${fmt(r.hp)}</td><td>${r.hits}</td><td>${r.zone}</td><td>${fmt(r.store * 300)}</td><td>${fmt(r.store * 100)}</td></tr>`).join(''); }
+
+load().then(() => { closeUp(); lineUp(); neighbours(); zoomed(); $('lvl').oninput = neighbours; document.body.dataset.ready = 1; });
+
+</script>
+</body>
+</html>
