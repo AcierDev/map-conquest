@@ -154,7 +154,21 @@ body:has(#dpad.show) #tip { display: none; }   /* touch: no tip while you steer 
 .cl-ppl { flex: none; font-size: 11.5px; color: var(--dim); white-space: nowrap; }
 @media not all and (max-width: 760px) {   /* computers: a long name wraps onto a second line (and is cut at two) */
   #topbar #val-country { white-space: normal; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  /* every box is as wide as its numbers, never narrower; only the country's name gives way */
+  #topbar .res { flex: none; }
+  #topbar .res.country { flex: 0 1 auto; min-width: 140px; }
 }
+/* smaller windows: closer together, and the boxes that matter least go first (helium-3, once there is some, needs room too) */
+@media (min-width: 761px) and (max-width: 1600px) {
+  #topbar { padding: 0 10px; gap: 2px; }
+  #topbar .res:not(.country) { min-width: 0; padding: 0 10px 0 6px; }
+  #topbar .res:has(#val-view), #topbar:has(#res-helium:not([style*="none"])) .res:has(#val-terr) { display: none; }
+}
+@media (min-width: 761px) and (max-width: 1200px) {
+  #topbar .res:has(#val-terr), #topbar .res.country .lbl { display: none; }
+  #topbar:has(#res-helium:not([style*="none"])) :is(.res:has(#val-time), .res:not(#res-power) .val > span[style]:not(.incoming)) { display: none; }
+}
+@media (min-width: 761px) and (max-width: 1040px) { #topbar .ic, #topbar .res:has(#val-time) { display: none; } }
 
 /* ---------- build menu (E) ---------- */
 #buildmenu {
