@@ -342,10 +342,27 @@ function toggleDock(b) {
 // All of it is sim, through commands, so every screen burns the same tiles. The pilot's own aiming (laserMode,
 // laserHeld, the pointer) stays on their screen.
 let laserMode = false, laserHeld = false, laserAt = null, laserSent = null;
-// With the laser on, the view holds still on Earth (laserView 'earth') so the ground stays put under the beam, instead
-// of riding with the ship ('ship'). Only this screen's camera: nothing in the sim.
-let laserView = 'earth';
-const earthView = () => !!(laserMode && laserView === 'earth' && game.flying && game.flying.ship);
+// With the laser on, the view holds still on the world the ship is closest to (laserView 'ground', laserWorld) so the ground
+// stays put under the beam, instead of riding with the ship ('ship'). Only this screen's camera: nothing in the sim.
+let laserView = 'ground', laserWorld = HOME;
+const groundView = () => !!(laserMode && laserView === 'ground' && game.flying && game.flying.ship);
+// the body whose ground is nearest to warship f: the one it's over, or your world, another world or a gas giant
+function closestBody(f) {
+  if (f.over) return WORLD_N[f.over];
+  let best = HOME, bd = Infinity;
+  for (const b of [HOME, ...AWAY, ...Object.values(GIANT)]) {
+    const P = groundOf(b), d = Math.hypot(f.x - P.x, f.y - P.y) - P.r;
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+const groundOf = b => b === HOME ? { x: DISK.cx, y: DISK.cy, r: DISK.R } : { ...bodyAt(b, game.time), r: b.r };   // where it is now, and how big
+// the point on that body straight under the ship, a little in from its edge (over its map: the ship's own spot)
+function groundUnderShip(f, b) {
+  const [sx, sy] = shownFlight(f), P = groundOf(b), r = Math.hypot(sx - P.x, sy - P.y) || 1;
+  const k = f.over ? 1 : (P.r - Math.min(30, P.r * 0.25)) / r;
+  return [P.x + (sx - P.x) * k, P.y + (sy - P.y) * k];
+}
 const LZ = () => CFG.warship.laser;
 // the beam d tiles from the ship: its radius in tiles, and its strength (1 at the focus); see CFG.warship.laser.beam
 function beamR(d) { const B = LZ().beam, s = B.spread * (d - B.focus); return Math.sqrt(B.R * B.R + s * s); }
@@ -800,11 +817,11 @@ function toggleLaser() {
   const f = game.flying;
   if (!f || !f.ship) return;
   laserMode = !laserMode;
-  if (!laserMode) { laserHeld = false; return; }    // (off: the camera rides with the ship again, gliding back to it)
-  laserView = 'earth';
+  if (!laserMode) { laserHeld = false; flightView(f); return; }    // (off: the camera rides with the ship again, gliding back to it)
+  laserView = 'ground';
   frameLaser(f);
   if (TOUCH) laserAt = laserHome(f);                // touch: a target to drag, starting on the ground under the ship
-  toast(say('Laser: point anywhere and hold the left mouse button to fire (the ground, the Moon, rockets, out into space) · sweep to cut a trench · point at another warship to lock on and burn its hull · it\'s strongest 300 tiles off · the view holds on Earth (V: ride with the ship) · L to stop',
+  toast(say('Laser: point anywhere and hold the left mouse button to fire (the ground, the Moon, rockets, out into space) · sweep to cut a trench · point at another warship to lock on and burn its hull · it\'s strongest 300 tiles off · the view holds on ' + theName(laserWorld) + ' (V: ride with the ship) · L to stop',
     'Laser: drag the map to move the target · Fire starts the beam, Stop ends it · put the target on another warship to lock on · Done to stop'));
 }
 // Touch aims like a silo: a target that sits on the screen. Dragging a finger anywhere on the map moves it by as
@@ -819,9 +836,7 @@ function clampAim(x, y) {
   return [clamp(x, x0, x1), clamp(y, y0, y1)];
 }
 function laserHome(f) {
-  const [sx, sy] = shownFlight(f), r = Math.hypot(sx - DISK.cx, sy - DISK.cy) || 1;
-  const k = f.over ? 1 : (DISK.R - 30) / r;
-  const [x, y] = toScreen(DISK.cx + (sx - DISK.cx) * k, DISK.cy + (sy - DISK.cy) * k);
+  const [x, y] = toScreen(...groundUnderShip(f, closestBody(f)));
   return clampAim(x, y);
 }
 function nudgeLaser(dx, dy) {
@@ -835,24 +850,27 @@ function toggleFire() {
   if (f.hot || f.fuel <= lasKeep(f)) { laserHeld = false; toast(f.hot ? 'The laser is overheated: let it cool' : LAS_RESERVE); return; }
   laserHeld = !laserHeld;
 }
-// Point the view for the laser: on Earth, the ship and the ground under it both in view, the ground nearer the middle;
+// Point the view for the laser: locked on the closest world, the ship and the ground under it both in view;
 // riding with the ship, just back out till the rim below it shows.
 function frameLaser(f) {
   const phone = TOUCH || innerWidth < 700, half = Math.min(innerWidth, innerHeight) * (phone ? 0.22 : 0.4);
-  const [sx, sy] = shownFlight(f), r = Math.hypot(sx - DISK.cx, sy - DISK.cy) || 1;
-  const gap = f.over ? 0 : Math.max(0, r - DISK.R) + 40;
+  const b = laserWorld = closestBody(f), P = groundOf(b), [sx, sy] = shownFlight(f);
+  const gap = f.over ? 0 : Math.max(0, Math.hypot(sx - P.x, sy - P.y) - P.r) + 40;
   if (gap * cam.zoom > half) cam.zoom = clamp(half / gap, CFG.zoomMin, cam.zoom);
-  if (laserView !== 'earth') { camRide = null; return; }
+  if (laserView !== 'ground') return flightView(f);
   stopFollow(); camRide = null; cam.anim = null;
-  const k = f.over ? 1 : (DISK.R - 30) / r;          // the ground straight under it (flying low over the map: the ship itself)
-  const gx = DISK.cx + (sx - DISK.cx) * k, gy = DISK.cy + (sy - DISK.cy) * k;
-  cam.x = (sx + gx) / 2; cam.y = (sy + gy) / 2;
-  if (phone) cam.y += innerHeight * 0.075 / cam.zoom;
+  const [gx, gy] = groundUnderShip(f, b), cx = (sx + gx) / 2, cy = (sy + gy) / 2;
+  const low = phone ? innerHeight * 0.075 / cam.zoom : 0;
+  if (b === HOME) { cam.x = cx; cam.y = cy + low; return; }
+  followBody(b.key, { zoom: cam.zoom, quiet: true });   // (it moves through space: the view goes with it)
+  nudgeCam(cx - cam.x, cy - cam.y);
+  nudgeScreen(0, low);
+  applyFollow();
 }
 function toggleLaserView() {
   const f = game.flying;
   if (!f || !f.ship || !laserMode) return;
-  laserView = laserView === 'earth' ? 'ship' : 'earth';
+  laserView = laserView === 'ground' ? 'ship' : 'ground';
   frameLaser(f);
 }
 // where the pilot is pointing, in world tiles (the mouse, or the finger holding the laser)
@@ -991,7 +1009,7 @@ function drawLasers(z) {
       ctx.restore();
     }
   }
-  if (earthView()) shipArrow(game.flying);
+  if (groundView()) shipArrow(game.flying);
   if (game.aiming) {                               // a silo aimed at a warship: lock on to it
     const p = centreAim() ? aimScreen() : [mouse.x, mouse.y], f = shipAt(p[0], p[1], centreAim() ? 1.6 : 1);
     if (f) {
@@ -1003,7 +1021,7 @@ function drawLasers(z) {
     }
   }
 }
-// The view held on Earth: your ship off screen gets an arrow at the edge pointing to it.
+// The view held on a world: your ship off screen gets an arrow at the edge pointing to it.
 function shipArrow(f) {
   const [sx, sy] = toScreenRaw(...shownFlight(f)), top = 80, bot = ch - ((TOUCH || innerWidth < 700) ? 240 : 190), m = 30;   // (clear of the top bar and the cards and buttons at the bottom)
   if (sx > m && sx < cw - m && sy > top && sy < bot) return;
@@ -1049,7 +1067,7 @@ function laserHud(f, bar, btn) {
     <div style="display:flex;justify-content:space-between;opacity:0.75"><span>HULL</span><span>${Math.round(hp * 100)}%</span></div>${bar(hp, hp > 0.5 ? '#7be08a' : '#ff7a6b')}
     <div style="opacity:0.6;font-size:11px">Sharpest ${L.beam.focus} tiles away; it spreads and weakens farther off</div>
     <div style="display:flex;gap:6px;margin-top:4px">${laserBtn(f)}</div>
-    ${laserMode ? `<div style="display:flex;gap:6px;margin-top:4px">${btn('lview', `View: ${laserView === 'earth' ? 'Earth' : 'Ship'}${say(' (V)', '')}`, false)}</div>` : ''}`;
+    ${laserMode ? `<div style="display:flex;gap:6px;margin-top:4px">${btn('lview', `View: ${laserView === 'ground' ? bodyName(laserWorld) : 'Ship'}${say(' (V)', '')}`, false)}</div>` : ''}`;
 }
 // a warship's helium-3 bar, with a line at the laser's reserve (amber once it's down to it)
 function fuelBarShip(f) {

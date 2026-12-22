@@ -1166,7 +1166,7 @@ function bindFlightPad() {
   // a warship's laser: LASER starts aiming, then the same button is Fire / Stop; Done stops aiming
   $('dp-laser').addEventListener('click', () => { if (!laserMode) toggleLaser(); else toggleFire(); });
   $('dp-ldone').addEventListener('click', () => { if (laserMode) toggleLaser(); });
-  $('dp-vearth').addEventListener('click', () => { if (laserMode && laserView !== 'earth') toggleLaserView(); });
+  $('dp-vearth').addEventListener('click', () => { if (laserMode && laserView !== 'ground') toggleLaserView(); });
   $('dp-vship').addEventListener('click', () => { if (laserMode && laserView !== 'ship') toggleLaserView(); });
   $('dp-engine').addEventListener('click', () => {
     const f = game.flying;
@@ -1213,7 +1213,8 @@ function showFlightPad(f) {
   set('llab', !on ? 'LASER' : dead ? (f.hot ? 'OVERHEATED' : 'RESERVE') : laserHeld ? 'STOP' : 'FIRE', v => { $('dp-laser').children[1].textContent = v; });
   set('lsub', !on ? (heat ? `heat ${heat}%` : 'tap to aim') : laserHeld && burning ? `firing · heat ${heat}%` : `heat ${heat}%`, v => { $('dp-laser').children[2].textContent = v; });
   set('lheat', heat, v => $('dp-laser').style.setProperty('--heat', v + '%'));
-  set('lview', laserView, v => { $('dp-vearth').classList.toggle('cur', v === 'earth'); $('dp-vship').classList.toggle('cur', v === 'ship'); });
+  set('lworld', bodyName(on ? laserWorld : HOME), v => { $('dp-vearth').textContent = v; });
+  set('lview', laserView, v => { $('dp-vearth').classList.toggle('cur', v === 'ground'); $('dp-vship').classList.toggle('cur', v === 'ship'); });
 }
 function updateTouchButtons() {
   // Runs 10 times a second. Read the bar heights first, while the layout is still clean, and only write
@@ -1331,7 +1332,7 @@ function fitLanding(dt) {
   if (sx < m || sy < m + 60 || sx > cw - m || sy > ch - m - 60 || underCard) cam.zoom = Math.max(CFG.zoomMin, cam.zoom * Math.exp(-dt * 2));
 }
 function panKeys(dt) {
-  if (earthView()) { camRide = null; return; }      // laser on, view held on Earth: the camera stays put (wheel and pinch still zoom)
+  if (groundView()) { camRide = null; return; }     // laser on, view held on the closest world: the camera stays put on it (wheel and pinch still zoom)
   if (rideOver(game.flying, dt)) return;
   if (game.flying && !cam.follow && flyFree !== game.flying && (!camRide || camRide.o !== game.flying)) rideWith(game.flying);
   if (camRide && !cam.follow) {
