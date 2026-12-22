@@ -369,10 +369,11 @@ function lobbyFrame() {
   const bots = (game.bots || []).length;
   const html = people.map(k => {
     const p = game.players[k], away = here && !here.has(k) && k !== ME;
-    return `<div class="lw${L.at[k] ? ' ok' : ''}${away ? ' away' : ''}"><i style="background:rgb(${p.col.join(',')})"></i><span>${esc(p.name)}${k === ME ? ' (you)' : ''}${k === 0 ? ' · host' : ''}</span><em>${away ? 'left' : L.at[k] ? 'picked ✓' : 'choosing…'}</em></div>`;
+    return `<div class="lw${L.at[k] ? ' ok' : ''}${away ? ' away' : ''}" data-p="${k}"><i style="background:rgb(${p.col.join(',')})"></i><span>${esc(p.name)}${k === ME ? ' (you)' : ''}${k === 0 ? ' · host' : ''}</span><em>${away ? 'left' : L.at[k] ? 'picked ✓' : 'choosing…'}</em></div>`;
   }).join('') + (bots ? `<div class="lw ai">+ ${bots} AI player${bots === 1 ? '' : 's'}, already on the map</div>` : '');
   const w = $('lobby-who');
   if (w && w.dataset.h !== html) { w.dataset.h = html; w.innerHTML = html; }
+  if (w && !w.onclick) w.onclick = e => { const r = e.target.closest('[data-p]'); if (r) flyToPlayer(+r.dataset.p); };   // (a name: fly to their spot)
   const g = $('lobby-go'), want = host ? 'host' : 'guest';
   if (g && g.dataset.m !== want) {
     g.dataset.m = want;

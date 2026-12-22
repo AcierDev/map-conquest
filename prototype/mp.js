@@ -679,6 +679,12 @@ const NET = (() => {
       <div class="mp-aim-r"><span>War</span>${Object.keys(MOODS).map(m => `<button data-mood="${m}"${botMood() === m ? ' class="on"' : ''} title="${MOODS[m]}: ${MOOD_TXT[m]}">${MOODS[m]}</button>`).join('')}</div></div>`;
   }
   function aiCtlClick(e) {
+    const pr = e.target.closest('[data-p]');         // a player's name: fly to them (phones: and fold the sheet down)
+    if (pr) {
+      e.stopPropagation();
+      if (pr.classList.contains('mt-p')) { const bt = document.getElementById('bottom'); if (bt) bt.dataset.tab = ''; for (const t of document.getElementById('mtabs').children) t.classList.remove('on'); }
+      return flyToPlayer(+pr.dataset.p);
+    }
     const b = e.target.closest('.mp-aim button');
     if (!b) return;
     e.stopPropagation();
@@ -712,7 +718,7 @@ const NET = (() => {
     const html = aiCtl() + '<div class="mp-dl">' + game.players.map((p, k) => {
       if (!p) return '';
       const B = bot(k), out = game.started && !game.lobby && !myCountries(k).length && !p.pick;
-      return `<div${out ? ' class="out"' : ''}><i style="background:${rgb(p.col)}"></i><span>${p.name.replace(/</g, '&lt;')}${k === ME ? ' (you)' : ''}</span>${B ? meter(B.skill, true) : '<em>person</em>'}</div>`;
+      return `<div class="mp-p${out ? ' out' : ''}" data-p="${k}"><i style="background:${rgb(p.col)}"></i><span>${p.name.replace(/</g, '&lt;')}${k === ME ? ' (you)' : ''}</span>${B ? meter(B.skill, true) : '<em>person</em>'}</div>`;
     }).join('') + '</div>';
     if (d.dataset.html !== html) { d.dataset.html = html; d.innerHTML = html; }
     const r = box.getBoundingClientRect();
@@ -755,7 +761,7 @@ const NET = (() => {
     .mp-link{display:flex;gap:6px}.mp-link input{font-size:12px}.mp-link button{padding:0 12px;border:0;border-radius:8px;background:#f2c14e;font-weight:700;cursor:pointer}
     #mp-list{position:fixed;top:66px;left:50%;transform:translateX(-50%);z-index:3;display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px;max-width:calc(100vw - 420px);font:600 12px 'Segoe UI',Arial,sans-serif;color:#e8edf5;background:rgba(10,14,22,0.7);border-radius:9px;padding:5px 12px;pointer-events:none}
     #mp-list div{display:flex;align-items:center;gap:6px;margin:2px 0}@media (max-width:760px){#mp-list{display:none}}#mp-list i{width:10px;height:10px;border-radius:50%;display:inline-block}
-    #mp-list .mp-ai{pointer-events:auto;cursor:pointer;padding:0 8px;border-radius:8px;background:rgba(242,193,78,0.16);color:#f2c14e}#mp-list .mp-ai:hover{background:rgba(242,193,78,0.3)}
+    #mp-list .mp-p{pointer-events:auto;cursor:pointer;border-radius:6px;padding:0 4px}#mp-list .mp-p:hover{background:rgba(255,255,255,0.12)}#mp-drop .mp-p,#mt-players .mt-p{cursor:pointer}#mp-drop .mp-p:hover{background:rgba(255,255,255,0.08)}#mp-list .mp-ai{pointer-events:auto;cursor:pointer;padding:0 8px;border-radius:8px;background:rgba(242,193,78,0.16);color:#f2c14e}#mp-list .mp-ai:hover{background:rgba(242,193,78,0.3)}
     #mp-chat{position:fixed;top:24vh;left:50%;transform:translateX(-50%);z-index:35;width:min(520px,calc(100vw - 24px));display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;font-family:'Segoe UI',Arial,sans-serif}
     .mp-cl{display:flex;flex-direction:column;align-items:center;gap:5px;max-width:100%}
     .mp-cm{background:rgba(10,14,22,0.82);color:#f2f5fa;font-size:16px;line-height:1.35;padding:7px 14px;border-radius:12px;max-width:100%;overflow-wrap:anywhere;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,0.35);transition:opacity 1s}
@@ -876,14 +882,14 @@ const NET = (() => {
     if (!box) { box = document.createElement('div'); box.id = 'mp-list'; document.body.appendChild(box); }
     if (S.role === 'host' && !box.dataset.host) { box.dataset.host = 1; box.style.pointerEvents = 'auto'; box.style.cursor = 'pointer'; box.title = 'Show the invite link'; }
     // (the ▾ opens the list of every player; anywhere else on the host's list, the invite link)
-    if (!box.onclick) box.onclick = e => { if (e.target.closest('.mp-ai')) { e.stopPropagation(); aiDrop(); } else if (S.role === 'host') toggleInvite(); };
+    if (!box.onclick) box.onclick = e => { const pr = e.target.closest('.mp-p'); if (e.target.closest('.mp-ai')) { e.stopPropagation(); aiDrop(); } else if (pr) { e.stopPropagation(); flyToPlayer(+pr.dataset.p); } else if (S.role === 'host') toggleInvite(); };
     const online = S.role === 'host' ? new Set([0, ...members.values()]) : new Set(S.online || []);
     const bot = k => (game.bots || []).find(B => B.pid === k);
-    const rows = game.players.map((p, k) => p && { col: rgb(p.col), name: p.name.replace(/</g, '&lt;') + (k === ME ? ' (you)' : '') + (bot(k) ? ' ' + meter(bot(k).skill, true) : ''), out: game.started && !game.lobby && !myCountries(k).length && !p.pick, pick: (!!p.pick || (!!game.lobby && !bot(k))) && !myCountries(k).length, away: !online.has(k) && k !== ME && !bot(k), bot: !!bot(k) }).filter(Boolean);
+    const rows = game.players.map((p, k) => p && { k, col: rgb(p.col), name: p.name.replace(/</g, '&lt;') + (k === ME ? ' (you)' : '') + (bot(k) ? ' ' + meter(bot(k).skill, true) : ''), out: game.started && !game.lobby && !myCountries(k).length && !p.pick, pick: (!!p.pick || (!!game.lobby && !bot(k))) && !myCountries(k).length, away: !online.has(k) && k !== ME && !bot(k), bot: !!bot(k) }).filter(Boolean);
     // more than AI_NAMES AI players: the list at the top names the people only, with a chip for the rest (they're all
     // in the Players tab and the ▾ list)
     const bots = rows.filter(r => r.bot), many = bots.length > AI_NAMES;
-    const html = (many ? rows.filter(r => !r.bot) : rows).map(r => `<div><i style="background:${r.col}"></i>${r.name}${r.out ? ' <span style="opacity:0.55;color:#ff8a8a">out</span>' : r.pick ? ' <span style="opacity:0.55">choosing a spot</span>' : r.away ? ' <span style="opacity:0.5">away</span>' : ''}</div>`).join('')
+    const html = (many ? rows.filter(r => !r.bot) : rows).map(r => `<div class="mp-p" data-p="${r.k}" title="Go to ${r.k === ME ? 'your land' : 'their land'}"><i style="background:${r.col}"></i>${r.name}${r.out ? ' <span style="opacity:0.55;color:#ff8a8a">out</span>' : r.pick ? ' <span style="opacity:0.55">choosing a spot</span>' : r.away ? ' <span style="opacity:0.5">away</span>' : ''}</div>`).join('')
       + `<div class="mp-ai" title="See every player">${many ? `+ ${bots.filter(r => !r.out).length} AI ` : ''}▾</div>`;
     if (box.innerHTML !== html) box.innerHTML = html;
     if (document.getElementById('mp-drop')) aiDrop(true);   // (open: keep it up to date)
@@ -891,7 +897,7 @@ const NET = (() => {
     const pane = document.getElementById('mt-players'), n = document.querySelector('#mtabs .mt-n');
     if (n) n.textContent = rows.length;
     if (pane) {
-      const list = rows.map(r => `<div class="mt-p"><i style="background:${r.col}"></i>${r.name}${r.away ? ' <span>away</span>' : ''}</div>`).join('');
+      const list = rows.map(r => `<div class="mt-p" data-p="${r.k}"><i style="background:${r.col}"></i>${r.name}${r.away ? ' <span>away</span>' : ''}</div>`).join('');
       const btns = (S.chat ? '<button id="mt-chat">Chat</button>' : '') + (S.role === 'host' ? '<button id="mt-invite">Invite a friend</button>' : '');
       const ph = aiCtl() + (many ? btns + list : list + btns);   // (the host's AI controls on top; a long list of AI players: the buttons before it)
       if (pane.dataset.html !== ph) {

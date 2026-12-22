@@ -1558,6 +1558,29 @@ function flyToSpot([x, y]) {
   if (mapStage) { savedView = null; mapStage = 0; }
   flyCam(x, y, Math.max(cam.zoom, CFG.cityZoom * 1.6));
 }
+// a player's name tapped in a list of players: fly to where they are. Their capital, else their biggest city (on Earth
+// first), else the spot they picked while a new game waits, else the middle of their land
+function flyToPlayer(k) {
+  const p = game.players && game.players[k];
+  if (!p) return;
+  const xy = i => [i % W + 0.5, ((i / W) | 0) + 0.5];
+  let b = capitalOf(k);
+  if (!b) {
+    const mine = game.buildings.filter(c => c.type === 'settlement' && owner[c.i] === k + 1);
+    const score = c => (awayAt(...xy(c.i)) ? 0 : 1e9) + cityLevel(c) * 1e6 + (c.pop || 0);
+    b = mine.reduce((a, c) => (!a || score(c) > score(a) ? c : a), null);
+  }
+  let at = b ? xy(b.i) : null;
+  if (!at && game.lobby && game.lobby.at && game.lobby.at[k]) at = [game.lobby.at[k][0] + 0.5, game.lobby.at[k][1] + 0.5];
+  if (!at) {
+    const C = myCountries(k).find(c => c.tiles);
+    if (C) at = [(C.box[0] + C.box[2]) / 2 + 0.5, (C.box[1] + C.box[3]) / 2 + 0.5];
+  }
+  const who = k === ME ? 'You' : p.name;
+  if (!at) return toast(game.lobby ? `${who} hasn't picked a spot yet.` : `${who} has no land.`);
+  if (awayAt(...at)) viewWorldAt(...at); else flyToSpot(at);
+  toast(b && b.capital ? `${who}: capital, ${capitalName(b)}` : b ? `${who}: ${levelDef(cityLevel(b)).name.toLowerCase()}` : `${who}`);
+}
 function goToLastAlert() {
   for (let j = eventLog.length - 1; j >= 0; j--) if (eventLog[j].at && eventLog[j].kind === 'alert') return flyToSpot(eventLog[j].at);
   for (let j = eventLog.length - 1; j >= 0; j--) if (eventLog[j].at) return flyToSpot(eventLog[j].at);
