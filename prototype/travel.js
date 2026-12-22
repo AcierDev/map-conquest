@@ -590,6 +590,29 @@ function destZoom(f) {
   const z = clamp(cam.zoom * f, CFG.zoomMin, 24);
   if (cam.follow) { cam.zoom = z; applyFollow(); } else flyCam(cam.x, cam.y, z, 0.25);
 }
+// A boat sent to land tile i that isn't on a coast: the coast nearest to it that the boat can get to. The same side's coast first
+// (yours, that player's, or free), so a click inside one country never lands in another; else a free one; never anyone else's.
+// { t: the tile, L: what landing there means, secs, stop } or null. Screen only: the order that's sent names the coast itself.
+const COAST_LOOK = 150;
+function coastFor(i, reach) {
+  const x = i % W, y = (i / W) | 0, side = owner[i];
+  let same = null, sd = Infinity, free = null, fd = Infinity;
+  for (let r = 1; r <= COAST_LOOK && r * r < sd; r++) {        // ring by ring outwards, until nothing further out can be nearer
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx += Math.abs(dy) === r ? 1 : 2 * r) {
+      const X = x + dx, Y = y + dy, d = dx * dx + dy * dy;
+      if (!inb(X, Y)) continue;
+      const q = idx(X, Y), own = owner[q] === side;
+      if (d >= (own ? sd : fd) || !own && owner[q] || !isLand(q)) continue;
+      if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => inb(X + a, Y + b) && biome[idx(X + a, Y + b)] === OCEAN)) continue;
+      const L = landingAt(q, ME);
+      if (!L.how) continue;
+      const [secs, stop] = reach(q);
+      if (secs === Infinity) continue;
+      if (own) { sd = d; same = { t: q, L, secs, stop }; } else { fd = d; free = { t: q, L, secs, stop }; }
+    }
+  }
+  return same || free;
+}
 // What a click at grid point (x, y) would mean: { how, i, secs, src, title, note } (how 'no': it can't go there, title says why)
 function destJudge(x, y) {
   const i = inb(Math.floor(x), Math.floor(y)) ? idx(Math.floor(x), Math.floor(y)) : -1, no = (title, note = '') => ({ how: 'no', i, x, y, title, note });
@@ -616,6 +639,13 @@ function destJudge(x, y) {
   // the best place to stop for tile t: [seconds, the stop]
   const reach = t => { let s = Infinity, at = -1; for (const q of stopsFor(kind, t)) { const v = F.secs(q); if (v < s) { s = v; at = q; } } return [s, at]; };
   let t = i, L = landingAt(i, ME), [secs, stop] = isLand(i) ? reach(i) : [Infinity, -1];
+  if (boat && isLand(i) && (!L.how || secs === Infinity)) {   // a boat, clicked inland: the flag goes to the coast
+    if (rivalAt(i, ME) && truceAt(i, ME)) return no(L.why, L.note);
+    if (!F.done) return no('Looking for a way…');
+    const C = coastFor(i, reach);
+    if (!C) return no('No coast near here', 'A boat can\'t get close to this spot');
+    ({ t, L, secs, stop } = C);
+  }
   if (L.why && isLand(i)) return no(L.why, L.note);
   if (!L.how || secs === Infinity) {               // only a finger's width of help, else the flag goes grey
     let bd = 9.5;
@@ -630,8 +660,7 @@ function destJudge(x, y) {
     if (secs === Infinity) {
       if (!F.done) return no('Looking for a way…');
       if (!boat) return isLand(i) ? no('No way there by land', 'Send a boat instead') : biome[i] === OCEAN ? no('Water', 'A truck can\'t cross it. Send a boat') : no(L.why, L.note);
-      if (biome[i] === OCEAN) return no('Open water', 'Pick a coast');
-      return stopsFor('boat', i).length ? no('No way there by sea', 'Pick another coast') : isLand(i) ? no('Not on a coast', 'A boat can only land where land meets the sea') : no(L.why, L.note);
+      return biome[i] === OCEAN ? no('Open water', 'Pick some land') : no(L.why, L.note);
     }
   }
   const tiles = F.tiles(stop), src = dest.starts.get(tiles[0]) ?? -1;
@@ -730,7 +759,7 @@ function destUI() {
   const c = say('Click', 'Tap'), k = dest.kind;
   const t = r ? (!dest.w ? `Where should ${craft} go?` : destCoarse() ? `${c} the part of Earth to land in` : 'Where should it land?') : `Where should the ${k} go?`;
   const s = r ? (!dest.w ? `${c} the Moon, Earth or a world below. It flies and lands by itself` : destCoarse() ? 'The view closes in, then you pick the exact spot' : `${c} the exact spot. ${say('Scroll', 'Pinch')} to zoom, drag to move`)
-    : k === 'boat' ? `${c} a coast. The flag turns grey where a boat can't land` : `${c} any bright land. The flag turns grey where a truck can't go`;
+    : k === 'boat' ? `${c} any land: the boat goes to the nearest coast. The flag turns grey where it can't go` : `${c} any bright land. The flag turns grey where a truck can't go`;
   setHudText($('destban-t'), t); setHudText($('destban-s'), s);
   if (r) {
     const from = dest.src.map(worldOf), all = [HOME, ...AWAY];
@@ -779,18 +808,12 @@ function destFlag(sx, sy, how, big = 1) {
 }
 // a tile's middle on the screen, whichever world it is on
 const tileOnScreen = i => toScreenRaw(...worldToSpace(worldOf(i), i % W + 0.5, ((i / W) | 0) + 0.5));
-// the parts a truck or boat can't get to, darker
+// the parts a truck can't get to, darker (a boat: any land will do, it goes to the coast)
 function destShade() {
   const F = dest.F, B = F.box, c = document.createElement('canvas');
   c.width = B.w; c.height = B.h;
-  const g = c.getContext('2d'), d = g.createImageData(B.w, B.h), px = new Uint32Array(d.data.buffer), R = CFG.drive.landReach, boat = dest.kind === 'boat';
-  const dark = 0x7d1e0e08;                         // (a dark blue, half see-through; the bytes run alpha, blue, green, red)
-  for (let k = 0; k < px.length; k++) if (isLand(F.i(k)) && (boat || F.cost[k] === WAY_FAR)) px[k] = dark;
-  if (boat) for (let k = 0; k < px.length; k++) {  // (a boat: every coast it can reach stays bright)
-    if (F.cost[k] === WAY_FAR) continue;
-    const x = k % B.w, y = (k / B.w) | 0;
-    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (x + dx >= 0 && y + dy >= 0 && x + dx < B.w && y + dy < B.h) px[(y + dy) * B.w + x + dx] = 0;
-  }
+  const g = c.getContext('2d'), d = g.createImageData(B.w, B.h), px = new Uint32Array(d.data.buffer), dark = 0x7d1e0e08;   // (a dark blue, half see-through; the bytes run alpha, blue, green, red)
+  for (let k = 0; k < px.length; k++) if (F.cost[k] === WAY_FAR && isLand(F.i(k))) px[k] = dark;
   g.putImageData(d, 0, 0);
   return c;
 }
@@ -805,7 +828,7 @@ function drawTravel(z) {
   }
   if (!dest) return;
   if (dest.F && !dest.F.done) dest.F.run(null, 7);   // (a big map: a slice of the flood each frame)
-  if (dest.F && dest.F.done && !dest.shade) dest.shade = destShade();
+  if (dest.F && dest.F.done && !dest.shade && dest.kind !== 'boat') dest.shade = destShade();
   if (dest.shade) {
     const B = dest.F.box, w = dest.w, at = (x, y) => toScreenRaw(...worldToSpace(w, x, y)), [ox, oy] = at(B.x0, B.y0), [ux, uy] = at(B.x0 + B.w, B.y0), [vx, vy] = at(B.x0, B.y0 + B.h);
     ctx.save(); ctx.imageSmoothingEnabled = false;
