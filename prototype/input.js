@@ -171,10 +171,35 @@ function boxReach(b, z, x, y, pad = 0) {
   const [wx, wy, hw, hh] = boxGeom(b, z), [sx, sy] = toScreen(wx, wy);
   return Math.max(Math.abs(x - sx) / (hw + pad), Math.abs(y - sy) / (hh + pad));
 }
+// Trains, ships and shuttles move, so yours are easy to catch: a wider reach than pickAt gives them, and once the mouse has
+// touched one it stays caught for CATCH_MS while the mouse keeps about still, so a click just after it has moved on still gets it.
+// A vehicle, or a building the pointer is right on, comes first. (Screen only: which card a click opens.)
+const CATCH_MS = 1000, caught = { o: null, x: 0, y: 0, t: 0 };
+function pickEasy(x, y) {
+  const o = pickAt(x, y), k = kindOf(o), now = performance.now(), city = k === 'building' && o.type === 'settlement';
+  const mine = L => [L.a, L.b].some(i => { const C = countryAt(i); return C && C.player === ME; });
+  const take = L => { caught.o = L; caught.x = x; caught.y = y; caught.t = now; return L; };
+  if (k === 'link') return mine(o) ? take(o) : o;
+  if (o && !city && k !== 'bridge') return o;
+  if (cam.zoom >= 1) {
+    const gap = p => { const [sx, sy] = toScreen(p[0], p[1]); return Math.hypot(sx - x, sy - y); };
+    let best = null, bd = Math.max(TOUCH ? 24 : 18, cam.zoom * 1.3);
+    if (city) bd = Math.min(bd, gap(tileCenter(o.i)));   // (by a city: only when the train is the nearer of the two)
+    for (const L of game.links) {
+      if (shuttleGrounded(L)) continue;
+      const d = gap(vehiclePos(L));
+      if (d < bd && mine(L)) { bd = d; best = L; }
+    }
+    if (best) return take(best);
+  }
+  const L = caught.o;
+  if (L && now - caught.t < CATCH_MS && Math.hypot(x - caught.x, y - caught.y) < 40 && game.links.includes(L) && !shuttleGrounded(L)) return L;
+  return o;
+}
 const buildingNear = (x, y) => { const o = pickAt(x, y); return kindOf(o) === 'building' ? o : null; };
 // what the mouse is pointing at right now (nothing while you build, aim, paste, drag or drive)
 const pointedAt = () => !mouse.in || mouse.dragged || mouse.down >= 0 || game.tool || game.aiming || blueprint || dest
-  || pointingAtBody() ? null : pickAt(mouse.x, mouse.y);
+  || pointingAtBody() ? null : pickEasy(mouse.x, mouse.y);
 // far out (your world is one small disk) or over a moon or planet, the pointer is about that body: nothing on the
 // ground lights up as well, so only one ring and one label show at a time
 const pointingAtBody = () => cam.zoom < WORLD_LOCK_ZOOM || !!bodyUnder(...toWorld(mouse.x, mouse.y));
@@ -485,7 +510,7 @@ function clickAt(btn, x, y) {
   if (btn === 0) {
     if (isSpan(game.tool)) spanClick(t.i);
     else if (game.tool) act({ t: 'build', i: t.i, type: game.tool });
-    else if ((pb = pickAt(x, y)) && mineOf(pb)) {   // anything of yours: open its card
+    else if ((pb = pickEasy(x, y)) && mineOf(pb)) {   // anything of yours: open its card
       inspect(pb);
       if (kindOf(pb) === 'building') {             // a building: view its country too
         const c = countryAt(pb.i);
