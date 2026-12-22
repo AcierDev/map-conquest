@@ -409,7 +409,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "settlement",
-     "value": "{ reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, shellFloor: 0.1, capitalLevel: 3, levels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1 }, { name: 'Town', hp: 100, base: 240, housing: 288, zone: 6, store: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } }, { name: 'City', hp: 160, base: 480, housing: 960, zone: 8, store: 4, cost: { base: { stone: 300, iron: 80 } } }, { name: 'Metropolis', hp: 240, base: 960, housing: 2400, zone: 10, store: 8, cost: { base: { stone: 900, iron: 300 } } }, { name: 'Megacity', hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, cost: { base: { stone: 2500, iron: 1000 } } }, { name: 'Megalopolis', hp: 480, base: 3840, housing: 13440, zone: 14, store: 32, cost: { base: { stone: 6000, iron: 2500 } } }, { name: 'Great city', top: true, peak: 20000, hp: 800, base: 7680, housing: 40000, zone: 18, store: 64, perMW: 1.6541666666666666, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] }"
+     "value": "{ reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, shellFloor: 0.1, capitalLevel: 3, levels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1 }, { name: 'Town', hp: 100, base: 240, housing: 288, zone: 6, store: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } }, { name: 'City', hp: 160, base: 480, housing: 960, zone: 8, store: 4, cost: { base: { stone: 300, iron: 80 } } }, { name: 'Metropolis', hp: 240, base: 960, housing: 2400, zone: 10, store: 8, cost: { base: { stone: 450, iron: 150 } } }, { name: 'Megacity', hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, cost: { base: { stone: 850, iron: 350 } } }, { name: 'Megalopolis', hp: 480, base: 3840, housing: 13440, zone: 14, store: 32, cost: { base: { stone: 1700, iron: 700 } } }, { name: 'Great city', top: true, peak: 20000, hp: 800, base: 7680, housing: 40000, zone: 18, store: 64, perMW: 1.6541666666666666, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] }"
     },
     {
      "key": "cityHp",
@@ -476,8 +476,8 @@ window.CATALOG = {
       "store": 8,
       "cost": {
        "base": {
-        "stone": 900,
-        "iron": 300
+        "stone": 450,
+        "iron": 150
        }
       }
      },
@@ -490,8 +490,8 @@ window.CATALOG = {
       "store": 16,
       "cost": {
        "base": {
-        "stone": 2500,
-        "iron": 1000
+        "stone": 850,
+        "iron": 350
        }
       }
      },
@@ -504,8 +504,8 @@ window.CATALOG = {
       "store": 32,
       "cost": {
        "base": {
-        "stone": 6000,
-        "iron": 2500
+        "stone": 1700,
+        "iron": 700
        }
       }
      },
@@ -4344,8 +4344,8 @@ window.CATALOG = {
   },
   {
    "key": "settlement",
-   "value": "{ reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, shellFloor: 0.1, capitalLevel: 3, levels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1 }, { name: 'Town', hp: 100, base: 240, housing: 288, zone: 6, store: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } }, { name: 'City', hp: 160, base: 480, housing: 960, zone: 8, store: 4, cost: { base: { stone: 300, iron: 80 } } }, { name: 'Metropolis', hp: 240, base: 960, housing: 2400, zone: 10, store: 8, cost: { base: { stone: 900, iron: 300 } } }, { name: 'Megacity', hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, cost: { base: { stone: 2500, iron: 1000 } } }, { name: 'Megalopolis', hp: 480, base: 3840, housing: 13440, zone: 14, store: 32, cost: { base: { stone: 6000, iron: 2500 } } }, { name: 'Great city', top: true, peak: 20000, hp: 800, base: 7680, housing: 40000, zone: 18, store: 64, perMW: 1.6541666666666666, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] }",
-   "about": "Cities. Every person lives in a city: a country's people are the sum of its cities' people (each settlement keeps its own count, b.pop). A city's level sets how many it houses: `base` homes that need no power (each level doubles them), and up to `housing` with power. The homes past `base` are a power boost that grows with the level (Town +20%, City +100%, Metropolis +150%, Megacity +200%, Megalopolis +250%): they fill at `perMW` people per MW, the spare power shared out evenly between the country's cities, so low power gives part of the boost. Losing power never downgrades a city: it just holds its base homes until power comes back. Press Upgrade on a city's card to raise its level. A new city must be at least `spacing` tiles from every other city. Each city protects the land in its `zone`: while it has people, enemies can't claim that land, and pushing into it fights the city's people one for one until none are left. Shells and missiles knock down a city's hit points, which shrinks its housing (down to at least `shellFloor` of it while it stands); at 0% it is destroyed, with everyone in it: see CFG.cityHp. Each city also stores goods: `store` x the per-city amounts in CFG.storage. `cost`: to upgrade to it, by world (see items.js). People above a country's housing die off slowly (`shrink` = share of the excess per second). `hp`: a city's hit points at that level when healthy. A missile or a mortar shell takes one level's worth of a city's health (weapons' perLevel): a Village falls to 1, a Town to 2, a City to 3, and so on. `capitalLevel`: a nation has a capital (a gold star on the map) only once one of its cities reaches this level (3: City)."
+   "value": "{ reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, shellFloor: 0.1, capitalLevel: 3, levels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1 }, { name: 'Town', hp: 100, base: 240, housing: 288, zone: 6, store: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } }, { name: 'City', hp: 160, base: 480, housing: 960, zone: 8, store: 4, cost: { base: { stone: 300, iron: 80 } } }, { name: 'Metropolis', hp: 240, base: 960, housing: 2400, zone: 10, store: 8, cost: { base: { stone: 450, iron: 150 } } }, { name: 'Megacity', hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, cost: { base: { stone: 850, iron: 350 } } }, { name: 'Megalopolis', hp: 480, base: 3840, housing: 13440, zone: 14, store: 32, cost: { base: { stone: 1700, iron: 700 } } }, { name: 'Great city', top: true, peak: 20000, hp: 800, base: 7680, housing: 40000, zone: 18, store: 64, perMW: 1.6541666666666666, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] }",
+   "about": "Cities. Every person lives in a city: a country's people are the sum of its cities' people (each settlement keeps its own count, b.pop). A city's level sets how many it houses: `base` homes that need no power (each level doubles them), and up to `housing` with power. The homes past `base` are a power boost that grows with the level (Town +20%, City +100%, Metropolis +150%, Megacity +200%, Megalopolis +250%): they fill at `perMW` people per MW, the spare power shared out evenly between the country's cities, so low power gives part of the boost. Losing power never downgrades a city: it just holds its base homes until power comes back. Press Upgrade on a city's card to raise its level. A new city must be at least `spacing` tiles from every other city. Each city protects the land in its `zone`: while it has people, enemies can't claim that land, and pushing into it fights the city's people one for one until none are left. Shells and missiles knock down a city's hit points, which shrinks its housing (down to at least `shellFloor` of it while it stands); at 0% it is destroyed, with everyone in it: see CFG.cityHp. From Metropolis up an upgrade costs less per home that needs no power (1.25 goods) than a new village does (200 goods for 120 homes, 1.67): a few big cities are meant to be the better deal, for people and AI players alike. Each city also stores goods: `store` x the per-city amounts in CFG.storage. `cost`: to upgrade to it, by world (see items.js). People above a country's housing die off slowly (`shrink` = share of the excess per second). `hp`: a city's hit points at that level when healthy. A missile or a mortar shell takes one level's worth of a city's health (weapons' perLevel): a Village falls to 1, a Town to 2, a City to 3, and so on. `capitalLevel`: a nation has a capital (a gold star on the map) only once one of its cities reaches this level (3: City)."
   },
   {
    "key": "startResources",
