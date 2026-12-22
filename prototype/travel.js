@@ -535,8 +535,12 @@ function openDest(kind, from = null, e = null) {
       if (s >= 0 && !dest.starts.has(s)) dest.starts.set(s, i);
     }
     dest.F = new WayFlood(kind, w, [...dest.starts.keys()], ME, true);
-    if (w === HOME) { if (cam.follow) stopFollow(); if (cam.zoom > 6 || cam.zoom < 1.5 || Math.hypot(cam.x - here[0], cam.y - here[1]) * cam.zoom > Math.max(cw, ch) * 0.6) flyCam(here[0], here[1], clamp(cam.zoom, 2.5, 5)); }
-    else if (cam.follow !== w.key || cam.zoom > 6) { followBody(w.key, { zoom: 4, quiet: true }); cam.offX = here[0] - w.gx; cam.offY = here[1] - w.gy; applyFollow(); }
+    // the view stays just as it is, at the scale it has; it only goes there if it's looking at another world, or from far out in space
+    if (w === HOME) {
+      if (cam.follow) stopFollow();
+      const far = cam.zoom < fitZoom() * 0.9;
+      if (far || Math.hypot(cam.x - DISK.cx, cam.y - DISK.cy) > DISK.R) flyCam(here[0], here[1], far ? 2.5 : cam.zoom);
+    } else if (cam.follow !== w.key) { followBody(w.key, { zoom: Math.max(cam.zoom, 1.5), quiet: true }); cam.offX = here[0] - w.gx; cam.offY = here[1] - w.gy; applyFollow(); }
   }
   document.body.classList.add('picking-dest');
   destUI();
