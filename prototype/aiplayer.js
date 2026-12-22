@@ -332,13 +332,18 @@ function botPower(B, C, lack, { can, cmd, afford, built, unlocked }) {
       fund = N.cost.base.iron;
     }
   }
-  const burns = P.charcoals * Q.charcoalWood + P.burners * Q.burnerWood, may = flow('wood') * BOT.woodGrow - burns;
+  // (the wood its fires burn, at most what its country calls for; the wood left for one more, and what one more would take)
+  const B1 = CFG.buildings, full = P.charcoals * Q.charcoalWood + P.burners * Q.burnerWood, burns = Math.min(full, (P.need + P.cityMW) / B1.burner.gen * Q.burnerWood);
+  const may = flow('wood') * BOT.woodGrow - burns, fire = Math.min(1, lack.mw / B1.burner.gen) * Q.burnerWood;
   if (lack.fuel === 'wood') return fund;            // (more fires won't help: more wood will)
-  if (unlocked('charcoal') && lack.mw > 60 && may >= Q.charcoalWood * Math.min(1, lack.mw / CFG.buildings.charcoal.gen)) {
+  const big = unlocked('charcoal') && (lack.mw > 60 || P.burners >= 8);   // (past a handful of burners, a real plant)
+  if (big && may >= Q.charcoalWood * Math.min(1, lack.mw / CFG.buildings.charcoal.gen)) {
     const cost = CFG.buildings.charcoal.cost.base;
     if (afford(C, cost, 20) && (!fund || lack.mw <= 600 || C.res.iron - cost.iron >= fund)) { const s = botSpot(C, B.pid, 'charcoal', Math.max(20, BOT.look[S])); if (s >= 0) cmd({ t: 'build', i: s, type: 'charcoal' }); }
-  } else if (unlocked('burner') && (lack.mw <= 60 || !unlocked('charcoal')) && may >= Q.burnerWood && built(C, 'burner').length < 16 && afford(C, CFG.buildings.burner.cost.base, 20)) {
+  } else if (unlocked('burner') && !big && may >= fire && P.burners < 24 && afford(C, CFG.buildings.burner.cost.base, 20)) {
     const s = botSpot(C, B.pid, 'burner', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'burner' });
+  } else if (unlocked('solar') && lack.mw <= 120 && (big || may < fire) && flow('iron') > 0 && afford(C, B1.solar.cost.base, 20)) {   // (no wood for it: panels, one a think)
+    const s = botSpot(C, B.pid, 'solar', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'solar' });
   }
   return fund;
 }

@@ -276,9 +276,9 @@ function upgradePanel(b, c) {
     const have = Math.floor(c.res[r] || 0);
     return `<span class="uc ${have >= n ? 'ok' : 'no'}" title="${r === 'helium' ? 'helium-3' : r}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(n)}</b><i>${r === 'helium' ? 'helium-3' : r}</i></span>`;   // just the price (red: you haven't got it)
   }).join('');
-  // (a level that must have its power first: all its homes are lit, so one number says it)
-  const gated = worldOf(b.i) === HOME && lvl + 1 >= S.powerFrom;
-  const next = `<div class="upg-n">${ic(lvl + 1)}<div><b>${levelName(lvl + 1, b.i)}</b><span>+${fmtNum(gated ? step.add : step.base)} homes</span>${gated ? `<span class="pw">uses ${fmtNum(step.mw)} MW more</span>` : step.add > step.base ? `<span class="pw">+${fmtNum(step.add)} with full power</span>` : ''}</div></div>`;
+  // (it must have its power first, so all its homes are lit: one number says it. A bigger city uses its power better)
+  const homesPer = l => poweredHousing(l, b.i) > 0 ? Math.round(levelPerMW(l, b.i)) : 0, perMW = homesPer(lvl + 1), was = homesPer(lvl);
+  const next = `<div class="upg-n">${ic(lvl + 1)}<div><b>${levelName(lvl + 1, b.i)}</b><span>+${fmtNum(step.add)} homes</span><span class="pw">uses ${fmtMW(step.mw)} MW more</span>${perMW > was ? `<span class="eff">${perMW} people a MW${was ? ` (was ${was})` : ''}</span>` : ''}</div></div>`;
   if (step.lock) return `<div class="upg">
     ${next}
     <div class="upg-maxt">🔒 ${step.lock}</div>
@@ -1486,6 +1486,8 @@ function tipSpot(type) {
   tips.spot[type] = { t: now, v };
   return v;
 }
+// is a city of yours full, with a next level that is `ok`?
+const tipFull = ok => myOfType('settlement').some(b => (b.pop || 0) >= settlementCap(b) - 0.5 && (step => step && !step.lock && ok(step))(upgradeStep(cityLevel(b), b.i)));
 // does your land reach the sea anywhere? (checked at most every 2 seconds)
 function tipCoast() {
   const now = performance.now(), c = tips.spot.coast;
@@ -1526,8 +1528,14 @@ const EVENT_TIPS = [
   { id: 'sea', icon: 'port', hl: () => 'port', title: 'The sea', after: 'wood', when: tipCoast,
     text: () => `You can't push over water. ${say('Build', 'Drag')} a Port onto your coast, then ${say('click', 'tap')} it, press Send boat and pick a coast.`,
     start: () => { tips.ev.ports = myOfType('port').length; }, done: () => myOfType('port').length > tips.ev.ports },
+  // a full city with no power for the next level: power first (the next tip is the upgrade itself)
+  { id: 'power', icon: 'burner', title: 'Power comes first', after: 'wood',
+    hl: () => tipTabs() && !buildTabOpen() ? 'tab:build' : 'burner',
+    when: () => countryWorld(activeCountry()) === HOME && tipFull(step => step.power) && !tipFull(step => !step.power),
+    text: () => `Your city is full. To upgrade it you need power first: ${say('click the Wood burner at the bottom, then a free spot on your land', `${tipTabs() && !buildTabOpen() ? 'tap Build at the bottom, then drag' : 'drag'} the Wood burner onto your land`)}.`,
+    done: () => !tipFull(step => step.power) || tipFull(step => !step.power) },
   { id: 'upgrade', icon: 'settlement', title: 'Upgrade a full city', after: 'wood',
-    when: () => myOfType('settlement').some(b => (b.pop || 0) >= settlementCap(b) - 0.5),
+    when: () => tipFull(step => !step.power),
     text: () => `A city is full. ${say('Click', 'Tap')} it and press Upgrade to fit more people.`,
     start: () => { tips.levels = myCityLevels(); },
     done: () => { const now = myCityLevels(); return Object.keys(now).some(i => tips.levels[i] && now[i] > tips.levels[i]); } },

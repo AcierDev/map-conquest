@@ -202,13 +202,13 @@ function upgradeStep(lvl, i = -1) {
            pow: poweredHousing(lvl + 1, i) - poweredHousing(lvl, i), mw: levelMW(lvl + 1, i) - levelMW(lvl, i), boostMW: levelMW(lvl + 1, i),
            cost: forWorld(b.cost, worldAt(i)), lock: levelLock(lvl + 1, i), power: levelPower(lvl + 1, i) };
 }
-// Power before size: on Earth a city goes up to level `lvl` (from CFG.settlement.powerFrom, Metropolis) only when its country
-// can already run it. null: it can (or needn't); else { mw: how much more it takes, fuel: the fuel it is short of instead }.
+// Power before size: a city goes up to level `lvl` only when its country can already run it, on every world. (The Moonopolis
+// has a rule of its own: a fusion plant, see levelLock.) null: it can (or needn't); else { mw: how much more it takes, fuel: the fuel it is short of instead }.
 // Judged steadily: every machine and every city of the country is counted as if whole, full and running, whatever it draws at
 // this moment, so a dip, a damaged city or two cities eyeing the same power can't slip one through; and a power plant counts
 // for what its fuel can keep up for `fuelSec` seconds (what is coming in, and the stock spread over that time).
 function levelPower(lvl, i) {
-  if (lvl < CFG.settlement.powerFrom || i < 0 || !owner[i] || worldOf(i) !== HOME) return null;
+  if (i < 0 || !owner[i] || levelDef(lvl, i).peak) return null;
   const c = countryAt(i);
   if (!c || !c.pw) return null;
   const S = steadyPower(c), mw = S.need + levelMW(lvl, i) - levelMW(lvl - 1, i) - S.can;
@@ -501,7 +501,7 @@ function upgradeCity(b) {
   recomputeBuildings();
   const mw = step.mw;
   floatText(x, y - 2, `Now ${withA(cityName(b))}: +${fmtNum(step.base)} homes${step.boost > 0 ? `, +${fmtNum(step.boost)} more with power` : ''}`, '#f2c14e');
-  if (mw > 0) {                                    // power is a boost: say what more power would add, once
+  if (mw > 0 && levelDef(lvl + 1, b.i).peak) {     // (a great city needs only its fusion plant: say what more power would add)
     const spare = c.mw ? Math.max(0, c.mw.max - c.mw.need) : 0;
     if (spare < mw * 0.99) toast(`${c.short}'s cities can hold more people with power: ${fmtNum(Math.ceil((c.pw.capPow - (c.powCap || 0)) / S.perMW))} MW more fills their power boost. Build ${powerIdea(c)} there`, { list: true });
   }

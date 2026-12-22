@@ -48,7 +48,7 @@ A drawn look has no PNG: it is the `SHAPES` entry of that name. Running a sprite
 <a id="settlement"></a>
 ## Settlement
 
-A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: there are 16 levels on Earth, from Village and Township up to Teralopolis and Ecumenopolis. Each level holds about two thirds more people than the one before, for less a home, so one great city beats many small ones. Small cities run mostly without power; the bigger the city, the more it lives on it. From Metropolis up you need the power first: 90 MW for a Metropolis, 300 for a Megacity, 1,300 for a Megalopolis, 7,500 for an Ecumenopolis of 250,000 people. A city that loses its power keeps its level, but its people leave over a few minutes, down to about a quarter in the biggest. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.
+A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: there are 16 levels on Earth, from Village and Township up to Teralopolis and Ecumenopolis. Each level holds about two thirds more people than the one before, for less a home, so one great city beats many small ones. Every upgrade needs its power first: a wood burner is enough for a Township and a Town, a Metropolis takes 105 MW, a Megalopolis 1,300 and an Ecumenopolis of 250,000 people 7,500. Bigger cities also use power better: 8 people a MW in a Township, 25 in an Ecumenopolis, so when power is short, one bigger city is the best use of it. A city that loses its power keeps its level, but its people leave over a few minutes, down to about a quarter in the biggest. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.
 
 - **Defined in:** `ITEMS.settlement` in `prototype/items.js`
 - **Unlocks at:** the start
@@ -174,7 +174,7 @@ Build it on a helium-3 deposit (on the Moon and other worlds, not at home): it b
 Burns wood for 8 MW of power, up to 0.25 wood/s. It only burns what your country needs.
 
 - **Defined in:** `ITEMS.burner` in `prototype/items.js`
-- **Unlocks at:** 200 people
+- **Unlocks at:** the start
 - **Cost:** 50 wood, 50 stone
 - **On the Moon:** can't be built: no air, no wood
 - **On Aries:** can't be built: air too thin to burn wood
@@ -202,7 +202,7 @@ Burns wood for 8 MW of power, up to 0.25 wood/s. It only burns what your country
 <a id="charcoal"></a>
 ## Charcoal power plant
 
-A brick works that bakes wood into charcoal and burns it for 300 MW, enough for a Megacity, up to 6 wood/s, only as much as your country needs. A third less wood for its power than wood burners. It takes the tiles round it: nothing else can be built within 1 tile of it. Its smoke trails far downwind, and soot darkens the ground round it while it works.
+A brick works that bakes wood into charcoal and burns it for 300 MW, enough for a Supercity (a Megacity takes 320), up to 6 wood/s, only as much as your country needs. A third less wood for its power than wood burners. It takes the tiles round it: nothing else can be built within 1 tile of it. Its smoke trails far downwind, and soot darkens the ground round it while it works.
 
 - **Defined in:** `ITEMS.charcoal` in `prototype/items.js`
 - **Unlocks at:** 1,000 people
