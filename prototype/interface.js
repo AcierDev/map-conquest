@@ -129,7 +129,7 @@ function updateInspect() {
   const body = rows.join(''), ib = el.querySelector('.ibody');
   if (ib.dataset.html !== body) {                 // only touch the page when something changed
     patchHTML(ib, body); ib.dataset.html = body;
-    const mb = el.querySelector('.imore'), extra = !!ib.querySelector('.ichips, .upg-h, .upg-gain, .in');
+    const mb = el.querySelector('.imore'), extra = !!ib.querySelector('.ichips, .upg-h, .upg-gain, .in, .idet');
     if (mb.hidden !== !extra) mb.hidden = !extra;
   }
   const ml = el.classList.contains('more') ? 'Less' : 'Details';
@@ -265,7 +265,7 @@ function popBar(pop, unp, powered, maxPow) {
   return `<div class="ibar pop boost"><b style="left:${pc(unp)}"></b><i style="width:${pc(pop)};--split:${split}"></i>` +
     (maxPow - powered > 0.5 ? `<s style="left:${pc(unp + powered)}"></s>` : '') + `<u style="left:${pc(unp)}"></u></div>`;
 }
-// A city's Upgrade panel: this level → the next, the cost as chips (green: you have it, red: short)
+// A city's Upgrade panel: the next level and the homes it adds, the cost as chips (green: you have it, red: short)
 // and the button. Short of something, the button still works: it asks your other countries to ship it.
 function upgradePanel(b, c) {
   const lvl = cityLevel(b), step = upgradeStep(lvl, b.i), S = CFG.settlement;
@@ -276,13 +276,14 @@ function upgradePanel(b, c) {
     const have = Math.floor(c.res[r] || 0);
     return `<span class="uc ${have >= n ? 'ok' : 'no'}" title="${r === 'helium' ? 'helium-3' : r}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(n)}</b><i>${r === 'helium' ? 'helium-3' : r}</i></span>`;   // just the price (red: you haven't got it)
   }).join('');
+  const next = `<div class="upg-n">${ic(lvl + 1)}<div><b>${levelName(lvl + 1, b.i)}</b><span>+${fmtNum(step.base)} homes</span>${step.add > step.base ? `<span class="pw">+${fmtNum(step.add)} with full power</span>` : ''}</div></div>`;
   if (step.lock) return `<div class="upg">
-    <div class="upg-h"><div class="upg-lv">${ic(lvl)}<span>${levelName(lvl, b.i)}</span></div><div class="upg-ar">➜</div><div class="upg-lv to">${ic(lvl + 1)}<span>${levelName(lvl + 1, b.i)}</span></div></div>
+    ${next}
     <div class="upg-maxt">🔒 ${step.lock}</div>
   </div>`;
-  const label = miss ? `Need ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} more ${miss} · ask your empire` : `Upgrade to ${levelName(lvl + 1, b.i)}`;
+  const label = miss ? `Need ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} more ${miss} · ask your empire` : 'Upgrade';
   return `<div class="upg${miss ? '' : ' ready'}">
-    <div class="upg-h"><div class="upg-lv">${ic(lvl)}<span>${levelName(lvl, b.i)}</span></div><div class="upg-ar">➜</div><div class="upg-lv to">${ic(lvl + 1)}<span>${levelName(lvl + 1, b.i)}</span></div></div>
+    ${next}
     <div class="upg-cost">${chips}</div>
     <button class="upg-go" data-act="upgrade">${label}</button>
   </div>`;
@@ -428,14 +429,15 @@ function cardBuilding(b, ui) {
     hero('People', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}`, '',
       underFire(b) ? `<span class="r">Under attack · ${fireLeft(b)}s</span>` : full ? 'Full' : growing ? '<span class="g">Growing</span>' : 'Waiting for people');
     raw(popBar(pop, unp, powered, maxPow));
-    if (b.capital && b.capital === owner[b.i]) note(`★ ${capitalName(b)}: capital of ${nationOf(b.capital - 1)}`, 'cap');   // (your biggest city: see stepCapitals)
+    const more = [], fact = (k, v) => more.push(`<div class="ir"><span>${k}</span><b>${v}</b></div>`);   // (behind Details: good to know, not needed to play)
     // people of the country waiting outside its cities (none had room, or the one that does is under attack and can't
     // take them in): say so, or an empty town beside a country of 101 reads as a mistake
     if (c) {
       let inCities = 0;
       for (const q of game.buildings) if (q.type === 'settlement' && countryAt(q.i) === c) inCities += q.pop || 0;
       const out = Math.floor(c.people - inCities);
-      if (out >= 1) note(`${fmtNum(out)} of ${c.short}'s people are outside its cities, waiting to move in: ${underFire(b) ? 'they come in once the attack here stops' : 'they move into any city with room'}.`);
+      if (out >= 1 && !full) note(`${fmtNum(out)} people outside, waiting to move in${underFire(b) ? ' once the attack stops' : ''}`);
+      else if (out >= 1) fact('Waiting outside', `${fmtNum(out)} people`);
     }
     if (b.harm > 0.005) {                            // shelled: it houses, stores and draws power for its hit points' share
       const hp = cityHp(b), lost = Math.round(settlementCap(b, true) - cap), R = CFG.cityHp.regrow;
@@ -443,17 +445,20 @@ function cardBuilding(b, ui) {
       bar(hp, hp > 0.5 ? 'gold' : 'bad');
       const left = hitsToFall(b, 'missile', true);
       row('Missiles to destroy', `${left} more of ${cityHits(b)}`, left > 1 ? '' : 'r');
-      note(`${fmtNum(lost)} homes wrecked by shells and missiles. At 0 it is destroyed, with everyone in it. ` +
-        (R > 0 ? `Mends ${+(R * 100).toFixed(1)}% a minute${underFire(b) ? ' once the shelling stops' : ''}.` : 'It doesn\'t mend.'));
-    } else row('Hit points', `${hpText(b)} · falls to ${hitsToFall(b, 'missile')} missile${hitsToFall(b, 'missile') > 1 ? 's' : ''}`);   // healthy: how tough it is
+      note(`${fmtNum(lost)} homes wrecked. ` + (R > 0 ? `Mends ${+(R * 100).toFixed(1)}% a minute${underFire(b) ? ' once the shelling stops' : ''}` : 'It doesn\'t mend'));
+    } else fact('Falls to', `${hitsToFall(b, 'missile')} missile${hitsToFall(b, 'missile') > 1 ? 's' : ''}`);   // healthy: how tough it is
     if (maxPow > 0) {                                // from Town up, the homes past the level's base are a power boost
       const need = maxPow / levelPerMW(lvl, b.i), have = powered / levelPerMW(lvl, b.i), P = powerState(powered, maxPow);
-      row('Power', `<span class="pbadge ${P.cls}">${P.text}</span> ${fmtMW(have)} / ${fmtMW(need)} MW`);
-      if (P.cls !== 'g') note(`${fmtNum(Math.round(unp))} homes without power. ${powerIdea(c)[0].toUpperCase() + powerIdea(c).slice(1)} in ${c.short} add up to ${fmtNum(Math.round(maxPow - powered))} more.`);
+      if (P.cls !== 'g') row('Power', `<span class="pbadge ${P.cls}">${Math.round(P.f * 100)}%</span> +${fmtNum(Math.round(maxPow - powered))} homes with more`);   // (fully powered: nothing to say)
+      fact('Power', `${fmtMW(have)} / ${fmtMW(need)} MW`);
+      fact('Homes without power', fmtNum(Math.round(unp)));
     }
-    raw(`<div class="ichips"><span>Protects ${D.zone} tiles</span><span>Stores ${fmtNum(ST.wood.city * D.store * hpShare(b))} wood and stone</span></div>`);
+    fact('Protects', `${D.zone} tiles around it`);
+    fact('Stores', `${fmtNum(ST.wood.city * D.store * hpShare(b))} wood and stone`);
     raw(upgradePanel(b, c));
-    return [levelName(lvl, b.i), settleSprite(b, lvl - 1), c.full];
+    raw(`<div class="idet">${more.join('')}</div>`);
+    // (your biggest city: see stepCapitals)
+    return [levelName(lvl, b.i), settleSprite(b, lvl - 1), b.capital && b.capital === owner[b.i] ? `★ ${capitalName(b)}, ${b.capital === ME + 1 ? 'your capital' : `capital of ${nationOf(b.capital - 1)}`}` : c.full];
   }
   const M = c.mw || { gen: 0, max: 0, need: 0 };
   switch (b.type) {
