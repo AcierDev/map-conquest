@@ -625,10 +625,18 @@ function drawDefence(b, z) {
 
 // The houses around a settlement are drawn, not built: more of them (and bigger ones) as it grows.
 // Always the same spots for the same settlement, skipping water, deposits and real buildings.
+// (Only a few are worked out again at a time: every town at once is a hitch on a phone. The others keep the houses they had
+// until their turn, a moment later: see sprawlAhead.)
+const sprawlTurn = { at: -1e9, left: 0 };
 function sprawlOf(b) {
   const lvl = settlementLevel(b), big = !!bigCity(b, lvl), g = grownCity(b, lvl);   // (a Moonopolis: a wider, denser ring of domes)
   const n = Math.min(big ? 70 : g ? g.n : lvl >= 4 ? 36 : 26, Math.floor(settlementCap(b) / 8));
   if (b._n === n && b._lvl === lvl && b._g === (g?.n || 0)) return b.sprawl;   // (_g: its picture's growth, once that picture has loaded)
+  if (b.sprawl && b._lvl === lvl && b._g === (g?.n || 0)) {
+    const now = performance.now();
+    if (now - sprawlTurn.at > 12) { sprawlTurn.at = now; sprawlTurn.left = 8; }
+    if (sprawlTurn.left-- <= 0) return b.sprawl;
+  }
   const side = sideOf(b.i), cx = b.i % W, cy = (b.i / W) | 0, out = [], used = new Set([b.i]), S = g?.tiles || 0;
   // a grown city reaches far enough to meet its neighbours: a spot nearer another city is that one's
   const near = g ? game.buildings.filter(o => o !== b && o.type === 'settlement' && Math.hypot(o.i % W - cx, ((o.i / W) | 0) - cy) < g.reach * 2) : [];
@@ -646,7 +654,7 @@ function sprawlOf(b) {
     out.push({ x, y, type: g ? grownHouse(lvl, rad / g.reach) : lvl >= 3 && rad < (big ? 6.5 : lvl >= 4 ? 4.6 : 3.2) ? 'house3' : lvl >= 2 && rad < (big ? 8.2 : 3.8) ? 'house2' : 'house', v: hash2(x, y, 73) });
   }
   out.sort((p, q) => p.y - q.y);
-  b._n = n; b._lvl = lvl; b._g = g?.n || 0; b.sprawl = out;
+  b._n = b._shown = n; b._lvl = lvl; b._g = g?.n || 0; b.sprawl = out;
   return out;
 }
 const OWN_HEX = '#2f7de1';

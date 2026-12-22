@@ -29,15 +29,23 @@ function roadPath(ax, ay, bx, by, side) {
   }
   return null;
 }
+// Working them all out takes a while with hundreds of towns, so it goes on over several frames (a millisecond or two in each);
+// the roads from before stay up until the new ones are all there. The first ones are done at once.
+let roadJob = null;
 function buildRoads() {
-  const S = game.buildings.filter(b => b.type === 'settlement' && sideOf(b.i));
-  const pos = S.map(b => [b.i % W, (b.i / W) | 0, sideOf(b.i)]);
-  const seen = new Set();
-  roads = [];
-  S.forEach((b, k) => {
-    const near = [];
-    for (let j = 0; j < S.length; j++) {
-      if (j === k || pos[j][2] !== pos[k][2]) continue;
+  if (!roadJob) {
+    const S = game.buildings.filter(b => b.type === 'settlement' && sideOf(b.i)), of = new Map();
+    const pos = S.map(b => [b.i % W, (b.i / W) | 0, sideOf(b.i)]);
+    pos.forEach((p, k) => { const L = of.get(p[2]); if (L) L.push(k); else of.set(p[2], [k]); });   // (each country's towns)
+    roadJob = { S, pos, of, seen: new Set(), out: [], k: 0 };
+    roadsDirty = false;                            // (land that changes while it goes on: they are worked out again after)
+  }
+  const { S, pos, of, seen, out } = roadJob, until = roads.length ? performance.now() + 1.5 : Infinity;
+  while (roadJob.k < S.length) {
+    if (performance.now() > until) return;
+    const k = roadJob.k++, b = S[k], near = [];
+    for (const j of of.get(pos[k][2])) {
+      if (j === k) continue;
       const d = Math.hypot(pos[j][0] - pos[k][0], pos[j][1] - pos[k][1]);
       if (d <= CFG.roadMax) near.push({ j, d });
     }
@@ -54,15 +62,15 @@ function buildRoads() {
       for (let q = 1; q < pts.length; q++) at.push(at[q - 1] + Math.abs(pts[q][0] - pts[q - 1][0]) + Math.abs(pts[q][1] - pts[q - 1][1]));
       const x0 = Math.min(pos[k][0], pos[j][0]), x1 = Math.max(pos[k][0], pos[j][0]);   // (every bend lies in the box between the towns)
       const y0 = Math.min(pos[k][1], pos[j][1]), y1 = Math.max(pos[k][1], pos[j][1]);
-      roads.push({ pts, at, x0, x1, y0, y1, len: at[at.length - 1], mine: pos[k][2] > 0, ph: hash2(b.i % 9973, S[j].i % 9973, 81), on: worldOf(b.i) });
+      out.push({ pts, at, x0, x1, y0, y1, len: at[at.length - 1], mine: pos[k][2] > 0, ph: hash2(b.i % 9973, S[j].i % 9973, 81), on: worldOf(b.i) });
     }
-  });
-  roadsDirty = false; roadsAt = game.time;
+  }
+  roads = out; roadJob = null; roadsAt = game.time;
 }
 // whether a tile box { x0, y0, x1, y1 } overlaps any of the tile ranges on screen (viewRanges), with `pad` tiles to spare
 const inView = (box, ranges, pad = 0) => ranges.some(v => box.x1 >= v.x0 - pad && box.x0 <= v.x1 + pad && box.y1 >= v.y0 - pad && box.y0 <= v.y1 + pad);
 function drawRoads(z, ranges = viewRanges()) {
-  if (roadsDirty && Math.abs(game.time - roadsAt) > 1) buildRoads();   // at most once a second, however fast the border moves
+  if (roadJob || (roadsDirty && Math.abs(game.time - roadsAt) > 1)) buildRoads();   // at most once a second, however fast the border moves
   if (z < 1) return;
   const visible = roads.filter(r => inView(r, ranges, 3));   // (only the roads on screen, and the trucks on them)
   const w = Math.max(1.3, z * 0.22);

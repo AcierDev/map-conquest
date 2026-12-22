@@ -401,7 +401,8 @@ function render() {
     }
     ctx.globalAlpha = 1;
   }
-  if (dIn > 0) { withAlpha(zNew(dIn), () => { for (const V of ranges) drawDetail(V, z); }); sprawlAhead(); }
+  if (dIn > 0) { withAlpha(zNew(dIn), () => { for (const V of ranges) drawDetail(V, z); }); }
+  sprawlAhead();
 
   drawCharcoalSmoke(z);                            // (its smoke trails far over everything on the ground)
   drawRingFx(z);
@@ -732,13 +733,13 @@ function farSig() {
 }
 // ...and how big each town has grown (a few times a second)
 let sprawlAt = 0;
-function sprawlAhead() {                           // (while you're close in: a few towns' houses a frame, so zooming out doesn't have them all to work out at once)
+function sprawlAhead() {                           // (every frame, a few towns' houses: so there are never many to work out at once)
   const B = game.buildings;
-  for (let k = Math.min(12, B.length); k > 0; k--) { const b = B[sprawlAt = (sprawlAt + 1) % B.length]; if (b.type === 'settlement') sprawlOf(b); }
+  for (let k = Math.min(40, B.length); k > 0; k--) { const b = B[sprawlAt = (sprawlAt + 1) % B.length]; if (b.type === 'settlement') sprawlOf(b); }
 }
 function townSig() {
   let h = 0;
-  for (const b of game.buildings) if (b.type === 'settlement') { sprawlOf(b); h = (Math.imul(h, 31) + b._n * 5 + b._lvl + owner[b.i] * 101) | 0; }   // (and whose it is: its dot's colour)
+  for (const b of game.buildings) if (b.type === 'settlement') { sprawlOf(b); h = (Math.imul(h, 31) + b._shown * 5 + b._lvl + owner[b.i] * 101) | 0; }   // (and whose it is: its dot's colour)
   return h;
 }
 function placeFar(c, cz, ax, ay, z) {             // a far-layer picture painted at zoom cz, moved and scaled to the camera
