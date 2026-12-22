@@ -171,10 +171,35 @@ function boxReach(b, z, x, y, pad = 0) {
   const [wx, wy, hw, hh] = boxGeom(b, z), [sx, sy] = toScreen(wx, wy);
   return Math.max(Math.abs(x - sx) / (hw + pad), Math.abs(y - sy) / (hh + pad));
 }
+// Trains, ships and shuttles move, so yours are easy to catch: a wider reach than pickAt gives them, and once the mouse has
+// touched one it stays caught for CATCH_MS while the mouse keeps about still, so a click just after it has moved on still gets it.
+// A vehicle, or a building the pointer is right on, comes first. (Screen only: which card a click opens.)
+const CATCH_MS = 1000, caught = { o: null, x: 0, y: 0, t: 0 };
+function pickEasy(x, y) {
+  const o = pickAt(x, y), k = kindOf(o), now = performance.now(), city = k === 'building' && o.type === 'settlement';
+  const mine = L => [L.a, L.b].some(i => { const C = countryAt(i); return C && C.player === ME; });
+  const take = L => { caught.o = L; caught.x = x; caught.y = y; caught.t = now; return L; };
+  if (k === 'link') return mine(o) ? take(o) : o;
+  if (o && !city && k !== 'bridge') return o;
+  if (cam.zoom >= 1) {
+    const gap = p => { const [sx, sy] = toScreen(p[0], p[1]); return Math.hypot(sx - x, sy - y); };
+    let best = null, bd = Math.max(TOUCH ? 24 : 18, cam.zoom * 1.3);
+    if (city) bd = Math.min(bd, gap(tileCenter(o.i)));   // (by a city: only when the train is the nearer of the two)
+    for (const L of game.links) {
+      if (shuttleGrounded(L)) continue;
+      const d = gap(vehiclePos(L));
+      if (d < bd && mine(L)) { bd = d; best = L; }
+    }
+    if (best) return take(best);
+  }
+  const L = caught.o;
+  if (L && now - caught.t < CATCH_MS && Math.hypot(x - caught.x, y - caught.y) < 40 && game.links.includes(L) && !shuttleGrounded(L)) return L;
+  return o;
+}
 const buildingNear = (x, y) => { const o = pickAt(x, y); return kindOf(o) === 'building' ? o : null; };
 // what the mouse is pointing at right now (nothing while you build, aim, paste, drag or drive)
 const pointedAt = () => !mouse.in || mouse.dragged || mouse.down >= 0 || game.tool || game.aiming || blueprint || dest
-  || pointingAtBody() ? null : pickAt(mouse.x, mouse.y);
+  || pointingAtBody() ? null : pickEasy(mouse.x, mouse.y);
 // far out (your world is one small disk) or over a moon or planet, the pointer is about that body: nothing on the
 // ground lights up as well, so only one ring and one label show at a time
 const pointingAtBody = () => cam.zoom < WORLD_LOCK_ZOOM || !!bodyUnder(...toWorld(mouse.x, mouse.y));
@@ -485,7 +510,7 @@ function clickAt(btn, x, y) {
   if (btn === 0) {
     if (isSpan(game.tool)) spanClick(t.i);
     else if (game.tool) act({ t: 'build', i: t.i, type: game.tool });
-    else if ((pb = pickAt(x, y)) && mineOf(pb)) {   // anything of yours: open its card
+    else if ((pb = pickEasy(x, y)) && mineOf(pb)) {   // anything of yours: open its card
       inspect(pb);
       if (kindOf(pb) === 'building') {             // a building: view its country too
         const c = countryAt(pb.i);
@@ -519,6 +544,7 @@ canvas.addEventListener('wheel', e => {
   // (a mouse wheel's click is about 100: the zoom moves a fifth; one line or page at a time on some mice)
   const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 300 : 1);
   zoomGoal = { z: clamp(from * Math.exp(-dy * 0.0022), CFG.zoomMin, CFG.zoomMax), sx: e.clientX, sy: e.clientY, last: cam.zoom, v: on ? zoomGoal.v || 0 : 0 };
+  look.at = [e.clientX, e.clientY];
 }, { passive: false });
 let zoomGoal = null;
 function stepZoom(dt) {
@@ -735,6 +761,7 @@ canvas.addEventListener('pointermove', e => {
     const [ax, ay] = toWorldRaw(mx1, my1);
     nudgeCam(bx - ax, by - ay);
     nudgeScreen(-(mx1 - mx0) / cam.zoom, -(my1 - my0) / cam.zoom);
+    look.at = [mx1, my1];
     return;
   }
   if (bdrag && bdrag.id === e.pointerId && fingers.size === 1) { bridgeMove(e); f.x = e.clientX; f.y = e.clientY; return; }
@@ -916,8 +943,7 @@ function toBar(type) {
     slots[3] = type; used[3] = ++game.useTick; k = 3;
   }
   renderBuildBar();
-  const el = $('build').children[k];
-  if (el) { el.classList.add('just'); setTimeout(() => el.classList.remove('just'), 900); }
+  flashSlot(k);
   if (barHints++ < 3) toast(`${CFG.buildings[type].name}: drag it from the bar onto the map to build`);
 }
 // the map between the bars, where a drop builds
@@ -1395,6 +1421,38 @@ function flyToCountry(c) {
   if (mapStage) { savedView = null; mapStage = 0; }
   const z = clamp(Math.min(cw / (x1 - x0 + 16), (ch - 230) / (y1 - y0 + 16)), 1.2, 24);
   flyCam((x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5, z);
+}
+// (screen only) The HUD follows where you look: zoom in on another of your countries (the wheel: at the pointer; a pinch:
+// between your fingers) and it becomes the one the HUD shows, with no click. Move the view somewhere the current one can't
+// be seen at all, and the one of yours nearest the middle takes over. Looked at once, when the view has come to rest, so
+// one you picked by a click or from the list stays picked until you move the view again.
+const LOOK_ZOOM = 2.5, LOOK_REST = 150;            // from this zoom in; ms the view must have been still
+const look = { x: 0, y: 0, z: 0, on: null, t: 0, moved: false, z0: 0, at: null };   // z0: the zoom last time; at: where on the screen you zoomed
+function stepLook() {
+  const now = performance.now(), x = cam.follow ? cam.offX : cam.x, y = cam.follow ? cam.offY : cam.y;
+  if (x !== look.x || y !== look.y || cam.zoom !== look.z || cam.follow !== look.on) {
+    look.x = x; look.y = y; look.z = cam.zoom; look.on = cam.follow; look.t = now; look.moved = true;
+    return;
+  }
+  if (!look.moved || now - look.t < LOOK_REST || cam.anim || zoomGoal || touchesDown.size || mouse.down >= 0) return;
+  const at = cam.zoom > look.z0 * 1.03 ? look.at : null;   // (zoomed in by hand since last time: where)
+  look.moved = false; look.z0 = cam.zoom; look.at = null;
+  if (cam.zoom < LOOK_ZOOM || game.over || game.lobby || game.flying || game.aiming || dest || picking || camRide) return;
+  const cur = activeCountry();
+  if (!cur || myCountries().length < 2) return;
+  const [top, bottom] = mapBand(), [fx, fy] = at || [cw / 2, (top + bottom) / 2], step = clamp(cam.zoom * 0.8, 8, 20), near = Math.min(cw, ch) * 0.3;
+  let best = null, bd = Infinity, seen = false;
+  for (let sy = top + step / 2; sy < bottom; sy += step) for (let sx = step / 2; sx < cw; sx += step) {
+    const d = Math.hypot(sx - fx, sy - fy);
+    if (d >= bd && seen) continue;
+    let [wx, wy] = toWorld(sx, sy);
+    if (!inb(Math.floor(wx), Math.floor(wy))) { const a = awaySpot(...toWorldRaw(sx, sy)); if (!a) continue; [wx, wy] = a; }   // (another world, the view not locked onto it)
+    const i = idx(Math.floor(wx), Math.floor(wy)), C = owner[i] === ME + 1 ? countryAt(i) : null;
+    if (!C) continue;
+    if (C === cur) seen = true;
+    if (d < bd) { bd = d; best = C; }
+  }
+  if (best && best !== cur && (at && bd < near || !seen)) game.active = best.id;
 }
 // (screen only) the little arrow beside your country's name: a list of all your countries, on Earth and on other worlds.
 // Pick one to make it the one the HUD shows and fly there (onto its world, or back down to Earth)

@@ -889,6 +889,20 @@ function noteBuilt(type, i = -1) {
   }
   renderBuildBar();
 }
+// picked with the mouse from the build menu or the tech tree: on the bar right away, not only once it's built (a dear one, like
+// the charcoal plant, may take a while to afford). Unless it's there already, it takes the recent slot used longer ago, as a build does
+function pickToBar(type) {
+  const { slots, used, world } = shownBar();
+  let k = slots.indexOf(type);
+  if (k < 0 && fitsBar(type, world)) { k = !slots[3] ? 3 : !slots[4] ? 4 : used[3] <= used[4] ? 3 : 4; slots[k] = type; }
+  if (k >= 3) used[k] = ++game.useTick;
+  renderBuildBar();
+  flashSlot(k);
+}
+function flashSlot(k) {
+  const el = $('build').children[k];
+  if (el) { el.classList.add('just'); setTimeout(() => el.classList.remove('just'), 900); }
+}
 // phones: the bar's slots are narrow, so each shows a short name under its icon (PC shows the full one)
 const barShort = type => CFG.buildings[type].short || CFG.buildings[type].name;
 const cardIcon = (type, world = 'base') => SVG[pictureFor(type, world, 'card', SVG)];
@@ -1047,7 +1061,7 @@ function renderBuildMenu() {
       <div class="bm-desc">${descOf(type)}</div>
       <div class="bm-foot"><div class="cost">${cost}</div>
       <div class="bm-status">${off ? `Not on ${w.the} · ${off}` : open ? (type === 'settlement' ? `houses ${CFG.settlement.levels[0].housing} · ${b.people} settlers` : b.gen ? `+${genOn(type, w)} MW` : b.workers ? `${b.workers} workers` : 'Unlocked') : bmToGo(b)}</div></div></div>`;
-    if (open) el.addEventListener('click', e => { if (touchPick(e)) toBar(type); else setTool(type); toggleBuildMenu(false); });
+    if (open) el.addEventListener('click', e => { if (touchPick(e)) toBar(type); else { pickToBar(type); setTool(type); } toggleBuildMenu(false); });
     sub.appendChild(el);
   }
 }
@@ -1124,7 +1138,7 @@ function renderTechTree() {
         <div>${descOf(techSel)}</div>
         <div class="tt-dfoot"><div class="cost">${cost}</div>${isUnlocked(techSel, ME) ? '<button class="tt-go">Build it</button>' : ''}</div>`;
       const go = d.querySelector('.tt-go');
-      if (go) go.addEventListener('click', () => { const t = techSel; toggleTechTree(false); setTool(t); });
+      if (go) go.addEventListener('click', () => { const t = techSel; toggleTechTree(false); if (isUnlocked(t, ME)) pickToBar(t); setTool(t); });
       row.querySelector('.tt-main').appendChild(d);
     }
     list.appendChild(row);

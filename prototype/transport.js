@@ -905,48 +905,54 @@ function vehiclePos(L) {
   return [lerp(ax, bx, f), lerp(ay, by, f), Math.atan2(by - ay, bx - ax)];
 }
 function cargoLabel(c) {
-  const parts = [];
-  for (const r of ['iron', 'stone', 'wood', 'people']) if (c[r] >= 1) parts.push(`${c[r]} ${r}`);
-  return parts.slice(0, 2).join(' · ') + (parts.length > 2 ? ' …' : '');
+  const parts = cargoList(c).map(([r, n]) => `${kNum(n)} ${r === 'people' ? r : resWord(r)}`);
+  return parts.slice(0, 3).join(' · ') + (parts.length > 3 ? ' …' : '');
 }
 const VEH_FAR = 2;                                // below this zoom trains and ships are a few pixels, not pictures
-// Screen-only: a ship or train of yours bringing goods one of your countries ordered (see addOrder) wears a small
-// badge with those goods' icons (at most two, "+" for more) and a gold rim. Sized and faded like the troop badges
-// (BADGE_ZOOM): full size up close, smaller and fainter further out, none on the map and space views. Badges that
-// would overlap merge into one, with "x N" for the ships and trains under it.
+// what's aboard, most first: [[what, how many], ...]. Goods one of your countries ordered (see addOrder) come before the rest
+const cargoList = (c, first = []) => ['wood', 'stone', 'iron', 'uranium', 'helium', 'people'].filter(r => (c[r] || 0) >= 1).map(r => [r, Math.floor(c[r])])
+  .sort((a, b) => first.includes(b[0]) - first.includes(a[0]) || (a[0] === 'people') - (b[0] === 'people') || b[1] - a[1]);
 function orderGoods(L) {
-  if (!L.cargo || L.kind === 'rocket') return null;
-  const C = liveCountry(L.to);
-  if (!C || C.player !== ME || !C.orders) return null;
-  const rs = CARGO_RES.filter(r => (L.cargo[r] || 0) >= 1 && C.orders.left[r] > 0).sort((a, b) => L.cargo[b] - L.cargo[a]);
-  return rs.length ? rs : null;
+  const C = L.cargo && liveCountry(L.to);
+  if (!C || C.player !== ME || !C.orders) return [];
+  return CARGO_RES.filter(r => (L.cargo[r] || 0) >= 1 && C.orders.left[r] > 0);
 }
-function drawOrderBadges(list, z) {
-  // (full from zoom 3, a region view, and gone below 1.5: the map and whole-Earth views)
-  const bt = clamp((z - 1.5) / 1.5, 0, 1), alpha = ease(bt);
+// Screen-only: every loaded train and ship wears a badge that says what it carries and how much: an icon and a number for
+// each good (at most three, "+" for more), with a gold rim when it brings something you ordered. Badges that would overlap
+// merge into one with the sums, and "x N" for the trains and ships under it. None on the map and space views.
+function drawCargoBadges(list, z) {
+  const alpha = ease((z - VEH_FAR) / 0.5);
   if (alpha <= 0 || !list.length) return;
-  const k = 0.65 + 0.35 * clamp(bt, 0, 1), ic = Math.round(16 * k), pad = Math.round(4 * k), h = ic + pad * 2;
+  const k = 0.75 + 0.25 * clamp((z - VEH_FAR) / 2, 0, 1), ic = Math.round(16 * k), pad = Math.round(4 * k), h = ic + pad * 2;
   const groups = [];
   for (const b of list) {                          // (top of the screen first, so a merged badge sits over the highest)
-    const g = groups.find(g => Math.abs(g.x - b.x) < h * 3 && Math.abs(g.y - b.y) < h * 1.6);
-    if (g) { g.n++; for (const r of b.rs) if (!g.rs.includes(r)) g.rs.push(r); g.y = Math.min(g.y, b.y); g.x = (g.x * (g.n - 1) + b.x) / g.n; }
-    else groups.push({ x: b.x, y: b.y, rs: [...b.rs], n: 1 });
+    const g = groups.find(g => Math.abs(g.x - b.x) < h * 4 && Math.abs(g.y - b.y) < h * 1.3);
+    if (g) {
+      g.n++; g.x += (b.x - g.x) / g.n; g.y = Math.min(g.y, b.y);
+      for (const r of b.first) if (!g.first.includes(r)) g.first.push(r);
+      for (const r in b.cargo) if (r !== 'from') g.cargo[r] = (g.cargo[r] || 0) + (b.cargo[r] || 0);
+    } else groups.push({ x: b.x, y: b.y, cargo: { ...b.cargo }, first: [...b.first], n: 1 });
   }
   ctx.save(); ctx.globalAlpha = alpha;
-  ctx.font = `800 ${Math.round(11 * k)}px 'Segoe UI', Inter, Arial, sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.font = `800 ${Math.round(12 * k)}px 'Segoe UI', Inter, Arial, sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   for (const g of groups) {
-    const shown = g.rs.slice(0, 2), more = g.rs.length > 2 ? '+' : '', tail = more + (g.n > 1 ? ` ×${g.n}` : '');
-    const tw = tail ? ctx.measureText(tail).width + pad : 0, w = pad * 2 + shown.length * ic + (shown.length - 1) * 2 + tw;
-    const left = g.x - w / 2, top = g.y - h;
+    const all = cargoList(g.cargo, g.first), shown = all.slice(0, 3).map(([r, n]) => { const t = kNum(n); return { r, t, w: ic + 2 + ctx.measureText(t).width }; });
+    if (!shown.length) continue;
+    const tail = (all.length > 3 ? '+' : '') + (g.n > 1 ? ` ×${g.n}` : ''), gap = pad * 1.5;
+    const w = pad * 3 + shown.reduce((s, q) => s + q.w, 0) + gap * (shown.length - 1) + (tail ? gap + ctx.measureText(tail).width : 0);
+    const left = g.x - w / 2, top = g.y - h, ordered = g.first.length > 0;
     ctx.beginPath(); ctx.roundRect(left, top, w, h, h / 2.4);
     ctx.fillStyle = 'rgba(20,26,37,0.88)'; ctx.fill();
-    ctx.lineWidth = 1.5; ctx.strokeStyle = '#f2c14e'; ctx.stroke();
-    shown.forEach((r, j) => {
-      const bmp = RAS[RES_ICON[r]], x = left + pad + j * (ic + 2);
-      if (bmp) ctx.drawImage(ic > 40 ? bmp[0] : bmp[1], x, top + pad, ic, ic);
+    if (ordered) { ctx.lineWidth = 1.5; ctx.strokeStyle = '#f2c14e'; ctx.stroke(); }
+    let x = left + pad;
+    for (const q of shown) {
+      const bmp = RAS[RES_ICON[q.r]], im = q.r === 'people' ? SPR.person.complete && SPR.person : bmp && bmp[ic > 40 ? 0 : 1];
+      if (im) ctx.drawImage(im, x, top + pad, ic, ic);
       else { ctx.fillStyle = '#f2c14e'; ctx.fillRect(x + ic * 0.25, top + pad + ic * 0.25, ic * 0.5, ic * 0.5); }
-    });
-    if (tail) { ctx.fillStyle = '#f2c14e'; ctx.fillText(tail, left + pad + shown.length * ic + (shown.length - 1) * 2 + pad * 0.6, top + h / 2 + 0.5); }
+      ctx.fillStyle = g.first.includes(q.r) ? '#f2c14e' : '#eef2f8'; ctx.fillText(q.t, x + ic + 2, top + h / 2 + 0.5);
+      x += q.w + gap;
+    }
+    if (tail) { ctx.fillStyle = '#aab4c4'; ctx.fillText(tail, x, top + h / 2 + 0.5); }
   }
   ctx.restore();
 }
@@ -958,13 +964,7 @@ function drawVehicles(z) {
     const [wx, wy, ang] = vehiclePos(L);
     const [sx, sy] = toScreen(wx, wy);
     if (sx < -60 || sy < -60 || sx > cw + 60 || sy > ch + 60) continue;
-    const ord = orderGoods(L);
-    if (ord) badges.push({ x: sx, y: sy - (L.kind === 'sea' ? Math.max(18, z * 1.6) : Math.max(9, z * 1.0)) * 0.55 - 3, rs: ord });
-    else if (L.cargo) {                            // loaded: a gold crate marker, and what it carries up close
-      const off = Math.max(14, z * 1.2);
-      if (z >= 2) pill(sx, sy - off - 6, cargoLabel(L.cargo), { size: 10, fg: '#f2c14e', dot: '#a67c52' });
-      else { ctx.fillStyle = '#f2c14e'; ctx.fillRect(sx - 3, sy - off, 6, 6); }
-    }
+    if (L.cargo) badges.push({ x: sx, y: sy - (L.kind === 'sea' ? Math.max(18, z * 1.6) : Math.max(9, z * 1.0)) * 0.55 - 3, cargo: L.cargo, first: orderGoods(L) });
     const heading = ang + (L.dir < 0 ? Math.PI : 0), sa = screenAngle(wx, wy, heading), dx = Math.cos(sa), dy = Math.sin(sa);
     if (L.kind === 'sea') {                        // a cargo ship, facing the way it sails, with its wake behind it
       const s = Math.max(18, z * 1.6);
@@ -983,7 +983,7 @@ function drawVehicles(z) {
     drawTurnedSprite('engine', sx + hx, sy + hy, S, heading);
   }
   badges.sort((a, b) => a.y - b.y);
-  drawOrderBadges(badges, z);                      // (after every vehicle: a badge is never under a ship)
+  drawCargoBadges(badges, z);                      // (after every vehicle: a badge is never under a ship)
 }
 // Zoomed out: a ship is a little white-over-red hull, a train a short red-and-grey dash along its track, a gold
 // dot above anything carrying goods. All of them go into a few shapes, filled once each.
