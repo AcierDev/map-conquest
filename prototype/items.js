@@ -76,20 +76,21 @@ const ITEMS = {
   // The one housing building: every person lives in one. Its levels, power, zones and storage: CFG.settlement.
   settlement: {
     name: 'Settlement', group: 'Housing', code: 1, color: '#de6d4c',
-    desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. Each level doubles the homes that need no power, and from Town up power adds a boost on top: +20% for a Town, +100% for a City, up to +250% for a Megalopolis. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant\'s power, 24,000 MW.',
+    desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: there are 16 levels on Earth, from Village and Township up to Teralopolis and Ecumenopolis. Each level adds more homes for its price than the one before, so one great city beats many small ones. Power adds a boost on top: +20% for a Town, +100% for a City, up to +250% for the biggest. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant\'s power, 24,000 MW.',
     howTo: 'Houses more people. Must be 10 tiles from your other cities.',
     unlock: 0, people: 20,
     cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } },   // no trees on the Moon, so no wood
     pictures: {
-      base: { card: 'settlement', map: ['settle1', 'settle2', 'settle3', 'cityMetro', 'cityMega', 'cityMegalo'], far: 'settlement',
-              ruin: ['ruin1', 'ruin2', 'ruin3', 'ruinMetro', 'ruinMega', 'ruinMegalo'] },   // (from Metropolis up: tools/city_sprites.py)
+      base: { card: 'settlement', far: 'settlement',   // (Earth's 16 levels: tools/city-ladder/sprites.py, tools/city_sprites.py; sizes: GROWN_CITY in pictures.js)
+              map: ['settle1', 'township', 'settle2', 'borough', 'city', 'grandCity', 'cityMetro', 'supercity', 'cityMega', 'hypercity', 'ultracity', 'cityMegalo', 'titanopolis', 'gigalopolis', 'teralopolis', 'ecumenopolis'],
+              ruin: ['ruin1', 'ruinTownship', 'ruin2', 'ruinBorough', 'ruinCity', 'ruinGrand', 'ruinMetro', 'ruinSuper', 'ruinMega', 'ruinHyper', 'ruinUltra', 'ruinMegalo', 'ruinTitano', 'ruinGiga', 'ruinTera', 'ruinEcumen'] },
       moon: { card: 'moonSettlement', far: 'moonSettlement', map: ['moonSettle1', 'moonSettle2', 'moonSettle3', 'moonSettle4', 'moonSettle4', 'moonSettle4', 'moonSettle5'],
               ruin: ['moonRuin1', 'moonRuin2', 'moonRuin3', 'moonRuin4', 'moonRuin4', 'moonRuin4', 'moonRuin5'] },   // (the last is the Moonopolis, 64x64)
     },
     find: {
       draw: ['settleSprite', 'drawSettlementDetail', 'drawMoonopolisLights', 'drawCapitals'], rules: ['upgradeCity', 'upgradeStep', 'settlementCap', 'stepCapitals'],
       settings: ['settlement', 'cityHp', 'underFire', 'storage'], levels: 'settlement.levels',
-      note: 'Metropolis, Megacity and Megalopolis each have their own picture, taller and wider each level (the Megalopolis has a spire), with more houses spread further out (GROWN_CITY). The houses around a city are separate skins: see Houses.',
+      note: 'These are Earth\'s 16 levels, each with its own picture, taller and wider than the one before, with more houses spread further out (GROWN_CITY). The other worlds have a shorter list of their own: CFG.settlement.awayLevels. The houses around a city are separate skins: see Houses.',
     },
   },
   // What a city shelled to 0% leaves (never built): empty, it houses and stores nothing and doesn't mend. Whoever
@@ -190,7 +191,7 @@ const ITEMS = {
     find: { draw: ['drawDetail'], rules: ['newPower'] },
   },
   // The big step up from wood burners: a brick works that bakes wood into charcoal and burns it. 300 MW (a Megacity
-  // needs 296), the work of 37 burners, from up to 6 wood a second: a third less wood for each MW than a burner.
+  // needs 256), the work of 37 burners, from up to 6 wood a second: a third less wood for each MW than a burner.
   // It stands 4 tiles across, so nothing else may be built on the 8 tiles round it (see canBuild).
   charcoal: {
     name: 'Charcoal power plant', bar: 'Charcoal plant', short: 'Charcoal', group: 'Energy', code: 23, color: '#6b4535',
@@ -207,11 +208,11 @@ const ITEMS = {
       note: 'The picture is drawn by tools/charcoal_sprite.py. The smoke trail, the soot and the kiln doors\' glow are drawn live; the smoke\'s length is CFG.charcoalSmoke.length (try it live with ?smoke).',
     },
   },
-  // Huge power from a little uranium, but it needs the sea to cool it. 2,400 MW: a Megalopolis needs (10,000 - 300) / 12.5
-  // = 776 MW to fill, so one plant powers 3 of them with a little to spare (fusion is the step up).
+  // Huge power from a little uranium, but it needs the sea to cool it. 2,400 MW: a Titanopolis needs (31,500 - 9,000) / 19.5
+  // = 1,154 MW to fill, so one plant powers 2 of them with a little to spare (fusion is the step up).
   nuclear: {
     name: 'Nuclear plant', short: 'Nuclear', group: 'Energy', code: 17, color: '#cfd6dc',
-    desc: 'Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship\'s laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.',
+    desc: 'Makes 2,400 MW from uranium, enough to fill 2 Titanopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship\'s laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.',
     howTo: 'Huge power from uranium. Goes on the coast. On another world it goes anywhere, a little apart from the next one.',
     unlock: 1500, cost: { base: { iron: 2000, uranium: 100 } }, gen: 2400, coast: true, apart: { moon: 2.6 },   // (the crate is 2 tiles wide and 2.6 high, and the ground turns under it)
     pictures: { base: { card: 'nuclear', far: 'nuclear' }, moon: { card: 'moonNuclear', far: 'moonNuclear' } },
@@ -222,7 +223,7 @@ const ITEMS = {
     },
   },
   // The step up from nuclear. A ring of three lasers holds a little sun burning helium-3, mined on the Moon and other worlds.
-  // 24,000 MW (ten nuclear plants, about 30 Megalopolises) from 0.04 helium-3 a second, and it goes anywhere.
+  // 24,000 MW (ten nuclear plants, about 6 Ecumenopolises) from 0.04 helium-3 a second, and it goes anywhere.
   // Building one takes 100 helium-3 to light it: about 18 minutes of an extractor on a full nuclear plant's power,
   // so a few solar panels can't start a fusion plant that then powers its own extractor (the Moon's ladder is nuclear first).
   fusion: {
@@ -265,7 +266,7 @@ const ITEMS = {
   // ---------- weapons and defenses (what they fire is in WEAPONS, below) ----------
   mortar: {
     name: 'Mortar', group: 'Military', code: 12, color: '#8f7a52',
-    desc: 'Fires by itself at the weapons and defenses of any player you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell does the same damage as a missile, in a smaller blast. It destroys any weapon or building it hits, and a city falls to as many shells as its level: a Village to 1, a Metropolis to 4. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.',
+    desc: 'Fires by itself at the weapons and defenses of any player you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell does the same damage as a missile, in a smaller blast. It destroys any weapon or building it hits, and a city falls to more shells the bigger it is: a Village to 1, a Metropolis to 4, an Ecumenopolis to 10. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.',
     howTo: 'Shells enemies at war with you, by itself.',
     unlock: 300, cost: { base: { stone: 40, iron: 500 } }, weapon: 'shell', copyable: true,
     pictures: { base: { card: 'mortar', map: 'mortarBase', top: 'mortarTube', far: 'mortar' }, moon: { card: 'moonMortar' } },
@@ -308,7 +309,7 @@ const ITEMS = {
   },
   silo: {
     name: 'Missile silo', short: 'Missile', group: 'Military', code: 11, color: '#6c7480',
-    desc: 'Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and destroys every weapon and building within 3.4 tiles of where it lands (the circle you aim with); a big plant, if the circle touches any part of it. Cities there are damaged: each missile takes one of a city\'s hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, one more for each level, and it stops growing for a while. A destroyed city\'s share of its country\'s goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.',
+    desc: 'Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and destroys every weapon and building within 3.4 tiles of where it lands (the circle you aim with); a big plant, if the circle touches any part of it. Cities there are damaged: each missile takes one of a city\'s hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, up to 10 for an Ecumenopolis, and it stops growing for a while. A destroyed city\'s share of its country\'s goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.',
     howTo: () => `${say('Press F, then click', 'Tap Fire, then tap')} a target to fire a missile.`,
     unlock: 600, cost: { base: { stone: 100, iron: 400 } }, use: 3, weapon: 'missile', aimed: true, copyable: true,
     pictures: { base: { card: 'silo', map: 'silo' }, moon: { card: 'moonSilo' } },
@@ -392,10 +393,10 @@ for (const w in WORLDS) if (WORLDS[w].look.dusty) for (const item of Object.valu
 // What the weapons fire. `cost`: each shot, by world. `range` and `radius` (of the blast) in tiles, `reload` in seconds.
 const WEAPONS = {
   // a mortar shell does a missile's damage (the owner's choice), in a smaller blast: one wrecks any building but a city
-  // (`weaponHits`: how many shells a weapon falls to), and a city of level n falls to n of them
+  // (`weaponHits`: how many shells a weapon falls to), and a city falls to its level's `hits` of them
   shell:   { name: 'Mortar shell', range: 22, reload: 2.5, radius: 1.5, damage: 999, weaponHits: 1, kill: 0.05, perLevel: true, speed: 9, minDur: 1.4, arc: 0.6, cost: { base: { iron: 5 } } },
-  // a missile: `perLevel` = a city it lands on loses one level's worth of its health (1 / its level), so a Village falls
-  // to 1 missile, a Town to 2, a City to 3, a Metropolis to 4 and so on
+  // a missile: `perLevel` = a city it lands on loses 1 / its level's `hits` of its health (CFG.settlement), so a Village falls
+  // to 1 missile, a Town to 2, a City to 3, a Metropolis to 4 ... an Ecumenopolis to 10
   missile: { name: 'Missile', range: 110, reload: 10, radius: 3.4, damage: 999, kill: 0.05, perLevel: true, speed: 14, minDur: 3.5, arc: 0.35,
              cost: { base: { wood: 10, iron: 60 }, moon: { iron: 70 } } },   // no wood on the Moon; damage 999: one missile wrecks any building but a city (turrets and air defense too)
   // a nuclear bomb: `wipe` destroys every building in the blast, cities included, and kills everyone living there;

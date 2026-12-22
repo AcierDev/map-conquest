@@ -23,7 +23,7 @@ const pngs = pngsIn(spriteDir), angles = pngsIn(path.join(spriteDir, 'angles'));
 for (const n of listed) if (!pngs.includes(n)) problems.push(`sprites.json lists "${n}" but there is no sprites/${n}.png`);
 
 // the script that draws a PNG (running it again overwrites a hand-painted one), or null
-const SCRIPTS = ['rocket_sprites', 'moon_town_sprites', 'pixel_sprites', 'charcoal_sprite', 'city_sprites'].map(n => [`tools/${n}.py`, readText(path.join(ROOT, 'tools', n + '.py'))]);
+const SCRIPTS = ['rocket_sprites', 'moon_town_sprites', 'pixel_sprites', 'charcoal_sprite', 'city_sprites', 'city-ladder/sprites'].map(n => [`tools/${n}.py`, readText(path.join(ROOT, 'tools', n + '.py'))]);
 // (world_sprites.py recolours the Moon's for other worlds: its names are the Moon's without `moon`)
 const RECOLOURED = readText(path.join(ROOT, 'tools', 'world_sprites.py'));
 const DUSTY = new RegExp(`^(${Object.keys(WORLDS).filter(k => WORLDS[k].look.dusty).join('|')})`);
@@ -100,7 +100,7 @@ const worldName = w => WORLDS[w].the || WORLDS[w].name;
 const onWorld = w => w === 'base' ? '' : worldName(w).replace('the ', '') + ': ';
 // a city's pictures, one for each level: [[label, picture] ...], a run of the same picture as one
 function levelLooks(names, w) {
-  const out = [], levels = CFG.settlement.levels.filter(L => !L.top || WORLDS[w].topCity);
+  const out = [], levels = (w === 'base' ? CFG.settlement.levels : CFG.settlement.awayLevels).filter(L => !L.top || WORLDS[w].topCity);
   levels.forEach((L, i) => {
     const name = names[Math.min(i, names.length - 1)], last = out[out.length - 1];
     if (last && last[1] === name) last[0] = last[0].replace(/( and up)?$/, ' and up');

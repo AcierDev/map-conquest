@@ -48,13 +48,14 @@ A drawn look has no PNG: it is the `SHAPES` entry of that name. Running a sprite
 <a id="settlement"></a>
 ## Settlement
 
-A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. Each level doubles the homes that need no power, and from Town up power adds a boost on top: +20% for a Town, +100% for a City, up to +250% for a Megalopolis. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.
+A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: there are 16 levels on Earth, from Village and Township up to Teralopolis and Ecumenopolis. Each level adds more homes for its price than the one before, so one great city beats many small ones. Power adds a boost on top: +20% for a Town, +100% for a City, up to +250% for the biggest. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.
 
 - **Defined in:** `ITEMS.settlement` in `prototype/items.js`
 - **Unlocks at:** the start
 - **Cost:** 100 wood, 100 stone
 - **Cost on the Moon:** 100 stone, 100 iron
-- **Pictures (tools/pixel_sprites.py):** Build menu `settlement` · Village `settle1` · Town `settle2` · City `settle3`
+- **Pictures (tools/pixel_sprites.py):** Build menu `settlement` · Village `settle1` · Town `settle2`
+- **Pictures (tools/city-ladder/sprites.py):** Township `township` · Borough `borough` · City `city` · Grand City `grandCity` · Supercity `supercity` · Hypercity `hypercity` · Ultracity `ultracity` · Titanopolis `titanopolis` · Gigalopolis `gigalopolis` · Teralopolis `teralopolis` · Ecumenopolis `ecumenopolis`
 - **Pictures (tools/city_sprites.py):** Metropolis `cityMetro` · Megacity `cityMega` · Megalopolis `cityMegalo`
 - **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonSettlement` · Moon Village `moonSettle1` · Moon Town `moonSettle2` · Moon City `moonSettle3` · Moon Metropolis and up `moonSettle4` · Aries Metropolis and up `moonSettle4` · Vulcan Metropolis and up `moonSettle4` · Athena Metropolis and up `moonSettle4` · Hermes Metropolis and up `moonSettle4` · Hephaestus Metropolis and up `moonSettle4` · Triton Metropolis and up `moonSettle4` · Amphitrite Metropolis and up `moonSettle4`
 - **Pictures (no script makes them):** Moonopolis `moonSettle5`
@@ -62,8 +63,8 @@ A new village: 20 settlers move in and it houses 120. It stores goods, and while
 - **Drawing:** pictures.js: `settleSprite`, `drawSettlementDetail`, `drawMoonopolisLights` · drawing.js: `drawCapitals`
 - **Rules:** economy.js: `upgradeCity`, `upgradeStep`, `settlementCap`, `stepCapitals`
 - **Settings:** `CFG.settlement`, `CFG.cityHp`, `CFG.underFire`, `CFG.storage`
-- **Levels (`CFG.settlement.levels`):** Village → Town → City → Metropolis → Megacity → Megalopolis → Great city
-- **Note:** Metropolis, Megacity and Megalopolis each have their own picture, taller and wider each level (the Megalopolis has a spire), with more houses spread further out (GROWN_CITY). The houses around a city are separate skins: see Houses.
+- **Levels (`CFG.settlement.levels`):** Village → Township → Town → Borough → City → Grand City → Metropolis → Supercity → Megacity → Hypercity → Ultracity → Megalopolis → Titanopolis → Gigalopolis → Teralopolis → Ecumenopolis
+- **Note:** These are Earth's 16 levels, each with its own picture, taller and wider than the one before, with more houses spread further out (GROWN_CITY). The other worlds have a shorter list of their own: CFG.settlement.awayLevels. The houses around a city are separate skins: see Houses.
 
 <a id="ruin"></a>
 ## Ruins
@@ -72,7 +73,8 @@ The ruins of a city shelled to nothing. Nobody lives here and it serves no one. 
 
 - **Defined in:** `ITEMS.ruin` in `prototype/items.js`
 - **Drawn looks:** Everywhere `ruin`
-- **Pictures (tools/pixel_sprites.py):** Village `ruin1` · Town `ruin2` · City `ruin3` · Moon Village `moonRuin1` · Moon Town `moonRuin2` · Moon City `moonRuin3` · Moon Metropolis and up `moonRuin4`
+- **Pictures (tools/pixel_sprites.py):** Village `ruin1` · Town `ruin2` · Moon Village `moonRuin1` · Moon Town `moonRuin2` · Moon City `moonRuin3` · Moon Metropolis and up `moonRuin4`
+- **Pictures (tools/city-ladder/sprites.py):** Township `ruinTownship` · Borough `ruinBorough` · City `ruinCity` · Grand City `ruinGrand` · Supercity `ruinSuper` · Hypercity `ruinHyper` · Ultracity `ruinUltra` · Titanopolis `ruinTitano` · Gigalopolis `ruinGiga` · Teralopolis `ruinTera` · Ecumenopolis `ruinEcumen`
 - **Pictures (tools/city_sprites.py):** Metropolis `ruinMetro` · Megacity `ruinMega` · Megalopolis `ruinMegalo`
 - **Pictures (no script makes them):** Moonopolis `moonRuin5`
 - **Pictures (tools/world_sprites.py):** Aries Village `ariesRuin1` · Aries Town `ariesRuin2` · Aries City `ariesRuin3` · Aries Metropolis and up `ariesRuin4` · Ariopolis `ariesRuin5` · Vulcan Village `vulcanRuin1` · Vulcan Town `vulcanRuin2` · Vulcan City `vulcanRuin3` · Vulcan Metropolis and up `vulcanRuin4` · Vulcanopolis `vulcanRuin5` · Athena Village `athenaRuin1` · Athena Town `athenaRuin2` · Athena City `athenaRuin3` · Athena Metropolis and up `athenaRuin4` · Hermes Village `hermesRuin1` · Hermes Town `hermesRuin2` · Hermes City `hermesRuin3` · Hermes Metropolis and up `hermesRuin4` · Hephaestus Village `hephaestusRuin1` · Hephaestus Town `hephaestusRuin2` · Hephaestus City `hephaestusRuin3` · Hephaestus Metropolis and up `hephaestusRuin4` · Triton Village `tritonRuin1` · Triton Town `tritonRuin2` · Triton City `tritonRuin3` · Triton Metropolis and up `tritonRuin4` · Amphitrite Village `amphitriteRuin1` · Amphitrite Town `amphitriteRuin2` · Amphitrite City `amphitriteRuin3` · Amphitrite Metropolis and up `amphitriteRuin4`
@@ -217,7 +219,7 @@ A brick works that bakes wood into charcoal and burns it for 300 MW, enough for 
 <a id="nuclear"></a>
 ## Nuclear plant
 
-Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.
+Makes 2,400 MW from uranium, enough to fill 2 Titanopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.
 
 - **Defined in:** `ITEMS.nuclear` in `prototype/items.js`
 - **Unlocks at:** 1,500 people
@@ -314,7 +316,7 @@ Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron a
 <a id="mortar"></a>
 ## Mortar
 
-Fires by itself at the weapons and defenses of any player you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell does the same damage as a missile, in a smaller blast. It destroys any weapon or building it hits, and a city falls to as many shells as its level: a Village to 1, a Metropolis to 4. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.
+Fires by itself at the weapons and defenses of any player you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell does the same damage as a missile, in a smaller blast. It destroys any weapon or building it hits, and a city falls to more shells the bigger it is: a Village to 1, a Metropolis to 4, an Ecumenopolis to 10. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.
 
 - **Defined in:** `ITEMS.mortar` in `prototype/items.js`
 - **Unlocks at:** 300 people
@@ -340,7 +342,7 @@ Guns down enemy soldiers pushing into your land near it, by itself: half of an a
 - **Cost:** 20 stone, 400 iron
 - **Pictures (tools/moon_town_sprites.py):** Build menu `turret` · Village `turret` · Moon: build menu `moonTurret`
 - **Pictures (tools/pixel_sprites.py):** Village `turretBase` · Village `turretGun`
-- **Pictures (no script makes them):** Town `turretBase2` · City and up `turretBase3` · Town `turretGun2` · City and up `turretGun3` · Town `turret2` · City and up `turret3`
+- **Pictures (no script makes them):** Township `turretBase2` · Town and up `turretBase3` · Township `turretGun2` · Town and up `turretGun3` · Township `turret2` · Town and up `turret3`
 - **Pictures (tools/world_sprites.py):** Aries: build menu `ariesTurret` · Vulcan: build menu `vulcanTurret` · Athena: build menu `athenaTurret` · Hermes: build menu `hermesTurret` · Hephaestus: build menu `hephaestusTurret` · Triton: build menu `tritonTurret` · Amphitrite: build menu `amphitriteTurret`
 - **Drawing:** pictures.js: `drawDefence` · drawing.js: `drawFarIcons`
 - **Rules:** weapons.js: `upgradeTurret`, `turretsNow`, `turretRange`, `fortHolds` · countries.js: `dropFort`
@@ -381,7 +383,7 @@ Shoots down shells and missiles aimed at anything within 14 tiles of it. Each in
 <a id="silo"></a>
 ## Missile silo
 
-Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and destroys every weapon and building within 3.4 tiles of where it lands (the circle you aim with); a big plant, if the circle touches any part of it. Cities there are damaged: each missile takes one of a city's hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, one more for each level, and it stops growing for a while. A destroyed city's share of its country's goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.
+Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and destroys every weapon and building within 3.4 tiles of where it lands (the circle you aim with); a big plant, if the circle touches any part of it. Cities there are damaged: each missile takes one of a city's hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, up to 10 for an Ecumenopolis, and it stops growing for a while. A destroyed city's share of its country's goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.
 
 - **Defined in:** `ITEMS.silo` in `prototype/items.js`
 - **Unlocks at:** 600 people
@@ -517,6 +519,7 @@ Built at a star dock, with a laser that burns whatever it sweeps over.
 The homes that spread around a city as it fills. The game picks one look for each spot.
 
 - **Pictures (tools/pixel_sprites.py):** Cottage 1 `house` · Cottage 2 `houseB` · Cottage 3 `houseC` · Cottage 4 `houseD` · Townhouse 1 `house2` · Townhouse 2 `house2B` · Townhouse 3 `house2C` · City block 1 `house3` · City block 2 `house3B` · City block 3 `house3C` · Ruined cottage `ruinHouse` · Ruined townhouse `ruinHouse2` · Ruined city block `ruinHouse3` · Ruined Moon home `moonRuinHouse`
+- **Pictures (tools/city-ladder/sprites.py):** Glass tower 1 `house4` · Glass tower 2 `house4B`
 - **Pictures (tools/moon_town_sprites.py):** Moon home 1 `moonHouse` · Moon home 2 `moonHouseB` · Moon home 3 `moonHouseC` · Moon townhouse 1 `moonHouse2` · Moon townhouse 2 `moonHouse2B` · Moon city block 1 `moonHouse3` · Moon city block 2 `moonHouse3B`
 - **Pictures (tools/world_sprites.py):** Aries home 1 `ariesHouse` · Aries home 2 `ariesHouseB` · Aries home 3 `ariesHouseC` · Aries townhouse 1 `ariesHouse2` · Aries townhouse 2 `ariesHouse2B` · Ruined Aries home `ariesRuinHouse` · Vulcan home 1 `vulcanHouse` · Vulcan home 2 `vulcanHouseB` · Vulcan home 3 `vulcanHouseC` · Vulcan townhouse 1 `vulcanHouse2` · Vulcan townhouse 2 `vulcanHouse2B` · Ruined Vulcan home `vulcanRuinHouse` · Athena home 1 `athenaHouse` · Athena home 2 `athenaHouseB` · Athena home 3 `athenaHouseC` · Athena townhouse 1 `athenaHouse2` · Athena townhouse 2 `athenaHouse2B` · Ruined Athena home `athenaRuinHouse` · Hermes home 1 `hermesHouse` · Hermes home 2 `hermesHouseB` · Hermes home 3 `hermesHouseC` · Hermes townhouse 1 `hermesHouse2` · Hermes townhouse 2 `hermesHouse2B` · Ruined Hermes home `hermesRuinHouse` · Hephaestus home 1 `hephaestusHouse` · Hephaestus home 2 `hephaestusHouseB` · Hephaestus home 3 `hephaestusHouseC` · Hephaestus townhouse 1 `hephaestusHouse2` · Hephaestus townhouse 2 `hephaestusHouse2B` · Ruined Hephaestus home `hephaestusRuinHouse` · Triton home 1 `tritonHouse` · Triton home 2 `tritonHouseB` · Triton home 3 `tritonHouseC` · Triton townhouse 1 `tritonHouse2` · Triton townhouse 2 `tritonHouse2B` · Ruined Triton home `tritonRuinHouse` · Amphitrite home 1 `amphitriteHouse` · Amphitrite home 2 `amphitriteHouseB` · Amphitrite home 3 `amphitriteHouseC` · Amphitrite townhouse 1 `amphitriteHouse2` · Amphitrite townhouse 2 `amphitriteHouse2B` · Ruined Amphitrite home `amphitriteRuinHouse`
 - **Drawing:** pictures.js: `lookOf`, `ruinHouseLook`, `drawSettlementDetail`

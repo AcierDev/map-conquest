@@ -1,10 +1,10 @@
-"""Example skins for the proposed 16-level Earth city ladder: the ten levels that have no picture of their own yet,
-and two new house looks (house4, house4B) for the middle of a giant city.
+"""Eleven of the 16 Earth cities (Village and Town: tools/pixel_sprites.py; Metropolis, Megacity and Megalopolis:
+tools/city_sprites.py), each city's ruins, and two glass towers (house4, house4B) for the middle of a giant city.
 
-    python tools/city-ladder/sprites.py [sheet.png]   # writes tools/city-ladder/sprites/*.png, and a contact sheet
+    python tools/city-ladder/sprites.py [sheet.png]   # writes prototype/sprites/*.png, and a contact sheet
 
-Same way of drawing as tools/city_sprites.py (it borrows its towers, houses and spire), 10 pixels to a tile. Nothing in
-the game uses these yet: they are for city-ladder.html.
+Same way of drawing as tools/city_sprites.py (it borrows its towers, houses and spire), 10 pixels to a tile. Every city
+must stand wider and taller than the one before it, at its size in GROWN_CITY (prototype/pictures.js).
 """
 import sys
 from pathlib import Path
@@ -14,7 +14,7 @@ import city_sprites as cs
 import pixel_sprites as ps
 from city_sprites import Can, little_house, spire
 
-OUT = Path(__file__).resolve().parent / 'sprites'
+OUT = ps.OUT
 cs.C.update({'t': '#4a9a9c', 'u': '#33737b', 'v': '#9adbd4',            # green glass: face, shade, top edge
              'r': '#b0604a', 's': '#86432f', 'w': '#d08a6a',            # brick
              'G': '#58a04c', 'F': '#3d7a3a',                            # roof gardens
@@ -103,18 +103,37 @@ def township():
 
 
 def borough():
-    """a town with a market hall in its middle, under a slate roof"""
-    ps.N = 36
+    """a town with a little hall in its middle, under a slate roof: hardly higher than the cottages round it"""
     s = ps.Sprite()
-    ps.cottage(s, 6, 20, 9); ps.cottage(s, 30, 20, 9)
-    ps.cottage(s, 18, 23, 16, 'u', 'U', '1')
-    ps.cottage(s, 7, 30, 10); ps.cottage(s, 28, 30, 10)
-    s.rect(16, 6, 4, 6, 't'); s.rect(19, 6, 1, 6, 'T'); s.rect(17, 8, 1, 2, 'd')
-    for k in range(3): s.rect(15 + k, 5 - k, 6 - 2 * k, 1, 'U' if k else 'u')
-    s.px(17, 2, 'Y'); s.px(18, 2, 'Y')
+    ps.cottage(s, 9, 19, 8); ps.cottage(s, 24, 19, 8)
+    s.rect(15, 5, 3, 5, 't'); s.rect(17, 5, 1, 5, 'T'); s.rect(15, 4, 3, 1, 'u'); s.px(16, 3, 'U')
+    ps.cottage(s, 16, 23, 12, 'u', 'U', '1')
+    ps.cottage(s, 8, 28, 8); ps.cottage(s, 25, 28, 8)
     s.outline()
-    img = s.image(shadow=(18, 33, 14)); ps.N = 32
-    return img
+    return s.image()
+
+
+def city(W=38):
+    """a tall stone tower with a clock and a blue spire, between two brick town houses, cottages at its foot"""
+    c, base, m = Can(W), W - 4, W // 2
+    for x0, top in ((m - 13, base - 15), (m + 4, base - 13)):      # three storeys under a red roof
+        c.rect(x0, top, x0 + 9, base - 1, 'a'); c.rect(x0 + 1, top + 1, x0 + 8, base - 2, 'r'); c.rect(x0 + 7, top + 1, x0 + 8, base - 2, 's')
+        for k in range(4):
+            c.rect(x0 + k - 1, top - k, x0 + 10 - k, top - k, 'a'); c.rect(x0 + k, top - k, x0 + 9 - k, top - k, 'i' if k else 'k'); c.rect(x0 + 5, top - k, x0 + 9 - k, top - k, 'j' if k else 'k')
+        c.rect(x0 + 3, top - 4, x0 + 6, top - 4, 'a')
+        for y in (top + 3, top + 7):
+            for x in (x0 + 2, x0 + 4, x0 + 6): c.put(x, y, 'g'); c.put(x, y + 1, 'g')
+    top = base - 24
+    c.rect(m - 5, top, m + 4, base, 'a'); c.rect(m - 4, top + 1, m + 3, base - 1, '5'); c.rect(m + 2, top + 1, m + 3, base - 1, '6')
+    c.rect(m - 6, top, m + 5, top, 'a')
+    for k in range(7):
+        w = 5 - k * 5 // 7
+        c.rect(m - w - 1, top - 1 - k, m + w, top - 1 - k, 'a'); c.rect(m - w, top - 1 - k, m - 1, top - 1 - k, '8'); c.rect(m, top - 1 - k, m + w - 1, top - 1 - k, '7')
+    c.put(m - 1, top - 8, 'Y'); c.put(m, top - 8, 'O'); c.put(m - 2, top - 8, 'a'); c.put(m + 1, top - 8, 'a'); c.rect(m - 1, top - 9, m, top - 9, 'a')
+    c.rect(m - 2, top + 3, m + 1, top + 6, 'x'); c.put(m - 1, top + 4, 'a'); c.put(m - 1, top + 5, 'a'); c.put(m, top + 5, 'a')   # the clock
+    for y in (top + 9, top + 14): c.rect(m - 1, y, m, y + 2, 'm')
+    row(c, (m - 17, m + 7), base + 1); row(c, (m - 9, m), base + 2)
+    return c.image()
 
 
 def glass(W=36):
@@ -279,17 +298,24 @@ def ecumen(W=106):
     return c.image()
 
 
-CITIES = {'township': township, 'borough': borough, 'grandCity': grand, 'supercity': supercity, 'hypercity': hyper, 'ultracity': ultra,
+CITIES = {'township': township, 'borough': borough, 'city': city, 'grandCity': grand, 'supercity': supercity, 'hypercity': hyper, 'ultracity': ultra,
           'titanopolis': titano, 'gigalopolis': giga, 'teralopolis': tera, 'ecumenopolis': ecumen,
           'house4': glass, 'house4B': nightglass}
+RUINS = {'ruinTownship': ('township', 21), 'ruinBorough': ('borough', 22), 'ruinCity': ('city', 23), 'ruinGrand': ('grandCity', 24), 'ruinSuper': ('supercity', 25),
+         'ruinHyper': ('hypercity', 26), 'ruinUltra': ('ultracity', 27), 'ruinTitano': ('titanopolis', 28), 'ruinGiga': ('gigalopolis', 29),
+         'ruinTera': ('teralopolis', 30), 'ruinEcumen': ('ecumenopolis', 31)}   # (the city, a seed)
 
 
 def main():
-    OUT.mkdir(exist_ok=True)
     pics = []
     for name, make in CITIES.items():
         img = make(); img.save(OUT / f'{name}.png'); pics.append(img)
         print('wrote', name, img.width)
+    for name, (city_, seed) in RUINS.items():   # knocked down like city_sprites.py's, at the city's own size
+        ps.N = n = Image.open(OUT / f'{city_}.png').width
+        img = ps.ruinify(city_, seed, keep=(0.4, 0.85), heap=3 + n // 24); img.save(OUT / f'{name}.png'); pics.append(img)
+        ps.N = 32
+        print('wrote', name)
     if len(sys.argv) > 1:
         k, wide = 4, 1600
         rows_, x = [[]], 0

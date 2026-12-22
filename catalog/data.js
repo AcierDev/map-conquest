@@ -17,7 +17,7 @@ window.CATALOG = {
    "id": "settlement",
    "name": "Settlement",
    "group": "Cities",
-   "about": "A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: Town, City, Metropolis and beyond. Each level doubles the homes that need no power, and from Town up power adds a boost on top: +20% for a Town, +100% for a City, up to +250% for a Megalopolis. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.",
+   "about": "A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: there are 16 levels on Earth, from Village and Township up to Teralopolis and Ecumenopolis. Each level adds more homes for its price than the one before, so one great city beats many small ones. Power adds a boost on top: +20% for a Town, +100% for a City, up to +250% for the biggest. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.",
    "facts": [
     [
      "Unlocks at",
@@ -55,6 +55,13 @@ window.CATALOG = {
      "madeBy": "tools/pixel_sprites.py"
     },
     {
+     "label": "Township",
+     "name": "township",
+     "file": "prototype/sprites/township.png",
+     "size": 32,
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
      "label": "Town",
      "name": "settle2",
      "file": "prototype/sprites/settle2.png",
@@ -62,18 +69,39 @@ window.CATALOG = {
      "madeBy": "tools/pixel_sprites.py"
     },
     {
-     "label": "City",
-     "name": "settle3",
-     "file": "prototype/sprites/settle3.png",
+     "label": "Borough",
+     "name": "borough",
+     "file": "prototype/sprites/borough.png",
      "size": 32,
-     "madeBy": "tools/pixel_sprites.py"
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
+     "label": "City",
+     "name": "city",
+     "file": "prototype/sprites/city.png",
+     "size": 38,
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
+     "label": "Grand City",
+     "name": "grandCity",
+     "file": "prototype/sprites/grandCity.png",
+     "size": 40,
+     "madeBy": "tools/city-ladder/sprites.py"
     },
     {
      "label": "Metropolis",
      "name": "cityMetro",
      "file": "prototype/sprites/cityMetro.png",
-     "size": 44,
+     "size": 48,
      "madeBy": "tools/city_sprites.py"
+    },
+    {
+     "label": "Supercity",
+     "name": "supercity",
+     "file": "prototype/sprites/supercity.png",
+     "size": 50,
+     "madeBy": "tools/city-ladder/sprites.py"
     },
     {
      "label": "Megacity",
@@ -83,11 +111,53 @@ window.CATALOG = {
      "madeBy": "tools/city_sprites.py"
     },
     {
+     "label": "Hypercity",
+     "name": "hypercity",
+     "file": "prototype/sprites/hypercity.png",
+     "size": 62,
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
+     "label": "Ultracity",
+     "name": "ultracity",
+     "file": "prototype/sprites/ultracity.png",
+     "size": 68,
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
      "label": "Megalopolis",
      "name": "cityMegalo",
      "file": "prototype/sprites/cityMegalo.png",
-     "size": 72,
+     "size": 76,
      "madeBy": "tools/city_sprites.py"
+    },
+    {
+     "label": "Titanopolis",
+     "name": "titanopolis",
+     "file": "prototype/sprites/titanopolis.png",
+     "size": 80,
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
+     "label": "Gigalopolis",
+     "name": "gigalopolis",
+     "file": "prototype/sprites/gigalopolis.png",
+     "size": 88,
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
+     "label": "Teralopolis",
+     "name": "teralopolis",
+     "file": "prototype/sprites/teralopolis.png",
+     "size": 97,
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
+     "label": "Ecumenopolis",
+     "name": "ecumenopolis",
+     "file": "prototype/sprites/ecumenopolis.png",
+     "size": 106,
+     "madeBy": "tools/city-ladder/sprites.py"
     },
     {
      "label": "Moon: build menu",
@@ -409,7 +479,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "settlement",
-     "value": "{ reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, shellFloor: 0.1, capitalLevel: 3, levels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1 }, { name: 'Town', hp: 100, base: 240, housing: 288, zone: 6, store: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } }, { name: 'City', hp: 160, base: 480, housing: 960, zone: 8, store: 4, cost: { base: { stone: 300, iron: 80 } } }, { name: 'Metropolis', hp: 240, base: 960, housing: 2400, zone: 10, store: 8, cost: { base: { stone: 450, iron: 150 } } }, { name: 'Megacity', hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, cost: { base: { stone: 850, iron: 350 } } }, { name: 'Megalopolis', hp: 480, base: 3840, housing: 13440, zone: 14, store: 32, cost: { base: { stone: 1700, iron: 700 } } }, { name: 'Great city', top: true, peak: 20000, hp: 800, base: 7680, housing: 40000, zone: 18, store: 64, perMW: 1.6541666666666666, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] }"
+     "value": "{ reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, shellFloor: 0.1, capitalLevel: 5, levels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1, hits: 1 }, { name: 'Township', hp: 80, base: 170, housing: 190, zone: 5, store: 1.5, hits: 1, cost: { base: { wood: 40, stone: 40 } } }, { name: 'Town', hp: 100, base: 240, housing: 290, zone: 6, store: 2, hits: 2, cost: { base: { wood: 50, stone: 50 } } }, { name: 'Borough', hp: 130, base: 340, housing: 540, zone: 7, store: 3, hits: 2, cost: { base: { wood: 70, stone: 70 } } }, { name: 'City', hp: 160, base: 480, housing: 960, zone: 8, store: 4, hits: 3, cost: { base: { wood: 70, stone: 90, iron: 20 } } }, { name: 'Grand City', hp: 200, base: 680, housing: 1500, zone: 9, store: 6, hits: 3, perMW: 13, cost: { base: { wood: 85, stone: 115, iron: 40 } } }, { name: 'Metropolis', hp: 240, base: 960, housing: 2400, zone: 10, store: 8, hits: 4, perMW: 13.5, cost: { base: { wood: 110, stone: 140, iron: 70 } } }, { name: 'Supercity', hp: 290, base: 1360, housing: 3700, zone: 11, store: 11, hits: 4, perMW: 14, cost: { base: { wood: 150, stone: 180, iron: 100 } } }, { name: 'Megacity', hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, hits: 5, perMW: 15, cost: { base: { wood: 195, stone: 230, iron: 135 } } }, { name: 'Hypercity', hp: 390, base: 2750, housing: 8800, zone: 13, store: 20, hits: 5, perMW: 16, cost: { base: { wood: 270, stone: 320, iron: 190 } } }, { name: 'Ultracity', hp: 440, base: 4000, housing: 13400, zone: 13, store: 26, hits: 6, perMW: 17, cost: { base: { wood: 380, stone: 440, iron: 270 } } }, { name: 'Megalopolis', hp: 480, base: 5900, housing: 20700, zone: 14, store: 32, hits: 6, perMW: 18, cost: { base: { wood: 540, stone: 625, iron: 385 } } }, { name: 'Titanopolis', hp: 600, base: 9000, housing: 31500, zone: 15, store: 40, hits: 7, perMW: 19.5, cost: { base: { wood: 830, stone: 950, iron: 590 } } }, { name: 'Gigalopolis', hp: 700, base: 14000, housing: 49000, zone: 16, store: 50, hits: 8, perMW: 21, cost: { base: { wood: 1250, stone: 1430, iron: 890 } } }, { name: 'Teralopolis', hp: 850, base: 22500, housing: 79000, zone: 17, store: 64, hits: 9, perMW: 23, cost: { base: { wood: 1990, stone: 2270, iron: 1420 } } }, { name: 'Ecumenopolis', hp: 1000, base: 37500, housing: 131000, zone: 18, store: 80, hits: 10, perMW: 25, cost: { base: { wood: 3280, stone: 3750, iron: 2340 } } }], awayLevels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1, hits: 1 }, { name: 'Town', hp: 100, base: 240, housing: 288, zone: 6, store: 2, hits: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } }, { name: 'City', hp: 160, base: 480, housing: 960, zone: 8, store: 4, hits: 3, cost: { base: { stone: 300, iron: 80 } } }, { name: 'Metropolis', hp: 240, base: 960, housing: 2400, zone: 10, store: 8, hits: 4, cost: { base: { stone: 450, iron: 150 } } }, { name: 'Megacity', hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, hits: 5, cost: { base: { stone: 850, iron: 350 } } }, { name: 'Megalopolis', hp: 480, base: 3840, housing: 13440, zone: 14, store: 32, hits: 6, cost: { base: { stone: 1700, iron: 700 } } }, { name: 'Great city', top: true, peak: 20000, hp: 800, base: 7680, housing: 40000, zone: 18, store: 64, hits: 7, perMW: 1.6541666666666666, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] }"
     },
     {
      "key": "cityHp",
@@ -433,23 +503,51 @@ window.CATALOG = {
       "base": 120,
       "housing": 120,
       "zone": 5,
-      "store": 1
+      "store": 1,
+      "hits": 1
+     },
+     {
+      "name": "Township",
+      "hp": 80,
+      "base": 170,
+      "housing": 190,
+      "zone": 5,
+      "store": 1.5,
+      "hits": 1,
+      "cost": {
+       "base": {
+        "wood": 40,
+        "stone": 40
+       }
+      }
      },
      {
       "name": "Town",
       "hp": 100,
       "base": 240,
-      "housing": 288,
+      "housing": 290,
       "zone": 6,
       "store": 2,
+      "hits": 2,
       "cost": {
        "base": {
-        "wood": 100,
-        "stone": 100
-       },
-       "moon": {
-        "stone": 100,
-        "iron": 100
+        "wood": 50,
+        "stone": 50
+       }
+      }
+     },
+     {
+      "name": "Borough",
+      "hp": 130,
+      "base": 340,
+      "housing": 540,
+      "zone": 7,
+      "store": 3,
+      "hits": 2,
+      "cost": {
+       "base": {
+        "wood": 70,
+        "stone": 70
        }
       }
      },
@@ -460,10 +558,29 @@ window.CATALOG = {
       "housing": 960,
       "zone": 8,
       "store": 4,
+      "hits": 3,
       "cost": {
        "base": {
-        "stone": 300,
-        "iron": 80
+        "wood": 70,
+        "stone": 90,
+        "iron": 20
+       }
+      }
+     },
+     {
+      "name": "Grand City",
+      "hp": 200,
+      "base": 680,
+      "housing": 1500,
+      "zone": 9,
+      "store": 6,
+      "hits": 3,
+      "perMW": 13,
+      "cost": {
+       "base": {
+        "wood": 85,
+        "stone": 115,
+        "iron": 40
        }
       }
      },
@@ -474,10 +591,30 @@ window.CATALOG = {
       "housing": 2400,
       "zone": 10,
       "store": 8,
+      "hits": 4,
+      "perMW": 13.5,
       "cost": {
        "base": {
-        "stone": 450,
-        "iron": 150
+        "wood": 110,
+        "stone": 140,
+        "iron": 70
+       }
+      }
+     },
+     {
+      "name": "Supercity",
+      "hp": 290,
+      "base": 1360,
+      "housing": 3700,
+      "zone": 11,
+      "store": 11,
+      "hits": 4,
+      "perMW": 14,
+      "cost": {
+       "base": {
+        "wood": 150,
+        "stone": 180,
+        "iron": 100
        }
       }
      },
@@ -488,48 +625,138 @@ window.CATALOG = {
       "housing": 5760,
       "zone": 12,
       "store": 16,
+      "hits": 5,
+      "perMW": 15,
       "cost": {
        "base": {
-        "stone": 850,
-        "iron": 350
+        "wood": 195,
+        "stone": 230,
+        "iron": 135
+       }
+      }
+     },
+     {
+      "name": "Hypercity",
+      "hp": 390,
+      "base": 2750,
+      "housing": 8800,
+      "zone": 13,
+      "store": 20,
+      "hits": 5,
+      "perMW": 16,
+      "cost": {
+       "base": {
+        "wood": 270,
+        "stone": 320,
+        "iron": 190
+       }
+      }
+     },
+     {
+      "name": "Ultracity",
+      "hp": 440,
+      "base": 4000,
+      "housing": 13400,
+      "zone": 13,
+      "store": 26,
+      "hits": 6,
+      "perMW": 17,
+      "cost": {
+       "base": {
+        "wood": 380,
+        "stone": 440,
+        "iron": 270
        }
       }
      },
      {
       "name": "Megalopolis",
       "hp": 480,
-      "base": 3840,
-      "housing": 13440,
+      "base": 5900,
+      "housing": 20700,
       "zone": 14,
       "store": 32,
+      "hits": 6,
+      "perMW": 18,
       "cost": {
        "base": {
-        "stone": 1700,
-        "iron": 700
+        "wood": 540,
+        "stone": 625,
+        "iron": 385
        }
       }
      },
      {
-      "name": "Great city",
-      "top": true,
-      "peak": 20000,
-      "hp": 800,
-      "base": 7680,
-      "housing": 40000,
-      "zone": 18,
-      "store": 64,
-      "perMW": 1.6541666666666666,
+      "name": "Titanopolis",
+      "hp": 600,
+      "base": 9000,
+      "housing": 31500,
+      "zone": 15,
+      "store": 40,
+      "hits": 7,
+      "perMW": 19.5,
       "cost": {
        "base": {
-        "stone": 9000,
-        "iron": 4000,
-        "helium": 100
+        "wood": 830,
+        "stone": 950,
+        "iron": 590
+       }
+      }
+     },
+     {
+      "name": "Gigalopolis",
+      "hp": 700,
+      "base": 14000,
+      "housing": 49000,
+      "zone": 16,
+      "store": 50,
+      "hits": 8,
+      "perMW": 21,
+      "cost": {
+       "base": {
+        "wood": 1250,
+        "stone": 1430,
+        "iron": 890
+       }
+      }
+     },
+     {
+      "name": "Teralopolis",
+      "hp": 850,
+      "base": 22500,
+      "housing": 79000,
+      "zone": 17,
+      "store": 64,
+      "hits": 9,
+      "perMW": 23,
+      "cost": {
+       "base": {
+        "wood": 1990,
+        "stone": 2270,
+        "iron": 1420
+       }
+      }
+     },
+     {
+      "name": "Ecumenopolis",
+      "hp": 1000,
+      "base": 37500,
+      "housing": 131000,
+      "zone": 18,
+      "store": 80,
+      "hits": 10,
+      "perMW": 25,
+      "cost": {
+       "base": {
+        "wood": 3280,
+        "stone": 3750,
+        "iron": 2340
        }
       }
      }
     ]
    },
-   "note": "Metropolis, Megacity and Megalopolis each have their own picture, taller and wider each level (the Megalopolis has a spire), with more houses spread further out (GROWN_CITY). The houses around a city are separate skins: see Houses."
+   "note": "These are Earth's 16 levels, each with its own picture, taller and wider than the one before, with more houses spread further out (GROWN_CITY). The other worlds have a shorter list of their own: CFG.settlement.awayLevels. The houses around a city are separate skins: see Houses."
   },
   {
    "id": "ruin",
@@ -552,6 +779,13 @@ window.CATALOG = {
      "madeBy": "tools/pixel_sprites.py"
     },
     {
+     "label": "Township",
+     "name": "ruinTownship",
+     "file": "prototype/sprites/ruinTownship.png",
+     "size": 32,
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
      "label": "Town",
      "name": "ruin2",
      "file": "prototype/sprites/ruin2.png",
@@ -559,18 +793,39 @@ window.CATALOG = {
      "madeBy": "tools/pixel_sprites.py"
     },
     {
-     "label": "City",
-     "name": "ruin3",
-     "file": "prototype/sprites/ruin3.png",
+     "label": "Borough",
+     "name": "ruinBorough",
+     "file": "prototype/sprites/ruinBorough.png",
      "size": 32,
-     "madeBy": "tools/pixel_sprites.py"
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
+     "label": "City",
+     "name": "ruinCity",
+     "file": "prototype/sprites/ruinCity.png",
+     "size": 38,
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
+     "label": "Grand City",
+     "name": "ruinGrand",
+     "file": "prototype/sprites/ruinGrand.png",
+     "size": 40,
+     "madeBy": "tools/city-ladder/sprites.py"
     },
     {
      "label": "Metropolis",
      "name": "ruinMetro",
      "file": "prototype/sprites/ruinMetro.png",
-     "size": 44,
+     "size": 48,
      "madeBy": "tools/city_sprites.py"
+    },
+    {
+     "label": "Supercity",
+     "name": "ruinSuper",
+     "file": "prototype/sprites/ruinSuper.png",
+     "size": 50,
+     "madeBy": "tools/city-ladder/sprites.py"
     },
     {
      "label": "Megacity",
@@ -580,11 +835,53 @@ window.CATALOG = {
      "madeBy": "tools/city_sprites.py"
     },
     {
+     "label": "Hypercity",
+     "name": "ruinHyper",
+     "file": "prototype/sprites/ruinHyper.png",
+     "size": 62,
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
+     "label": "Ultracity",
+     "name": "ruinUltra",
+     "file": "prototype/sprites/ruinUltra.png",
+     "size": 68,
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
      "label": "Megalopolis",
      "name": "ruinMegalo",
      "file": "prototype/sprites/ruinMegalo.png",
-     "size": 72,
+     "size": 76,
      "madeBy": "tools/city_sprites.py"
+    },
+    {
+     "label": "Titanopolis",
+     "name": "ruinTitano",
+     "file": "prototype/sprites/ruinTitano.png",
+     "size": 80,
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
+     "label": "Gigalopolis",
+     "name": "ruinGiga",
+     "file": "prototype/sprites/ruinGiga.png",
+     "size": 88,
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
+     "label": "Teralopolis",
+     "name": "ruinTera",
+     "file": "prototype/sprites/ruinTera.png",
+     "size": 97,
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
+     "label": "Ecumenopolis",
+     "name": "ruinEcumen",
+     "file": "prototype/sprites/ruinEcumen.png",
+     "size": 106,
+     "madeBy": "tools/city-ladder/sprites.py"
     },
     {
      "label": "Moon Village",
@@ -1524,7 +1821,7 @@ window.CATALOG = {
    "id": "nuclear",
    "name": "Nuclear plant",
    "group": "Power",
-   "about": "Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.",
+   "about": "Makes 2,400 MW from uranium, enough to fill 2 Titanopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.",
    "facts": [
     [
      "Unlocks at",
@@ -2150,7 +2447,7 @@ window.CATALOG = {
    "id": "mortar",
    "name": "Mortar",
    "group": "Weapons",
-   "about": "Fires by itself at the weapons and defenses of any player you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell does the same damage as a missile, in a smaller blast. It destroys any weapon or building it hits, and a city falls to as many shells as its level: a Village to 1, a Metropolis to 4. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.",
+   "about": "Fires by itself at the weapons and defenses of any player you are at war with, up to 22 tiles away, and at its cities when none are in range: each shell does the same damage as a missile, in a smaller blast. It destroys any weapon or building it hits, and a city falls to more shells the bigger it is: a Village to 1, a Metropolis to 4, an Ecumenopolis to 10. Shells cost 5 iron and reload in under 3 seconds. Holds fire when the country is down to 20 iron.",
    "facts": [
     [
      "Unlocks at",
@@ -2321,14 +2618,14 @@ window.CATALOG = {
      "madeBy": "tools/pixel_sprites.py"
     },
     {
-     "label": "Town",
+     "label": "Township",
      "name": "turretBase2",
      "file": "prototype/sprites/turretBase2.png",
      "size": 40,
      "madeBy": null
     },
     {
-     "label": "City and up",
+     "label": "Town and up",
      "name": "turretBase3",
      "file": "prototype/sprites/turretBase3.png",
      "size": 48,
@@ -2342,14 +2639,14 @@ window.CATALOG = {
      "madeBy": "tools/pixel_sprites.py"
     },
     {
-     "label": "Town",
+     "label": "Township",
      "name": "turretGun2",
      "file": "prototype/sprites/turretGun2.png",
      "size": 40,
      "madeBy": null
     },
     {
-     "label": "City and up",
+     "label": "Town and up",
      "name": "turretGun3",
      "file": "prototype/sprites/turretGun3.png",
      "size": 48,
@@ -2363,14 +2660,14 @@ window.CATALOG = {
      "madeBy": "tools/moon_town_sprites.py"
     },
     {
-     "label": "Town",
+     "label": "Township",
      "name": "turret2",
      "file": "prototype/sprites/turret2.png",
      "size": 40,
      "madeBy": null
     },
     {
-     "label": "City and up",
+     "label": "Town and up",
      "name": "turret3",
      "file": "prototype/sprites/turret3.png",
      "size": 48,
@@ -2670,7 +2967,7 @@ window.CATALOG = {
    "id": "silo",
    "name": "Missile silo",
    "group": "Weapons",
-   "about": "Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and destroys every weapon and building within 3.4 tiles of where it lands (the circle you aim with); a big plant, if the circle touches any part of it. Cities there are damaged: each missile takes one of a city's hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, one more for each level, and it stops growing for a while. A destroyed city's share of its country's goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.",
+   "about": "Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and destroys every weapon and building within 3.4 tiles of where it lands (the circle you aim with); a big plant, if the circle touches any part of it. Cities there are damaged: each missile takes one of a city's hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, up to 10 for an Ecumenopolis, and it stops growing for a while. A destroyed city's share of its country's goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.",
    "facts": [
     [
      "Unlocks at",
@@ -3435,6 +3732,20 @@ window.CATALOG = {
      "file": "prototype/sprites/house3C.png",
      "size": 32,
      "madeBy": "tools/pixel_sprites.py"
+    },
+    {
+     "label": "Glass tower 1",
+     "name": "house4",
+     "file": "prototype/sprites/house4.png",
+     "size": 36,
+     "madeBy": "tools/city-ladder/sprites.py"
+    },
+    {
+     "label": "Glass tower 2",
+     "name": "house4B",
+     "file": "prototype/sprites/house4B.png",
+     "size": 36,
+     "madeBy": "tools/city-ladder/sprites.py"
     },
     {
      "label": "Moon home 1",
@@ -4344,8 +4655,8 @@ window.CATALOG = {
   },
   {
    "key": "settlement",
-   "value": "{ reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, shellFloor: 0.1, capitalLevel: 3, levels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1 }, { name: 'Town', hp: 100, base: 240, housing: 288, zone: 6, store: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } }, { name: 'City', hp: 160, base: 480, housing: 960, zone: 8, store: 4, cost: { base: { stone: 300, iron: 80 } } }, { name: 'Metropolis', hp: 240, base: 960, housing: 2400, zone: 10, store: 8, cost: { base: { stone: 450, iron: 150 } } }, { name: 'Megacity', hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, cost: { base: { stone: 850, iron: 350 } } }, { name: 'Megalopolis', hp: 480, base: 3840, housing: 13440, zone: 14, store: 32, cost: { base: { stone: 1700, iron: 700 } } }, { name: 'Great city', top: true, peak: 20000, hp: 800, base: 7680, housing: 40000, zone: 18, store: 64, perMW: 1.6541666666666666, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] }",
-   "about": "Cities. Every person lives in a city: a country's people are the sum of its cities' people (each settlement keeps its own count, b.pop). A city's level sets how many it houses: `base` homes that need no power (each level doubles them), and up to `housing` with power. The homes past `base` are a power boost that grows with the level (Town +20%, City +100%, Metropolis +150%, Megacity +200%, Megalopolis +250%): they fill at `perMW` people per MW, the spare power shared out evenly between the country's cities, so low power gives part of the boost. Losing power never downgrades a city: it just holds its base homes until power comes back. Press Upgrade on a city's card to raise its level. A new city must be at least `spacing` tiles from every other city. Each city protects the land in its `zone`: while it has people, enemies can't claim that land, and pushing into it fights the city's people one for one until none are left. Shells and missiles knock down a city's hit points, which shrinks its housing (down to at least `shellFloor` of it while it stands); at 0% it is destroyed, with everyone in it: see CFG.cityHp. From Metropolis up an upgrade costs less per home that needs no power (1.25 goods) than a new village does (200 goods for 120 homes, 1.67): a few big cities are meant to be the better deal, for people and AI players alike. Each city also stores goods: `store` x the per-city amounts in CFG.storage. `cost`: to upgrade to it, by world (see items.js). People above a country's housing die off slowly (`shrink` = share of the excess per second). `hp`: a city's hit points at that level when healthy. A missile or a mortar shell takes one level's worth of a city's health (weapons' perLevel): a Village falls to 1, a Town to 2, a City to 3, and so on. `capitalLevel`: a nation has a capital (a gold star on the map) only once one of its cities reaches this level (3: City)."
+   "value": "{ reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, shellFloor: 0.1, capitalLevel: 5, levels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1, hits: 1 }, { name: 'Township', hp: 80, base: 170, housing: 190, zone: 5, store: 1.5, hits: 1, cost: { base: { wood: 40, stone: 40 } } }, { name: 'Town', hp: 100, base: 240, housing: 290, zone: 6, store: 2, hits: 2, cost: { base: { wood: 50, stone: 50 } } }, { name: 'Borough', hp: 130, base: 340, housing: 540, zone: 7, store: 3, hits: 2, cost: { base: { wood: 70, stone: 70 } } }, { name: 'City', hp: 160, base: 480, housing: 960, zone: 8, store: 4, hits: 3, cost: { base: { wood: 70, stone: 90, iron: 20 } } }, { name: 'Grand City', hp: 200, base: 680, housing: 1500, zone: 9, store: 6, hits: 3, perMW: 13, cost: { base: { wood: 85, stone: 115, iron: 40 } } }, { name: 'Metropolis', hp: 240, base: 960, housing: 2400, zone: 10, store: 8, hits: 4, perMW: 13.5, cost: { base: { wood: 110, stone: 140, iron: 70 } } }, { name: 'Supercity', hp: 290, base: 1360, housing: 3700, zone: 11, store: 11, hits: 4, perMW: 14, cost: { base: { wood: 150, stone: 180, iron: 100 } } }, { name: 'Megacity', hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, hits: 5, perMW: 15, cost: { base: { wood: 195, stone: 230, iron: 135 } } }, { name: 'Hypercity', hp: 390, base: 2750, housing: 8800, zone: 13, store: 20, hits: 5, perMW: 16, cost: { base: { wood: 270, stone: 320, iron: 190 } } }, { name: 'Ultracity', hp: 440, base: 4000, housing: 13400, zone: 13, store: 26, hits: 6, perMW: 17, cost: { base: { wood: 380, stone: 440, iron: 270 } } }, { name: 'Megalopolis', hp: 480, base: 5900, housing: 20700, zone: 14, store: 32, hits: 6, perMW: 18, cost: { base: { wood: 540, stone: 625, iron: 385 } } }, { name: 'Titanopolis', hp: 600, base: 9000, housing: 31500, zone: 15, store: 40, hits: 7, perMW: 19.5, cost: { base: { wood: 830, stone: 950, iron: 590 } } }, { name: 'Gigalopolis', hp: 700, base: 14000, housing: 49000, zone: 16, store: 50, hits: 8, perMW: 21, cost: { base: { wood: 1250, stone: 1430, iron: 890 } } }, { name: 'Teralopolis', hp: 850, base: 22500, housing: 79000, zone: 17, store: 64, hits: 9, perMW: 23, cost: { base: { wood: 1990, stone: 2270, iron: 1420 } } }, { name: 'Ecumenopolis', hp: 1000, base: 37500, housing: 131000, zone: 18, store: 80, hits: 10, perMW: 25, cost: { base: { wood: 3280, stone: 3750, iron: 2340 } } }], awayLevels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1, hits: 1 }, { name: 'Town', hp: 100, base: 240, housing: 288, zone: 6, store: 2, hits: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } }, { name: 'City', hp: 160, base: 480, housing: 960, zone: 8, store: 4, hits: 3, cost: { base: { stone: 300, iron: 80 } } }, { name: 'Metropolis', hp: 240, base: 960, housing: 2400, zone: 10, store: 8, hits: 4, cost: { base: { stone: 450, iron: 150 } } }, { name: 'Megacity', hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, hits: 5, cost: { base: { stone: 850, iron: 350 } } }, { name: 'Megalopolis', hp: 480, base: 3840, housing: 13440, zone: 14, store: 32, hits: 6, cost: { base: { stone: 1700, iron: 700 } } }, { name: 'Great city', top: true, peak: 20000, hp: 800, base: 7680, housing: 40000, zone: 18, store: 64, hits: 7, perMW: 1.6541666666666666, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] }",
+   "about": "Cities. Every person lives in a city: a country's people are the sum of its cities' people (each settlement keeps its own count, b.pop). A city's level sets how many it houses: `base` homes that need no power, and up to `housing` with power. The homes past `base` are a power boost that grows with the level (Town +20%, City +100%, Metropolis +150%, Megacity +200%, the last ones +250%): they fill at `perMW` people per MW (a big city's own `perMW` is better), the spare power shared out evenly between the country's cities, so low power gives part of the boost. Losing power never downgrades a city: it just holds its base homes until power comes back. Press Upgrade on a city's card to raise its level. A new city must be at least `spacing` tiles from every other city. Each city protects the land in its `zone`: while it has people, enemies can't claim that land, and pushing into it fights the city's people one for one until none are left. Shells and missiles knock down a city's hit points, which shrinks its housing (down to at least `shellFloor` of it while it stands); at 0% it is destroyed, with everyone in it: see CFG.cityHp. `levels` are Earth's, `awayLevels` every other world's (levelsAt in economy.js picks). On Earth each upgrade costs less for each new home than the one before, so putting goods into the biggest city always beats starting another: checked by tools/city-ladder/ladder.js, which holds the same numbers. Each city also stores goods: `store` x the per-city amounts in CFG.storage. `cost`: to upgrade to it, by world (see items.js). People above a country's housing die off slowly (`shrink` = share of the excess per second). `hp`: a city's hit points at that level when healthy. `hits`: how many missiles or mortar shells destroy it when healthy (weapons' perLevel). `capitalLevel`: a nation has a capital (a gold star on the map) only once one of its cities reaches this level on Earth (5: City), or one with as many homes on another world."
   },
   {
    "key": "startResources",
@@ -4410,7 +4721,7 @@ window.CATALOG = {
   {
    "key": "storage",
    "value": "{ wood: { base: 100, city: 300 }, stone: { base: 100, city: 300 }, iron: { base: 1300, city: 100 }, uranium: { base: 20, city: 20 }, helium: { base: 10, city: 10 } }",
-   "about": "Every resource can only be stockpiled so far, and cities hold the stock: a country stores `base` plus `city` x each of its cities' `store` (Village 1, Town 2, City 4 ...), plus what a launch pad's depot holds. Wood and stone are generous (enough for a long building spree); iron is tighter, because it is what war runs on, but its base is big, so even a small country can save the 2,000 iron of a nuclear plant by the time it unlocks (1,500 people: a City, two Towns and a Village store 1,300 + 100 x 9 = 2,200), while big empires' stores grow little faster than they did."
+   "about": "Every resource can only be stockpiled so far, and cities hold the stock: a country stores `base` plus `city` x each of its cities' `store` (Village 1, Town 2, City 4 ... Ecumenopolis 80), plus what a launch pad's depot holds. Wood and stone are generous (enough for a long building spree); iron is tighter, because it is what war runs on, but its base is big, so even a small country can save the 2,000 iron of a nuclear plant by the time it unlocks (1,500 people: a City, two Towns and a Village store 1,300 + 100 x 9 = 2,200), while big empires' stores grow little faster than they did."
   },
   {
    "key": "prodPerTile",
@@ -4445,7 +4756,7 @@ window.CATALOG = {
   {
    "key": "hp",
    "value": "{ other: 2, turret: [8, 20, 40], airdef: 8, repairSec: 15 }",
-   "about": "weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground), the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()). A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land. A hit on a settlement kills `kill` (a share) of the people living there, and takes 1 / the city's level of its health (`perLevel`), so a city of level n falls to n missiles or mortar shells. A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%); everyone above that dies at once. The hit that takes it to 0% destroys it, and everyone still living there dies (a country left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city out at once. A city hit in the last `underFire` seconds doesn't regrow its people or its hit points. hp: hits any other building can take before it is destroyed. Damage repairs itself, one hit every `repairSec`. hits a building takes before it falls (a turret by level). Shells count for more on weapons: WEAPONS.shell.weaponHits"
+   "about": "weapons: range in tiles, reload in seconds, blast radius in tiles, flight speed (tiles a second across the ground), the shortest flight in seconds, and how high the arc is (its top, as a share of the distance; see flight()). A blast damages the buildings in it (`damage` hits each). It doesn't kill people on open land. A hit on a settlement kills `kill` (a share) of the people living there, and takes 1 / the city's level of its health (`perLevel`), so a city falls to its level's `hits` missiles or mortar shells. A city at 60% houses 60% of its housing (and stores 60%, and draws power for 60%); everyone above that dies at once. The hit that takes it to 0% destroys it, and everyone still living there dies (a country left with no settlement then dies too: see checkEliminations). A nuclear bomb wipes a city out at once. A city hit in the last `underFire` seconds doesn't regrow its people or its hit points. hp: hits any other building can take before it is destroyed. Damage repairs itself, one hit every `repairSec`. hits a building takes before it falls (a turret by level). Shells count for more on weapons: WEAPONS.shell.weaponHits"
   },
   {
    "key": "underFire",

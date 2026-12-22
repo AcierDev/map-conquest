@@ -71,14 +71,16 @@ def spire(c, m, top, base):
     c.put(m, top, 'a'); c.put(m, top + 1, 'b')
 
 
-def metro(W=44):
-    """settle4's three towers, taller: a dark one left, the tall light one with its mast, a pale one right"""
+def metro(W=48):
+    """settle4's three towers, taller: a dark one left, the tall light one with its mast, a pale one right; two low ones
+    at the sides, so it stands wider than a Grand City"""
     c, base, m = Can(W), W - 4, W // 2
     H = lambda f: base - int((W - 9) * f)
+    tower(c, m - 19, 8, H(0.36), base - 2, 'P'); tower(c, m + 11, 8, H(0.32), base - 2, 'D')
     tower(c, m - 13, 9, H(0.62), base, 'D')
-    tower(c, m + 4, 10, H(0.5), base, 'P')
+    tower(c, m + 4, 10, H(0.52), base, 'P')
     tower(c, m - 5, 10, H(0.95), base, 'L', antenna=True)
-    little_house(c, m - 17, base + 1); little_house(c, m + 8, base + 1)
+    for x in (m - 22, m - 11, m + 1, m + 12): little_house(c, x, base + 1)
     return c.image()
 
 
@@ -93,15 +95,16 @@ def mega(W=56):
     return c.image()
 
 
-def megalo(W=72):
+def megalo(W=76):
     """the spire in the middle, far above a skyline of the same towers, little houses along the foot"""
     c, base, m = Can(W), W - 4, W // 2
     H = lambda f: base - int((W - 9) * f)
-    tower(c, m - 26, 8, H(0.34), base - 4, 'P'); tower(c, m + 18, 8, H(0.38), base - 4, 'P')
-    tower(c, m - 20, 9, H(0.5), base - 2, 'D'); tower(c, m + 11, 9, H(0.55), base - 2, 'P')
-    tower(c, m - 13, 9, H(0.62), base, 'L', antenna=True); tower(c, m + 5, 10, H(0.58), base, 'D')
+    tower(c, m - 34, 9, H(0.3), base - 4, 'D'); tower(c, m + 25, 9, H(0.33), base - 4, 'P')
+    tower(c, m - 27, 9, H(0.42), base - 3, 'P'); tower(c, m + 18, 9, H(0.46), base - 3, 'L')
+    tower(c, m - 20, 9, H(0.54), base - 2, 'D'); tower(c, m + 12, 9, H(0.58), base - 2, 'P')
+    tower(c, m - 13, 9, H(0.65), base, 'L', antenna=True); tower(c, m + 5, 10, H(0.62), base, 'D')
     spire(c, m, 1, base)
-    for x in (m - 31, m - 19, m - 6, m + 7, m + 20): little_house(c, x, base + 1)
+    for x in (m - 37, m - 25, m - 14, m - 4, m + 6, m + 16, m + 27): little_house(c, x, base + 1)
     return c.image()
 
 

@@ -1105,11 +1105,11 @@ function drawMissiles(z) {
     ctx.fillStyle = 'rgba(20,26,37,0.9)'; ctx.fillRect(sx - w / 2 - 1, sy - up - 1, w + 2, 7);
     ctx.fillStyle = '#5a2320'; ctx.fillRect(sx - w / 2, sy - up, w, 5);
     ctx.fillStyle = f > 0.5 ? '#7bd389' : f > 0.2 ? '#f2c14e' : '#ff7a6b'; ctx.fillRect(sx - w / 2, sy - up, w * f, 5);
-    const lvl = cityLevel(b);                      // cut into one piece per missile it takes (a city of level n: n)
+    const hits = cityHits(b);                      // cut into one piece per missile it takes
     ctx.fillStyle = 'rgba(20,26,37,0.9)';
-    for (let k = 1; k < lvl; k++) ctx.fillRect(Math.round(sx - w / 2 + w * k / lvl) - 1, sy - up, 2, 5);
+    for (let k = 1; k < hits; k++) ctx.fillRect(Math.round(sx - w / 2 + w * k / hits) - 1, sy - up, 2, 5);
     {                                              // and beside it: how many more missiles destroy it
-      const txt = `${hitsToFall(b, 'missile', true)}/${lvl} missiles`;
+      const txt = `${hitsToFall(b, 'missile', true)}/${hits} missiles`;
       ctx.font = '600 10px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,26,37,0.9)'; ctx.strokeText(txt, sx + w / 2 + 4, sy - up + 2.5);
       ctx.fillStyle = '#e8edf5'; ctx.fillText(txt, sx + w / 2 + 4, sy - up + 2.5);

@@ -40,7 +40,7 @@
  *   supplies  trip     seconds a shuttle takes to or from here (between two planets, the longer of the two; between worlds of
  *                      one planet, home's)
  *             never    goods nobody needs there, so shuttles don't bring them unless something asks for them
- *   cities    levels   what its cities are called as they grow (left out: the names in CFG.settlement.levels)
+ *   cities    levels   what its cities are called as they grow (left out: the names in CFG.settlement: `levels` on Earth, else `awayLevels`)
  *             names    the names its colonies take
  *             titles   their full names as they grow, one line for each size
  *   topCity   the name of its great city, the last level. Left out (it isn't copied): its cities stop one level below

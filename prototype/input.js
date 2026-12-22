@@ -109,7 +109,7 @@ function townUnder(x, y) {
     const [tx0, ty0] = tileCenter(b.i), lift = citySpriteLift(b, settlementLevel(b));
     const [sx, sy] = toScreen(tx0, ty0 - lift * 0.8);
     let d = Math.hypot(sx - x, sy - y) - (lift ? z * 2.4 : 0);   // (a Moonopolis: anywhere on its domes)
-    if (d >= R && d < z * 8) { const k = boxReach(b, z, x, y); if (k <= 1) d = R * 0.99 * k; }
+    if (d >= R && d < z * 10) { const k = boxReach(b, z, x, y); if (k <= 1) d = R * 0.99 * k; }
     if (d < bd) { bd = d; best = b; }
   }
   return best && { b: best, d: bd };
@@ -258,7 +258,7 @@ function ringGeom(o, z) {
   if (o.type === 'station' && z >= CFG.detailZoom && RAS.stationHouse) { const G = stationGeom(o, z, popScale(o)); return [...toWorld(G.hx, G.hy - G.u * 0.2), Math.max(0.8 * z, 12)]; }
   if (o.type !== 'settlement') return [cx, cy, Math.max(0.8 * z, 12)];
   const lvl = settlementLevel(o);
-  return [cx, cy - 0.15, z >= CFG.cityZoom ? Math.max((1.3 + lvl * 0.22) * z, 16) : 15 + lvl * 3];
+  return [cx, cy - 0.15, z >= CFG.cityZoom ? Math.max((1.3 + cityBulk(o, lvl) * 0.22) * z, 16) : 15 + cityBulk(o, lvl) * 3];
 }
 // how much of a sprite's square its picture fills: [centre x, centre y, half width, half height] as shares of its
 // size, measured once from its pixels (a square that fills it all until it has loaded, or if it can't be read)
@@ -293,7 +293,7 @@ function boxGeom(o, z) {
   const fitted = (name, wx, wy, S) => { const [fx, fy, fw, fh] = spriteFit(name); return [wx + fx * S / z, wy + fy * S / z, Math.max(8, fw * S), Math.max(8, fh * S)]; };
   if (o.type === 'settlement') {                   // its centre building, not the houses round it
     const lvl = settlementLevel(o);
-    if (far) { const h = Math.max(9, (15 + lvl * 3) * 0.72); return [cx, cy - 0.15, h, h]; }
+    if (far) { const h = Math.max(9, (15 + cityBulk(o, lvl) * 3) * 0.72); return [cx, cy - 0.15, h, h]; }
     return fitted(settleSprite(o, lvl), cx, cy - 0.2 - citySpriteLift(o, lvl), citySpriteSize(o, lvl, z));
   }
   if (!far) {

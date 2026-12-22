@@ -1,8 +1,8 @@
 // How a city's houses spread as it grows, level by level (the game's own sprawlOf, with three changes, marked NEW).
 const SPRAWL = (() => {
   const LOOKS = [   // each level's picture, how many tiles across, its houses and how far out they go
-    ['settle1', 2.5, 14, 3.2], ['township', 2.6, 18, 3.7], ['settle2', 2.85, 22, 4.3], ['borough', 3.2, 28, 4.9], ['settle3', 3.2, 34, 5.6], ['grandCity', 4, 42, 6.2],
-    ['cityMetro', 4.4, 50, 6.8], ['supercity', 5, 61, 7.5], ['cityMega', 5.6, 72, 8.2], ['hypercity', 6.2, 82, 8.8], ['ultracity', 6.8, 92, 9.3], ['cityMegalo', 7.2, 102, 9.8],
+    ['settle1', 2.5, 14, 3.2], ['township', 2.6, 18, 3.7], ['settle2', 2.85, 22, 4.3], ['borough', 2.95, 27, 4.8], ['city', 3.6, 34, 5.6], ['grandCity', 4, 42, 6.2],
+    ['cityMetro', 4.6, 50, 6.8], ['supercity', 5, 61, 7.5], ['cityMega', 5.6, 72, 8.2], ['hypercity', 6.2, 82, 8.8], ['ultracity', 6.8, 92, 9.3], ['cityMegalo', 7.4, 102, 9.8],
     ['titanopolis', 8, 114, 10.4], ['gigalopolis', 8.8, 126, 11], ['teralopolis', 9.7, 138, 11.6], ['ecumenopolis', 10.6, 150, 12.2],
   ].map(([pic, tiles, n, reach]) => ({ pic, tiles, n, reach }));
   function hash2(x, y, s) {

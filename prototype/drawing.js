@@ -38,7 +38,7 @@ function drawCityLevels(z) {
   if (!b || b.type !== 'settlement' || !owner[b.i] || z < LOD.near) return;
   reachRing(b.i, 'rgba(242,193,78,0.85)', z, [6, 6], zoneOf(b));
   const [sx, sy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
-  const f = poweredShare(countryAt(b.i)), pow = poweredHousing(cityLevel(b)) > 0;
+  const f = poweredShare(countryAt(b.i)), pow = poweredHousing(cityLevel(b), b.i) > 0;
   const col = !pow || f >= 0.995 ? '#8fd3ff' : f > 0.02 ? '#f2c14e' : '#8a93a3';
   const star = b.capital === owner[b.i] ? 16 : 0;   // (a capital's star stands on its roof: the name goes above it)
   pill(sx, sy - Math.max(18, z * (2.6 + citySpriteLift(b, settlementLevel(b)) * 2.3)) - star, cityName(b), { fg: col, border: col, size: 11, bold: 800 });
@@ -554,10 +554,10 @@ function drawDetail(V, z) {
     paintDeposits(ctx, x0, y0, x1, y1, z, dpr, toScreen);
     ctx.restore();
   } else drawDepositsDetail(x0, y0, x1, y1, z);
-  const near = [], towns = [];                     // (the buildings within the towns' 12-tile margin)
+  const near = [], towns = [];                     // (the buildings within the towns' 14-tile margin)
   for (const b of game.buildings) {
     const x = b.i % W, y = (b.i / W) | 0;
-    if (x < x0 - 12 || x > x1 + 12 || y < y0 - 12 || y > y1 + 12) continue;   // (a Megalopolis's houses reach 10 tiles out)
+    if (x < x0 - 14 || x > x1 + 14 || y < y0 - 14 || y > y1 + 14) continue;   // (an Ecumenopolis's houses reach 12 tiles out)
     (b.type === 'settlement' || b.type === 'ruin' ? towns : near).push(b);
   }
   for (const b of backToFront(towns, z)) if (b.type === 'ruin') drawRuinDetail(b, z); else drawSettlementDetail(b, z * popScale(b));
@@ -693,15 +693,15 @@ function paintFar(g, z, m, on = HOME) {
     const ruin = b.type === 'ruin';
     if (b.type !== 'settlement' && !ruin || worldOf(b.i) !== on) continue;
     const bx = b.i % W, by = (b.i / W) | 0, dx = bx - ox, dy = by - oy;
-    if (on === HOME && off(dx * zc - dy * zs + hw, dx * zs + dy * zc + hh, Math.max(60, z * 11))) continue;   // (its houses reach 10 tiles out)
+    if (on === HOME && off(dx * zc - dy * zs + hw, dx * zs + dy * zc + hh, Math.max(60, z * 14))) continue;   // (its houses reach 12 tiles out)
     const houses = sprawlOf(b), far = blobReach(b, houses);
-    for (const h of houses) {
+    for (const h of houses.under?.length && !ruin ? houses.under.concat(houses) : houses) {
       if (ruin && hash2(h.x, h.y, 76) >= 0.8) continue;   // (a ruined city: some of its houses are gone altogether)
       let cx, cy;
       if (on !== HOME) [cx, cy] = toScreen(h.x + 0.5, h.y + 0.5);
       else { const ex = h.x - ox, ey = h.y - oy; cx = ex * zc - ey * zs + hw; cy = ex * zs + ey * zc + hh; }
       const x0 = sn(cx - half), y0 = sn(cy - half), x1 = Math.max(x0 + 1 / dpr, sn(cx + half)), y1 = Math.max(y0 + 1 / dpr, sn(cy + half));
-      fill(ruin ? RUIN_PX[0] : blobCol(h, bx, by, far)).rect(x0, y0, x1 - x0, y1 - y0);
+      fill(ruin ? RUIN_PX[0] : blobCol(h, bx, by, far, houses.lvl)).rect(x0, y0, x1 - x0, y1 - y0);
     }
   }
   g.globalAlpha = a0 * zNew(hIn);
@@ -712,7 +712,9 @@ function paintFar(g, z, m, on = HOME) {
 // A town's houses zoomed out, by how far each is from its centre: the middle is built up (grey concrete), the edge is
 // houses (warm brick), with a little scatter so the rings aren't sharp. On the Moon and the other worlds the houses
 // are domes in their own dust: each its own colour (PIXEL), not the blob.
-const CITY_BLOB = ['#4a5260', '#6b7180', '#9a7c68', '#c4977a'];
+// From Megalopolis up the middle is dark glass with lit windows (CITY_GLASS), more of it the bigger the city, so a giant
+// shows from far away.
+const CITY_BLOB = ['#4a5260', '#6b7180', '#9a7c68', '#c4977a'], CITY_GLASS = ['#2f3a66', '#ffd866'];
 function blobReach(b, houses) {                    // how far out its farthest house is (kept on its list of houses: a new one when it grows)
   if (houses.far) return houses.far;
   const bx = b.i % W, by = (b.i / W) | 0;
@@ -720,9 +722,10 @@ function blobReach(b, houses) {                    // how far out its farthest h
   for (const h of houses) d = Math.max(d, Math.hypot(h.x - bx, h.y - by));
   return houses.far = d;
 }
-function blobCol(h, bx, by, far) {
+function blobCol(h, bx, by, far, lvl = 0) {
   if (housesAt(h) !== 'home') return (h.c || (h.c = PIXEL[lookOf(h)] || PIXEL.house))[0];
   const d = Math.hypot(h.x - bx, h.y - by) / far + ((h.v || 0) - 0.5) * 0.25;
+  if (d < towersTo(lvl)) return CITY_GLASS[(h.v * 7) % 1 < 0.22 + (lvl - TOWER_CITY) * 0.05 ? 1 : 0];
   return CITY_BLOB[clamp(Math.floor(d * 4), 0, 3)];
 }
 // what the far layer shows: which buildings stand where (checked every frame: a new building shows at once)...
@@ -795,7 +798,7 @@ function townDotCol(i) {
   return `rgb(${(c[0] * 0.4) | 0},${(c[1] * 0.4) | 0},${(c[2] * 0.4) | 0})`;
 }
 // how big a town's dot is (a little bigger for bigger cities), and its colour (worked out again only when the town changes hands)
-const dotSize = (b, z) => clamp(1.6 + z * 0.8 + (cityLevel(b) - 1) * 0.4, 2, 4.5);
+const dotSize = (b, z) => clamp(1.6 + z * 0.8 + cityBulk(b) * 0.4, 2, 5.5);
 function dotCol(b) {
   const k = owner[b.i];
   if (b._dk !== k) { b._dk = k; b._dc = townDotCol(b.i); }
@@ -914,10 +917,10 @@ function drawLowPower(z) {
     if (!L) continue;
     const [cx, cy] = toScreen(...tileCenter(b.i));
     const red = L.f < 0.05, h = city ? clamp(z * 0.9, 20, 40) : clamp(z * 1.25, 26, 56);
-    const sx = city ? cx - Math.max(12, z * (0.75 + cityLevel(b) * 0.12)) : cx;
+    const sx = city ? cx - Math.max(12, z * (0.87 + cityBulk(b) * 0.12)) : cx;
     // a machine's bolt stands on its roof, or on its hit-point bar when that shows
     const foot = b.dmg && z >= CFG.cityZoom ? z * 0.95 + 4 : z * buildingTiles(b) * 0.45;
-    const sy = (city ? cy - Math.max(9, z * (0.9 + cityLevel(b) * 0.12)) : cy - foot - h * 0.5)
+    const sy = (city ? cy - Math.max(9, z * (1.02 + cityBulk(b) * 0.12)) : cy - foot - h * 0.5)
       - (red ? beat * h * 0.08 : 0);              // red: a little bob
     if (sx < -h || sy < -h || sx > cw + h || sy > ch + h) continue;
     const k = h / 2 * (red ? 1 + beat * 0.08 : 1), col = red ? '#ff3b30' : '#ffc233';
@@ -1073,7 +1076,7 @@ function drawTownCentres(z) {
       let cx = dx * zc - dy * zs + hw, cy = dx * zs + dy * zc + hh;
       if (b.i >= HOME_END) [cx, cy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
       if (cx < -20 || cy < -20 || cx > cw + 20 || cy > ch + 20) continue;
-      const d = lerp(clamp(2 + z * 0.8 + (cityLevel(b) - 1) * 0.4, 2.5, 5), cs * 1.25, hIn), x = Math.round(cx - d / 2), y = Math.round(cy - d / 2);   // (from its dot's size to its square's)
+      const d = lerp(clamp(2 + z * 0.8 + cityBulk(b) * 0.4, 2.5, 6), cs * 1.25, hIn), x = Math.round(cx - d / 2), y = Math.round(cy - d / 2);   // (from its dot's size to its square's)
       ruins.rect(x, y, d, d);
       if (d >= 4) { cracks.moveTo(x + d * 0.15, y + d * 0.2); cracks.lineTo(x + d * 0.5, y + d * 0.55); cracks.lineTo(x + d * 0.4, y + d * 0.9); cracks.moveTo(x + d * 0.5, y + d * 0.55); cracks.lineTo(x + d * 0.88, y + d * 0.4); }
       continue;
@@ -1119,7 +1122,7 @@ function drawTownCentres(z) {
     for (const b of icons) {
       const lvl = settlementLevel(b), ras = RAS[settleSprite(b, lvl)];
       if (!ras) continue;
-      const S = Math.max(citySpriteSize(b, lvl, z), 12 + lvl * 2.5), [sx, sy] = toScreen(...tileCenter(b.i));   // (zoomed out: bigger cities bigger)
+      const S = Math.max(citySpriteSize(b, lvl, z), 12 + cityBulk(b, lvl) * 2.5), [sx, sy] = toScreen(...tileCenter(b.i));   // (zoomed out: bigger cities bigger)
       const y = sy - citySpriteLift(b, lvl) * z;
       ctx.drawImage(ras[S * dpr > 44 ? 0 : 1], sx - S / 2, y - S / 2, S, S);
     }
@@ -1216,10 +1219,10 @@ function drawSettlementHover(z) {
   if (!best) return;
   const b = best.b, who = countryAt(b.i), cap = settlementCap(b), pop = b.pop || 0;
   const r = ringGeom(b, z)[2] + 2;                 // just below the ring the pointer puts round it
-  const pw = owner[b.i] && poweredHousing(cityLevel(b)) > 0 ? ` (${pctShort(poweredShare(who))}% powered)` : '';
+  const pw = owner[b.i] && poweredHousing(cityLevel(b), b.i) > 0 ? ` (${pctShort(poweredShare(who))}% powered)` : '';
   if (z >= LOD.near && b !== inspected && !mineOf(b)) reachRing(b.i, 'rgba(242,193,78,0.7)', z, [5, 6], zoneOf(b));   // the land it protects (yours: once you pick it)
   const capital = b.capital && b.capital === owner[b.i] ? `★ ${capitalName(b)}, capital of ${nationOf(b.capital - 1)} · ` : '';
-  pill(best.sx, best.sy + r + 16, `${capital}${cityName(b)}${pw} · ${fmtNum(pop)} / ${Math.round(cap)} people${b.harm > 0.005 ? ` · ${hpText(b)} hit points, ${hitsToFall(b, 'missile', true)} of ${cityLevel(b)} missiles to destroy` : ''}${underFire(b) ? ` · under attack, not growing (${fireLeft(b)}s)` : ''}`, { dot: OWN_HEX, size: 11 });
+  pill(best.sx, best.sy + r + 16, `${capital}${cityName(b)}${pw} · ${fmtNum(pop)} / ${Math.round(cap)} people${b.harm > 0.005 ? ` · ${hpText(b)} hit points, ${hitsToFall(b, 'missile', true)} of ${cityHits(b)} missiles to destroy` : ''}${underFire(b) ? ` · under attack, not growing (${fireLeft(b)}s)` : ''}`, { dot: OWN_HEX, size: 11 });
 }
 
 // how far a building reaches, as a ring: [colour, dash, tiles, sandbags?], or null (collectors gather, weapons fire)

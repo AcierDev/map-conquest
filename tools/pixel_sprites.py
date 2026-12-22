@@ -186,24 +186,6 @@ def settle2():
     return s.image()
 
 
-def settle3():
-    s = Sprite()
-    cottage(s, 7, 20, 8)
-    cottage(s, 25, 20, 8)
-    # stone tower with a blue spire
-    s.rect(13, 9, 7, 18, 't')
-    s.rect(18, 9, 2, 18, 'T')
-    s.rect(15, 12, 2, 2, 'd'); s.rect(15, 17, 2, 2, 'd')
-    for row in range(6):
-        for x in range(12 + row, 21 - row):
-            s.px(x, 8 - row, 'U' if x < 16 else 'u')
-    s.px(16, 2, 'Y')
-    cottage(s, 8, 27, 8)
-    cottage(s, 24, 27, 8)
-    s.outline()
-    return s.image()
-
-
 def settle4():
     s = Sprite()
     block(s, 3, 6, 14, 27, '3', '2')
@@ -984,7 +966,7 @@ MAP = {
 # (the rocket and the launch pad are drawn at 64x64 by rocket_sprites.py)
 SPRITES = {
     **MAP,
-    'settle1': settle1, 'settle2': settle2, 'settle3': settle3,   # (Metropolis and up: tools/city_sprites.py)
+    'settle1': settle1, 'settle2': settle2,   # (the other cities: tools/city_sprites.py, tools/city-ladder/sprites.py)
     'settlement': settle2,             # build-menu icon
     'rig': rig, 'camp': camp, 'silo': silo,
     'station': station, 'stationHouse': station_house, 'port': port, 'portHouse': port_house, 'burner': burner, 'solar': solar, 'drill': drill,
@@ -1232,7 +1214,6 @@ def ruinify(src, seed, keep=(0.35, 0.7), heap=3, wide=1.0):
 RUINS = {
     'ruin1': lambda: ruinify('settle1', 11, keep=(0.5, 0.85), heap=2),
     'ruin2': lambda: ruinify('settle2', 12, keep=(0.5, 0.85), heap=3),
-    'ruin3': lambda: ruinify('settle3', 13, keep=(0.5, 0.9), heap=3),
     'moonRuin1': lambda: ruinify('moonSettle1', 21, keep=(0.45, 0.8), heap=2),
     'moonRuin2': lambda: ruinify('moonSettle2', 22, keep=(0.45, 0.8), heap=3),
     'moonRuin3': lambda: ruinify('moonSettle3', 23, keep=(0.45, 0.85), heap=3),

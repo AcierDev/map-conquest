@@ -1224,7 +1224,7 @@ function stepPush(p, dt) {
   if (cands.length) {
     let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
     for (const c of cands) { const x = c.i % W, y = (c.i / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    const Z = Math.max(...CFG.settlement.levels.map(l => l.zone)) + 1;
+    const Z = Math.max(...[...CFG.settlement.levels, ...CFG.settlement.awayLevels].map(l => l.zone)) + 1;
     for (const b of game.buildings) {
       if (b.type !== 'settlement') continue;
       const x = b.i % W, y = (b.i / W) | 0;

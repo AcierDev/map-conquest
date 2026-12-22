@@ -18,7 +18,7 @@ module.exports = {
   things: {
     houses: {
       name: 'Houses', group: 'Scenery', about: 'The homes that spread around a city as it fills. The game picks one look for each spot.',
-      looks: [...numbered(['house', 'houseB', 'houseC', 'houseD'], 'Cottage'), ...numbered(['house2', 'house2B', 'house2C'], 'Townhouse'), ...numbered(['house3', 'house3B', 'house3C'], 'City block'),
+      looks: [...numbered(['house', 'houseB', 'houseC', 'houseD'], 'Cottage'), ...numbered(['house2', 'house2B', 'house2C'], 'Townhouse'), ...numbered(['house3', 'house3B', 'house3C'], 'City block'), ...numbered(['house4', 'house4B'], 'Glass tower'),
         ...numbered(['moonHouse', 'moonHouseB', 'moonHouseC'], 'Moon home'), ...numbered(['moonHouse2', 'moonHouse2B'], 'Moon townhouse'), ...numbered(['moonHouse3', 'moonHouse3B'], 'Moon city block'),
         ['Ruined cottage', 'ruinHouse'], ['Ruined townhouse', 'ruinHouse2'], ['Ruined city block', 'ruinHouse3'], ['Ruined Moon home', 'moonRuinHouse'],
         ...DUSTY.flatMap(w => { const k = w.toLowerCase() + 'House'; return [...numbered([k, k + 'B', k + 'C'], w + ' home'), ...numbered([k + '2', k + '2B'], w + ' townhouse'), [`Ruined ${w} home`, w.toLowerCase() + 'RuinHouse']]; })],
