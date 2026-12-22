@@ -2668,7 +2668,7 @@ window.CATALOG = {
    "id": "silo",
    "name": "Missile silo",
    "group": "Weapons",
-   "about": "Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and destroys every weapon and building within 3.4 tiles of where it lands (the circle you aim with). Cities there are damaged: each missile takes one of a city's hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, one more for each level, and it stops growing for a while. A destroyed city's share of its country's goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.",
+   "about": "Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and destroys every weapon and building within 3.4 tiles of where it lands (the circle you aim with); a big plant, if the circle touches any part of it. Cities there are damaged: each missile takes one of a city's hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, one more for each level, and it stops growing for a while. A destroyed city's share of its country's goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.",
    "facts": [
     [
      "Unlocks at",

@@ -1313,8 +1313,11 @@ function drawFusion(b, z, k) {
 const nukeSea = new WeakMap();   // per plant: which way the open sea is, and the nearest water tile
 function nukeSeaOf(b) {
   let s = nukeSea.get(b);
-  if (s) return s;
-  const x = b.i % W, y = (b.i / W) | 0;
+  if (!s) nukeSea.set(b, s = seaFrom(b.i));
+  return s;
+}
+function seaFrom(i) {                              // (worked out from the map as it is now: the rules use this one, see bigBox)
+  const x = i % W, y = (i / W) | 0;
   let vx = 0, vy = 0, best = 1e9, wx = x + 1, wy = y;
   for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
     if ((!dx && !dy) || !inb(x + dx, y + dy) || biome[idx(x + dx, y + dy)] !== OCEAN) continue;
@@ -1322,9 +1325,7 @@ function nukeSeaOf(b) {
     if (d < best) { best = d; wx = x + dx; wy = y + dy; }
   }
   const L = Math.hypot(vx, vy);
-  s = L ? { vx: vx / L, vy: vy / L, wx, wy } : { vx: 1, vy: 0, wx, wy };
-  nukeSea.set(b, s);
-  return s;
+  return L ? { vx: vx / L, vy: vy / L, wx, wy } : { vx: 1, vy: 0, wx, wy };
 }
 // how hard it's working, 0..1 (one on nobody's land just always runs)
 function nukeLoad(b) {

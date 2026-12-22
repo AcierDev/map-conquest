@@ -774,13 +774,39 @@ function missileR(x, y) {
   return R;
 }
 const blastR = (w, x, y) => w === 'missile' ? missileR(x, y) : CFG.weapons[w].radius;
-// The tiles a blast covers. The truce check at launch uses the same footprint as the impact, so aiming just
+// The big buildings stand on one tile but are drawn far wider: where building `type` on tile i stands as drawn, [left, top,
+// right, bottom] in tiles (as nukeGeom, fusionGeom and drawDock place them), or null for one about as big as its tile.
+// Part of the rules: worked out from the map alone, never from the screen.
+function bigBox(type, i) {
+  const [x, y] = tileCenter(i), p = NUKE.px;
+  if (type === 'nuclear' && !drySide(i)) {         // set back from its shore
+    const S = seaFrom(i), gap = 0.7 + 0.9 * Math.max(0, -S.vy), bx = x - S.vx * gap - 38 * (S.vx < -0.2 ? -1 : 1) * p, by = y - S.vy * gap - 4 * p;
+    return [bx - 48 * p, by - 62 * p, bx + 48 * p, by + 8 * p];
+  }
+  if (type === 'nuclear') return [x - 48 * p, y - 56 * p, x + 48 * p, y + 14 * p];
+  if (type === 'fusion') return [x - 56 * p, y - 75 * p, x + 56 * p, y + 13 * p];
+  if (type === 'dock') { const d = CFG.warship.size / WARSHIP.LEN; return [x - 57 * d, y - 34 * d, x + 57 * d, y + 25 * d]; }
+  const h = (type === 'charcoal' || type === 'extractor') && ITEMS[type].size * 0.42;
+  return h ? [x - h, y - h, x + h, y + h] : null;
+}
+const BIG_CODES = new Set(['nuclear', 'fusion', 'dock', 'charcoal', 'extractor'].map(t => BLD_CODE[t]));
+const BIG_REACH = 8;                               // no big building is drawn further than this many tiles from its own
+// The tiles a blast covers; for a missile, also the tile of every big building it touches anywhere on its picture. The truce check at launch uses the same footprint as the impact, so aiming just
 // outside a truce partner's border can't hit their land. (Shots already in the air still land.) Only on the world it hit.
 function* blastTiles(cx, cy, Wp, R = Wp.radius) {
   const reach = Wp.wipe ? blastReach(R, Wp.shape) : Math.ceil(R), w = worldXY(cx, cy);
   for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
     if (!inb(cx + dx, cy + dy) || worldOf(idx(cx + dx, cy + dy)) !== w) continue;
     if (Wp.wipe ? inBlast(cx, cy, R, dx, dy, Wp.shape) : dx * dx + dy * dy <= R * R + 0.5) yield idx(cx + dx, cy + dy);
+  }
+  if (Wp !== CFG.weapons.missile) return;
+  const far = reach + BIG_REACH, x = cx + 0.5, y = cy + 0.5;
+  for (let dy = -far; dy <= far; dy++) for (let dx = -far; dx <= far; dx++) {
+    if (dx * dx + dy * dy <= R * R + 0.5 || !inb(cx + dx, cy + dy)) continue;
+    const i = idx(cx + dx, cy + dy);
+    if (!BIG_CODES.has(building[i]) || worldOf(i) !== w) continue;
+    const B = bigBox(buildingAt(i).type, i), ox = Math.max(B[0] - x, 0, x - B[2]), oy = Math.max(B[1] - y, 0, y - B[3]);
+    if (ox * ox + oy * oy <= R * R) yield i;
   }
 }
 // a side (other than `side` itself) that `side` has a truce with, with land in the blast of weapon w at x, y (or null)
