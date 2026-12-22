@@ -17,7 +17,8 @@ Start with [catalog/CATALOG.md](catalog/CATALOG.md): every item, the functions t
 | `weapons.js` | Mortars, missiles, nukes, air defense, turrets |
 | `walls.js` | Walls: rules, drawing, placing |
 | `transport.js` | Roads, rail, boats, pipes, shuttles |
-| `flight.js`, `cruise.js`, `warship.js` | Rockets, trips to far worlds, the warship |
+| `travel.js` | Pick a destination: the Transport menu, the flag, how trucks, boats and rockets find their way |
+| `flight.js`, `cruise.js`, `warship.js` | Rockets in flight, times between worlds, the warship |
 | `aiplayer.js` | Computer players |
 | `drawing.js`, `pictures.js` | Drawing the map and things |
 | `interface.js`, `input.js` | Cards, menus, messages; mouse, keys, touch |

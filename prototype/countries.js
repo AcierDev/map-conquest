@@ -133,7 +133,7 @@ function foundHome(pid, at, withDeps) {
 function youDied() {
   if (game.lobby) return showLobby();              // a new game that hasn't started: nobody has land yet
   if (game.players && game.players[ME] && game.players[ME].pick) return showPick('join');   // still choosing where to start
-  game.over = true; game.driving = null; game.flying = null; game.aiming = false; game.tool = null;
+  game.over = true; closeDest(); toggleRides(false); game.flying = null; game.aiming = false; game.tool = null;
   if (typeof setAiming === 'function') try { setAiming(false); } catch (e) { /* not aiming */ }
   document.body.classList.add('dead');           // (the HUD and build bar still show the country you lost: hidden)
   if (document.getElementById('died')) return;
@@ -191,7 +191,7 @@ let picking = null, pickPd = null;
 function showPick(mode) {
   if (picking) return;
   picking = { mode, x: null, y: null };
-  game.tool = null; game.driving = null;
+  game.tool = null; closeDest(); toggleRides(false);
   if (game.aiming && typeof setAiming === 'function') try { setAiming(false); } catch (e) { /* not aiming */ }
   document.body.classList.add('picking');
   const d = document.createElement('div');
@@ -339,7 +339,7 @@ function showLobby() {
   hideDied();
   if (picking) hidePick();
   picking = { mode: 'lobby', x: null, y: null };
-  game.tool = null; game.driving = null;
+  game.tool = null; closeDest(); toggleRides(false);
   if (game.aiming && typeof setAiming === 'function') try { setAiming(false); } catch (e) { /* not aiming */ }
   document.body.classList.add('picking');
   const d = document.createElement('div');
@@ -783,7 +783,7 @@ function eliminate(p, quiet = false) {
   for (const i of tiles) if (building[i] && building[i] !== BLD_CODE.ruin) removeBuilding(i);
   for (const i of tiles) wallOff(i);
   const theirs = id => { const c = game.countries[id]; return !!c && c.player === p; };
-  for (const e of game.expeditions) if ((e.player ?? 0) === p) { e.done = true; if (game.driving === e) game.driving = null; }
+  for (const e of game.expeditions) if ((e.player ?? 0) === p) e.done = true;
   for (const w of game.pushes) if (theirs(w.country)) { w.budget = 0; w.done = true; }
   for (const f of game.flights) if ((f.player ?? 0) === p) { f.done = true; if (game.flying === f) game.flying = null; }
   game.routes = game.routes.filter(r => !theirs(r.colony));

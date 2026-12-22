@@ -514,8 +514,8 @@ function newGame() {
 // action can come from this screen or (with multiplayer) from another player's screen over the network.
 // Checks that a player's own screen can't be trusted with (is that city, pad or station theirs?) live here.
 //   build {i, type} · bridge {s, i} · wall {s, i} · unwall {i, all} · push {x, y, pct} · halt {} (stop your advances) · fire {x, y} · paste {x, y, items} · upgrade {i}
-//   cruise {id, to} (rocket, world number) · descend {id, x, y} · shuttle {i, to} (pad, the pad it supplies)
-//   pad {i} · supply {i, n} (n = null: stop) · expand {n} (station number) · settle {id} (expedition) · demolish {i}
+//   send {i, type, to} (truck or boat) · rocket {i, to} · reroute {id, to} · shuttle {i, to} (pad, the pad it supplies)
+//   supply {i, n} (n = null: stop) · expand {n} (station number) · demolish {i}
 //   truce {to} · truceAns {from, yes} · untruce {to} (to: 'p' + player id) · addbot {skill} (host)
 //   lobbypick {x, y} (a new game, waiting to start: where to start) · lobbystart {who} (host: start it; who: the players still here)
 // ======================================================================
@@ -534,7 +534,11 @@ function applyAs(pid, cmd) {
   return asPlayer(pid, () => {
     const b = Number.isInteger(cmd.i) ? buildingAt(cmd.i) : null, own = !!b && isMine(b.i);
     switch (cmd.t) {
-      case 'build': return Object.hasOwn(CFG.buildings, cmd.type) && !CFG.buildings[cmd.type].span ? tryBuild(cmd.i, cmd.type) : undefined;
+      case 'build': return Object.hasOwn(CFG.buildings, cmd.type) && !CFG.buildings[cmd.type].span && !CFG.buildings[cmd.type].vehicle ? tryBuild(cmd.i, cmd.type) : undefined;
+      // a truck or boat from this station or port, a rocket from this pad, or one on its way: go to that tile (travel.js)
+      case 'send': return own && (cmd.type === 'truck' || cmd.type === 'boat') && okTile(cmd.to) ? tryBuild(cmd.i, cmd.type, cmd.to) : undefined;
+      case 'rocket': return own && b.type === 'pad' && okTile(cmd.to) ? sendRocket(b, cmd.to) : undefined;
+      case 'reroute': return okTile(cmd.to) ? rerouteCmd(cmd.id, cmd.to) : undefined;
       case 'clearOrders': { const C = liveCountry(cmd.c); if (C && C.player === PID) C.orders = null; return; }
       case 'bridge': return buildBridge(cmd.s, cmd.i);
       case 'wall': return buildWall(cmd.s, cmd.i);
@@ -548,7 +552,6 @@ function applyAs(pid, cmd) {
       case 'laser': return laserCmd(cmd);
       case 'paste': return pasteAt(cmd.x, cmd.y, cmd.items);
       case 'upgrade': return own && b.type === 'settlement' ? upgradeCity(b) : own && b.type === 'turret' ? upgradeTurret(b) : own && b.type === 'ruin' ? rebuildRuin(b) : undefined;   // (ruins: rebuilt as a Village)
-      case 'pad': return own && b.type === 'pad' ? padClick(b) : undefined;
       case 'padpause': return own && b.type === 'pad' ? togglePad(b) : undefined;
       case 'dock': return !own || b.type !== 'dock' ? undefined : cmd.a === 'build' ? startShip(b) : cmd.a === 'pause' ? toggleDock(b) : cmd.a === 'launch' ? launchShip(b) : undefined;
       case 'demolish': return own && b.type !== 'ruin' ? demolish(b) : undefined;   // (ruins can't be cleared: only taken)
@@ -558,35 +561,25 @@ function applyAs(pid, cmd) {
         return toast(cmd.on ? `This pad now supplies ${shuttleNames(b)}: each full tank sends a shuttle up` : `This pad builds rockets for you to fly again; ${shuttleNames(b)} get${/ and /.test(shuttleNames(b)) ? '' : 's'} no supplies until you switch it back`);
       }
       case 'shuttle': return own && b.type === 'pad' ? shuttleCmd(b, cmd.to) : undefined;   // which country this pad supplies
-      case 'settle': {
-        const e = game.expeditions.find(x => x.id === cmd.id && !x.done && (x.player ?? 0) === PID);
-        return e ? settleExpedition(e) : undefined;
-      }
-      case 'steer': {                              // the keys a player steers their truck, boat or rocket with
-        const v = cmd.v === 'f' ? game.flights.find(f => f.n === cmd.id && !f.done) : game.expeditions.find(x => x.id === cmd.id && !x.done);
-        if (v && (v.player ?? 0) === PID) v.in = cmd.k & 31;
+      case 'steer': {                              // the keys a player steers their warship with
+        const v = game.flights.find(f => f.n === cmd.id && !f.done);
+        if (v && v.ship && (v.player ?? 0) === PID) v.in = cmd.k & 31;
         return;
       }
       case 'land': case 'settlehere': case 'shipdock': {   // straight down where it is, slow enough over the ground (landNow, flight.js)
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
-        if (f && (f.player ?? 0) === PID) landNow(f);
+        if (f && f.ship && (f.player ?? 0) === PID) landNow(f);
         return;
-      }
-      case 'cruise': case 'descend': {             // send a rocket out in space to another planet, or down from its orbit (cruise.js)
-        const f = game.flights.find(q => q.n === cmd.id && !q.done);
-        if (!f || (f.player ?? 0) !== PID) return;
-        return cmd.t === 'cruise' ? (Number.isInteger(cmd.to) ? cruiseCmd(f, cmd.to) : undefined) : descendCmd(f, cmd.x, cmd.y);
       }
       case 'engine': {
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
-        if (!f || (f.player ?? 0) !== PID) return;
-        if (f.trip || f.hold) return cmd.on === false ? undefined : toast(f.trip ? 'It flies itself until it is there' : `Pick where it lands, then ${say('press Space', 'tap Go down')}`);
+        if (!f || !f.ship || (f.player ?? 0) !== PID) return;
         if (cmd.on === false) { f.engine = false; return; }
         return toggleEngine(f, !!cmd.keep);
       }
       case 'throttle': {                           // the touch throttle lever: a throttle setting, 0..1
         const f = game.flights.find(q => q.n === cmd.id && !q.done);
-        return f && (f.player ?? 0) === PID ? setThrottle(f, cmd.v) : undefined;
+        return f && f.ship && (f.player ?? 0) === PID ? setThrottle(f, cmd.v) : undefined;
       }
       case 'war': return declareWar(cmd.to);        // declare war on a player ('p1'): mortars open fire
       case 'truce': return offerTruce(cmd.to);   // offer a truce to a player ('p1')
@@ -607,6 +600,7 @@ function applyAs(pid, cmd) {
     }
   });
 }
+const okTile = i => Number.isInteger(i) && i >= 0 && i < N;
 // this screen's actions (with multiplayer, a guest's go to the host instead, and come back in the world it sends)
 function act(cmd) {
   if (cmd.pct == null) cmd = { ...cmd, pct: game.sendPct };   // every command carries the sender's send-%
@@ -673,7 +667,7 @@ function start() {
   }
   if (['garrison', 'cheat', 'name', 'fresh'].some(k => params.has(k))) sendLinkCheat();
   buildMenu();
-  bindTouchButtons();
+  bindTouchButtons(); bindTravel();
   checkUnlocks(true);
   renderNewBadges();
   // autosave every 10 s, in a moment the browser has nothing else to do (not in the middle of a frame)
@@ -758,7 +752,7 @@ function start() {
 }
 
 // handy for debugging/testing in the browser console
-window.__game = { RFX, shuttleAt, padWorld, launchRocket, predictPath, placeAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, moonColony: (x = MOON.gx, y = MOON.gy, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, sunPos, followSun, lockWorld, groundUnder, WORLD, HOME, AWAY, worldOf, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, tryIntercept, gunStep, yourMortars, underFire, isMilitary, pickWeapon, launchShot, keys, settleExpedition, settleSite, takeWheel, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing, feedLaser, toggleLaser, fusionBlast, laserState: () => ({ laserMode, laserHeld }) };
+window.__game = { RFX, shuttleAt, padWorld, launchRocket, predictPath, placeAt, flyStep, touchKind, takeRocket, gridToWorldAt, MOON, FLY_HOME, moonColony: (x = MOON.gx, y = MOON.gy, n = 60) => arrive({ tx: x + 0.5, ty: y + 0.5, n, kit: { wood: 150, stone: 150, iron: 150 }, player: PID }), onMoon, simTick, resetSimCaches, joinPlayer, myCountries, applyCommand, act, ME, isMine, asPlayer, TOUCH, DISK, orbitOf, inspect, pickAt, updateInspect, touchTap, mouse, nextVehicle, game, cam, CFG, SEED, tick, updateHud, liveCountry, countryAt, activeCountry, nearestCountryTo, countryOf, isUnlocked, toggleBuildMenu, startPush, SEED_PLANET, planetRecipe, BODY, LOCK, followBody, genericPos, genericBiomeAt, sunPos, followSun, lockWorld, groundUnder, WORLD, HOME, AWAY, worldOf, applyFollow, toWorld, toScreen, tryBuild, launchExpedition, recomputeNetwork, idx, biome, owner, landmass, isCoastal, OCEAN, depositOf, deposits, canBuild, fireMissile, setAiming, explode, saveGame, SAVE_KEY, recomputeBuildings, building, buildingAt, freePeople, params, isHarvested, harvestGain, render, recomputeNetwork2: recomputeNetwork, tryIntercept, gunStep, yourMortars, underFire, isMilitary, pickWeapon, launchShot, keys, findWay, landingAt, openDest, settlementGain, settlementCap, settlementLevel, isServed, sideOf, stopSaving: () => { noSave = true; }, bridgePlan, bridgeClick, bridgeAt, setTool, clickAt, supplyWish, shortOf, askFor, placeBuilding, arrive, upgradeCity, upgradeStep, cityLevel, poweredShare, poweredHousing, feedLaser, toggleLaser, fusionBlast, laserState: () => ({ laserMode, laserHeld }) };
 init();
 
 // ?perf=test: the meter below only sees the game's own code. What a phone's graphics need comes later, out of its sight. So

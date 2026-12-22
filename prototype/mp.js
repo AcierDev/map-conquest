@@ -167,7 +167,7 @@ const NET = (() => {
   // Everything the sim reads that changes as it runs: the game object (but not this screen's own view of it), the
   // tile maps, the frontier and a few counters. Encoded as a graph, so things kept in two places stay one thing.
   const LOCAL = new Set(['active', 'sendPct', 'tool', 'bridgeStart', 'bars', 'useTick', 'seenTech', 'aiming', 'aimKind', 'lastBuilt',
-    'selection', 'driving', 'flying', 'savedAt', 'over', 'unlocked', 'peakPop', 'population']);
+    'selection', 'flying', 'savedAt', 'over', 'unlocked', 'peakPop', 'population']);
   const ARRAYS = () => ({ owner, countryOf, building, wallAt, bridgeAt, bridgeWide, bridgeEnd, depositOf });
   function snapRoots() {
     const g = {};
@@ -190,7 +190,7 @@ const NET = (() => {
     expeditionId = V.expeditionId; netTimer = V.netTimer; landTimer = V.landTimer; fireTimer = V.fireTimer || 0;
     settleSid = V.settleSid; landFullAt = V.landFullAt; capitalTile = V.capitalTile; spawn = V.spawn; landRoot = V.landRoot;
     // this screen's own view: nothing driven or aimed, the HUD on one of its own countries, the land repainted
-    game.driving = game.flying = null; game.aiming = false; game.over = false; game.bridgeStart = null; game.selection = [];
+    game.flying = null; closeDest(); watched = null; game.aiming = false; game.over = false; game.bridgeStart = null; game.selection = [];
     clearLayers();
     findLived();
     for (const [a, b] of LIVED) for (let t = a; t < b; t++) if (owner[t]) paintTerr(t);
@@ -445,10 +445,9 @@ const NET = (() => {
     if ([...members.values()].includes(pid)) return;   // another tab is still playing
     joins = joins.filter(j => j.pid !== pid);
     // A closed tab can't send key-up or mouse-up. Release held controls after any commands already in flight.
-    for (const e of game.expeditions) if (e.player === pid && !e.done) inbox.push([pid, { t: 'steer', v: 'e', id: e.id, k: 0 }]);
-    for (const f of game.flights) if (f.player === pid && !f.done) {
+    for (const f of game.flights) if (f.player === pid && f.ship && !f.done) {
       inbox.push([pid, { t: 'steer', v: 'f', id: f.n, k: 0 }]);
-      if (f.ship) inbox.push([pid, { t: 'laser', id: f.n, on: false }]);
+      inbox.push([pid, { t: 'laser', id: f.n, on: false }]);
     }
     if (game.players[pid] && myCountries(pid).length) asPlayer(SYS, () => toast(`${playerName(pid)} left (their empire stays)`));
     renderPlayers();

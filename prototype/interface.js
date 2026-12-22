@@ -70,7 +70,7 @@ function woodBurnOf(type, c) {
 // open (or close, with null) a card
 function inspect(o) {
   if (o && o.rival && o !== inspected) { o.wasAt = undefined; o.sentAt = 0; o.calmUntil = 0; }   // (a rival's card starts fresh)
-  inspected = kindOf(o) === 'flight' ? null : o;   // a rocket has its own readout while you fly it
+  inspected = kindOf(o) === 'flight' ? null : o;   // a warship has its own readout while you fly it
   if (inspected && logOpen) toggleLog(false);      // a card and the Messages history never stay open together
   updateInspect();
   if (inspected && innerWidth <= 760) keepAboveCard(inspected);
@@ -323,6 +323,13 @@ function angIcon(name) {
   }
   return angIcons[name];
 }
+// Launch pressed on station or port b: pick where it goes. Short of something: the rest of your empire is asked for it
+function launchFrom(b) {
+  const kind = b.type === 'port' ? 'boat' : 'truck', C = countryAt(b.i);
+  if (missingFor(costAt(kind, b.i), C)) return act({ t: 'send', i: b.i, type: kind, to: b.i });
+  if (crewFor(C, kind) < 2) return toast(`${C.short} has no free people to crew a ${kind}. Wait for it to grow`);
+  openDest(kind, b);
+}
 // Launch, on a station's or port's card, dressed like a city's Upgrade: from this depot to its vehicle, who goes and
 // what they take, the cost, and the big button
 function launchPanel(b, c) {
@@ -342,12 +349,72 @@ function launchPanel(b, c) {
     <button class="upg-go" data-act="launch">${label}</button>
   </div>`;
 }
-// the shuttles that fly between pad b and another world, and where each is now
-function padShuttles(b, row) {
-  for (const L of game.links.filter(L => L.kind === 'rocket' && (L.a === b.i || L.b === b.i))) {
-    const other = countryAt(L.a === b.i ? L.b : L.a), here = L.a === b.i ? 0 : 1, toHere = (L.dir > 0 ? 1 : 0) === here;
-    row(`Shuttle to ${other ? other.short : '?'}`, L.wait && L.t <= 0 ? (here === 0 ? (b.paused ? 'waiting here: this pad is paused' : !ferrying(b) ? 'waiting here: this pad launches rockets' : 'waiting here for fuel') : 'waiting for fuel there') : `${toHere ? 'here in' : 'there in'} ${secs(Math.abs((toHere ? here : 1 - here) - L.t) / linkSpeed(L))}`);
+// ---------- a launch pad's card ----------
+// What pad b's fuel is doing: how fast its own share of the ice drills fills it (a second), and how long until it is full.
+function padFuel(b) {
+  const c = countryAt(b.i), net = pipeNetOf(b.i), drills = net ? net.drills.length : 0, on = net ? net.pads.filter(p => !p.paused).length : 0;
+  const rate = c && drills && on ? drills * CFG.buildings.drill.fuel * (c.sat ?? 1) / on : 0, left = CFG.rocket.tank - (b.rocket ? b.rocket.fuel : 0);
+  return { drills, rate, share: clamp((b.rocket ? b.rocket.fuel : 0) / CFG.rocket.tank, 0, 1), wait: left <= 0.01 ? 0 : rate > 0 ? left / rate : Infinity };
+}
+// seconds until pad b's next shuttle leaves (Infinity: nothing will leave as things are)
+function shuttleLeaves(b) {
+  if (b.paused || !ferrying(b)) return Infinity;
+  const home = game.links.filter(L => L.kind === 'rocket' && L.a === b.i).map(L => (L.dir > 0 ? L.t > 0 ? 2 - L.t : 0 : L.t) / linkSpeed(L));
+  return Math.max(Math.min(...home), padFuel(b).wait);
+}
+// what holds pad b's supplies back, and what would help: [its look, the headline, what to do]
+function shuttleHeld(b) {
+  const F = padFuel(b), own = game.links.filter(L => L.kind === 'rocket' && L.a === b.i), C = countryAt(b.i);
+  if (b.paused) return ['bad', 'This pad is paused', 'Resume it to send shuttles again.'];
+  if (!ferrying(b)) return ['', 'No supplies are leaving', `This pad is set to launch new rockets. Switch it back to supply ${shuttleNames(b)}.`];
+  if (!b.rocket) return ['bad', 'Waiting for iron', `A shuttle needs ${CFG.rocket.iron + CFG.rocket.ironReserve} iron in ${C.short} before it can fill up.`];
+  if (!F.drills) return ['bad', 'No fuel, so nothing can leave', `Build ice drills on polar ice, within ${CFG.buildings.drill.reach} tiles of the pad's pipes.`];
+  if (!(F.rate > 0)) return ['bad', 'No fuel, so nothing can leave', 'Its ice drills have no power.'];
+  if (CFG.rocket.tank / F.rate > 2 / linkSpeed(own[0]) / own.length) return ['', 'Fuel is holding them back', `Build more ice drills in ${C.short} to send them more often. Another pad won't help yet.`];
+  return ['good', 'Fuel to spare', 'Another launch pad, here or at the other end, adds a shuttle.'];
+}
+const heldBox = ([look, head, text]) => `<div class="held ${look}"><b>${head}</b>${text}</div>`;
+const countOf = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const inTime = s => s < Infinity ? s <= 0.5 ? 'now' : mmss(s) : 'Not yet';
+function cardPad(b, c, { row, bar, note, button, raw }) {
+  const R = CFG.rocket, V = CFG.vehicles.rocket, makes = makesFuel(worldOf(b.i)), F = padFuel(b), mine = isMine(b.i);
+  const out = game.links.filter(L => L.kind === 'rocket' && L.a === b.i), into = game.links.filter(L => L.kind === 'rocket' && L.b === b.i), fer = ferrying(b);
+  const big = (k, v) => raw(`<div class="ir big"><span>${k}</span><b>${v}</b></div>`);
+  const tank = (G, where) => { bar(G.share, 'gold'); row(`${where} ${Math.floor(G.share * 100)}%`, countOf(G.drills, 'ice drill')); };
+  if (out.length) {                                // it sends shuttles: what its fuel is for, when the next leaves, what holds it back
+    const names = shuttleNames(b);
+    if (mine) raw(`<div class="use"><span>Use this pad's fuel for</span><div class="seg"><button type="button" class="${fer ? 'on' : ''}" data-act="ferryon">Supplying ${esc(names)}</button><button type="button" class="${fer ? '' : 'on'}" data-act="ferryoff">New rockets</button></div></div>`);
+    const n = padsShuttles(out[0].a, out[0].b).length;
+    if (fer) big(`${countOf(Math.max(n, out.length), 'shuttle')}. Next leaves in`, inTime(shuttleLeaves(b)));
+    else big('Rocket ready in', F.wait <= 0 && b.rocket ? 'Ready' : b.paused ? 'Paused' : inTime(F.wait));
+    tank(F, 'Fuel tank');
+    raw(heldBox(shuttleHeld(b)));
+    if (!fer && mine) button('Launch rocket', 'pad', canFly(b));
+    if (mine && fer) shuttleButtons(b, button);
+    note(`Shuttles to ${names} all fuel up here, and fly home free. Each carries up to ${fmtNum(V.cargo)} goods and ${V.people} people.`);
+  } else {
+    if (into.length) {                             // it takes shuttles in: they fuel at their own pad
+      const homes = [...new Set(into.map(L => L.a))].map(buildingAt).filter(p => p && p.type === 'pad'), H = homes[0] && countryAt(homes[0].i);
+      let soon = Infinity;
+      for (const L of into) soon = Math.min(soon, (L.dir > 0 && L.t > 0 ? 1 - L.t : Infinity) / linkSpeed(L));
+      if (soon === Infinity) for (const p of homes) soon = Math.min(soon, shuttleLeaves(p) + 1 / linkSpeed(into[0]));
+      const n = padsShuttles(into[0].a, into[0].b).length;
+      big(`${countOf(n, 'shuttle')}. Next lands in`, inTime(soon));
+      if (homes[0]) { tank(padFuel(homes[0]), `Tank in ${H ? H.short : 'its home country'}`); raw(heldBox(shuttleHeld(homes[0]))); }
+      note(`Shuttles fuel up in ${H ? H.short : 'their home country'}, so ${c.short} needs no ice to get supplies.${makes ? ' Ice drills here only fuel a new rocket of its own.' : ''}`);
+    }
+    if (!makes) {
+      if (!into.length) raw(heldBox(['bad', 'No shuttle comes here', 'Open one of your launch pads on another world and send its shuttle here.']));
+      note(NO_FUEL(worldOf(b.i)));
+    } else {
+      big(into.length ? 'Its own rocket' : 'Rocket ready in', b.paused ? 'Paused' : !b.rocket ? 'Needs iron' : F.wait <= 0 ? 'Ready' : inTime(F.wait));
+      tank(F, 'Fuel tank');
+      if (!b.paused && !b.rocket) raw(heldBox(['bad', 'Waiting for iron', `A rocket needs ${R.iron + R.ironReserve} iron: ${c.short} has ${fmtNum(c.res.iron)}.`]));
+      else if (!b.paused && F.wait > 0 && !(F.rate > 0)) raw(heldBox(['bad', 'No fuel', F.drills ? 'Its ice drills have no power.' : `Build ice drills on ice, within ${CFG.buildings.drill.reach} tiles of its pipes.`]));
+      if (mine) { button('Launch rocket', 'pad', canFly(b)); shuttleButtons(b, button); }
+    }
   }
+  if (makes && mine) button(b.paused ? 'Resume the pad' : 'Pause the pad', 'padpause');
 }
 // The card of one of your buildings: what it is, the one number that matters, and a warning only when it's stuck.
 function cardBuilding(b, ui) {
@@ -504,32 +571,7 @@ function cardBuilding(b, ui) {
       break;
     }
     case 'pad': {
-      const R = CFG.rocket, st = rocketState(b), k = b.rocket, net = pipeNetOf(b.i), drills = net ? net.drills.length : 0, fuel = k ? k.fuel : 0, on = !b.paused;
-      if (!makesFuel(worldOf(b.i))) {              // it can only take shuttles in: say so, and who flies here
-        const from = game.links.filter(L => L.kind === 'rocket' && L.b === b.i);
-        hero('Landing pad', from.length ? 'Takes in shuttles' : 'No shuttle comes here', from.length ? 'g' : 'r');
-        note(NO_FUEL(worldOf(b.i)));
-        if (!from.length) warn('Open one of your pads on another world and send its shuttle here');
-        padShuttles(b, row);
-        break;
-      }
-      hero('Rocket', !on ? 'Paused' : { none: 'Waiting for iron', building: 'Fuelling', fuelling: `Fuelling · ${Math.floor(fuel / R.tank * 100)}%`, ready: 'Ready to launch' }[st],
-        st === 'ready' ? 'g' : !on || st === 'none' ? 'r' : 'p');
-      bar(fuel / R.tank, st === 'ready' ? '' : 'power');
-      row('Fuel', `${fmtNum(Math.floor(fuel))} / ${R.tank}${b.useFuel > 0 ? ` · +${b.useFuel.toFixed(2)}/s` : ''}`, b.useFuel > 0 ? 'g' : '');
-      row('Pipe network', `${drills} ice drill${drills === 1 ? '' : 's'}${net && net.pads.length > 1 ? ` · shared by ${net.pads.length} pads` : ''}`);
-      if (on && st === 'fuelling' && !(b.useFuel > 0)) warn(drills ? 'Its ice drills have no power' : `No ice drills on its pipes: build some on polar ice within ${CFG.buildings.drill.reach} tiles`);
-      else if (on && st === 'none') warn(`Needs ${R.iron + R.ironReserve} iron to build a rocket: ${c.short} has ${fmtNum(c.res.iron)}`);
-      else if (st === 'ready') note(ferrying(b) ? 'Loading the supply rocket' : say('Ready: press Fly the rocket (or Space)', 'Ready: press Fly the rocket'));
-      if (canFly(b)) button('Fly the rocket', 'pad');
-      button(on ? 'Pause the pad' : 'Resume the pad', 'padpause');
-      const sh = shuttleOf(b);
-      if (sh) {                                    // the colony this pad founded: supply it, or launch rockets instead
-        if (ferrying(b)) { row('Supplying', shuttleNames(b), 'g'); note('Each full tank of fuel sends a shuttle up with goods and people'); button('Launch rockets instead', 'ferryoff'); }
-        else { warn(`Not supplying ${shuttleNames(b)}: the shuttle waits here while this pad launches rockets`); button(`Supply ${shuttleNames(b)} instead`, 'ferryon', true); }
-      }
-      if (isMine(b.i)) shuttleButtons(b, button);
-      padShuttles(b, row);
+      cardPad(b, c, ui);
       break;
     }
     default: break;
@@ -549,15 +591,15 @@ function cardBuilding(b, ui) {
   if (b.type === 'turret') return [turLv(b).name, turretIcon(b, b.lvl || 0), c.full];
   return [def.name, b.type, c.full];
 }
-// a truck or boat out on an expedition: who's aboard, what they carry, and the controls in one line.
-// It opens by itself when you take the wheel.
-function cardExpedition(e, { row, note, hero }) {
-  const home = liveCountry(e.from), mine = game.driving === e;
-  hero('Settlers', `${Math.floor(e.n)}`, '', mine ? '<span class="g">Driving</span>' : 'Parked');
+// a truck or boat on its way: how long until it is there, who's aboard, and a new destination
+function cardExpedition(e, { row, note, button, raw }) {
+  const home = liveCountry(e.from), mine = (e.player ?? 0) === ME && !e.auto;
+  if (mine) raw(`<div class="ir big"><span>${e.way ? 'Reaching destination in' : 'Stopped'}</span><b>${e.way ? mmss(wayLen(e.way) - e.wt) : '-'}</b></div>`);
+  if (mine && !e.way) raw(heldBox(['bad', 'No way there any more', 'Pick a new destination for it.']));
+  row('On board', `${Math.floor(e.n)} people`);
   const cargo = listRes(e.kit, ['wood', 'stone', 'iron']);
   if (cargo) row('Cargo', cargo);
-  note(mine ? say('Arrows or WASD to steer · Space to settle · Esc to park', 'Steer with the pad · Settle to found a colony')
-    : say('X to take the wheel', 'Tap Drive to take the wheel'));
+  if (mine) { button('Change destination', 'redest'); note('Pick your own land to call it back.'); }
   return [e.kind === 'boat' ? 'Boat' : 'Truck', e.kind === 'boat' ? 'boat' : 'truck', home ? `From ${home.short}` : 'Expedition'];
 }
 function cardLink(L, ui) {
@@ -569,7 +611,7 @@ function cardLink(L, ui) {
     const p = buildingAt(L.a), k = p && p.rocket;
     hero('Waiting at', A ? A.short : '?', '', B ? `for ${B.short}` : '');
     const why = !p || p.type !== 'pad' ? 'Its launch pad is gone' : p.paused ? 'Its launch pad is paused: open the pad and press Resume'
-      : !ferrying(p) ? 'Its launch pad is set to launch rockets: open the pad and press Supply'
+      : !ferrying(p) ? 'Its launch pad is set to launch rockets: open the pad and set its fuel to supplying'
       : `Leaves on a full tank: fuelling ${Math.floor((k ? k.fuel : 0) / CFG.rocket.tank * 100)}%`;
     row('Status', why, p && ferrying(p) && !p.paused ? 'g' : 'r');
   } else {
@@ -608,23 +650,13 @@ const costChips = (cost, c) => Object.entries(cost).filter(([, n]) => n > 0).map
   const have = Math.floor(c.res[r] || 0), ok = have >= n;
   return `<span class="${ok ? 'ok' : 'no'}">${cardIco(r)}${ok ? kNum(n) : `${kNum(have)}/${kNum(n)}`}</span>`;
 }).join('');
-// phones: a truck or boat's short card: who and what it carries, how far out it is, whether it can settle right
-// here (and why not), and Settle / Park (or Drive, when it's parked) under your thumb
+// phones: a truck or boat's short card: how long until it is there, who and what it carries, and a new destination
 function compactVehicle(e) {
-  const S = [], stat = (icon, text, cls = '') => S.push(`<span class="${cls}">${cardIco(icon)}${text}</span>`);
+  const S = [], stat = (icon, text, cls = '') => S.push(`<span class="${cls}">${cardIco(icon)}${text}</span>`), mine = (e.player ?? 0) === ME && !e.auto;
+  if (mine) stat(e.way ? 'clock' : 'warn', e.way ? `Reaching destination in ${mmss(wayLen(e.way) - e.wt)}` : 'Stopped: no way there', e.way ? 'g' : 'r');
   stat('person', `${Math.floor(e.n)}`);
   for (const r of KIT_RES) if ((e.kit[r] || 0) >= 1) stat(r, kNum(Math.floor(e.kit[r])));
-  if (e.home != null) stat('route', `${Math.round(Math.hypot(e.x - (e.home % W + 0.5), e.y - ((e.home / W) | 0) - 0.5))} tiles out`, 'd');
-  if ((e.player ?? 0) !== ME) return { stats: S.join(''), btn: '' };
-  const site = settleSite(e), here = idx(Math.floor(e.x), Math.floor(e.y)), into = site && site.how === 'join' ? countryAt(site.i) : null;
-  if (!site) stat('warn', truceAt(here, ME) ? `Truce with ${esc(sideName(rivalAt(here, ME)))}` : rivalAt(here, ME) ? (building[here] ? 'Their building' : 'Held by a Fortress turret') : e.kind === 'boat' ? 'No land beside' : 'Drive to land', 'r');
-  else if (site.how === 'take') stat('warn', `Takes ${esc(sideName(rivalAt(site.i, ME)))}'s land`, 'r');
-  else if (into) stat('check', `Joins ${esc(into.short)}`, 'p');
-  else stat('check', 'Free land', 'g');
-  const btn = game.driving === e
-    ? `<div class="duo"><button class="gold" data-act="settle"${site ? '' : ' disabled'}><b>${into ? 'Join' : 'Settle'}</b></button><button data-act="park"><b>Park</b></button></div>`
-    : `<button class="gold" data-act="wheel"><b>Drive</b></button>`;
-  return { stats: S.join(''), btn };
+  return { stats: S.join(''), btn: mine ? '<button class="gold" data-act="redest"><b>Change destination</b></button>' : '' };
 }
 function compactCard(o) {
   if (kindOf(o) === 'exp') return compactVehicle(o);
@@ -790,9 +822,9 @@ function compactCard(o) {
         if (k) stat('fuel', `${fmtNum(Math.floor(fuel))} / ${R.tank}`, st === 'ready' ? 'g' : 'p');
         if (on && st === 'fuelling' && !(b.useFuel > 0)) stat('warn', pipeNetOf(b.i) && pipeNetOf(b.i).drills.length ? 'Drills unpowered' : 'No ice drills', 'r');
         const sh = shuttleOf(b);
-        if (sh) stat('rocket', ferrying(b) ? `Supplying ${shuttleNames(b, 'colony')}` : `Not supplying ${shuttleNames(b, 'colony')}`, ferrying(b) ? 'g' : 'r');
-        if (mine && canFly(b)) button('Fly the rocket', 'pad', 'gold');
-        if (mine && sh) button(ferrying(b) ? 'Launch rockets instead' : `Supply ${shuttleNames(b, 'colony')}`, ferrying(b) ? 'ferryoff' : 'ferryon');
+        if (sh) { const s = shuttleLeaves(b); stat('clock', ferrying(b) ? `Next shuttle leaves in ${inTime(s)}` : `Not supplying ${shuttleNames(b, 'colony')}`, ferrying(b) && s < Infinity ? 'g' : 'r'); }
+        if (mine && canFly(b)) button('Launch rocket', 'pad', 'gold');
+        if (mine && sh) button(ferrying(b) ? 'Use its fuel for new rockets' : `Supply ${shuttleNames(b, 'colony')}`, ferrying(b) ? 'ferryoff' : 'ferryon');
         break;                                     // (this card has room for one button: where its shuttle goes is on the full one)
       }
       default: break;
@@ -916,14 +948,12 @@ function buildMenu() {
     else if ((what === 'ferryon' || what === 'ferryoff') && o.type === 'pad') act({ t: 'ferry', i: o.i, on: what === 'ferryon' });
     else if (what === 'stops') stopsOf = stopsOf === o ? null : o;
     else if (what.startsWith('stop:')) { stopsOf = null; act({ t: 'shuttle', i: o.i, to: +what.slice(5) }); }
-    else if (what === 'launch' && (o.type === 'station' || o.type === 'port')) act({ t: 'build', i: o.i, type: o.type === 'port' ? 'boat' : 'truck' });
-    else if (what === 'pad' && o.type === 'pad') act({ t: 'pad', i: o.i });
+    else if (what === 'launch' && (o.type === 'station' || o.type === 'port')) launchFrom(o);
+    else if (what === 'pad' && o.type === 'pad') openDest('rocket', o);
     else if (what === 'padpause' && o.type === 'pad') act({ t: 'padpause', i: o.i });
     else if ((what === 'dockbuild' || what === 'dockpause' || what === 'docklaunch') && o.type === 'dock') act({ t: 'dock', i: o.i, a: what === 'dockbuild' ? 'build' : what === 'docklaunch' ? 'launch' : 'pause' });
-    else if (what === 'settle' && game.driving === o) act({ t: 'settle', id: o.id });   // (phones: the truck card's Settle / Park / Drive)
-    else if (what === 'park' && game.driving === o) return cancelAll();
     else if ((what === 'wallone' || what === 'wallall') && o.wall) act({ t: 'unwall', i: o.i, all: what === 'wallall' });
-    else if (what === 'wheel' && kindOf(o) === 'exp' && !o.done) { game.flying = null; takeWheel(o); }
+    else if (what === 'redest' && kindOf(o) === 'exp' && !o.done) openDest(o.kind, null, o);
     else if (what === 'aim') { toggleAim(btn.dataset.n === 'nuke' ? 'nuke' : 'missile'); if (game.aiming) return inspect(null); }   // (phones: the card's Fire / Nuke)
     updateInspect();
   });
@@ -932,7 +962,7 @@ function setTool(t) {
   if (t && !isUnlocked(t, ME)) return toast(lockedWhy(CFG.buildings[t]));
   game.tool = t;
   game.bridgeStart = null;
-  if (t) game.aiming = false;
+  if (t) { game.aiming = false; closeDest(); toggleRides(false); }
   tch.pending = null;
   document.querySelectorAll('.bbtn').forEach(el => el.classList.toggle('sel', el.dataset.type === t));
   canvas.classList.toggle('building', !!t);
@@ -1256,7 +1286,7 @@ const EVENT_TIPS = [
       return `You can't hold more ${r}, so the rest is wasted. “/ ${C ? fmtNum(storeOf(C, r)) : ''}” is the most you can hold. Spend it, or build a new Settlement: each one stores more.`; },
     done: e => game.time - e.at > 15 },
   { id: 'sea', icon: 'port', hl: () => 'port', title: 'The sea', after: 'wood', when: tipCoast,
-    text: () => `You can't push over water. ${say('Build', 'Drag')} a Port onto your coast, then ${say('click', 'tap')} it and press Launch to send a boat.`,
+    text: () => `You can't push over water. ${say('Build', 'Drag')} a Port onto your coast, then ${say('click', 'tap')} it, press Launch and pick a coast to send a boat to.`,
     start: () => { tips.ev.ports = myOfType('port').length; }, done: () => myOfType('port').length > tips.ev.ports },
   { id: 'upgrade', icon: 'settlement', title: 'Upgrade a full city', after: 'wood',
     when: () => myOfType('settlement').some(b => (b.pop || 0) >= settlementCap(b) - 0.5),
@@ -1417,7 +1447,7 @@ function tipForestSpot() {
 function tipMark(tip) {
   const i = tip && tip.mark && !tipStore.off ? tip.mark() : -1;
   tips.mark = typeof i === 'number' ? i : -1; tips.markKey = tip ? tip.key : '';
-  if (tips.mark < 0 || barDrag || cam.anim || cam.follow) return;   // (nor while the view is locked onto another world)
+  if (tips.mark < 0 || barDrag || cam.anim || cam.follow || dest || watched) return;   // (nor while the view is locked onto another world)
   const fk = tips.markKey + ':' + tips.mark;
   if (tips.flown === fk || inClearBand(tips.mark)) return;
   tips.flown = fk;
@@ -1462,7 +1492,7 @@ function drawDockGuide() {
   ctx.restore();
 }
 function drawTipMark() {
-  if (tips.mark < 0 || $('tip').hidden) return;
+  if (tips.mark < 0 || dest || $('tip').hidden) return;
   const [sx, sy] = toScreen(...tileXY(tips.mark)), f = (performance.now() / 1100) % 1, r = Math.max(cam.zoom * 0.7, 13);
   ctx.save();
   ctx.lineWidth = 3; ctx.strokeStyle = `rgba(242,193,78,${(1 - f) * 0.9})`;
@@ -1578,7 +1608,7 @@ function renderTipBook() {
 }
 // fly the camera to a spot on the disk, close enough to see what's happening there
 function flyToSpot([x, y]) {
-  game.driving = null; stopFollow(); camRide = null;
+  stopFollow(); camRide = null;
   if (mapStage) { savedView = null; mapStage = 0; }
   flyCam(x, y, Math.max(cam.zoom, CFG.cityZoom * 1.6));
 }
@@ -1932,7 +1962,7 @@ function updateHoverTip() {
       return;
     }
   }
-  const t = blueprint && blueprint.at && !game.tool && !game.aiming ? pasteSpot() : mouse.in ? hoverTile() : null;   // (phones: a copy out shows its card where it sits)
+  const t = blueprint && blueprint.at && !game.tool && !game.aiming ? pasteSpot() : mouse.in && !dest ? hoverTile() : null;   // (phones: a copy out shows its card where it sits)
   if (!t) { setHudText($('hover-info'), '\u00a0'); tip.style.display = 'none'; return; }
   const b = biome[t.i];
   let info = nuked[t.i] === 2 ? 'Scorched ground' : nuked[t.i] ? 'Nuked wasteland' : worldOf(t.i).biome ? `${worldOf(t.i).name} · ${groundName(t.i)}` : BIOME_NAME[b];   // (another world's ground; the empty space between the worlds' squares is your world's, and Space)
@@ -1960,7 +1990,7 @@ function updateHoverTip() {
         const R = CFG.rocket, st = rocketState(hb), k = hb.rocket;
         info += !makesFuel(worldOf(t.i)) ? ' · takes in shuttles, which fuel at their other pad: no rocket fuel can be made here' : st === 'none' ? ` · waiting for iron: a rocket costs ${R.iron} (it keeps ${R.ironReserve} back)`
           : st === 'fuelling' || st === 'building' ? ` · fuelling: ${Math.floor(k.fuel / R.tank * 100)}% (${Math.floor(k.fuel)} / ${R.tank}) at ${(hb.useFuel || 0).toFixed(2)} fuel/s from its pipe network`
-          : st === 'ready' ? ` · rocket ready: ${say('click', 'tap')} the pad, then Fly the rocket` : '';
+          : st === 'ready' ? ` · rocket ready: ${say('click', 'tap')} the pad, then Launch rocket` : '';
         if (hb.paused) info += ' · paused';
       }
     }
@@ -2062,7 +2092,7 @@ function updateHoverTip() {
     const load = Object.entries(kit).filter(([, v]) => v > 0).map(([r, v]) => `${v} ${r}`).join(', ');
     html += `<div class="${n >= 2 ? 'g' : 'r'}">${n >= 2 ? `Carries ${n} people${load ? ', ' + load : ''}` : `No free people to crew it${TC ? ' in ' + TC.short : ''}`}</div>`;
     html += `<div class="d">Crew and cargo: a quarter of ${TC ? TC.short + "'s" : 'the'} free people and stock, at least ${CFG.drive.minCrew} and at most ${CFG.drive.maxCrew[type]} people, and ${CFG.expeditionKit.wood} wood and ${CFG.expeditionKit.stone} stone when it has them</div>`;
-    html += `<div class="d">You drive it to free land and settle a colony there. The colony gets its own ${bdef.vehicle}, linked home along the way it came.</div>`;
+    html += `<div class="d">You pick where it goes, and it finds its own way. The colony gets its own ${bdef.vehicle}, linked home along the way it came.</div>`;
   } else if (type === 'settlement') {
     const S = CFG.settlement, V = S.levels[0];
     html += `<div class="g">A village: ${bdef.people} settlers move in from your other cities, and it houses ${V.housing}${TC ? ' in ' + TC.short : ''}</div>`;

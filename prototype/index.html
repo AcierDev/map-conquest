@@ -50,7 +50,7 @@
 
   <!-- touch screens: buttons for the keys (shown or hidden as they make sense) -->
   <div id="tbar">
-    <button data-act="build">Build <span class="newn"></span></button><button data-act="fire">Fire</button><button data-act="nuke" hidden>Nuke</button><button data-act="drive" hidden>Drive</button>
+    <button data-act="build">Build <span class="newn"></span></button><button data-act="fire">Fire</button><button data-act="nuke" hidden>Nuke</button><button data-act="transport">Transport</button><button data-act="drive" hidden>Drive</button>
     <button data-act="next" hidden>Next country</button><button data-act="home">Home</button>
     <button data-act="place" hidden>Place</button><button data-act="cancel" hidden>Cancel <span class="esc">(Esc)</span></button>
   </div>
@@ -59,7 +59,16 @@
     <span class="note"></span>
     <div class="row"><button id="launchbtn">Fire</button><button id="launchdone">Done</button></div>
   </div>
-  <!-- touch screens: steering while you drive an expedition -->
+  <!-- the Transport menu, and choosing where a vehicle goes (travel.js) -->
+  <div id="rides" class="panel" hidden></div>
+  <div id="destban" class="panel" hidden><div><b id="destban-t"></b><span id="destban-s"></span></div><button type="button" id="destban-x" aria-label="Cancel">×</button></div>
+  <div id="desthint" hidden></div>
+  <div id="destworlds" class="panel" hidden></div>
+  <div id="destzoom" hidden><button type="button" data-z="in" aria-label="Zoom in">+</button><button type="button" data-z="out" aria-label="Zoom out">−</button></div>
+  <div id="destsend" class="panel" hidden></div>
+  <button type="button" id="destback" hidden></button>
+
+  <!-- touch screens: steering while you fly a warship -->
   <div id="dpad">
     <div class="dp-left">
       <!-- flying a warship: the laser over the steering buttons. Laser on: a view switch and Done, and Fire / Stop -->
@@ -69,7 +78,7 @@
       </div>
       <div class="dp-side"><button data-key="arrowleft" aria-label="Steer left">◀</button><button data-key="arrowright" aria-label="Steer right">▶</button></div>
     </div>
-    <div class="dp-mid"><button id="dp-settle">Settle</button><button id="dp-park">Park</button></div>
+    <div class="dp-mid"><button id="dp-settle">Engine on</button><button id="dp-park">Stop flying</button></div>
     <!-- flying: a round engine button ringed by the fuel gauge, and a throttle lever -->
     <div class="dp-eng">
       <div class="dp-ringbox">
@@ -119,12 +128,12 @@
     <div id="help" class="panel">
       <div class="lbl">CONTROLS</div>
       <div class="help-row"><b>Click</b> near your border: expand (into a nation: conquer) · <b>Click</b> a country: view it (zoomed out: fly to it) · <b>Click</b> anything of yours (building, city, vehicle, train, bridge): its stats</div>
-      <div class="help-row"><b>Click a station or port → Launch</b>: send a truck or boat · <b>Arrows / WASD</b> drive it · <b>Space</b> settle · <b>Esc</b> let go · <b>X</b> take the wheel</div>
+      <div class="help-row">Press <b>Transport</b> (or <b>Launch</b> on a station, port or launch pad), then click where the truck, boat or rocket should go: it finds its own way · <b>Click</b> it on the way to change its destination</div>
       <div class="help-row"><b>Drag</b> a box over solar panels or burners to copy them, then <b>click</b> to place copies (or <b>C</b> / <b>Ctrl+V</b>) · right-click or <b>Esc</b> to stop</div>
       <div class="help-row"><b>E</b> build menu · <b>1–5</b> build bar (Settlement, cabin, camp, then your 2 latest builds) · <b>T</b> tech tree · <b>F</b> aim and fire weapons · <b>K</b> nuclear bomb · <b>Tab</b> next country · <b>Esc</b> cancel · <b>M</b> map / orbit · <b>⌫</b> latest alert · <b>N</b> new map</div>
       <div class="help-row"><b>Scroll</b> zoom · <b>Right-drag</b> or <b>WASD</b> pan · <b>Click</b> any planet, moon or the Sun to lock on</div>
-      <div class="help-row">Rocket: <b>Space</b> engine on / off · <b>E / Q</b> throttle up / down · <b>A / D</b> turn · <b>Esc</b> stop flying it (you get a warning 20 s before it arrives) · <b>Click</b> a rocket to fly it again</div>
-      <div class="help-row"><b>L</b> follow the Moon (click any other world in space to follow it) · <b>Click</b> Aries for its view: rockets cruise there by themselves once you have settled the Moon</div>
+      <div class="help-row">Warship: <b>Space</b> engine on / off · <b>E / Q</b> throttle up / down · <b>A / D</b> turn · <b>Esc</b> stop flying it (you get a warning 20 s before it arrives) · <b>Click</b> it or press <b>X</b> to fly it again</div>
+      <div class="help-row"><b>L</b> follow the Moon (click any other world in space to follow it) · Aries opens for rockets once you have settled the Moon</div>
       <div class="hover" id="hover-info">&nbsp;</div>
     </div>
   </div>
@@ -230,6 +239,7 @@
   <script src="walls.js?v=462"></script>
   <script src="flight.js?v=462"></script>
   <script src="cruise.js?v=462"></script>
+  <script src="travel.js?v=462"></script>
   <script src="warship.js?v=462"></script>
   <script src="drawing.js?v=462"></script>
   <script src="interface.js?v=462"></script>

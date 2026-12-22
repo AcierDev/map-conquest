@@ -650,7 +650,7 @@ function bodyUnder(wx, wy) {
 // hovering any body (or your world from far out): gold ring + hint, so you know a click will lock on
 function drawLockHover(z) {
   const toScreen = toScreenRaw;   // (out in space: plain world coordinates)
-  if (!mouse.in || mouse.dragged || game.tool) return;
+  if (!mouse.in || mouse.dragged || game.tool || dest) return;
   const [wx, wy] = toWorld(mouse.x, mouse.y);
   const e = bodyUnder(wx, wy);
   let tx, ty, br;

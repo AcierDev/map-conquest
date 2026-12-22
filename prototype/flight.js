@@ -1,7 +1,8 @@
 'use strict';
 /*
- * Rockets: building and fuelling them on a pad, flying them by hand, gravity and air, landing and settling,
- * their flames and smoke, and the panel you fly with. Supply shuttles fly themselves: transport.js.
+ * Rockets: building and fuelling them on a pad, what happens when one lands, their flames and smoke. They fly to the spot you
+ * picked by themselves: travel.js. Supply shuttles fly themselves too: transport.js. The rest here is flying by hand, gravity
+ * and air, and the panel you fly with: the warship's.
  */
 
 // ---------- rockets: each launch pad assembles one from iron, then fuels it ----------
@@ -43,28 +44,22 @@ function stepRockets(c, dt) {
   }
   c.rocketIron = ironUse;                         // (paid in one go, so it isn't a rate for the top bar)
 }
-// ---------- rocket flight: real thrust, mass, gravity and air ----------
-// Launch from a ready pad, on any world. The rocket starts pointing straight out from the middle of that world, and lifts off
-// once the engine pushes harder than gravity pulls. Coming back down inside the rim, falling, is a crash.
-function launchRocket(b) {
-  const gx = b.i % W + 0.5, gy = ((b.i / W) | 0) + 0.5, w = worldOf(b.i), M = placeAt(w, game.time), [x, y] = gridToWorldAt(w, gx, gy, M);
-  const f = { x, y, vx: M.vx, vy: M.vy, a: Math.atan2(y - M.y, x - M.x), fuel: b.rocket.fuel, throttle: 1, engine: false,
-    landed: true, left: false, orbit: false, t: 0, trail: [[x, y]], n: ++rocketCount, over: w.num, h: 0, vh: 0 };
-  if (w !== HOME) Object.assign(f, { gx, gy, gvx: 0, gvy: 0 });   // (there it flies in that world's frame)
-  f.pad = b.i; f.home = countryAt(b.i) ? countryAt(b.i).id : null; f.player = PID;
+// ---------- launching ----------
+// The ready rocket on pad b lifts off for tile `to`, with settlers and a starter kit aboard like a truck's (sendRocket has
+// looked that it can). It lands there by itself (travel.js).
+function launchRocket(b, to) {
+  const gx = b.i % W + 0.5, gy = ((b.i / W) | 0) + 0.5, w = worldOf(b.i), M = placeAt(w, game.time), [x, y] = gridToWorldAt(w, gx, gy, M), C = countryAt(b.i);
+  const f = { x, y, vx: M.vx, vy: M.vy, a: Math.atan2(y - M.y, x - M.x), fuel: 0, throttle: 1, engine: false,
+    landed: false, left: true, orbit: false, t: 0, trail: [], n: ++rocketCount, over: 0, h: 0, vh: 0, pad: b.i, home: C.id, player: PID };
   b.rocket = null; b.launchAt = game.time;         // (the gantry's arms swing back)
-  // aboard: settlers and a starter kit, like a truck's, to found a colony wherever it lands (or crew a station)
-  const C = countryAt(b.i);
-  f.crew = C ? crewFor(C, 'rocket') : 0; f.kit = { wood: 0, stone: 0, iron: 0 };
-  if (C && f.crew >= 2) { C.people -= f.crew; f.kit = packKit(C); } else f.crew = 0;
+  f.crew = crewFor(C, 'rocket'); C.people -= f.crew; f.kit = packKit(C);
+  startGo(f, b.i, to, rocketSecs(w, worldOf(to)));
   game.flights.push(f);
-  if (PID !== ME) return;                          // (another player's rocket: they fly it from their screen)
-  takeRocket(f);
-  toast(`${f.crew ? `${f.crew} settlers aboard. ` : ''}${say('Space: engine · E / Q: throttle · A / D: turn · land it on free ground to found a colony',
-    'Tap the round Engine button, slide the throttle lever, ◀ ▶ turn. Land on free ground to found a colony.')}`);
+  if (PID === ME && watched === 'next') watched = f.n;   // (this screen watches it go)
+  toast(`Rocket ${f.n} is on its way with ${f.crew} settlers: it lands by itself in ${mmss(f.trip.dur)}`);
 }
 let rocketCount = 0;
-// The keys you're steering with, as bits on the vehicle (e.in for a truck or boat, f.in for a rocket). They only change
+// The keys you're steering your warship with, as bits on it (f.in). They only change
 // through a 'steer' command, so every screen of a shared world steps the vehicle the same way.
 const IN = { up: 1, down: 2, left: 4, right: 8, max: 16 };
 function keyBits(rocket) {
@@ -73,11 +68,11 @@ function keyBits(rocket) {
   return (k('arrowup', 'w') || (rocket && k('e')) ? IN.up : 0) | (k('arrowdown', 's') || (rocket && k('q')) ? IN.down : 0)
     | (k('arrowleft', 'a') ? IN.left : 0) | (k('arrowright', 'd') ? IN.right : 0) | (rocket && k('shift') ? IN.max : 0);
 }
-const steerRef = v => (game.flights.includes(v) ? { v: 'f', id: v.n } : { v: 'e', id: v.id });
+const steerRef = v => ({ v: 'f', id: v.n });
 let steered = null, steerSent = 0;
-// before each sim step: send the keys for what you're driving or flying when they change (and let go of the last one)
+// before each sim step: send the keys for the warship you fly when they change (and let go of the last one)
 function feedSteer() {
-  const v = game.flying || game.driving || null, bits = v ? keyBits(v === game.flying) : 0;
+  const v = game.flying || null, bits = v ? keyBits(true) : 0;
   if (steered && steered !== v) { if (steerSent && !steered.done) act({ t: 'steer', ...steerRef(steered), k: 0 }); steered = null; steerSent = 0; }
   if (v && (v !== steered || bits !== steerSent)) { act({ t: 'steer', ...steerRef(v), k: bits }); steered = v; steerSent = bits; }
 }
@@ -95,7 +90,8 @@ function setThrottle(f, v) {
 }
 function takeRocket(f) {
   stopFollow(); cam.anim = null;
-  game.driving = null; game.flying = f;
+  watched = null; toggleRides(false); closeDest();
+  game.flying = f;
   setTool(null); setAiming(false); inspect(null);   // (off the pad now: its card closes)
   if (cam.zoom > 6) cam.zoom = 6;
   flightView(f);
@@ -297,7 +293,7 @@ function touchKind(s) {
 // sets it straight down where it is: Space, the Land button on the flight card, or the round button on a phone.
 // why it can't set down where it is ('lava', 'water' for a rocket over the ocean at home), or ''
 const landBlock = f => overLava(f) ? 'lava' : !f.ship && !awayOver(f) && biome[idx(clamp(Math.floor(f.x), 0, W - 1), clamp(Math.floor(f.y), 0, DISK_H - 1))] === OCEAN ? 'water' : '';
-const overGround = f => !!f && !f.done && !f.landed && !f.trip && !f.hold && !!f.over;
+const overGround = f => !!f && !f.done && !f.landed && !f.trip && !!f.over;
 function canLandHere(f) { return overGround(f) && acrossOf(f) <= CFG.rocket.landV && !landBlock(f); }
 const canSettleHere = f => !!f && !f.ship && canLandHere(f);
 // A warship over another world: the nearest empty star dock of its player's ({ b, d: tiles away }), or null
@@ -318,8 +314,7 @@ function canShipDock(f) {
   return !!k && k.d <= CFG.warship.dockSnap;
 }
 // what Space / the round button does instead of the engine: land (settle a rocket, land or dock a warship), or null
-// (waiting in orbit round a world: go down to the spot picked, see cruise.js)
-const landCmd = f => f.hold ? downCmd(f) : canLandHere(f) ? { t: 'land', id: f.n } : null;
+const landCmd = f => canLandHere(f) ? { t: 'land', id: f.n } : null;
 // the 'land' command (game.js): straight down where it is, or a warship into the star dock it's over
 function landNow(f) {
   if (!canLandHere(f)) return;
@@ -346,29 +341,20 @@ function touchDown(f) {
   floatAt(f, 6, w ? `ON ${w.the.toUpperCase()}!` : 'LANDED', '#f2c14e');
   asPlayer(f.player ?? 0, () => settleRocket(f, w));
 }
-// A rocket down on the ground: on free land its settlers found a colony, with a launch pad where it stands and a
-// supply shuttle to the pad it left from; on your own land they join that country. Anywhere else they stay aboard.
-// (w: the world it's on, if that isn't yours)
+// A rocket down on the ground (landGo, travel.js, has looked that it can settle there): on free land, or an enemy's, its settlers
+// found a colony, with a launch pad where it stands and a supply shuttle to the pad it left from; on your own land they join
+// that country. (w: the world it's on, if that isn't yours)
 function settleRocket(f, w) {
   const x = Math.floor(w ? f.gx : f.x), y = Math.floor(w ? f.gy : f.y), i = idx(clamp(x, 0, W - 1), clamp(y, 0, H - 1));
-  const there = countryAt(i), where = w ? ` on ${w.the}` : '', locked = w && worldLocked(w, PID);
+  const there = countryAt(i), where = w ? ` on ${w.the}` : '';
+  watchLanding(f, x + 0.5, y + 0.5);
+  endFlight(f);                                    // (in a new colony the rocket stays as its pad's first shuttle)
   if (there && there.player === PID) {
-    if (f.crew) {
-      there.people += f.crew; for (const r in f.kit) there.res[r] += f.kit[r];
-      toast(`Rocket ${f.n} landed${where}: its ${f.crew} settlers joined ${there.short}.`);
-      f.crew = 0; f.kit = { wood: 0, stone: 0, iron: 0 };
-    } else toast(`Rocket ${f.n} landed${where}, in ${there.short}.`);
-    return;
-  }
-  if (locked && f.crew >= 2) { toast(`Rocket ${f.n} landed${where}. ${locked}: its settlers stay aboard.`); return; }
-  if (rivalAt(i, PID) || f.crew < 2) {
-    toast(`Rocket ${f.n} landed${where}${rivalAt(i, PID) ? ', on land that isn\'t yours: its settlers stay aboard' : ''}.${f.fuel > 1 ? ' Light the engine to take off again.' : ''}`);
-    return;
+    there.people += f.crew || 0; for (const r in f.kit) there.res[r] += f.kit[r];
+    return toast(`Rocket ${f.n} landed${where}: its ${f.crew || 0} settlers joined ${there.short}.`);
   }
   const home = f.pad != null && buildingAt(f.pad) && buildingAt(f.pad).type === 'pad' && isMine(f.pad) ? f.pad : null;
   arriveAs({ tx: x + 0.5, ty: y + 0.5, x: x + 0.5, y: y + 0.5, n: f.crew, kit: f.kit, player: f.player ?? 0, kind: 'rocket', home, rocket: true });
-  endFlight(f);                                    // (the rocket stays as its pad's first shuttle)
-  if (w && (f.player ?? 0) === ME && countryAt(i)) viewWorldAt(x + 0.5, y + 0.5);
   // (the one who landed: the HUD, menus and build bar switch to the colony just founded, as a boat's or truck's does)
   if ((f.player ?? 0) === ME) { const c = countryAt(i); if (c && c.player === ME) game.active = c.id; }
 }
@@ -382,7 +368,7 @@ function viewWorldAt(gx, gy) {
 }
 function stepFlight(f, dt) {
   if (f.inf) f.fuel = tankOf(f);                  // a test flight's warship: its tank never runs down (startTestShip)
-  if (f.trip || f.hold) return stepTrip(f, dt);   // flying itself, or waiting in orbit (cruise.js)
+  if (!f.ship) return f.trip && f.trip.go ? stepGo(f, dt) : recallRocket(f);   // a rocket flies itself (travel.js)
   const F = flightCfg(f), k = f.in || 0;          // its pilot's keys (see feedSteer)
   if (k & IN.max) f.throttle = 1;
   if (k & IN.up) f.throttle = Math.min(1, f.throttle + F.throttleRate * dt);
@@ -414,11 +400,7 @@ function stepFlight(f, dt) {
     }
     if (was && !f.over) {
       f.left = true;
-      if (farWorld(WORLD_N[was])) {                // clear of a far world: a rocket climbs up into orbit round it by itself;
-        if (f.ship) { flightView(f); continue; }   // a warship flies on by hand
-        startTrip(f, WORLD_N[was], CFG.rocket.cruise.up);
-        return flightView(f);
-      }
+      if (farWorld(WORLD_N[was])) { flightView(f); continue; }
     }
     if (awayOver(f) && was !== f.over) {
       f.trail = []; floatAt(f, 6, `OVER ${awayOver(f).the.toUpperCase()}`, '#cfd6e0');
@@ -527,8 +509,6 @@ const shownFlight = f => f.done || (f.landed && !awayOver(f)) ? [f.x, f.y] : [f.
 function flightStatus(f) {
   const F = CFG.rocket.flight, r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy), w = awayOver(f), near = !f.over && nearWorld(f);
   if (f.landed) return w ? `On ${w.the}` : f.left ? 'Landed' : 'On the pad';
-  if (f.hold) return `In orbit round ${theName(holdWorld(f))}`;
-  if (f.trip) return f.trip.spot ? 'Going down' : f.trip.dur <= CFG.rocket.cruise.up ? 'Climbing to orbit' : `On its way to ${theName(tripWorld(f))}`;
   if (w) return `Over ${w.the}`;
   if (f.over) return 'Over your land';
   if (!inEarthSphere(f.x, f.y)) {                  // round the Sun, or another planet
@@ -708,7 +688,7 @@ function rocketEmit(f, z, dt) {
   }
   // steering: puffs from the jets by the nose, out the side away from the turn
   const turn = ((f.in || 0) & IN.right ? 1 : 0) - ((f.in || 0) & IN.left ? 1 : 0);
-  if (turn && !f.landed && !f.trip && !f.hold) {
+  if (turn && !f.landed && !f.trip) {
     const drag = awayOver(f) && farWorld(awayOver(f)) ? 0 : 3;   // (a far world rushes through space, and its air with it)
     const tip = size * 0.36 / z, tx = px + fx * tip, ty = py + fy * tip;
     for (let k = rate(30); k > 0; k--) {
@@ -911,7 +891,7 @@ function drawFlights(z) {
       const [ex, ey] = toScreen(...shownFlight(f)); ctx.lineTo(ex, ey);
       ctx.strokeStyle = mine ? 'rgba(242,193,78,0.55)' : 'rgba(242,193,78,0.25)'; ctx.lineWidth = 1.5; ctx.stroke();
     }
-    if (f.trip || f.hold) { drawTrip(f, z); if (mine) flyPred = null; } else if (!f.landed && (mine || f.orbit)) {          // where it is going: a dotted line
+    if (f.trip && f.trip.go) drawGo(f, z); else if (!f.trip && !f.landed && (mine || f.orbit)) {          // where it is going: a dotted line
       const P = predictPath(f), at = P.grid ? (x, y) => toScreen(...worldToSpace(P.grid, x, y)) : toScreen;
       const land = P.end === 'land', L = landOf(f, P.grid || P.entry && P.entry.to), E = P.entry;
       // how the touchdown goes: green gently, gold a little too fast, red too fast (or the ocean)
@@ -1032,7 +1012,7 @@ function drawFlights(z) {
         }
       }
     }
-    const [sx, sy] = toScreen(...shownFlight(f)), hgt = f.over ? clamp(f.h || 0, 0, 90) : 0;   // (drawn no higher than 90 up)
+    const [sx, sy] = toScreen(...shownFlight(f)), hgt = f.trip && f.trip.go ? goHigh(f) : f.over ? clamp(f.h || 0, 0, 90) : 0;   // (drawn no higher than 90 up)
     const size = rocketSize(z) * (1 + hgt / 90), rot = f.a + Math.PI / 2 + (cam.rot || 0);
     if (f.over && (hgt > 0.3 || f.landed)) {        // its shadow on the ground: further off the higher it is
       const off = Math.min(hgt * Math.max(z, 1.2) * 0.3, rocketSize(z) * 2.2), sh = f.ship ? shipUnit(z, f) * 14 : rocketSize(z) * 0.32;
@@ -1062,8 +1042,8 @@ function drawFlights(z) {
     // one of yours, parked: a pulsing ring and a label to click to fly it again. A warship's shows only while the mouse
     // points at it (on a phone, never: tapping it takes the controls), so a fleet sitting about doesn't clutter the map
     const shipR = f.ship ? Math.max(shipUnit(z, f) * 50, 24) : 0;
-    if (!mine && (f.player ?? 0) === ME && (!f.ship
-      || (!TOUCH && mouse.in && mouse.down < 0 && !game.tool && !game.aiming && !laserMode && Math.hypot(mouse.x - sx, mouse.y - sy) < shipR))) {
+    if (!mine && (f.player ?? 0) === ME && f.ship && !dest
+      && !TOUCH && mouse.in && mouse.down < 0 && !game.tool && !game.aiming && !laserMode && Math.hypot(mouse.x - sx, mouse.y - sy) < shipR) {
       const pr = f.ship ? Math.max(shipR * 0.8, 16) + Math.sin(performance.now() / 300) * 2 : Math.max(size * 0.75, 16) + Math.sin(performance.now() / 300) * 2;
       ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(242,193,78,0.85)'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(sx, sy, pr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
@@ -1101,10 +1081,6 @@ let hudMore = false;   // (the More button is gone: the card shows only what you
 function parkRocket() {
   const f = game.flying;
   if (!f) return;
-  if (f.trip || f.hold) {                          // it flies itself, or waits: nothing to warn about
-    game.flying = null;
-    return toast(`${vName(f)} ${f.hold ? `waits in orbit round ${theName(holdWorld(f))}` : 'flies on by itself'}. ${say('Press X', 'Tap Drive')} to go back to it.`);
-  }
   act({ t: 'engine', id: f.n, on: false }); game.flying = null;
   const tail = `You'll get a warning ${ALARM_S} s before it gets anywhere.`;
   toast(say(`Stopped flying ${vName(f)}: it coasts on, engine off. ${tail} Click it (or press X) to fly it again.`, `Stopped flying ${vName(f)}: it coasts on, engine off. ${tail} Tap it to fly it again.`));
@@ -1115,17 +1091,16 @@ const ALARM_S = 20, alarmOf = new WeakMap();
 function rocketAlarms() {
   const now = performance.now();
   for (const f of game.flights) {
-    if (f.done || f.landed || f === game.flying || (f.player ?? 0) !== ME) { const s0 = alarmOf.get(f); if (s0) { s0.eta = null; s0.next = 0; } continue; }
+    if (f.done || !f.ship || f.landed || f === game.flying || (f.player ?? 0) !== ME) { const s0 = alarmOf.get(f); if (s0) { s0.eta = null; s0.next = 0; } continue; }
     let st = alarmOf.get(f);
     if (!st) alarmOf.set(f, st = { next: 0, warned: null });
     if (now < st.next) continue;
     st.next = now + 1000;                          // (the path ahead is worked out once a second per rocket)
-    const T = f.trip, P = T || f.hold ? {} : predictPath(f);
+    const P = predictPath(f);
     let t = null, what = null;
     st.eta = null;
     let short = null;                              // (what the Drive button says)
-    if (T) { t = T.t0 + T.dur - game.time; what = T.spot ? 'is over the ground' : `reaches ${theName(tripWorld(f))}`; short = T.spot ? 'Landing' : tripWorld(f) === HOME ? 'Earth' : tripWorld(f).name; if (T.dur <= CFG.rocket.cruise.up) t = null; }
-    else {                                         // the first of: into the Moon's pull, over a world's rim, touching down
+    {                                              // the first of: into the Moon's pull, over a world's rim, touching down
       if (P.soi && P.soi.t > 0.5) { t = P.soi.t; what = `comes into ${theName(P.soi.to)}'s pull`; short = bodyName(P.soi.to); }
       if (P.entry && P.entry.t > 0.5 && (t == null || P.entry.t < t)) { t = P.entry.t; what = P.entry.to ? `reaches ${P.entry.to.the}` : 'comes back down over home'; short = P.entry.to ? P.entry.to.name : 'Re-entry'; }
       if ((P.end === 'sun' || P.end === 'giant') && (t == null || P.t < t)) { const g = P.end === 'giant' ? P.into : SUN_B; t = P.t; what = `is about to fly into ${g.the}`; short = g.name; }
@@ -1202,8 +1177,6 @@ function flightHud() {
       e.preventDefault();
       if (b.dataset.act === 'park') parkRocket();
       if (b.dataset.act === 'back') backToShip();
-      if (b.dataset.act.startsWith('go:')) act({ t: 'cruise', id: game.flying.n, to: +b.dataset.act.slice(3) });
-      if (b.dataset.act === 'down' && game.flying.hold) act(downCmd(game.flying));
       if (b.dataset.act === 'land' && landCmd(game.flying)) act(landCmd(game.flying));
       if (b.dataset.act === 'fold') { hudFold = !hudFold; try { localStorage.setItem('mc.flightFold', hudFold ? '1' : '0'); } catch (err) { /* private mode */ } el.dataset.html = ''; }
       if (b.dataset.act === 'laser') toggleLaser();
@@ -1218,10 +1191,10 @@ function flightHud() {
   const F = flightCfg(f), r = Math.hypot(f.x - DISK.cx, f.y - DISK.cy), o = orbitOf(f.x, f.y, f.vx, f.vy), rel = relSpeed(f);
   const bar = (v, col) => `<div style="height:6px;background:rgba(255,255,255,0.12);border-radius:3px;margin:2px 0 5px"><div style="height:100%;width:${(clamp(v, 0, 1) * 100).toFixed(0)}%;background:${col};border-radius:3px"></div></div>`;
   const alt = d => `${Math.round(d - DISK.R)}`;
-  const st = flightStatus(f), stCol = f.orbit || f.hold || st.startsWith('In orbit') ? '#7be08a' : st === 'Falling back' ? '#ff7a6b' : '#f2c14e';
+  const st = flightStatus(f), stCol = f.orbit || st.startsWith('In orbit') ? '#7be08a' : st === 'Falling back' ? '#ff7a6b' : '#f2c14e';
   const air = airAt(r);
   const btn = (a, txt, gold) => `<button data-act="${a}" style="${hudBtnStyle(gold ? 'gold' : 'steel', small)}${a === 'more' ? ';flex:none' : ''}">${gold && a === 'park' ? '<span style="font-size:0.8em;margin-right:5px">&#9632;</span>' : ''}${txt}</button>`;
-  const more = !hudMore || f.trip || f.hold ? '' : `<div style="border-top:1px solid rgba(255,255,255,0.1);margin-top:6px;padding-top:5px">
+  const more = !hudMore ? '' : `<div style="border-top:1px solid rgba(255,255,255,0.1);margin-top:6px;padding-top:5px">
     ${f.over || rel.name === 'Earth' ? '' : `<div>Speed vs Earth <b>${Math.hypot(f.vx, f.vy).toFixed(1)}</b> tiles/s</div>`}${nearNote(f)}
     ${f.over ? `<div>Height <b>${Math.round(f.h)}</b> over ${awayOver(f) ? awayOver(f).the : 'the ground'}</div>
 `
@@ -1239,11 +1212,11 @@ function flightHud() {
   const fold = `<div data-act="fold" style="flex:1;min-width:0;cursor:pointer;display:flex;align-items:center;gap:6px"><span style="flex:none;font-size:12px;opacity:0.7">${hudFold ? '▾' : '▴'}</span><div style="min-width:0">${head}</div></div>`;
   const html = TOUCH ? (hudFold ? `<div style="display:flex;align-items:center;gap:8px">${fold}${f.ship ? hullChip(f) : ''}</div>`
     : `<div style="display:flex;align-items:center;gap:6px">${fold}${f.ship ? hullChip(f) : ''}<div style="display:flex;gap:6px;flex:none">${btn('park', 'Stop flying', true)}</div></div>
-${landBtn(f, small)}${f.ship ? laserTip(f) : ''}${dockNote(f)}${tripNote(f, btn)}
+${landBtn(f, small)}${f.ship ? laserTip(f) : ''}${dockNote(f)}
     ${more ? more.replace('<div style="border-top', shipMore + '<div style="border-top') : ''}`) : `${head}
     <div style="margin-top:3px;display:flex;justify-content:space-between"><span>ENGINE <b style="color:${f.engine ? (f.fuel > 0 ? '#ff9a3c' : '#ff7a6b') : '#97a3b6'}">${f.engine ? (f.fuel > 0 ? 'ON' : 'NO FUEL') : 'OFF'}</b></span><span style="opacity:0.75">${Math.round(f.throttle * 100)}%</span></div>${bar(f.throttle, f.engine ? '#ff9a3c' : 'rgba(255,154,60,0.35)')}
     <div style="display:flex;justify-content:space-between;opacity:0.75"><span>${f.ship ? 'HELIUM-3' : 'FUEL'}</span><span>${Math.round(f.fuel / tankOf(f) * 100)}%</span></div>${f.ship ? fuelBarShip(f) : bar(f.fuel / tankOf(f), '#5fc4f0')}
-${landBtn(f, small)}${f.ship ? laserHud(f, bar, btn) : ''}${dockNote(f)}${tripNote(f, btn)}
+${landBtn(f, small)}${f.ship ? laserHud(f, bar, btn) : ''}${dockNote(f)}
     <div style="display:flex;gap:6px;margin-top:4px">${btn('park', say('Stop flying (Esc)', 'Stop flying'), true)}</div>${more}`;
   const back = flyFree === f ? `<div style="display:flex;gap:6px;margin-top:6px">${btn('back', `<svg width="12" height="12" viewBox="0 0 14 14" style="vertical-align:-2px;margin-right:5px" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7" cy="7" r="2" fill="currentColor"/><path d="M7 0v3M7 11v3M0 7h3M11 7h3" stroke="currentColor" stroke-width="1.5"/></svg>${say('Back to ship (C)', 'Back to ship')}`, true)}</div>` : '';
   setHudHTML(el, TOUCH && hudFold ? html : html + back);   // (unchanged: leave the buttons alone, so a press lands)
@@ -1294,7 +1267,7 @@ function dockNote(f) {
 }
 // A pad that founded a colony by rocket (the home end of a shuttle link) supplies it: each time its rocket is fuelled,
 // the shuttle takes that fuel and flies up with goods and people. Switched to Launch (`b.launch`), it builds rockets
-// for you to fly again, and the shuttle waits at home.
+// for you to send off again, and the shuttle waits at home.
 // a supply shuttle sitting on its home pad, waiting for a full tank (or for the pad to be switched back to Supply)
 const shuttleGrounded = L => L.kind === 'rocket' && L.t <= 0 && L.dir > 0;
 const shuttleOf = b => game.links.find(L => L.kind === 'rocket' && L.a === b.i) || null;
@@ -1348,9 +1321,6 @@ function shuttleButtons(b, button) {
 }
 // can this pad's rocket be flown now (ready, and not kept for a colony's supply runs)?
 const canFly = b => !b.paused && rocketState(b) === 'ready' && !ferrying(b);
-function padClick(b) {                             // the card's "Fly the rocket" (or Space with the card open)
-  if (canFly(b)) launchRocket(b);
-}
 function togglePad(b) {
   b.paused = !b.paused;
   const st = rocketState(b);

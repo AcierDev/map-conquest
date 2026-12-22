@@ -1086,3 +1086,65 @@ body.picking #bottom,body.picking #tbar,body.picking #inspect,body.picking #mtab
 /* the owner's recorder (recorder.js): only on a device that opened the recording link */
 #recmark { position: fixed; left: 14px; top: 122px; z-index: 6; padding: 5px 9px; border: 0; border-radius: 10px; background: rgba(12,16,24,0.6); color: #ff8d80; font: 700 11px/1.2 system-ui, sans-serif; opacity: 0.85; }
 @media (max-width: 760px) { #recmark { top: calc(var(--top-h, 40px) + 60px); left: 6px; min-height: 30px; } }
+
+/* ---------- Transport: the menu, picking a destination, and the way there (travel.js) ---------- */
+:is(#rides, #destban, #desthint, #destworlds, #destzoom, #destsend, #destback)[hidden] { display: none; }
+:is(#rides, #destban, #destworlds, #destsend) { position: fixed; border-color: #3a4560; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+:is(#rides, #destban, #desthint, #destworlds, #destzoom, #destsend, #destback) { font-family: 'Segoe UI', Inter, Helvetica, Arial, sans-serif; color: var(--text); line-height: 1.35; }
+:is(#rides, #destban, #destworlds, #destzoom, #destsend, #destback) button, #destback { font: inherit; color: inherit; cursor: pointer; }
+#rides { right: 160px; top: 112px; width: 326px; padding: 10px; z-index: 10; font-size: 13px; }
+#rides h3 { margin: 2px 6px 8px; font-size: 15px; }
+#rides .ride { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 66px; padding: 9px 10px; margin-top: 6px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); text-align: left; }
+#rides .ride:hover { background: var(--panel-hi); border-color: #7fe0a0; }
+#rides .ride[data-off] { background: #171d2a; } #rides .ride[data-off] .rpic { filter: grayscale(0.8); opacity: 0.6; }
+#rides .rpic { flex: none; width: 48px; height: 48px; border-radius: 10px; background: #86ad5f; display: grid; place-items: center; overflow: hidden; }
+#rides .rpic.boat { background: #3a73a8; } #rides .rpic.rocket { background: #1a2140; }
+#rides .rpic :is(img, svg) { width: 42px; height: 42px; object-fit: contain; image-rendering: pixelated; display: block; }
+#rides .ride > span:not(.rpic) { flex: 1; min-width: 0; }
+#rides b { display: block; font-size: 15px; } #rides small { display: block; color: var(--dim); font-size: 12.5px; } #rides small.why { color: #ffab5c; }
+#rides .rcost { display: flex; gap: 9px; margin-top: 2px; font-size: 12.5px; font-weight: 700; }
+#rides em { display: flex; align-items: center; gap: 3px; font-style: normal; } #rides em svg { width: 15px; height: 15px; display: block; }
+
+#destban { left: 50%; top: calc(var(--top-h, 56px) + 12px); transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 9px 9px 9px 18px; border-color: #7fe0a0; font-size: 13px; z-index: 8; max-width: calc(100vw - 24px); }
+#destban b { display: block; font-size: 16px; } #destban span { color: var(--dim); }
+#destban button { flex: none; width: 44px; height: 44px; border: 1px solid #3a4560; border-radius: 9px; background: #2a3348; font-size: 24px; line-height: 1; }
+#destworlds { left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; z-index: 8; max-width: calc(100vw - 24px); overflow-x: auto; }
+#destworlds button { flex: none; width: 100px; padding: 6px 4px; border: 1px solid transparent; border-radius: 10px; background: none; line-height: 1.25; }
+#destworlds button:hover { background: var(--panel-hi); } #destworlds .on { background: var(--panel-hi); border-color: #7fe0a0; }
+#destworlds i { display: block; font-style: normal; font-size: 28px; line-height: 38px; } #destworlds b { display: block; font-size: 13px; }
+#destworlds small { display: block; font-weight: 600; font-size: 12px; color: #7fe0a0; }
+#destworlds .lock i { filter: grayscale(1) brightness(0.6); } #destworlds .lock b { color: var(--dim); } #destworlds .lock small { color: var(--dim); font-size: 10.5px; font-weight: 500; }
+#destzoom { position: fixed; right: 14px; top: 50%; transform: translateY(-50%); display: grid; gap: 6px; z-index: 8; }
+#destzoom button { width: 46px; height: 46px; border: 1px solid #3a4560; border-radius: 10px; background: rgba(20, 26, 37, 0.95); font-size: 24px; line-height: 1; font-weight: 700; }
+#desthint { position: fixed; left: 0; top: 0; max-width: 300px; padding: 8px 12px; border-radius: 10px; background: rgba(20, 26, 37, 0.96); border: 1.5px solid #7fe0a0; pointer-events: none; z-index: 7; }
+:is(#desthint, #destsend) b { display: block; font-size: 14px; } :is(#desthint, #destsend) .t { display: block; font-size: 13px; font-weight: 700; color: #7fe0a0; } :is(#desthint, #destsend) .n { display: block; font-size: 12.5px; color: var(--dim); }
+:is(#desthint, #destsend).take { border-color: #ffab5c; } .take > .t { color: #ffab5c !important; }
+:is(#desthint, #destsend).join { border-color: #6aa8ff; } .join > .t { color: #6aa8ff !important; }
+:is(#desthint, #destsend).no { border-color: #7d889c; }
+#destsend { left: 6px; right: 6px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); max-width: 520px; margin: 0 auto; padding: 12px; z-index: 9; }
+#destsend b { font-size: 16px; } #destsend .t { font-size: 15px; }
+#destsend .dgo { display: block; width: 100%; min-height: 48px; margin-top: 10px; border: 0; border-radius: 10px; background: linear-gradient(#ffd86a, #f2b53a); box-shadow: 0 4px 0 #a8701c; margin-bottom: 4px; color: #1d1405; font-weight: 800; font-size: 15px; }
+#destsend .dgo:disabled { background: #2a3348; box-shadow: none; color: var(--dim); cursor: default; }
+#destback { position: fixed; left: 50%; bottom: calc(var(--bottom-h, 130px) + 14px); transform: translateX(-50%); min-height: 44px; padding: 0 18px; border: 1px solid #3a4560; border-radius: 10px; background: #2a3348; font-weight: 700; font-size: 14px; z-index: 7; }
+body.dead :is(#rides, #destban, #destback) { display: none !important; }
+/* choosing where it goes: only the map, the question and its buttons */
+body.picking-dest :is(#bottom, #tbar, #inspect, #haltbtn, #mt-morepanel, #dpad, #launchpad, #tooltip) { display: none !important; }
+@media (pointer: coarse) { #rides { right: 50%; transform: translateX(50%); top: 116px; } }
+@media (max-width: 760px) {
+  #rides { left: 6px; right: 6px; top: calc(var(--top-h, 40px) + 8px); width: auto; transform: none; }
+  #destban { left: 6px; right: 6px; top: calc(var(--top-h, 40px) + 6px); transform: none; justify-content: space-between; padding-left: 14px; }
+  #destban b { font-size: 15px; } #destban span { font-size: 12.5px; }
+  #destworlds { left: 6px; right: 6px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); transform: none; } #destworlds button { width: 88px; }
+  #destzoom { right: 8px; top: 46%; }
+  body.picking-dest #toast { top: calc(var(--top-h, 40px) + 82px); }
+}
+@media not all and (pointer: coarse) { #tbar [data-act="transport"] { --f1: #5fd08b; --f2: #2f9d60; --sh: #1b5f39; } }
+/* the launch pad's card, and a vehicle's on its way */
+#inspect .ir.big { margin-top: 10px; align-items: baseline; } #inspect .ir.big b { color: #7fe0a0; font-size: 18px; line-height: 1; white-space: nowrap; }
+#inspect .use { margin-top: 10px; } #inspect .use > span { color: var(--dim); }
+#inspect .seg { display: flex; margin-top: 5px; border: 1px solid #3a4560; border-radius: 10px; overflow: hidden; }
+#inspect .seg button { flex: 1; min-width: 0; min-height: 40px; padding: 4px 6px; border: 0; background: #141a25; color: var(--dim); font: inherit; font-weight: 700; font-size: 12.5px; cursor: pointer; }
+#inspect .seg button.on { background: var(--panel-hi); color: var(--text); box-shadow: inset 0 -3px 0 var(--accent); }
+#inspect .held { margin-top: 10px; padding: 9px 11px; border-radius: 10px; background: #2b2a24; color: #d9d3c0; } #inspect .held b { display: block; color: #ffab5c; font-size: 13.5px; }
+#inspect .held.good { background: #1d3029; color: #c4d8cc; } #inspect .held.good b { color: #7fe0a0; }
+#inspect .held.bad { background: #35232a; color: #e2c8c8; } #inspect .held.bad b { color: #ff8a7c; }

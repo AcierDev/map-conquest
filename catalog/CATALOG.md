@@ -298,7 +298,7 @@ Click your own coast, then the land across the water. Costs stone for every tile
 <a id="pad"></a>
 ## Launch pad
 
-Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Click a pad for its card: Fly the rocket, or pause the pad.
+Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Launch a rocket from its card and pick a spot on Earth or another world: it flies and lands there by itself. A pad built within 8 tiles of one on a shuttle route, at either end, joins that route with one more shuttle.
 
 - **Defined in:** `ITEMS.pad` in `prototype/items.js`
 - **Unlocks at:** 800 people
@@ -307,8 +307,8 @@ Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron a
 - **Stores on the Moon:** 500 stone, 2500 iron, 150 uranium
 - **Pictures (tools/rocket_sprites.py):** Build menu `pad` · On the map `padDeck`
 - **Drawing:** flight.js: `drawRockets`
-- **Rules:** flight.js: `stepRockets`, `launchRocket`
-- **Settings:** `CFG.rocket.iron`, `CFG.rocket.ironReserve`, `CFG.rocket.tank`
+- **Rules:** flight.js: `stepRockets`, `launchRocket` · travel.js: `padJoins`
+- **Settings:** `CFG.joinReach`, `CFG.rocket.iron`, `CFG.rocket.ironReserve`, `CFG.rocket.tank`
 - **Note:** The rocket standing on it is a separate skin (see Rocket). The two gantry arms are drawn by code.
 
 <a id="mortar"></a>
@@ -446,7 +446,7 @@ The late-game goal. Only on the Moon, with nothing else built close by, and only
 <a id="truck"></a>
 ## Truck
 
-Launched from a station. Drive it to free land and settle: the colony gets its own station, with rail back along the road the truck took.
+Launched from a station, or with the Transport button. Pick where it goes and it finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.
 
 - **Defined in:** `ITEMS.truck` in `prototype/items.js`
 - **Unlocks at:** the start
@@ -456,14 +456,14 @@ Launched from a station. Drive it to free land and settle: the colony gets its o
 - **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonTruck`
 - **Turning strips (tools/vehicle_angles.py):** `angles/truck`, `angles/crawler`
 - **Drawing:** transport.js: `drawVehicle` · pictures.js: `drawAngled`
-- **Rules:** transport.js: `launchVehicle`, `settleExpedition`
+- **Rules:** transport.js: `launchVehicle` · travel.js: `findWay`, `reachEnd`
 - **Settings:** `CFG.drive.truck`, `CFG.truckSpeed`, `CFG.expeditionKit`
 - **Note:** On other worlds it is the crawler. Not in the build menu: it is launched from a station's card.
 
 <a id="boat"></a>
 ## Boat
 
-Launched from a port. Sail it to free land and settle: the colony gets its own port, with a shipping lane back along the way the boat sailed.
+Launched from a port, or with the Transport button. Pick a coast and it finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.
 
 - **Defined in:** `ITEMS.boat` in `prototype/items.js`
 - **Unlocks at:** the start
@@ -472,7 +472,7 @@ Launched from a port. Sail it to free land and settle: the colony gets its own p
 - **Pictures (no script makes them):** Build menu `boat`
 - **Turning strips (tools/vehicle_angles.py):** `angles/boat`
 - **Drawing:** transport.js: `drawVehicle` · pictures.js: `drawAngled`, `drawWake`
-- **Rules:** transport.js: `launchVehicle`, `settleExpedition`
+- **Rules:** transport.js: `launchVehicle` · travel.js: `findWay`, `reachEnd`
 - **Settings:** `CFG.drive.boat`, `CFG.expeditionKit`
 - **Note:** Not in the build menu: it is launched from a port's card.
 

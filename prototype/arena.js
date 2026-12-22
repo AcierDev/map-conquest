@@ -35,7 +35,7 @@
     const a = (j + simRand() * 0.5) / botSkills.length * Math.PI * 2, r = DISK.R * (0.35 + simRand() * 0.4);
     if (addBot(k, { x: Math.round(DISK.cx + Math.cos(a) * r), y: Math.round(DISK.cy + Math.sin(a) * r) }) < 0) addBot(k);
   });
-  game.over = true; game.driving = null; game.tool = null;
+  game.over = true; game.tool = null;
   document.body.classList.add('dead', 'arena');
   const died = document.getElementById('died'); if (died) died.remove();
   const tip = document.getElementById('tip'); if (tip) tip.hidden = true;

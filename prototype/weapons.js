@@ -244,9 +244,9 @@ const tileDist = (i, x, y) => Math.hypot(i % W - x, ((i / W) | 0) - y);
 const isRocketShot = w => w === 'missile' || w === 'nuke';   // climbs out of a silo and dives (see flight)
 function setAiming(on, kind = 'missile') {
   const bld = AIMED[kind], def = CFG.buildings[bld];
-  // one thing at a time: while you fly a rocket or warship (or drive), Space and the clicks steer it, so a silo
+  // one thing at a time: while you fly a warship, Space and the clicks steer it, so a silo
   // can't be aimed as well (its Space-to-fire would start the engine). Stop flying first.
-  if (on && (game.flying || game.driving)) return toast(game.flying ? say('Your silos can\'t be aimed while you fly: Esc to stop flying first', 'Your silos can\'t be aimed while you fly: press Stop flying first') : say('Your silos can\'t be aimed while you drive: Esc to park first', 'Your silos can\'t be aimed while you drive: press Park first'));
+  if (on && game.flying) return toast(say('Your silos can\'t be aimed while you fly: Esc to stop flying first', 'Your silos can\'t be aimed while you fly: press Stop flying first'));
   if (on && !silosOf(kind).length) {
     if (kind === 'nuke') return toast(isUnlocked('nuke') ? `Build a nuclear silo first (Military tab), then ${say('press K', 'tap Nuke')} to aim a nuclear bomb` : `Nuclear silos unlock at ${fmtNum(def.unlock)} people.`);
     return toast(isUnlocked('silo') ? 'Build a missile silo first: silos are the weapon you aim (mortars and turrets fire by themselves)' : `You aim missile silos, which unlock at ${def.unlock} people. Mortars and turrets fire by themselves.`);
@@ -254,7 +254,7 @@ function setAiming(on, kind = 'missile') {
   game.aiming = on;
   if (on) game.aimKind = kind;
   if (on) {
-    setTool(null); clearSelection();
+    setTool(null); clearSelection(); closeDest(); toggleRides(false);
     toast(kind === 'nuke' ? say('Aiming a NUCLEAR BOMB: click a target in range · K or Esc to stop', 'Aiming a NUCLEAR BOMB: drag the map to put the target under the crosshair, then press Nuke')
       : say('Aiming: click a target in range (or point at it and press Space) · F or Esc to stop', 'Aiming: drag the map to put the target under the crosshair, then press Fire'));
   }
@@ -853,7 +853,6 @@ function explodeOnce(x, y, m) {
   for (const e of game.expeditions) {
     if (e.done || worldXY(e.x, e.y) !== on || (Wp.wipe ? !inBlast(cx, cy, R, Math.floor(e.x) - cx, Math.floor(e.y) - cy, Wp.shape) : Math.hypot(e.x - x, e.y - y) > R + 0.8)) continue;
     e.done = true; lost += Math.floor(e.n);
-    if (game.driving === e) game.driving = null;
     tell(e.player ?? 0, 'Your expedition was caught in the blast.', { alert: true, at: [e.x, e.y] });
   }
   if (Wp.wipe) {                                   // soldiers caught in it: an attack whose front is in the blast is wiped out

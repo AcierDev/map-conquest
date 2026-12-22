@@ -695,11 +695,14 @@ function botVoyage(B, mine, r) {
   }
   if (!afford(CFG.buildings[kind].cost.base, 30)) return;
   const before = game.expeditions.length;
-  botCmd(pid, { t: 'build', i: home.i, type: kind, pct: 40 });
+  // (a boat: ashore on the free land by the end of its route)
+  const goal = byLand ? best : stopLand(sea[sea.length - 1]);
+  if (goal < 0) { B.voyageAt = game.time; return; }
+  botCmd(pid, { t: 'send', i: home.i, type: kind, to: goal, pct: 40 });
   const e = game.expeditions[game.expeditions.length - 1];
   if (game.expeditions.length > before && e.player === pid) {
-    const to = byLand ? best : sea[sea.length - 1], tx = to % W + 0.5, ty = ((to / W) | 0) + 0.5;
-    B.trip = { id: e.id, tx, ty, since: game.time, still: 0, ...(sea && { path: sea, leg: 0 }) }; B.voyageAt = game.time;
+    const tx = goal % W + 0.5, ty = ((goal / W) | 0) + 0.5;
+    B.trip = { id: e.id }; B.voyageAt = game.time;
     aiNote(`${playerName(pid)} sends a ${kind} to ${r} ${Math.round(Math.hypot(tx - C.lx, ty - C.ly))} tiles away`, [tx, ty]);
   }
 }
@@ -752,35 +755,29 @@ function botCoast(C, pid) {
   }
   return best;
 }
-// drive its vehicle: turn toward the target and go; settle on arrival, or wherever it gets stuck
+// the free land a boat can put settlers ashore on from water tile i, nearest first (-1: none)
+function stopLand(i) {
+  const R = CFG.drive.landReach, x = i % W, y = (i / W) | 0;
+  let best = -1, bd = Infinity;
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+    const d = dx * dx + dy * dy;
+    if (d < bd && inb(x + dx, y + dy) && freeLand(idx(x + dx, y + dy))) { bd = d; best = idx(x + dx, y + dy); }
+  }
+  return best;
+}
+// its vehicle finds its own way. One that has stopped (its road cut, no free land left there) is called home, or settles where it
+// can; with no way anywhere, its people walk home
 function botDrive(B) {
   const T = B.trip;
   if (!T) return;
   const e = game.expeditions.find(x => x.id === T.id && !x.done);
   if (!e) { B.trip = null; return; }
-  let gx = T.tx, gy = T.ty;                        // (a boat goes from mark to mark along its route)
-  if (T.path) {
-    while (T.leg < T.path.length - 1 && Math.hypot(T.path[T.leg] % W + 0.5 - e.x, ((T.path[T.leg] / W) | 0) + 0.5 - e.y) < 4) T.leg++;
-    gx = T.path[T.leg] % W + 0.5; gy = ((T.path[T.leg] / W) | 0) + 0.5;
-  }
-  const last = !T.path || T.leg >= T.path.length - 1, dx = gx - e.x, dy = gy - e.y, d = last ? Math.hypot(dx, dy) : Infinity;
-  const reach = e.kind === 'boat' ? 1 : 1.5;
-  const sp = Math.hypot(e.vx || 0, e.vy || 0);
-  T.still = sp < 0.2 ? T.still + 1 / CFG.tickHz : 0;
-  const nearLand = e.kind === 'boat' && d < 8 && (settleSite(e) || {}).how === 'found';
-  // stuck on a coast or a mountain far from the iron: back off and go round it, a few times, before giving up there
-  if (T.still > 3 && d > 30 && (T.tries || 0) < 5) { T.tries = (T.tries || 0) + 1; T.round = { until: game.time + 5, side: T.tries % 2 ? 1 : -1 }; T.still = 0; }
-  if (d <= reach || nearLand || T.still > 3 || game.time - T.since > 300) {
-    botCmd(B.pid, { t: 'settle', id: e.id });
-    if (!e.done) { T.still = 0; T.since = Math.min(T.since, game.time - 290); }   // (nowhere to settle here: drive on a little)
-    else B.trip = null;
-    return;
-  }
-  let turn = Math.atan2(dy, dx) + (T.round && game.time < T.round.until ? T.round.side * 1.4 : 0) - e.a;
-  turn = ((turn + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-  let k = Math.abs(turn) < 1.2 ? IN.up : 0;
-  if (turn > 0.08) k |= IN.right; else if (turn < -0.08) k |= IN.left;
-  botCmd(B.pid, { t: 'steer', v: 'e', id: e.id, k });
+  if (!e.stuck) return;
+  const home = e.home != null && owner[e.home] === B.pid + 1 ? e.home : -1;
+  if (home >= 0 && !T.back) { T.back = true; botCmd(B.pid, { t: 'reroute', id: e.id, to: home }); if (!e.stuck) return; }
+  const C = liveCountry(e.from);
+  if (C) { C.people += e.n; for (const r in e.kit) C.res[r] += e.kit[r]; }
+  e.done = true; B.trip = null;
 }
 
 // ---------- how well it's doing (screen-only: for the AI test world's meters) ----------

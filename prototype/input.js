@@ -178,7 +178,7 @@ function boxReach(b, z, x, y, pad = 0) {
 }
 const buildingNear = (x, y) => { const o = pickAt(x, y); return kindOf(o) === 'building' ? o : null; };
 // what the mouse is pointing at right now (nothing while you build, aim, paste, drag or drive)
-const pointedAt = () => !mouse.in || mouse.dragged || mouse.down >= 0 || game.tool || game.aiming || blueprint || game.driving
+const pointedAt = () => !mouse.in || mouse.dragged || mouse.down >= 0 || game.tool || game.aiming || blueprint || dest
   || pointingAtBody() ? null : pickAt(mouse.x, mouse.y);
 // far out (your world is one small disk) or over a moon or planet, the pointer is about that body: nothing on the
 // ground lights up as well, so only one ring and one label show at a time
@@ -312,9 +312,9 @@ function drawRings(z) {
   ringFx.t = now;
   if (inspected && !stillThere(inspected)) inspect(null);
   const hb = pointedAt();
-  stepRing(ringFx.sel, inspected && inspected !== game.driving ? inspected : null, dt, z);   // (what you drive wears no ring)
+  stepRing(ringFx.sel, inspected, dt, z);
   // (another player's things wear no ring: they can't be picked, and a click there attacks the land under them)
-  stepRing(ringFx.hover, hb && hb !== inspected && hb !== game.flying && hb !== game.driving && mineOf(hb) ? hb : null, dt, z);
+  stepRing(ringFx.hover, hb && hb !== inspected && hb !== game.flying && mineOf(hb) ? hb : null, dt, z);
   drawRing(ringFx.sel, [242, 193, 78], true);
   drawRing(ringFx.hover, [242, 193, 78], false);
 }
@@ -338,7 +338,7 @@ const HOLD_MS = 900;
 const hold = { i: -1, t0: 0, fired: 0 };
 function startHold(x, y) {
   const b = pickAt(x, y), [wx, wy] = toWorld(x, y);
-  if (!b || kindOf(b) !== 'building' || !isMine(b.i) || game.tool || game.aiming || blueprint) return;
+  if (!b || kindOf(b) !== 'building' || !isMine(b.i) || game.tool || game.aiming || blueprint || dest) return;
   if (Math.max(Math.abs(Math.floor(wx) - b.i % W), Math.abs(Math.floor(wy) - ((b.i / W) | 0))) > 1) return;   // right on it, not just near
   hold.i = b.i; hold.t0 = performance.now();
 }
@@ -406,7 +406,7 @@ window.addEventListener('mousemove', e => {
       mouse.bridge = game.bridgeStart != null;
       return;
     }
-    if (mouse.down === 0 && !centreAim() && !game.flying) mouse.selecting = true;   // (flying: a left drag looks around)   // (aiming a missile: a left drag moves the map)
+    if (mouse.down === 0 && !centreAim() && !game.flying && !dest) mouse.selecting = true;   // (flying: a left drag looks around)   // (aiming a missile: a left drag moves the map)
     else canvas.classList.add('dragging');
   }
   if (mouse.dragged && !mouse.selecting && !mouse.bridge) {
@@ -442,6 +442,7 @@ window.addEventListener('mouseup', e => {
 function clickAt(btn, x, y) {
   mouse.x = x; mouse.y = y;
   if (picking) { if (btn === 0) { const [wx, wy] = toWorld(x, y); setPickSpot(Math.floor(wx), Math.floor(wy)); } return; }   // choosing where to start
+  if (dest) return destClick(btn, x, y);           // choosing a destination (travel.js)
   // a plain click on any body (or your world from far out) locks onto it
   if (btn === 0 && centreAim()) return;           // aiming a missile: drag the map, press Fire
   if (btn === 0 && game.aiming) { const sh = shipAt(x, y); if (sh) { act({ t: 'fire', ship: sh.n, w: game.aimKind || 'missile' }); return; } }
@@ -452,12 +453,16 @@ function clickAt(btn, x, y) {
     else if (btn === 0) pasteHere(); else if (btn === 2) { clearSelection(); toast('Copy put away'); }
     return;
   }
-  if (btn === 0 && !game.tool && pickDown(x, y)) return;   // your rocket waits in orbit: where it is to land
   if (btn === 0 && !game.tool && !game.flying) { const ss = spaceShotAt(x, y); if (ss) { if (!camRide || camRide.o !== ss) followShot(ss); return; } }
   if (camRide && !game.flying && pickAt(x, y) !== camRide.o) camRide = null;   // a click anywhere else lets go of a station
   if (btn === 0 && !game.tool) {
     const fl = pickAt(x, y);
-    if (kindOf(fl) === 'flight') { if (!canPilot(fl)) return toast('That rocket belongs to another player'); if (game.flying !== fl) { takeRocket(fl); toast(`Flying ${vName(fl).toLowerCase()}. Space: engine on / off · E / Q: throttle · A / D: turn`); } return; }
+    if (kindOf(fl) === 'flight' && !fl.ship) {     // a rocket flies itself: watch it go
+      if ((fl.player ?? 0) !== ME) return toast('That rocket belongs to another player');
+      watched = fl.n;
+      return toast(`${vName(fl)} lands by itself in ${mmss(fl.trip ? fl.trip.t0 + fl.trip.dur - game.time : 0)}`);
+    }
+    if (kindOf(fl) === 'flight') { if (!canPilot(fl)) return toast('That warship belongs to another player'); if (game.flying !== fl) { takeRocket(fl); toast(`Flying ${vName(fl).toLowerCase()}. Space: engine on / off · E / Q: throttle · A / D: turn`); } return; }
     const [wx, wy] = toWorld(x, y);
     const body = bodyUnder(wx, wy);
     if (body && cam.follow !== body.id) {
@@ -504,7 +509,7 @@ function clickAt(btn, x, y) {
     if (isSpan(game.tool) && game.bridgeStart != null) game.bridgeStart = null;   // pick another start
     else if (game.tool) setTool(null);
     else if (rivalAt(t.i) && !TOUCH) inspect(rivalObj(rivalAt(t.i)));   // a rival's land (right-click): its card, to offer a truce
-    else if (!owner[t.i]) toast(`Expeditions leave from a station or port: ${say('click', 'tap')} one and launch.`);
+    else if (!owner[t.i]) toast(`Press Transport to send a truck, boat or rocket there.`);
   }
 }
 canvas.addEventListener('mouseenter', () => { mouse.in = true; });
@@ -541,7 +546,7 @@ function stepZoom(dt) {
 // double-click a body to lock onto it; double-click empty space to let go. A double-click on the body you're locked
 // onto (quick clicks pushing your border on the Moon) is just two clicks: it keeps the lock
 canvas.addEventListener('dblclick', e => {
-  if (performance.now() - lastTouch < 800) return;
+  if (performance.now() - lastTouch < 800 || dest) return;
   const [wx, wy] = toWorld(e.clientX, e.clientY);
   if (onLockedBody(wx, wy)) return;
   const body = bodyUnder(wx, wy);
@@ -569,20 +574,19 @@ window.addEventListener('keydown', e => {
     else if (!t) toggleBuildMenu(true);
   }
   if (k === 'escape') cancelAll(true);           // (Esc keeps the camera on the Moon or planet you're locked onto)
-  if (k === ' ' && inspected && kindOf(inspected) === 'building' && inspected.type === 'pad' && isMine(inspected.i) && canFly(inspected) && !game.aiming && !game.driving && !game.flying) {
-    e.preventDefault(); if (!e.repeat) act({ t: 'pad', i: inspected.i }); return;   // a ready pad's card open: Space flies its rocket (engine still off)
+  if (k === ' ' && inspected && kindOf(inspected) === 'building' && inspected.type === 'pad' && isMine(inspected.i) && canFly(inspected) && !game.aiming && !game.flying) {
+    e.preventDefault(); if (!e.repeat) openDest('rocket', inspected); return;   // a ready pad's card open: Space picks where its rocket goes
   }
-  else if ((k === ' ' || k === 'enter') && centreAim() && !game.driving && !game.flying) { e.preventDefault(); if (!e.repeat) launchAim(); }
-  else if ((k === ' ' || k === 'enter') && !TOUCH && game.aiming && (game.aimKind || 'missile') === 'missile' && !game.driving && !game.flying) {
+  else if ((k === ' ' || k === 'enter') && centreAim() && !game.flying) { e.preventDefault(); if (!e.repeat) launchAim(); }
+  else if ((k === ' ' || k === 'enter') && !TOUCH && game.aiming && (game.aimKind || 'missile') === 'missile' && !game.flying) {
     e.preventDefault();                            // computers: Space fires a missile at the spot under the mouse
     const A = mouse.in ? aimAt(mouse.x, mouse.y) : null;
     if (!e.repeat && A) act(fireCmd(A, 'missile'));
   }
-  if (k === ' ' && game.driving) { e.preventDefault(); if (!e.repeat) act({ t: 'settle', id: game.driving.id }); }
   if (k === 'x' && !e.repeat) nextVehicle();
   if (k === 'l' && !e.repeat && game.flying && game.flying.ship) toggleLaser();
   if (k === 'v' && !e.repeat && game.flying && game.flying.ship && laserMode) toggleLaserView();
-  if (k.startsWith('arrow') && (game.driving || game.flying)) e.preventDefault();
+  if (k.startsWith('arrow') && game.flying) e.preventDefault();
   if (k === ' ' && game.flying) { e.preventDefault(); if (!e.repeat) act(landCmd(game.flying) || { t: 'engine', id: game.flying.n }); }
   if (k === 'f' && !e.repeat) toggleAim('missile');
   if (k === 'k' && !e.repeat) toggleAim('nuke');
@@ -608,7 +612,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 // a key held while the window loses focus never sends its key-up: forget held keys, or the camera
-// (or the truck you drive) keeps going on its own when you come back
+// (or the warship you fly) keeps going on its own when you come back
 // (switching apps can swallow key-ups and pointer-ups too: never finish a hold, a drag-to-build or a laser burst
 // after the window has lost focus)
 function releaseInputs() {
@@ -629,20 +633,20 @@ document.addEventListener('focusin', e => { if (e.target.matches('input, textare
 // Esc: let go of whatever you're doing. keepLock (Esc on a computer): stay locked onto the Moon or planet you follow,
 // so a stray Esc never throws you off it (L, or a double-click on empty space, lets go). The phone's Cancel still lets go
 function cancelAll(keepLock) {
-  if (game.driving && awayAt(game.driving.x, game.driving.y) && !game.tool && !menuOpen && !game.aiming) keepLock = true;   // (parking on another world: the view stays on it)
+  if (rideOpen) return toggleRides(false);
+  if (dest) return closeDest(true);
   if ((game.tool || game.aiming) && !menuOpen) { setTool(null); setAiming(false); return; }
   if ((blueprint || selectMode) && !menuOpen) { clearSelection(); return; }   // holding a copy (or about to pick one): Esc only lets go of it
   if (game.flying && !game.tool && !menuOpen && !game.aiming) {
     parkRocket();
   }
-  if (game.driving && !game.tool && !menuOpen && !game.aiming) { game.driving = null; toast(say('Parked. Press X to take the wheel again.', 'Parked. Tap Drive to take the wheel again.')); }
   setTool(null); clearSelection(); if (!keepLock) stopFollow(); setAiming(false); if (menuOpen) toggleBuildMenu(false); if (techOpen) toggleTechTree(false); if (bookOpen) toggleTipBook(false);
   inspect(null); camRide = null;
   if (logOpen) toggleLog(false);
 }
 // home: fly back to where you started; from a map or orbit view, come back down to the land too
 function goHome() {
-  game.driving = null; stopFollow(); camRide = null;
+  stopFollow(); camRide = null;
   if (mapStage) { savedView = null; mapStage = 0; }
   // your biggest country (in a shared world your own, not the host's); where you started if you have none
   const big = myCountries().filter(c => c.tiles).sort((a, b) => b.people - a.people)[0];
@@ -697,7 +701,7 @@ canvas.addEventListener('pointerdown', e => {
   if (fingers.size === 1) {
     tch.drag = false; tch.long = false; tch.sx = e.clientX; tch.sy = e.clientY;
     // on another country's name: hold to open its card (see drawNameHold), not a right-click
-    const side = !game.tool && !game.aiming && !blueprint && !game.over && !picking ? labelHit(e.clientX, e.clientY, 16) : null;
+    const side = !game.tool && !game.aiming && !blueprint && !game.over && !picking && !dest ? labelHit(e.clientX, e.clientY, 16) : null;
     nameHold = side && sideAlive(side) ? { side, x: e.clientX, y: e.clientY, t0: lastTouch } : null;
     if (nameHold) {
       tch.timer = setTimeout(() => {
@@ -767,6 +771,7 @@ function closeRivalCard(x, y) {
   return true;
 }
 function touchTap(x, y) {
+  if (dest) return clickAt(0, x, y);
   if (game.aiming && !centreAim()) { const sh = shipAt(x, y); if (sh) { tch.pending = null; act({ t: 'fire', ship: sh.n, w: game.aimKind || 'missile' }); return; } }
   const [wx, wy] = toWorld(x, y), tx = Math.floor(wx), ty = Math.floor(wy);
   if (isSpan(game.tool)) { tch.pending = null; clickAt(0, x, y); mouse.in = false; return; }   // (a bridge is dragged: see bridgeDown)
@@ -1021,6 +1026,7 @@ function bindTouchButtons() {
     else if (what === 'next') nextCountry(1);
     else if (what === 'map') toggleMapView();
     else if (what === 'home') goHome();
+    else if (what === 'transport') { if (dest) closeDest(true); else toggleRides(); }
     else if (what === 'drive') nextVehicle();
     else if (what === 'cancel') cancelAll(!TOUCH);   // (on PC the same as Esc: the camera stays on the Moon or planet you're locked onto)
     else if (what === 'log') toggleLog();
@@ -1068,7 +1074,7 @@ function bindTouchButtons() {
     b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); keys.add(k); b.classList.add('on'); });
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
   }
-  $('dp-settle').addEventListener('click', () => { if (game.flying) act(landCmd(game.flying) || { t: 'engine', id: game.flying.n }); else if (game.driving) act({ t: 'settle', id: game.driving.id }); });
+  $('dp-settle').addEventListener('click', () => { if (game.flying) act(landCmd(game.flying) || { t: 'engine', id: game.flying.n }); });
   $('dp-park').addEventListener('click', () => cancelAll());
   bindFlightPad();
   $('orders').addEventListener('click', e => {   // the x on the orders line: cancel them
@@ -1128,7 +1134,7 @@ function weaponReach(kind) {
   return { show: st.on, wait: st.on && reach && !ready };
 }
 function setAimButton(id, show, wait) {
-  show = show && !game.flying && !game.driving;     // (flying or driving: F and K are the vehicle's, and the card sits there)
+  show = show && !game.flying && !dest;            // (flying: F and K are the ship's, and the card sits there)
   for (const el of document.querySelectorAll(`#tbar [data-act="${id}"]`)) {
     if (el.hidden !== !show) el.hidden = !show;
     if (el.classList.contains('wait') !== wait) el.classList.toggle('wait', wait);
@@ -1145,7 +1151,11 @@ function updatePcButtons() {
   const rm = weaponReach('missile'), rn = weaponReach('nuke');
   setAimButton('fire', firing || rm.show, !firing && rm.wait);
   setAimButton('nuke', nuking || rn.show, !nuking && rn.wait);
-  show('drive', !game.driving && !game.flying && hasVehicle());
+  show('drive', !game.flying && !dest && hasVehicle());
+  show('transport', !game.flying && !game.over && !game.lobby && !picking);
+  document.querySelector('#tbar [data-act="transport"]').classList.toggle('on', rideOpen || !!dest);
+  if (rideOpen) renderRides();
+  destUI();
   show('cancel', !!(game.tool || blueprint || game.aiming));   // holding a building, a copied blueprint, or aiming: Cancel (Esc) lets go
   const f = document.querySelector('#tbar [data-act="fire"]'), n = document.querySelector('#tbar [data-act="nuke"]');
   if (f.classList.contains('on') !== firing) f.classList.toggle('on', firing);
@@ -1186,8 +1196,8 @@ function showFlightPad(f) {
   const set = (k, v, fn) => { if (flightPadShown[k] !== v) { flightPadShown[k] = v; fn(v); } };
   const tank = tankOf(f), fuel = clamp(f.fuel / tank, 0, 1), empty = f.fuel <= 0, dock = canShipDock(f), land = canLandHere(f);
   const thr = leverV ?? f.throttle, eng = $('dp-engine');
-  set('eng', f.hold ? 'Go down' : f.trip ? 'AUTO' : dock ? 'Dock here' : land ? (!f.ship && f.crew >= 2 && awayOver(f) ? 'Settle here' : 'Land here') : empty ? 'NO FUEL' : f.engine ? 'ON' : 'OFF', v => { eng.lastElementChild.textContent = v; });
-  set('engc', land || f.hold ? 'land' : f.trip ? 'on' : land ? 'land' : empty ? 'empty' : f.engine ? 'on' : '', v => { eng.className = v; });
+  set('eng', dock ? 'Dock here' : land ? 'Land here' : empty ? 'NO FUEL' : f.engine ? 'ON' : 'OFF', v => { eng.lastElementChild.textContent = v; });
+  set('engc', land ? 'land' : empty ? 'empty' : f.engine ? 'on' : '', v => { eng.className = v; });
   set('ring', (fuel * 364.4).toFixed(1), v => $('dp-fuelring').setAttribute('stroke-dasharray', `${v} 365`));
   set('fcol', fuel < 0.15 ? '#ff7a6b' : f.ship ? '#c9d0e0' : '#5fc4f0', v => $('dpad').style.setProperty('--fuel', v));
   set('ftxt', `${f.ship ? 'HELIUM-3' : 'FUEL'} ${Math.round(fuel * 100)}%`, v => { $('dp-fuel').textContent = v; });
@@ -1223,7 +1233,7 @@ function updateTouchButtons() {
     const padB = Math.round(innerHeight - y + 10);  // aiming a missile: the Fire button sits above all that, and messages above it
     if (padB !== barH.pad) { barH.pad = padB; document.body.style.setProperty('--pad-b', padB + 'px'); }
     if (!$('launchpad').hidden) y = Math.min(y, $('launchpad').getBoundingClientRect().top);
-    const dp = $('dpad');                          // flying or driving: above the steering buttons
+    const dp = $('dpad');                          // flying: above the steering buttons
     if (dp && !dp.hidden && dp.offsetHeight) y = Math.min(y, dp.getBoundingClientRect().top);
     msgB = Math.round(innerHeight - y + 6);
   }
@@ -1236,7 +1246,11 @@ function updateTouchButtons() {
   const rm = weaponReach('missile'), rn = weaponReach('nuke'), firing = !!game.aiming && game.aimKind !== 'nuke', nuking = !!game.aiming && game.aimKind === 'nuke';
   setAimButton('fire', firing || rm.show, !firing && rm.wait);
   setAimButton('nuke', nuking || rn.show, !nuking && rn.wait);
-  show('drive', !game.driving && !game.flying && hasVehicle());
+  show('drive', !game.flying && !dest && hasVehicle());
+  show('transport', !game.flying && !game.over && !game.lobby && !picking);
+  document.querySelector('#tbar [data-act="transport"]').classList.toggle('on', rideOpen || !!dest);
+  if (rideOpen) renderRides();
+  destUI();
   show('cancel', !!(game.tool || game.aiming || blueprint || selectMode || cam.follow || menuOpen));
   show('place', !!(blueprint && blueprint.at) && !game.tool && !game.aiming);
   show('next', myCountries().filter(c => c.tiles).length > 1);
@@ -1244,21 +1258,14 @@ function updateTouchButtons() {
   document.querySelector('#tbar [data-act="nuke"]').classList.toggle('on', !!game.aiming && game.aimKind === 'nuke');
   document.querySelector('#tbar [data-act="build"]').classList.toggle('on', menuOpen);
   $('mt-all').classList.toggle('on', menuOpen);
-  $('dpad').classList.toggle('show', !!(game.driving || game.flying) && !menuOpen);
+  $('dpad').classList.toggle('show', !!game.flying && !menuOpen);
   // touch, flying: the pad shows the engine, fuel ring, throttle lever (and a warship's laser), and the build bar steps aside
   const flying = !!game.flying && TOUCH;
   if ($('dpad').classList.contains('fly') !== flying) { $('dpad').classList.toggle('fly', flying); document.body.classList.toggle('flying', flying); }
   if (flying) showFlightPad(game.flying);
-  // phones: with the truck's short card open (it has Settle and Park), the steering buttons sit just above it
-  const onCard = innerWidth <= 760 && !!game.driving && inspected === game.driving && $('inspect').classList.contains('open');
-  if ($('dpad').classList.contains('oncard') !== onCard) $('dpad').classList.toggle('oncard', onCard);
-  if (onCard) {
-    const padB = Math.round(innerHeight - $('inspect').getBoundingClientRect().top + 10);
-    if (padB !== barH.pad) { barH.pad = padB; document.body.style.setProperty('--pad-b', padB + 'px'); }
-  }
   const fly = !!game.flying, mid = fly ? [canShipDock(game.flying) ? 'Dock here' : canLandHere(game.flying) ? (!game.flying.ship && game.flying.crew >= 2 && awayOver(game.flying) ? 'Settle here' : 'Land here') : game.flying.engine ? 'Engine off' : 'Engine on', 'Stop flying'] : ['Settle', 'Park'];   // same pad, rocket words
   if ($('dp-settle').textContent !== mid[0]) { $('dp-settle').textContent = mid[0]; $('dp-park').textContent = mid[1]; }
-  if (!game.driving && !game.flying) for (const k of ['arrowup', 'arrowdown', 'arrowleft', 'arrowright']) keys.delete(k);
+  if (!game.flying) for (const k of ['arrowup', 'arrowdown', 'arrowleft', 'arrowright']) keys.delete(k);
 }
 
 function clampCam() {
@@ -1273,7 +1280,6 @@ const orbitZoom = () => clamp(Math.min(cw, ch - 200) / (2 * Math.max(...AWAY.fil
 const systemZoom = () => clamp(Math.min(cw, ch - 200) / (2 * (BODY.seedworld.orbit + BODY.seedworld.r * 2.5)) * 0.96, CFG.zoomMin, CFG.zoomMax);
 function toggleMapView() {
   if (!game.flying) camRide = null;                // zooming out to the map lets go of a station
-  game.driving = null;
   stopFollow();
   if (mapStage === 0) {
     savedView = { ...cam, anim: null }; mapStage = 1;
@@ -1305,7 +1311,6 @@ function backToShip() {
   flyFree = null;
   if (game.flying && !cam.follow) rideWith(game.flying);   // (the gap closes smoothly: the camera glides back)
 }
-let driveCam = null;                               // (a Moon truck driven with the view not locked on: where the camera is, in Moon grid)
 const rideOn = o => o === game.flying || (o.d1 != null && !o.done && (game.spaceShots || []).includes(o));
 function rideWith(o) {
   const [x, y] = ridePos(o);
@@ -1331,7 +1336,7 @@ function fitLanding(dt) {
 function panKeys(dt) {
   if (earthView()) { camRide = null; return; }      // laser on, view held on Earth: the camera stays put (wheel and pinch still zoom)
   if (rideOver(game.flying, dt)) return;
-  if (game.flying && !game.flying.hold && !cam.follow && flyFree !== game.flying && (!camRide || camRide.o !== game.flying)) rideWith(game.flying);
+  if (game.flying && !cam.follow && flyFree !== game.flying && (!camRide || camRide.o !== game.flying)) rideWith(game.flying);
   if (camRide && !cam.follow) {
     if (!rideOn(camRide.o)) camRide = null;
     else {
@@ -1344,25 +1349,8 @@ function panKeys(dt) {
       else return;
     }
   }
-  if (game.driving) {                              // at the wheel: the keys drive, and the camera rides along
-    const e = game.driving, k = Math.min(1, dt * 7);
-    let [ex, ey] = shownPos(e);
-    const w = awayAt(ex, ey);
-    if (w) {                                       // on another world: its tiles move and turn with it, so follow in its frame
-      if (cam.follow === w.key) { cam.offX += (ex - w.gx - cam.offX) * k; cam.offY += (ey - w.gy - cam.offY) * k; driveCam = null; return; }
-      // (let go of the lock with L: still ride along, just without turning; the glide is kept in the world's grid, else
-      // the camera trailed far behind a moon that moves faster than the truck)
-      if (!driveCam || driveCam.e !== e) { const [gx, gy] = spaceToWorld(w, cam.x, cam.y); driveCam = { e, gx, gy }; }
-      driveCam.gx += (ex - driveCam.gx) * k; driveCam.gy += (ey - driveCam.gy) * k;
-      [cam.x, cam.y] = worldToSpace(w, driveCam.gx, driveCam.gy);
-      return;
-    }
-    driveCam = null;
-    cam.x += (ex - cam.x) * k; cam.y += (ey - cam.y) * k;
-    return;
-  }
-  if (game.flying && !game.flying.hold) return;    // flying: WASD and the arrows steer the ship, never the view (drag to look around)
-  const s = 600 / cam.zoom * dt;                   // (also while the rocket you fly waits in orbit: to look for a spot)
+  if (game.flying) return;                         // flying: WASD and the arrows steer the ship, never the view (drag to look around)
+  const s = 600 / cam.zoom * dt;
   let dx = 0, dy = 0;
   if (keys.has('arrowleft') || keys.has('a')) dx -= s;
   if (keys.has('arrowright') || keys.has('d')) dx += s;
@@ -1378,7 +1366,6 @@ function panKeys(dt) {
 // giants the camera just rides along, so you can watch things orbit around them.
 function followBody(id, { zoom, quiet, keepView } = {}) {
   const e = LOCK[id], key = WORLD[id] && WORLD[id].sheet.key;
-  game.driving = null;
   cam.follow = id;
   setCamRot(0);
   cam.a0 = e.frame === 'rotating' && !WORLD[id] ? e.pos()[2] : 0;   // the body's spin angle at the moment you lock on (a world with tiles: square to them)
@@ -1402,7 +1389,6 @@ function lockWorld() {
 function flyToCountry(c) {
   if (!c) return;
   game.active = c.id;
-  game.driving = null;
   const [x0, y0, x1, y1] = c.box;
   if (awayAt(x0, y0)) {                            // a colony on another world: lock the view onto that world, over the colony
     viewWorldAt((x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5);

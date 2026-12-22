@@ -430,7 +430,7 @@ function joinPlan(i, type, C) {
   return null;
 }
 // is the station (port) on tile i one end of a rail line (sea lane)?
-const onLine = (i, type) => game.links.some(L => L.kind === (type === 'station' ? 'rail' : 'sea') && (L.a === i || L.b === i));
+const onLine = (i, type) => game.links.some(L => L.kind === (type === 'station' ? 'rail' : type === 'pad' ? 'rocket' : 'sea') && (L.a === i || L.b === i));
 const cutOff = C => !game.links.some(L => countryAt(L.a) === C || countryAt(L.b) === C)
   && !game.routes.some(r => building[r.home] && liveCountry(r.colony) === C);
 function railHome(i, C) {
@@ -592,9 +592,9 @@ function crewFor(C, kind) {
   return free < 2 ? 0 : Math.min(free, CFG.drive.maxCrew[kind] ?? Infinity, Math.max(sendFrom(C), CFG.drive.minCrew));
 }
 // Vehicles (Launch, on a station's or port's card): a truck rolls out of one of your stations, a boat out of one of
-// your ports, with the send-% of the country's free people and a starter package. You drive it (see driveStep); where
-// it settles it founds a colony with its own station or port, linked home the way the vehicle came (see arriveAs).
-function launchVehicle(i, type, C, cost) {
+// your ports, with the send-% of the country's free people and a starter package. It finds its own way to tile `to` (travel.js);
+// there it founds a colony with its own station or port, linked home the way the vehicle came (see arriveAs).
+function launchVehicle(i, type, C, cost, to) {
   const n = crewFor(C, type);
   if (n < 2) return toast(`${C.short} has no free people to crew a ${type}: its ${Math.floor(C.people)} people are working its cabins and camps or out on a push. Wait for it to grow.`);
   let sx = i % W + 0.5, sy = ((i / W) | 0) + 0.5, a = 0;
@@ -608,14 +608,19 @@ function launchVehicle(i, type, C, cost) {
     const bx = best % W + 0.5, by = ((best / W) | 0) + 0.5;
     a = Math.atan2(by - sy, bx - sx); sx = bx; sy = by;
   }
+  const L = landingAt(to, C.player);
+  if (!L.how) return toast(`${L.why}. ${L.note}`);
+  const way = findWay(type, sx, sy, to, C.player);
+  if (!way) return toast(type === 'boat' ? 'No way there by sea from this port' : 'No way there by land from this station. Send a boat instead');
   for (const [r, k] of Object.entries(cost)) C.res[r] -= k;
   C.people -= n;
   const kit = packKit(C);
   const e = { id: ++expeditionId, player: C.player, x: sx, y: sy, tx: sx, ty: sy, n, kit, from: C.id, home: i, auto: false,
     kind: type, vx: 0, vy: 0, a, trail: [[sx, sy]] };
+  setWay(e, to, way);
+  if (way.length > 1) e.a = wayAt(way, 0)[3];
   game.expeditions.push(e);
-  if (PID !== ME) return;                          // (another player's vehicle: they drive it from their screen)
-  takeWheel(e);                                    // (the steering buttons show; on a computer its card opens too)
+  toast(`${Cap(type)} on its way with ${n} people: there in ${mmss(wayLen(way))}`);
 }
 // The playtest bot's expedition: an autopilot trip in a straight line from the border nearest the target.
 function launchExpedition(tx, ty) {
@@ -629,34 +634,17 @@ function launchExpedition(tx, ty) {
   src.people -= n;
   game.expeditions.push({ id: ++expeditionId, player: src.player, x: tile % W + 0.5, y: ((tile / W) | 0) + 0.5, tx: tx + 0.5, ty: ty + 0.5, n, kit: packKit(src), from: src.id, auto: true });
 }
-function takeWheel(e) {
-  // (a truck on another world: the view locks onto that world, over the truck, so it rides along as it orbits; a
-  // vehicle at home lets go of any lock as before)
-  const away = e && awayAt(e.x, e.y), there = !!away && cam.follow === away.key;
-  if (!there) stopFollow();
-  cam.anim = null;
-  if (away && !there) viewWorldAt(e.x, e.y);   // (this lets go of game.driving, so it's set again below)
-  if (e) game.flying = null;
-  game.driving = e;
-  // phones: the card closes so the steering buttons (with their own Settle and Park) show at once; computers open its card
-  if (e) { setTool(null); setAiming(false); cam.zoom = Math.max(cam.zoom, 9); inspect(innerWidth <= 760 ? null : e); }
-}
-// what you can drive or fly: your own trucks, boats and rockets that are out (Drive and X offer the same ones)
-const canPilot = v => !v.auto && !v.done && (v.player ?? 0) === ME;
-const hasVehicle = () => game.expeditions.some(canPilot) || game.flights.some(canPilot);
-// X: hop into the next expedition that's waiting for a driver
+// what you can fly by hand: your warships that are out (Drive and X offer the same ones)
+const canPilot = v => !!v.ship && !v.done && (v.player ?? 0) === ME;
+const hasVehicle = () => game.flights.some(canPilot);
+// X: hop into the next warship
 function nextVehicle() {
   const A = rocketAlarm();
-  if (A) return takeRocket(A.f);                   // a rocket about to reach something: that one first
-  const list = [...game.expeditions.filter(canPilot), ...game.flights.filter(canPilot)];
-  if (!list.length) return toast(`No vehicle or rocket is out. ${say('Click', 'Tap')} a station or port to launch one.`);
-  const next = list[(list.indexOf(game.flying || game.driving) + 1) % list.length];
-  if (game.flights.includes(next)) takeRocket(next); else { game.flying = null; takeWheel(next); }
+  if (A) return takeRocket(A.f);                   // one about to reach something: that one first
+  const list = game.flights.filter(canPilot);
+  if (!list.length) return toast('No warship is out. Trucks, boats and rockets find their own way: press Transport to send one.');
+  takeRocket(list[(list.indexOf(game.flying) + 1) % list.length]);
 }
-const canDriveOn = (e, x, y) => inb(Math.floor(x), Math.floor(y)) &&
-  (e.kind === 'boat' ? biome[idx(Math.floor(x), Math.floor(y))] === OCEAN   // boats pass under bridges
-    : wallStops(idx(Math.floor(x), Math.floor(y)), e.player ?? 0) && !wallStops(idx(Math.floor(e.x), Math.floor(e.y)), e.player ?? 0) ? false   // (someone else's wall; one built right on top of it lets it drive off)
-    : isLand(idx(Math.floor(x), Math.floor(y))) || bridgeWide[idx(Math.floor(x), Math.floor(y))] > 0);
 
 function stepExpedition(e, dt) {
   if (!e.auto) return driveStep(e, dt);
@@ -665,61 +653,9 @@ function stepExpedition(e, dt) {
   if (d <= step) { e.x = e.tx; e.y = e.ty; e.done = true; arrive(e); return; }
   e.x += dx / d * step; e.y += dy / d * step;
 }
-// One physics model for every vehicle: thrust along the heading, drag from what's underneath.
-// A truck grips (no sideways slide) and crawls through desert and mountains; a boat drifts and turns wide.
-function driveStep(e, dt) {
-  const D = CFG.drive, V = D[e.kind], k = e.in || 0;   // its driver's keys (see feedSteer)
-  const thr = k & IN.up ? 1 : k & IN.down ? -0.5 : 0;
-  const turn = (k & IN.right ? 1 : 0) - (k & IN.left ? 1 : 0);
-  e.a += turn * V.turn * dt;
-  const hx = Math.cos(e.a), hy = Math.sin(e.a);
-  const under = idx(Math.floor(e.x), Math.floor(e.y));
-  const drag = e.kind === 'boat' ? V.drag : biome[under] === OCEAN ? V.drag.grass : V.drag[landKey(under)] || 3;   // a bridge drives like grass
-  e.vx += (hx * thr * V.accel - e.vx * drag) * dt;
-  e.vy += (hy * thr * V.accel - e.vy * drag) * dt;
-  if (e.kind === 'truck') {                        // wheels: kill the sideways part of the motion quickly
-    const f = e.vx * hx + e.vy * hy, k = Math.exp(-10 * dt);
-    e.vx = f * hx + (e.vx - f * hx) * k; e.vy = f * hy + (e.vy - f * hy) * k;
-  }
-  const nx = e.x + e.vx * dt, ny = e.y + e.vy * dt;
-  if (canDriveOn(e, nx, e.y)) e.x = nx; else e.vx = 0;      // blocked (coast, ice wall): slide along it
-  if (canDriveOn(e, e.x, ny)) e.y = ny; else e.vy = 0;
-  const last = e.trail[e.trail.length - 1];
-  if (Math.hypot(e.x - last[0], e.y - last[1]) > 1.5) e.trail.push([e.x, e.y]);   // kept whole: it becomes the colony's route home
-}
-// where this expedition would settle right now: under a truck, or the nearest shore for a boat.
-// { i, how: 'found' | 'take' | 'join' } or null when there's nowhere (deep water, a truce partner's land)
+// Land a truck, boat or rocket can take from another player (see landingAt, travel.js).
 // 'take': enemy land (another player's): the colony takes the land around it, but not their buildings
 const enemyTile = (i, pid) => !!rivalAt(i, pid) && !truceAt(i, pid) && !building[i] && !wallAt[i] && !fortHolds(i);   // (nor a wall, nor land a Fortress turret holds)
-function settleSite(e) {
-  const cx = Math.floor(e.x), cy = Math.floor(e.y), R = e.kind === 'boat' ? CFG.drive.landReach : 0;
-  let best = null, bd = Infinity;
-  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
-    const x = cx + dx, y = cy + dy;
-    if (!inb(x, y)) continue;
-    const i = idx(x, y);
-    const pid = e.player ?? 0, foe = !!rivalAt(i, pid);
-    if (!isLand(i) || (foe && !enemyTile(i, pid))) continue;
-    const d = dx * dx + dy * dy + (foe ? 50 : owner[i] ? 100 : 0);   // free land first, then enemy land; your own only if that's all there is
-    if (d < bd) { bd = d; best = { i, how: foe ? 'take' : owner[i] ? 'join' : 'found' }; }
-  }
-  return best;
-}
-function settleExpedition(e) {
-  const site = settleSite(e);
-  if (!site) {
-    const here = idx(Math.floor(e.x), Math.floor(e.y));
-    return toast(truceAt(here, e.player ?? 0) ? `You have a truce with ${sideName(rivalAt(here, e.player ?? 0))}: break it first, or drive on` : fortHolds(here) && rivalAt(here, e.player ?? 0) ? 'A Fortress turret holds this land: nobody can settle here' : building[here] && rivalAt(here, e.player ?? 0) ? 'Their building stands here: drive onto open ground' : 'Bring the boat alongside land first.');
-  }
-  e.tx = site.i % W + 0.5; e.ty = ((site.i / W) | 0) + 0.5;
-  e.n = Math.floor(e.n);
-  e.done = true;
-  arrive(e);
-  if (PID !== ME) return;
-  if (game.driving === e) game.driving = null;
-  const c = countryAt(site.i);
-  if (c) game.active = c.id;
-}
 
 // an expedition that lands on free land founds a new country (a colony) with its own people and stockpile
 // (worked out as the expedition's own player, whoever's screen or tick it lands on)
@@ -749,13 +685,15 @@ function arriveAs(e) {
     const x = t % W + dx, y = ((t / W) | 0) + dy;
     if (within(x - cx, y - cy) && !wallStops(idx(x, y), PID)) reached.add(idx(x, y));
   }
+  const lost = new Map();                          // whose land they took, and how much of it
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     if (!within(dx, dy)) continue;
     const t = idx(cx + dx, cy + dy);
     if (!reached.has(t)) continue;
-    if (enemyTile(t, PID)) { quietTake = true; claim(t, col.id, true); quietTake = false; }
+    if (enemyTile(t, PID)) { lost.set(owner[t] - 1, (lost.get(owner[t] - 1) || 0) + 1); quietTake = true; claim(t, col.id, true); quietTake = false; }
     else claim(t, col.id);
   }
+  if (e.kind) invadedNote(lost, PID, e.kind, e.tx, e.ty);
   // the settlers build their own station (truck) or port (boat) where they stopped, free, and its rail or shipping
   // lane runs back along the way the vehicle came to the one it left from: the colony's supply line home
   const type = e.kind === 'boat' ? 'port' : e.kind === 'rocket' ? 'pad' : 'station';
@@ -1079,16 +1017,10 @@ function drawVehiclesFar(z) {
   ctx.fillStyle = '#f2c14e'; ctx.fill(crate);
 }
 
-// a vehicle you drive: the trail it has left and the vehicle itself (its card says the rest)
+// a truck or boat on its way: the dotted way ahead of it, and the vehicle itself (its card says the rest)
 function drawVehicle(e, z) {
   const [sx, sy] = toScreen(...shownPos(e));
-  if (e.trail.length > 1) {
-    ctx.beginPath();
-    e.trail.forEach((p, k) => { const [x, y] = toScreen(p[0], p[1]); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-    ctx.lineTo(sx, sy);
-    ctx.setLineDash([2, 8]); ctx.lineCap = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(242,193,78,0.75)'; ctx.stroke();
-    ctx.setLineDash([]); ctx.lineCap = 'butt';
-  }
+  drawWay(e, z);
   const size = clamp(z * 2.6, 26, 60), spr = e.kind === 'boat' ? SPR.boat : SPR.truck, left = Math.cos(e.a) < 0;
   ctx.save();
   ctx.translate(sx, sy);

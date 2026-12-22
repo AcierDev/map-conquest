@@ -45,7 +45,7 @@
  *             titles   their full names as they grow, one line for each size
  *   topCity   the name of its great city, the last level. Left out (it isn't copied): its cities stop one level below
  *   flight    how a rocket flies over its ground (home's air and its space are in CFG.rocket.flight). `cruise`: seconds it takes
- *             to fly itself there from another planet (between two, the longer of theirs; the rest of cruising is in CFG.rocket.cruise)
+ *             to fly itself there from another planet (between two, the longer of theirs; the shorter trips are in CFG.rocket.cruise)
  *   look      its colours and which pictures it uses. Nothing here changes the game, only what you see
  *             card     what is behind the pictures on its build bar
  *             text, dot, glow, orbit   from far off: its name, the dot it is, the glow round it, its circle

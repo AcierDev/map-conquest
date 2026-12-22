@@ -928,7 +928,7 @@ function askFor(C, cost, what, at) {
   const other = game.links.some(L => (countryAt(L.a) === C || countryAt(L.b) === C) && !(L.kind === 'rocket' && countryAt(L.b) === C && grounded.includes(buildingAt(L.a))));
   if (grounded.length && !other) {
     const H = countryAt(grounded[0].i);
-    return toast(`${C.short} is short ${lack}${forWhat}, but its supply shuttle is grounded: the launch pad in ${H ? H.short : 'its home country'} is ${grounded[0].paused ? 'paused' : 'set to launch rockets'}. Open that pad and press ${grounded[0].paused ? 'Resume' : 'its Supply button'}`);
+    return toast(`${C.short} is short ${lack}${forWhat}, but its supply shuttle is grounded: the launch pad in ${H ? H.short : 'its home country'} is ${grounded[0].paused ? 'paused' : 'set to launch rockets'}. Open that pad and ${grounded[0].paused ? 'press Resume' : 'set its fuel to supplying'}`);
   }
   if (PID === ME) awaiting.set(C.id, { cost: Object.fromEntries(goods), what, at, t: game.time });
   toast(`Ordered ${goods.map(([r, n]) => `${Math.ceil(n)} ${resWord(r)}`).join(' and ')}${forWhat} in ${C.short}${nth && nth.n > 1 ? ` (${nth.n} on order)` : ''}. ${soon < Infinity ? `On its way: ${secs(soon)}` : `${Cap(carriers(C).map(w => w + 's').join(' and '))} will bring it.`}`, { good: true, at });
@@ -1202,7 +1202,7 @@ function layLink(i, type, plan) {
   floatText(i % W + 0.5, (i / W) | 0, plan.joined ? `Joined the ${type === 'station' ? 'rail line' : 'shipping lane'} to ${plan.homeName}${plan.spur ? ` (${plan.spur} tile${plan.spur === 1 ? '' : 's'} of ${type === 'station' ? 'new track' : 'water'} to it)` : ''}` : plan.route ? `${type === 'station' ? 'Rail along your truck\'s road' : 'Shipping lane along your boat\'s course'}: ${plan.tiles} tiles to ${plan.homeName}`
     : type === 'station' ? `Rail link: ${plan.tiles} tiles` : `Sea route: ${plan.tiles} tiles`, '#7bd389');
 }
-function tryBuild(i, type) {
+function tryBuild(i, type, to = -1) {               // (to: where a truck or boat goes)
   if (!isUnlocked(type)) return toast(lockedWhy(CFG.buildings[type]));
   const why = canBuild(i, type);
   if (why) return toast(why);
@@ -1210,7 +1210,7 @@ function tryBuild(i, type) {
   const plan = planFor(i, type);
   const cost = totalCost(type, plan, i);
   if (missingFor(cost, C)) return askFor(C, cost, CFG.buildings[type].name, tileCenter(i));   // the rest of the empire ships it in
-  if (CFG.buildings[type].vehicle) return launchVehicle(i, type, C, cost);
+  if (CFG.buildings[type].vehicle) return launchVehicle(i, type, C, cost, to);
   const settlers = CFG.buildings[type].people || 0;   // a settlement is founded by people, who move in from your other cities
   if (freePeople(C) < settlers) return toast(`${C.short} needs ${settlers} free people to found a settlement`);
   for (const [r, n] of Object.entries(cost)) C.res[r] -= n;
@@ -1227,6 +1227,7 @@ function tryBuild(i, type) {
   noteBuilt(type, i);
   popIn(i);
   if (plan && plan.path) layLink(i, type, plan);
+  if (type === 'pad') padJoins(i);
   recomputeBuildings(!CFG.buildings[type].on && !game.bldDirty);   // (a building that collects nothing leaves the collectors' tiles as they were)
   const gained = empireCap() - before;
   if (gained >= 1) floatText(i % W + 0.5, ((i / W) | 0) - 1, `+${Math.round(gained)} capacity in ${C.short}`, '#7bd389');

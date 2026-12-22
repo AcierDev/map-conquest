@@ -107,7 +107,7 @@ const ITEMS = {
   station: {
     name: 'Station', group: 'Transport', code: 3, color: '#8f979f',
     desc: 'Launch trucks from its card. Where a truck settles, the colony gets its own station and rail back here: trains carry people and cargo along it.',
-    howTo: 'Launch a truck from it. Where the truck settles, rail runs back here.',
+    howTo: 'Launch a truck from it and pick where it goes. Rail runs back here from the new colony.',
     unlock: 0, cost: { base: { wood: 50, stone: 50 }, moon: { stone: 50, iron: 50 } },
     pictures: { base: { card: 'station', map: 'stationHouse', far: 'station' }, moon: { card: 'moonStation', map: 'moonStationHouse' } },
     find: { draw: ['drawRailStation'], rules: ['launchVehicle', 'railHome'], settings: ['joinReach', 'routeReach', 'railReach', 'railPerTile'] },
@@ -115,7 +115,7 @@ const ITEMS = {
   port: {
     name: 'Port', group: 'Transport', code: 4, color: '#a67c52',
     desc: 'On the coast. Launch boats from its card. Where a boat lands, the colony gets its own port and a shipping lane back here: ships carry people and cargo along it.',
-    howTo: 'Goes on the coast. Launch a boat from it. Where it lands, ships run back here.',
+    howTo: 'Goes on the coast. Launch a boat from it and pick a coast. Ships run back here from the new colony.',
     unlock: 0, cost: { base: { wood: 60, stone: 60 } }, cantBuild: { moon: 'No sea' },
     pictures: { base: { card: 'port', map: 'portHouse', far: 'port' } },
     find: { draw: ['drawPort', 'portPier'], rules: ['launchVehicle'], settings: ['joinReach', 'routeReach'] },
@@ -134,24 +134,24 @@ const ITEMS = {
     },
   },
   // Vehicles: not in the build menu. Launched on a station's (truck) or port's (boat) card: it rolls out from there with
-  // settlers and a starter package, and you drive it to found a colony (see launchVehicle).
+  // settlers and a starter package, finds its own way to the spot you picked and founds a colony there (see launchVehicle, travel.js).
   truck: {
     name: 'Truck', group: 'Vehicles', vehicle: 'station',
-    desc: 'Launched from a station. Drive it to free land and settle: the colony gets its own station, with rail back along the road the truck took.',
+    desc: 'Launched from a station, or with the Transport button. Pick where it goes and it finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.',
     unlock: 0, cost: { base: { wood: 20, stone: 10 }, moon: { stone: 10, iron: 20 } },
     pictures: { base: { card: 'truck', far: 'truck', turning: 'truck' }, moon: { card: 'moonTruck', turning: 'crawler' } },
     find: {
-      draw: ['drawVehicle', 'drawAngled'], rules: ['launchVehicle', 'settleExpedition'], settings: ['drive.truck', 'truckSpeed', 'expeditionKit'],
+      draw: ['drawVehicle', 'drawAngled'], rules: ['launchVehicle', 'findWay', 'reachEnd'], settings: ['drive.truck', 'truckSpeed', 'expeditionKit'],
       note: 'On other worlds it is the crawler. Not in the build menu: it is launched from a station\'s card.',
     },
   },
   boat: {
     name: 'Boat', group: 'Vehicles', vehicle: 'port',
-    desc: 'Launched from a port. Sail it to free land and settle: the colony gets its own port, with a shipping lane back along the way the boat sailed.',
+    desc: 'Launched from a port, or with the Transport button. Pick a coast and it finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.',
     unlock: 0, cost: { base: { wood: 30 } }, cantBuild: { moon: 'No sea' },
     pictures: { base: { card: 'boat', far: 'boat', turning: 'boat' } },
     find: {
-      draw: ['drawVehicle', 'drawAngled', 'drawWake'], rules: ['launchVehicle', 'settleExpedition'], settings: ['drive.boat', 'expeditionKit'],
+      draw: ['drawVehicle', 'drawAngled', 'drawWake'], rules: ['launchVehicle', 'findWay', 'reachEnd'], settings: ['drive.boat', 'expeditionKit'],
       note: 'Not in the build menu: it is launched from a port\'s card.',
     },
   },
@@ -353,13 +353,13 @@ const ITEMS = {
   },
   pad: {
     name: 'Launch pad', group: 'Transport', code: 16, color: '#c9ced3',
-    desc: 'Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Click a pad for its card: Fly the rocket, or pause the pad.',
-    howTo: 'Builds rockets. Ice drills fuel them.',
+    desc: 'Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket\'s fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Launch a rocket from its card and pick a spot on Earth or another world: it flies and lands there by itself. A pad built within 8 tiles of one on a shuttle route, at either end, joins that route with one more shuttle.',
+    howTo: 'Builds rockets. Ice drills fuel them. Launch one and pick where it lands.',
     unlock: 800, cost: { base: { stone: 80, iron: 60 } },
     store: { base: { stone: 100, iron: 150 }, moon: { stone: 500, iron: 2500, uranium: 150 } },   // a big depot on another world, for the shuttles' loads
     pictures: { base: { card: 'pad', map: 'padDeck', far: 'pad' } }, size: 1.7,
     find: {
-      draw: ['drawRockets'], rules: ['stepRockets', 'launchRocket'], settings: ['rocket.iron', 'rocket.ironReserve', 'rocket.tank'],
+      draw: ['drawRockets'], rules: ['stepRockets', 'launchRocket', 'padJoins'], settings: ['joinReach', 'rocket.iron', 'rocket.ironReserve', 'rocket.tank'],
       note: 'The rocket standing on it is a separate skin (see Rocket). The two gantry arms are drawn by code.',
     },
   },

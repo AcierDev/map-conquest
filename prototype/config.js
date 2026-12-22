@@ -150,12 +150,10 @@ const CFG = {
       // air takes most of the speed off a rocket coming in from space). Touching down faster than `land` is a crash: you have to
       // all but stop. Up to `close` times that shows gold (still a crash, but nearly there), beyond it red.
       entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } },
-    // Between worlds far apart it flies itself (cruise.js). How long that takes is each world's own (`flight.cruise` in
-    // world-sheets.js). Seconds: `near` between worlds of one planet, `up` from the ground to orbit, `down` from orbit to
-    // the ground. It waits `above` tiles over the air at home, `out` x the radius of any other world, and goes down `glide` tiles from its spot.
-    // brake: with less fuel than this it can't slow down enough to land at home (a warning).
-    // leave: about the fuel it takes to climb from the ground of another planet back up to orbit.
-    cruise: { near: 30, up: 4, down: 5, above: 40, out: 1.25, glide: 45, brake: 10, leave: 50 } },
+    // A rocket flies to the spot you picked by itself (travel.js). Seconds it takes: `hop` from one place to another on the same
+    // world, `near` between worlds of one planet (Earth and the Moon); farther, each world's own (`flight.cruise` in world-sheets.js).
+    // An orbit close round a world is `above` tiles over the air at home, `out` x the radius of any other world.
+    cruise: { hop: 30, near: 60, above: 40, out: 1.25 } },
   // The fusion warship, built at a star dock (see stepDocks). `build`: seconds it takes on full power; `cost`: what it
   // takes in all, paid a slice at a time as it goes up (it waits while the dock's country is short of any of it).
   // `tank`: helium-3 it holds, filled from the country's stock at `refuel` a second, only while it sits on its dock
@@ -259,18 +257,18 @@ const CFG = {
   trainSpeed: 12, shipSpeed: 9,
 
   expeditionSpeed: 18,         // tiles per second (autopilot only: the playtest bot's expeditions)
-  // Expeditions are vehicles you drive: a truck over land, a boat over water. One physics model for both:
-  // thrust along the heading, drag from whatever is underneath. Top speed = accel / drag (tiles per second).
+  // Expeditions: a truck over land, a boat over water. They find their own way (travel.js). Speed = accel / drag of whatever is
+  // underneath (tiles per second).
   drive: {
-    truck: { accel: 26, turn: 2.8, drag: { grass: 2.4, desert: 3.4, mountain: 6.5, ice: 6.5 } },   // about 11 / 7.5 / 4 tiles a second
-    boat: { accel: 9, turn: 1.6, drag: 0.9 },                                            // about 10, and it drifts
+    truck: { accel: 26, drag: { grass: 2.4, desert: 3.4, mountain: 6.5, ice: 6.5 } },   // about 11 / 7.5 / 4 tiles a second
+    boat: { accel: 9, drag: 0.9 },                                                       // about 10
     minCrew: 10,               // a truck or boat takes the send-% of free people, but at least this many if there are
     maxCrew: { truck: 120, boat: 500, rocket: 1000 },   // and never more than this: a big empire can't land a whole army at once
     landReach: 2,              // a boat can put settlers ashore on free land this close
   },
   outpostRadius: 5,            // land claimed on arrival
   settleGap: 4,                // tiles between a new colony's station (or port), where the vehicle stopped, and its town
-  joinReach: 8,               // a new station (port) this close to one of yours that's on a rail line (sea lane) joins that line
+  joinReach: 8,               // a new station (port) this close to one of yours that's on a rail line (sea lane) joins that line; a launch pad, that shuttle route
   orderMax: 5000,             // the most of one good a country can have on order at once (see addOrder)
   routeReach: 40,              // a colony's first station or port joins its vehicle's route if it is within this many tiles of it
   railReach: 150,              // a colony with no line home and no truck road left: its new station lays track to your nearest station this close

@@ -197,7 +197,6 @@ const game = {
   truceCool: {},                   // 'from>to': when `from` may offer `to` a truce again after a no
   pwar: {},                        // 'a|b' for each pair of players who've pushed into each other's land: their mortars fire at each other
   truceBroken: {},                 // 'a|b': the side that broke their truce (shown as a broken red shield until a new truce)
-  driving: null,                   // the expedition you're steering right now
   selection: [],   // tiles of selected buildings (box-select with left-drag)
   flights: [],     // rockets in the air or in orbit
   flying: null,    // the rocket you're flying right now

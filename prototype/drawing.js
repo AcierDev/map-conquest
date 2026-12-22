@@ -447,6 +447,8 @@ function render() {
     pill(sx, sy + 30, `${e.n} people · ${eta.toFixed(0)}s`, { dot: '#f2c14e', size: 11 });
   }
 
+  drawTravel(z);                                   // where your vehicles are going, and the flag while you pick a destination
+
   // floating texts
   for (const f of game.floats) {
     const [sx, sy] = (f.space ? toScreenRaw : toScreen)(f.x, f.y);
@@ -1189,7 +1191,7 @@ function drawSettlementHover(z) {
 // how far a building reaches, as a ring: [colour, dash, tiles, sandbags?], or null (collectors gather, weapons fire)
 function reachOf(b) {
   if (CFG.buildings[b.type].on) return ['#f2c14e', [5, 5], CFG.collectorReach];
-  if ((b.type === 'port' || b.type === 'station') && onLine(b.i, b.type)) return ['#7fc8ff', [3, 5], CFG.joinReach];   // a new one inside joins its line
+  if ((b.type === 'port' || b.type === 'station' || b.type === 'pad') && onLine(b.i, b.type)) return ['#7fc8ff', [3, 5], CFG.joinReach];   // a new one inside joins its line
   if (b.type === 'mortar') return ['#f2c14e', [4, 5], CFG.weapons.shell.range];
   if (b.type === 'turret') return turLv(b).stops ? ['#ff5a2e', [], turretRange(b)] : [BAG_RING, [4, 5], turretRange(b), true];   // (a Fortress turret's: a solid red line, nobody gets over it)
   if (b.type === 'airdef') return ['#f2c14e', [6, 5], CFG.airDefense.range];
@@ -1197,7 +1199,7 @@ function reachOf(b) {
 }
 // a building's reach: yours once you pick it (its card is open); someone else's, which you can't pick, as you point at it
 function drawReachHover(z) {
-  if (game.tool || game.aiming || blueprint) return;
+  if (game.tool || game.aiming || blueprint || dest) return;
   const sel = kindOf(inspected) === 'building' && inspected.type !== 'settlement' ? inspected : null, ro = sel && reachOf(sel);
   if (ro) reachRing(sel.i, ro[0], z, ro[1], ro[2], ro[3]);
   if (!mouse.in || pointingAtBody()) return;
@@ -1539,8 +1541,8 @@ function drawBuildPreview(z) {
   if (plan && plan.path) strokeRoute(plan.path, type === 'station' ? 'rail' : 'sea', z, true);
   if (type === 'settlement') drawReachPreview(t.i, z);
   if (CFG.buildings[type].on) drawHarvestPreview(t.i, type, z);
-  if (type === 'port' || type === 'station')     // the join rings of your ports (stations) on a line nearby: one built inside adds a ship (train) to it
-    for (const i of type === 'port' ? game.ports : game.stations)
+  if (type === 'port' || type === 'station' || type === 'pad')   // the join rings of your ports (stations, pads) on a line nearby: one built inside adds a ship (train, shuttle) to it
+    for (const i of type === 'port' ? game.ports : type === 'pad' ? game.buildings.filter(b => b.type === 'pad').map(b => b.i) : game.stations)
       if (isMine(i) && Math.abs(i % W - t.x) < 40 && Math.abs(((i / W) | 0) - t.y) < 40 && onLine(i, type)) reachRing(i, '#7fc8ff', z, [3, 5], CFG.joinReach);
   if (type === 'mortar') reachRing(t.i, '#7bd389', z, [4, 5], CFG.weapons.shell.range);
   if (type === 'turret') reachRing(t.i, BAG_RING, z, [4, 5], CFG.turret.levels[0].range, true);

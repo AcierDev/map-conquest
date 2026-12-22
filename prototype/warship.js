@@ -587,7 +587,6 @@ function laserBurn(f, x, y, R = LZ().beam.R, hp = Infinity, I = 1) {
     const k = crater ? e.n : Math.ceil(e.n * I);
     if (k >= e.n) {
       e.done = true; Z.lost += Math.floor(e.n);
-      if (game.driving === e) game.driving = null;
       tell(e.player ?? 0, 'Your expedition was burned up by a warship\'s laser.', { alert: true, at: [e.x, e.y] });
     } else { e.n -= k; Z.lost += k; }
   }
