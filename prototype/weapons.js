@@ -133,13 +133,6 @@ function fireIntoSpace(tx, ty, kind, goal) {
     const a = hash2(seed, j, 71) * Math.PI * 2, v = 0.9 * (0.4 + hash2(seed, j, 72));
     addSmoke(sx, sy, 0, 0, true, { vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7, life: 3, size: 1.8, rise: 4 });
   }
-  const wn = Wp.name, secs = Math.round(p.T);
-  toast(goal ? `${wn} fired into space from ${C.short}: it hits ${gw.the} in ${secs} s` : `${wn} fired into space from ${C.short}: it flies on in a straight line until it hits something`,
-    { alert: nuke, at: [sx, sy] });
-  if (goal) {
-    const v = owner[idx(goal[0], goal[1])] - 1;
-    if (v >= 0 && v !== pid) tell(v, `A ${wn.toLowerCase()} fired from Earth is flying at your ${gw.name} colony: it lands in ${secs} s!`, { alert: true });
-  }
   if (PID === ME) spaceFired(m);
 }
 // where a straight stretch (from ax, ay along dx, dy for len tiles) first comes within r of (cx, cy), or null
@@ -199,16 +192,16 @@ function shotHitsFlight(m, f, x, y) {
   spaceBurst(m, x, y);
   const who = f.player ?? 0;
   if (f.ship) {
-    if (m.w === 'nuke') { const n = nukeShips(m, x, y).length; tell(m.player, `Your ${ssWord(m)} went off by ${n > 1 ? n + ' warships' : 'Warship ' + f.sn} out in space: ${n > 1 ? 'all destroyed' : 'destroyed'}!`); return; }
+    if (m.w === 'nuke') { const n = nukeShips(m, x, y).length; tell(m.player, `Your ${ssWord(m)} went off by ${n > 1 ? n + ' warships' : 'Warship ' + f.sn} out in space: ${n > 1 ? 'all destroyed' : 'destroyed'}!`, { list: true }); return; }
     const was = boomQ; boomQ = [];
-    try { shipHit(f, m.w); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
-    tell(m.player, `Your ${ssWord(m)} hit Warship ${f.sn} out in space!`);
+    try { shipHit(f, m.w, m.player); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
+    tell(m.player, `Your ${ssWord(m)} hit Warship ${f.sn} out in space!`, { list: true });
     return;
   }
   if (m.w === 'nuke') nukeShips(m, x, y);          // (a nuke's blast takes any warship close by too)
   endFlight(f);                                    // a rocket: blown apart
   floatSpace(x, y - 5, 'ROCKET DESTROYED', '#ff7a6b');
-  tell(m.player, `Your ${ssWord(m)} hit ${vName(f).toLowerCase()} out in space: it's destroyed.`);
+  tell(m.player, `Your ${ssWord(m)} hit ${vName(f).toLowerCase()} out in space: it's destroyed.`, { list: true });
   if (who !== m.player) tell(who, `${vName(f)} was destroyed by ${playerName(m.player)}'s ${ssWord(m)} out in space.`, { alert: true });
 }
 // it flew into another world (not aimed at it): it comes down on the tile where it went in, a little inside the edge
@@ -230,7 +223,7 @@ function shotHitsBody(m, x, y, name, sun) {
   m.done = true;
   spaceBurst(m, x, y, m.w === 'nuke' ? 14 : 6);
   floatSpace(x, y - 8, sun ? 'BURNED UP' : 'IMPACT', '#ffb347');
-  tell(m.player, sun ? `Your ${ssWord(m)} flew into the Sun and burned up.` : `Your ${ssWord(m)} crashed into ${name}.`);
+  tell(m.player, sun ? `Your ${ssWord(m)} flew into the Sun and burned up.` : `Your ${ssWord(m)} crashed into ${name}.`, { list: true });
 }
 
 // ---------- weapons: mortars (short range, quick) and missile silos (long range, slow, powered) ----------
@@ -412,7 +405,6 @@ function spaceShotAt(x, y) {
 }
 function followShot(m) {
   rideWith(m);
-  toast(say(`Following your ${ssWord(m)}: click anywhere else, pan, or press Esc to let go`, `Following your ${ssWord(m)}: tap anywhere else or pan to let go`));
 }
 // you just fired one into space: a nuclear bomb is the end of the aiming. The camera stays where you left it (click
 // the shot to follow it).
@@ -725,7 +717,6 @@ function fireMissile(tx, ty, kind = 'missile') {
   s.rd = Wp.reload / (CFG.buildings[s.type].use ? Math.max(0.25, C.sat) : 1);
   s.ready = game.time + s.rd; s.shots = (s.shots || 0) + 1;
   launchShot(s, tx + 0.5, ty + 0.5, CFG.buildings[s.type].weapon);
-  if (kind === 'nuke') toast(`Nuclear bomb launched from ${C.short}!`, { alert: true, at: [tx + 0.5, ty + 0.5] });
 }
 // Demolish one of your own buildings (hold right-click on it): it just breaks, nothing comes back
 function demolish(b) {
@@ -809,6 +800,7 @@ function truceInBlast(x, y, w, side) {
 function explodeOnce(x, y, m) {
   const Wp = CFG.weapons[m.w], R = blastR(m.w, x, y), cx = Math.floor(x), cy = Math.floor(y), on = worldXY(x, y), before = everyone();
   let wrecked = 0, damaged = 0, citiesGone = 0, walls = 0;
+  const yours = blastWatch(x, y, m, Wp, R);        // (for the alert on your screen only)
   const wall = m.w === 'missile' ? missileHitsWall(x, y, m) : null;
   for (const i of blastTiles(cx, cy, Wp, R)) {
     if (wallAt[i] && Wp.wipe) { wallOff(i); walls++; }   // (only missiles and nuclear blasts hurt a wall: see walls.js)
@@ -847,7 +839,7 @@ function explodeOnce(x, y, m) {
     if (on !== HOME || !f.ship || f.done || (f.over !== FLY_HOME && !(f.trip && !f.over)) || Math.hypot(f.x - x, f.y - y) > R + 1) continue;
     caught++;
     if (Wp.wipe) later(() => shipDies(f, m.w === 'fusion' ? 'was caught in a fusion blast' : m.w === 'meltdown' ? 'was caught in a nuclear plant\'s blast' : 'was hit by a nuclear bomb'));
-    else if (m.w === 'missile') shipHit(f, 'missile');
+    else if (m.w === 'missile') shipHit(f, 'missile', shotPlayer(m));
   }
   let lost = 0;                                    // expeditions caught in the blast are gone
   for (const e of game.expeditions) {
@@ -864,6 +856,7 @@ function explodeOnce(x, y, m) {
   recomputeBuildings();                            // lost settlements: their people are gone
   const waste = Wp.wipe ? falloutLand(cx, cy, R, Wp.shape) : null;   // a nuclear bomb: the land is no one's, and scarred for good
   const killed = Math.round(before - everyone()) + lost;
+  if (yours) yours(wall);
   if (Wp.wipe) {
     nukeBlast(x, y, R, m.w === 'fusion');
     const parts = [`${fmtNum(killed)} killed`];
@@ -873,9 +866,9 @@ function explodeOnce(x, y, m) {
     if (waste.taken) parts.push(`${fmtNum(waste.taken)} tiles of land lost`);
     if (waste.deps) parts.push(`${waste.deps} resource tile${waste.deps === 1 ? '' : 's'} destroyed`);
     floatText(x, y - R - 2, parts.join(' · '), '#ffd36b');
-    if (m.w === 'fusion') asPlayer(SYS, () => toast(`${m.lead ? m.lead + ' ' : ''}FUSION BLAST: ${parts.join(', ')}.`, { alert: true, at: [x, y] }));
-    else if (m.w === 'meltdown') asPlayer(SYS, () => toast(`${m.lead ? m.lead + ' ' : ''}NUCLEAR BLAST: ${parts.join(', ')}.`, { alert: true, at: [x, y] }));
-    else if (!caught) toast(`Nuclear blast: ${parts.join(', ')}.`, { alert: true, at: [x, y] });   // (a warship caught in it: its fusion blast says it all)
+    if (m.w === 'fusion') asPlayer(SYS, () => toast(`${m.lead ? m.lead + ' ' : ''}FUSION BLAST: ${parts.join(', ')}.`, { list: true, at: [x, y] }));
+    else if (m.w === 'meltdown') asPlayer(SYS, () => toast(`${m.lead ? m.lead + ' ' : ''}NUCLEAR BLAST: ${parts.join(', ')}.`, { list: true, at: [x, y] }));
+    else if (!caught) toast(`Nuclear blast: ${parts.join(', ')}.`, { list: true, at: [x, y] });   // (a warship caught in it: its fusion blast says it all)
     return;
   }
   const big = m.w === 'missile';

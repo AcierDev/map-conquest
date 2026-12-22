@@ -317,7 +317,7 @@ const NET = (() => {
       // The host may have accepted our spawn while we were disconnected.
       hidePick(); hideDied();
       game.active = c.id;
-      if (first) { flyCam(c.lx, c.ly, CFG.startZoom); toast(`Welcome to the shared world! This is your empire: ${c.full}. Grow it your own way.`, { good: true }); }
+      if (first) flyCam(c.lx, c.ly, CFG.startZoom);
     } else if (game.lobby) {                       // a new game, not started yet: pick where to start, with everyone else
       hideDied();
       showLobby();
@@ -434,7 +434,7 @@ const NET = (() => {
     members.set(peer, pid);
     const col = okCol(msg.col) && !game.players.some((p, k) => p && k !== pid && String(p.col) === String(msg.col)) ? msg.col : null;
     joins.push({ peer, pid, isNew, name: (typeof msg.name === 'string' && msg.name.slice(0, 24)) || `Player ${pid + 1}`, col });
-    if (!isNew) asPlayer(SYS, () => toast(`${playerName(pid)} is back`, { good: true }));
+    if (!isNew) asPlayer(SYS, () => toast(`${playerName(pid)} is back`, { list: true }));
     renderPlayers();
   }
   function guestLeft(peer) {
@@ -449,7 +449,7 @@ const NET = (() => {
       inbox.push([pid, { t: 'steer', v: 'f', id: f.n, k: 0 }]);
       inbox.push([pid, { t: 'laser', id: f.n, on: false }]);
     }
-    if (game.players[pid] && myCountries(pid).length) asPlayer(SYS, () => toast(`${playerName(pid)} left (their empire stays)`));
+    if (game.players[pid] && myCountries(pid).length) asPlayer(SYS, () => toast(`${playerName(pid)} left (their empire stays)`, { list: true }));
     renderPlayers();
   }
 
@@ -466,7 +466,7 @@ const NET = (() => {
       // offline (or the library's CDN is down): a host just plays on, unlisted, and tries again in a while
       if (S.role === 'host') {
         status('');
-        if (!offlineSaid) { offlineSaid = true; toast("You're offline, so this game isn't listed for others to join. It will be once you're back online."); }
+        if (!offlineSaid) { offlineSaid = true; toast("You're offline, so this game isn't listed for others to join. It will be once you're back online.", { alert: true, cat: 'other' }); }
         return setTimeout(connect, 30000);
       }
       return refuse('Could not load the multiplayer library. Check your connection and reload.');

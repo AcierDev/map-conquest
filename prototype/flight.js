@@ -56,7 +56,7 @@ function launchRocket(b, to) {
   startGo(f, b.i, to, rocketSecs(w, worldOf(to)));
   game.flights.push(f);
   if (PID === ME && watched === 'next') watched = f.n;   // (this screen watches it go)
-  toast(`Rocket ${f.n} is on its way with ${f.crew} settlers: it lands by itself in ${mmss(f.trip.dur)}`);
+  toast(`Rocket ${f.n} is on its way with ${f.crew} settlers: it lands by itself in ${mmss(f.trip.dur)}`, { list: true });
 }
 let rocketCount = 0;
 // The keys you're steering your warship with, as bits on it (f.in). They only change
@@ -338,7 +338,7 @@ function touchDown(f) {
   if (f.ship) return shipTouch(f, w);
   if (kind !== 'ok') {
     floatAt(f, 0, 'Rocket lost', '#ff7a6b');
-    tell(f.player ?? 0, kind === 'water' ? `Rocket ${f.n} came down in the ocean and sank.` : kind === 'lava' ? `Rocket ${f.n} came down in the lava on ${w.the} and was lost.` : `Rocket ${f.n} hit the ground too fast${w ? ` on ${w.the}` : ''} and was lost.`);
+    tell(f.player ?? 0, kind === 'water' ? `Rocket ${f.n} came down in the ocean and sank.` : kind === 'lava' ? `Rocket ${f.n} came down in the lava on ${w.the} and was lost.` : `Rocket ${f.n} hit the ground too fast${w ? ` on ${w.the}` : ''} and was lost.`, { alert: true, cat: 'space' });
     game.blasts.push({ x: at[0], y: at[1], t: 0, R: 2.5, life: 1.1, big: false, seed: (at[0] * 31 + at[1] * 17) | 0 });
     return endFlight(f);
   }
@@ -358,7 +358,7 @@ function settleRocket(f, w) {
   endFlight(f);                                    // (in a new colony the rocket stays as its pad's first shuttle)
   if (there && there.player === PID) {
     there.people += f.crew || 0; for (const r in f.kit) there.res[r] += f.kit[r];
-    return toast(`Rocket ${f.n} landed${where}: its ${f.crew || 0} settlers joined ${there.short}.`);
+    return toast(`Rocket ${f.n} landed${where}: its ${f.crew || 0} settlers joined ${there.short}.`, { list: true });
   }
   const home = f.pad != null && buildingAt(f.pad) && buildingAt(f.pad).type === 'pad' && isMine(f.pad) ? f.pad : null;
   arriveAs({ tx: x + 0.5, ty: y + 0.5, x: x + 0.5, y: y + 0.5, n: f.crew, kit: f.kit, player: f.player ?? 0, kind: 'rocket', home, rocket: true });
@@ -399,12 +399,12 @@ function stepFlight(f, dt) {
     if (!f.landed) f.t += h;
     if (ev === 'touch') { touchDown(f); continue; }
     if (ev === 'sun') {                            // into the Sun: nothing comes out
-      tell(f.player ?? 0, `${vName(f)} flew into the Sun and burned up.`);
+      tell(f.player ?? 0, `${vName(f)} flew into the Sun and burned up.`, { alert: true, cat: 'space' });
       return f.ship ? shipDies(f, 'flew into the Sun') : endFlight(f);
     }
     if (ev === 'giant') {                          // into a gas giant: crushed in its clouds
       const g = f.into; f.into = null;
-      tell(f.player ?? 0, `${vName(f)} fell into ${g.the}'s clouds and was crushed.`);
+      tell(f.player ?? 0, `${vName(f)} fell into ${g.the}'s clouds and was crushed.`, { alert: true, cat: 'space' });
       return f.ship ? shipDies(f, `fell into ${g.the}`) : endFlight(f);
     }
     if (was && !f.over) {
@@ -426,8 +426,8 @@ function stepFlight(f, dt) {
   if (f.over) { f.orbit = false; return; }
   const zone = pullZone(f.x, f.y, game.time);
   if (zone0 && zone !== zone0) {                   // out of one planet's pull, or into one
-    if (zone === SUN_B) { floatSpace(f.x, f.y - 6, 'ROUND THE SUN', '#ffd38a'); tell(f.player ?? 0, `${vName(f)} is out of ${theName(zone0)}'s pull: it now goes round the Sun.`); }
-    else { floatSpace(f.x, f.y - 6, `INTO ${bodyName(zone).toUpperCase()}'S PULL`, '#9fe3ff'); if (zone !== HOME) tell(f.player ?? 0, `${vName(f)} is in ${theName(zone)}'s pull.`); }
+    if (zone === SUN_B) { floatSpace(f.x, f.y - 6, 'ROUND THE SUN', '#ffd38a'); }
+    else { floatSpace(f.x, f.y - 6, `INTO ${bodyName(zone).toUpperCase()}'S PULL`, '#9fe3ff'); }
   }
   if (zone !== HOME) { f.orbit = false; return; }  // (round the Sun or another planet: not an orbit of your world)
   if (nearWorld(f)) { f.orbit = false; return; }   // (by the Moon its pull bends the path: not an orbit of your world)
@@ -435,7 +435,7 @@ function stepFlight(f, dt) {
   const inOrbit = !o.escape && r > safe && o.pe > safe;
   if (inOrbit && !f.orbit) {
     f.orbit = true;
-    if (!f.everOrbit) { f.everOrbit = true; floatSpace(f.x, f.y - 6, 'IN ORBIT!', '#f2c14e'); tell(f.player ?? 0, `${vName(f)} is in orbit: ${Math.round(o.pe - DISK.R)} to ${Math.round(o.ap - DISK.R)} tiles above the rim, once round every ${Math.round(o.period)} s.`); }
+    if (!f.everOrbit) { f.everOrbit = true; floatSpace(f.x, f.y - 6, 'IN ORBIT!', '#f2c14e'); }
   } else if (!inOrbit) f.orbit = false;
 }
 // the world a rocket out in space is close to, close enough that its pull bends the path
@@ -1091,8 +1091,6 @@ function parkRocket() {
   const f = game.flying;
   if (!f) return;
   act({ t: 'engine', id: f.n, on: false }); game.flying = null;
-  const tail = `You'll get a warning ${ALARM_S} s before it gets anywhere.`;
-  toast(say(`Stopped flying ${vName(f)}: it coasts on, engine off. ${tail} Click it (or press X) to fly it again.`, `Stopped flying ${vName(f)}: it coasts on, engine off. ${tail} Tap it to fly it again.`));
 }
 // (screen only) a rocket of yours that nobody is flying: a warning ALARM_S seconds before it gets somewhere, whether
 // that's arriving over another world, coming back down over home, or touching down, so you can take it back in time
@@ -1120,7 +1118,7 @@ function rocketAlarms() {
     st.eta = game.time + t; st.what = short;
     if (st.warned === key) continue;
     st.warned = key;
-    toast(`${vName(f)} ${what} in ${Math.max(1, Math.round(t))} s! ${say('Click Drive (or press X) to fly it.', 'Tap Drive to fly it.')}`, { alert: true, urgent: true, cat: 'space', at: [f.x, f.y], go: () => canPilot(f) && takeRocket(f), goText: 'Drive ›' });
+    toast(`${vName(f)} ${what} in ${Math.max(1, Math.round(t))} s! ${say('Click Drive (or press X) to fly it.', 'Tap Drive to fly it.')}`, { alert: true, urgent: true, cat: 'space', go: () => canPilot(f) && takeRocket(f) });
   }
 }
 // the rocket of yours that's next to reach something (the Moon, home's air, the ground) within ALARM_S seconds, and
@@ -1312,7 +1310,6 @@ function shuttleCmd(b, to) {
   if (suppliesPad(b, to)) return toast(`This pad already supplies ${s.C.short}`);
   if (!L) game.links.push({ kind: 'rocket', a: b.i, b: to, path: [b.i, to], t: 0, dir: 1 });
   else { L.next = to === L.b ? null : to; if (shuttleGrounded(L)) turnShuttle(L); }
-  toast(L && L.next != null ? `Its shuttle goes to ${s.C.short} once it is back` : `This pad now supplies ${s.C.short}: each full tank sends a shuttle up`);
 }
 function turnShuttle(L) {                          // (on its home pad)
   const to = L.next;
@@ -1334,8 +1331,6 @@ function shuttleButtons(b, button) {
 const canFly = b => !b.paused && rocketState(b) === 'ready' && !ferrying(b);
 function togglePad(b) {
   b.paused = !b.paused;
-  const st = rocketState(b);
-  toast(b.paused ? 'Launch pad paused: it takes no more iron or fuel' : st === 'ready' ? 'Launch pad resumed: its rocket is ready' : 'Launch pad resumed: building and fuelling its rocket');
 }
 // The launch pad (detail view): its deck, gantry and fuel tanks, the rocket standing on it as big as it flies, and the
 // gantry's two arms holding it (they swing back as it lifts off). A rocket fuelling or ready vents vapour off its side.

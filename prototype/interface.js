@@ -1133,14 +1133,15 @@ function renderTechTree() {
 
 
 let toastTimer = 0;
-// Messages. Every notification lands in the Messages tab (newest first, with a time, an icon and its place: tap one
-// to fly there), and pops up as a small toast at the left edge, out of the way of the map's middle and the build bar.
-// A plain toast is a hint (feedback on what you just tapped): one slot, the next replaces it, not kept. An alert or
-// good news is kept in the tab, groups with the same message just before it ("+120 capacity ×5"), and its toast stacks
-// (3 at most) and fades. A kind of message can be silenced in the tab: it's still listed, but no longer pops up.
-//   toast('Not enough wood')                                   a hint
-//   toast('X sends 40 soldiers!', { alert: true, at: [x, y] })  an alert with a place
-//   toast('You conquered X!', { good: true, at: [x, y] })       good news
+// Messages. All news lands in the Messages list (newest first, with a time, an icon and its place). Only a few kinds also come
+// out of the Messages bubble, one small box at a time, and go back in after a few seconds: click one to go to the place,
+// or leave it: the bubble stays red with a number until you look. A kind can be silenced in the list.
+//   toast('Not enough wood')                                   a hint: feedback on what you just tried; one slot, not kept
+//   toast('You lost your capital', { alert: true, at: [x, y] }) an alert, with a place (good: true for good news)
+//   toast('Rocket 3 landed', { list: true })                    only in the list
+//   attacked(...)                                               your land is attacked: one alert per fight, which updates
+// The owner decided what comes out (22 Dec 2026): attacks, cities lost, war and truce, your vehicles lost or stuck, saving
+// trouble. Everything else is a list-only message or nothing: ask before adding one that comes out.
 // Screen-only: nothing here touches the game itself.
 const eventLog = [];                               // newest last: { id, msg, kind, cat, at, go, time, n, key, offer }
 let logUnseen = 0, logOpen = false, logHot = false, msgId = 0, muteOpen = false;
@@ -1167,12 +1168,12 @@ function msgCat(msg) {
 function logMsg(msg, kind, opt = {}) {
   const cat = opt.cat || msgCat(msg), key = cat + '|' + msg.replace(/[\d.,]+/g, '#'), now = game.time;
   let e = null;
-  if (opt.offer == null) for (let j = eventLog.length - 1; j >= Math.max(0, eventLog.length - 8); j--) {
+  if (opt.offer == null && !opt.fight) for (let j = eventLog.length - 1; j >= Math.max(0, eventLog.length - 8); j--) {
     const q = eventLog[j];
-    if (q.key === key && q.offer == null && now - q.time < 120) { e = q; eventLog.splice(j, 1); break; }
+    if (q.key === key && q.offer == null && !q.fight && now - q.time < 120) { e = q; eventLog.splice(j, 1); break; }
   }
-  if (e) Object.assign(e, { n: e.n + 1, msg, kind, time: now, at: opt.at || e.at, go: opt.go || null });
-  else e = { id: ++msgId, msg, kind, cat, key, at: opt.at || null, go: opt.go || null, time: now, n: 1, offer: opt.offer ?? null };
+  if (e) Object.assign(e, { n: e.n + 1, msg, kind, time: now, at: opt.at || e.at, go: opt.go || null, seen: false });
+  else e = { id: ++msgId, msg, kind, cat, key, at: opt.at || null, go: opt.go || null, time: now, n: 1, offer: opt.offer ?? null, fight: !!opt.fight };
   eventLog.push(e);
   if (eventLog.length > 80) eventLog.shift();
   if (!logOpen && kind !== 'info' && !msgMute.has(cat)) { logUnseen++; if (kind === 'alert') logHot = true; }
@@ -1181,8 +1182,10 @@ function logMsg(msg, kind, opt = {}) {
 }
 function toast(msg, opt) {
   if (PID !== ME && PID !== SYS) return;           // another player's action: its feedback belongs on their screen
-  const box = $('toast');
+  if (opt && opt.list) { logMsg(msg, 'info', opt); return; }
   if (!opt || !(opt.alert || opt.good)) {
+    if ([...document.querySelectorAll('#inspect.open, #destban, #desthint, #destsend, #buildmenu.show')].some(c => c.getClientRects().length && c.textContent.includes(msg))) return;   // (the open card already says so)
+    const box = $('toast');
     let el = box.querySelector('.tmsg.hint');
     if (!el) { el = document.createElement('div'); el.className = 'tmsg hint'; box.prepend(el); }
     el.textContent = msg;
@@ -1191,28 +1194,233 @@ function toast(msg, opt) {
     toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
     return;
   }
-  const kind = opt.alert ? 'alert' : 'good', at = opt.at || null;
-  const now = performance.now();                   // the same alert again within 8 s: once is enough
-  if (lastAlert.msg === msg && now - lastAlert.t < 8000) return;
-  lastAlert.msg = msg; lastAlert.t = now;
-  const e = logMsg(msg, kind, opt);
-  if (msgMute.has(e.cat)) return;                  // silenced: only in the tab
-  // urgent: an attack, a war or a weapon aimed at you: it stays longer and glows (still small)
-  const urgent = opt.urgent || (kind === 'alert' && /^(war|attack|weapons)$/.test(e.cat) && /\byour?\b/i.test(msg));
-  const el = document.createElement('div');
-  el.className = `tmsg ${kind}${urgent ? ' urgent' : ''}`;
-  el.innerHTML = `<span class="ti">${MSG_CATS[e.cat][0]}</span><span class="tx"></span>${at || opt.go ? '<span class="tgo">›</span>' : ''}`;
-  el.querySelector('.tx').textContent = msg;
-  if (at || opt.go) el.addEventListener('click', () => { if (opt.go) opt.go(); else flyToSpot(at); el.classList.remove('show'); });
-  box.appendChild(el);
-  void el.offsetWidth; el.classList.add('show');
-  if (opt.sticky) el.classList.add('sticky');
-  const pops = [...box.querySelectorAll('.tmsg.alert:not(.sticky):not(#truce-ask), .tmsg.good')];
-  while (pops.length > 3) {                        // at most 3 stacked: the oldest goes, but an urgent one outlasts the rest
-    const k = pops.findIndex(x => !x.classList.contains('urgent'));
-    pops.splice(k < 0 ? 0 : k, 1)[0].remove();
+  const kind = opt.alert ? 'alert' : 'good', now = performance.now(), fight = opt.fight;
+  if (!fight) {                                    // the same alert again within 8 s: once is enough
+    if (lastAlert.msg === msg && now - lastAlert.t < 8000) return;
+    lastAlert.msg = msg; lastAlert.t = now;
   }
-  if (!opt.sticky) setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 400); }, urgent ? 9000 : kind === 'alert' ? 6000 : 4500);
+  const e = logMsg(msg, kind, opt);
+  if (fight) fight.e = e;
+  if (msgMute.has(e.cat)) return;                  // silenced: only in the list
+  popWait.push({ e, fight, first: !!fight || !!opt.urgent, born: now });
+  stepPops();
+}
+// ---------- the box that comes out of the bubble: one at a time, attacks first ----------
+const POP = { stay: 8000, turn: 4500, old: 30000 };   // ms: out alone; out while others wait; one that waited this long stays in the list
+const popWait = [];
+let popNow = null;
+function stepPops() {
+  const now = performance.now();
+  if (popNow) {
+    const p = popNow, held = (p.fight && !p.fight.off && p.fight.end > game.time && p.fight.end < game.time + FIGHT.warn + 2) || (!TOUCH && p.el.matches(':hover'));   // (counting down, or you're pointing at it)
+    if (!held && now - p.at > (popWait.length ? POP.turn : POP.stay)) hidePop();
+    else if (p.fight) popText(p);
+  }
+  if (popNow) return;
+  while (popWait.length) {
+    const k = Math.max(0, popWait.findIndex(p => p.first)), p = popWait.splice(k, 1)[0];
+    if (now - p.born > POP.old || p.e.seen) continue;
+    showPop(p);
+    return;
+  }
+}
+function showPop(p) {
+  const el = p.el = document.createElement('div');
+  el.className = `tmsg pop ${p.e.kind}`;
+  el.innerHTML = `<span class="tx"><b></b><small></small></span>${p.e.at || p.e.go ? '<span class="tgo">›</span>' : ''}`;
+  popText(p);
+  el.addEventListener('pointerdown', ev => ev.stopPropagation());   // (a tap on it is its own, not the map's)
+  el.addEventListener('click', () => { if (el.classList.contains('show')) { hidePop(); openMsg(p.e); } });
+  $('toast').appendChild(el);
+  void el.offsetWidth; el.classList.add('show');
+  p.at = performance.now(); popNow = p;
+}
+function popText(p) {
+  const [b, s] = p.fight ? fightText(p.fight) : [p.e.msg, ''], tb = p.el.querySelector('b'), ts = p.el.querySelector('small');
+  if (tb.textContent !== b) tb.textContent = b;
+  if (ts.textContent !== s) ts.textContent = s;
+}
+function hidePop() {                               // back into the bubble
+  const { el } = popNow;
+  popNow = null;
+  el.classList.remove('show');
+  setTimeout(() => el.remove(), 400);
+}
+// a message clicked, in its box or in the list: go to where it happened
+function openMsg(e) {
+  if (!e.seen) { e.seen = true; if (e.kind !== 'info' && logUnseen > 0 && !--logUnseen) logHot = false; }
+  renderLog();
+  if (!e.at && !e.go) return;
+  const from = { x: cam.x, y: cam.y, zoom: cam.zoom, follow: cam.follow, offX: cam.offX, offY: cam.offY, free: flyFree };
+  if (dest) closeDest();
+  if (inspected) inspect(null);
+  if (e.go) { if (e.go() === false) return; } else flyToSpot(e.at);
+  if (e.at || e.look) offerBack(from);
+}
+// ...and Back: to what you were looking at before you went (the first one, if you went to several in a row)
+let lookBack = null, lookBackTimer = 0;
+function offerBack(from) {
+  lookBack = lookBack || from;
+  let el = $('lookback');
+  if (!el) {
+    el = document.createElement('button'); el.id = 'lookback'; el.type = 'button'; el.textContent = '‹ Back';
+    el.addEventListener('pointerdown', ev => ev.stopPropagation());
+    el.addEventListener('click', () => { el.blur(); goBack(); });
+    $('toast').appendChild(el);
+  }
+  clearTimeout(lookBackTimer);
+  lookBackTimer = setTimeout(dropBack, 45000);
+}
+function dropBack() { lookBack = null; clearTimeout(lookBackTimer); $('lookback')?.remove(); }
+function goBack() {
+  const b = lookBack;
+  dropBack();
+  if (!b) return;
+  lookAway = null; camRide = null; cam.anim = null; flyFree = b.free; watched = null;
+  if (b.follow && LOCK[b.follow]) { followBody(b.follow, { zoom: b.zoom, quiet: true }); cam.offX = b.offX; cam.offY = b.offY; applyFollow(); return; }
+  stopFollow();
+  if (game.flying && flyFree !== game.flying) { cam.zoom = b.zoom; rideWith(game.flying); } else flyCam(b.x, b.y, b.zoom);
+}
+// ---------- your land under attack ----------
+// One alert per fight, which keeps up with it: who, where, on which world and what you've lost. A fight is one player's attack of
+// one kind on one country of yours; it is over after a minute without anything happening, and only then can it alert again.
+// kind: 'push' (over the border), 'land' (a truck, boat or rocket), 'shell' (mortars, missiles), 'shot' (a nuke, or a missile from
+// another world), 'laser', 'ship' (your warship). It is called from the game's steps on every screen, and does nothing but on the
+// screen of the player it happens to. `at`: a place on the map; `add`: what was lost, and what else to know
+const FIGHT = { over: 60000, warn: 10 };           // ms without news; seconds before a landing that you hear of it
+const fights = new Map();
+const placeName = c => c ? c.short : 'your land';
+const worldName = at => { const w = at && awayAt(...at); return w ? w.name : 'Earth'; };
+const fightKey = (kind, by, c, at) => `${kind}|${by}|${kind === 'land' || kind === 'shot' ? Math.floor(at[0]) + ',' + Math.floor(at[1]) : c ? c.id : ''}`;
+function attacked(pid, by, kind, at, c, add = {}) {
+  if (pid !== ME || by === ME || !game.started) return;
+  const now = performance.now(), key = add.key || fightKey(kind, by, c, at);
+  let F = fights.get(key);
+  const fresh = !F || F.off || now - F.last > FIGHT.over;
+  if (fresh) fights.set(key, F = { kind, by, name: add.name || placeName(c), tiles: 0, wrecked: 0, hurt: 0, cities: 0 });
+  if (F.end && !add.end && popNow && popNow.fight === F) popNow.at = now;   // (it has landed: time to read what you lost)
+  F.last = now; F.at = at; F.dirty = true;
+  F.end = add.end || 0;                            // (game time it lands: 0 once it has)
+  for (const k of ['tiles', 'wrecked', 'hurt', 'cities']) F[k] += add[k] || 0;
+  for (const k of ['what', 'note', 'go']) if (add[k] !== undefined) F[k] = add[k];
+  if (!fresh) return;
+  const text = fightText(F).join('. ');
+  asPlayer(SYS, () => toast(text, { alert: true, cat: 'attack', at, go: F.go, fight: F }));
+  if (F.go && F.e) F.e.look = true;
+}
+function fightText(F) {
+  const who = F.by >= 0 ? playerName(F.by) : '', world = F.kind === 'ship' ? '' : worldName(F.at), left = F.end - game.time;
+  const n = (k, one, many) => F[k] ? `${fmtNum(F[k])} ${F[k] === 1 ? one : many}` : '';
+  const lost = [n('tiles', 'tile', 'tiles'), n('cities', 'city', 'cities'), n('wrecked', 'building', 'buildings')].filter(Boolean).join(', ');
+  const sub = (...a) => [world, ...a].filter(Boolean).join(' · '), harm = sub(lost && lost + ' lost', n('hurt', 'hit', 'hits'));
+  if (F.off) return [F.kind === 'land' ? `${Cap(F.what)} took nothing in ${F.name}` : `${Cap(F.what)} didn't hit ${F.name}`, sub(who)];
+  if (F.end) return [F.kind === 'land' ? `${Cap(F.what)} heading for ${F.name}` : `${Cap(F.what)} flying at ${F.name}`, sub(who, `${F.kind === 'land' ? 'lands' : 'hits'} in ${Math.max(1, Math.ceil(left))} s`)];
+  if (F.kind === 'land') return [`${who} landed a ${F.what} in ${F.name}`, sub(lost && lost + ' lost')];
+  if (F.kind === 'push') return [`${who} is attacking ${F.name}`, sub(lost && lost + ' lost so far')];
+  if (F.kind === 'shell') return [`${who || 'Someone'} is ${F.what === 'missile' ? 'firing missiles at' : 'shelling'} ${F.name}`, harm];
+  if (F.kind === 'laser') return [`${who}'s warship is burning ${F.name}`, sub(lost && lost + ' lost')];
+  if (F.kind === 'ship') return [`${F.name} is under attack`, [who, F.note].filter(Boolean).join(' · ')];
+  return [`${/^[aeiou]/.test(F.what) ? 'An' : 'A'} ${F.what} hit ${F.name}`, harm];
+}
+// a tile of yours taken in a push, just before it changes hands
+function landTaken(i, by, c) {
+  const at = tileCenter(i), b = building[i] && buildingAt(i);
+  attacked(ME, by, 'push', at, c, { tiles: 1 });
+  if (b && b.type === 'settlement') asPlayer(SYS, () => toast(`${playerName(by)} took your ${cityName(b)} in ${placeName(c)}`, { alert: true, urgent: true, cat: 'attack', at }));
+}
+// your warship or rocket is being shot at: one alert, which takes you to it
+function craftAttacked(f, by, note) {
+  attacked(f.player ?? 0, by, 'ship', null, null, { key: `ship|${f.ship ? 's' + f.sn : f.n}`, note, name: vName(f), go: () => flyToCraft(f) });
+}
+// what a blast at (x, y) does to your things: look before, then call what this gives back once it has gone off
+function blastWatch(x, y, m, Wp, R) {
+  const was = [], cx = Math.floor(x), cy = Math.floor(y);
+  let tiles = 0, c = null, wall = 0;
+  for (const i of blastTiles(cx, cy, Wp, R)) {
+    if (owner[i] !== ME + 1) continue;
+    c = c || countryAt(i);
+    if (Wp.wipe) tiles++;
+    if (wallAt[i]) wall++;
+    const b = building[i] && buildingAt(i);
+    if (b) was.push([b, b.type, b.dmg || 0, b.harm || 0]);
+  }
+  if (!tiles && !was.length && !wall) return null;
+  return wallHit => {
+    const add = { tiles, wrecked: 0, hurt: wallHit && wall ? 1 : 0, cities: 0 }, by = shotPlayer(m), at = [cx + 0.5, cy + 0.5];
+    for (const [b, type, dmg, harm] of was) {
+      const gone = buildingAt(b.i) !== b;
+      if (type === 'settlement' && (gone || b.type !== type)) add.cities++;
+      else if (gone) add.wrecked++;
+      else if ((b.dmg || 0) !== dmg || (b.harm || 0) !== harm) add.hurt++;
+    }
+    if (!add.tiles && !add.wrecked && !add.hurt && !add.cities) return;
+    const shot = Wp.wipe || fights.has(fightKey('shot', by, c, at));
+    attacked(ME, by, shot ? 'shot' : 'shell', at, c, { ...add, what: m.w === 'fusion' ? 'fusion blast' : m.w === 'meltdown' ? 'nuclear blast' : m.w === 'nuke' ? 'nuclear bomb' : m.w === 'missile' ? 'missile' : 'shell' });
+  };
+}
+// would settlers of player pid landing on tile `to` take land of yours? (the land a new colony takes: arriveAs)
+function landsOnYou(to, pid) {
+  const how = landingAt(to, pid).how, r = CFG.outpostRadius, x = to % W, y = (to / W) | 0;
+  if (how !== 'take' && how !== 'found') return null;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    if (dx * dx + dy * dy > r * r + 1 || !inb(x + dx, y + dy)) continue;
+    const t = idx(x + dx, y + dy);
+    if (owner[t] === ME + 1 && enemyTile(t, pid)) return countryAt(t);
+  }
+  return null;
+}
+// what is about to come down on you (looked for twice a second, only on this screen)
+let comingAt = 0;
+function lookOut(now) {
+  const seen = new Set();
+  const coming = (kind, by, to, left, what, c) => {
+    if (!c) return;
+    const at = tileCenter(to);
+    seen.add(fightKey(kind, by, c, at));
+    attacked(ME, by, kind, at, c, { end: game.time + Math.max(0.01, left), what });
+  };
+  for (const e of game.expeditions) {
+    const by = e.player ?? 0;
+    if (e.done || by === ME || !e.way || e.to == null) continue;
+    const left = wayLen(e.way) - e.wt;
+    if (left <= FIGHT.warn) coming('land', by, e.to, left, e.kind, landsOnYou(e.to, by));
+  }
+  for (const f of game.flights) {
+    const by = f.player ?? 0, T = f.trip;
+    if (f.done || f.ship || by === ME || !T || !T.go) continue;
+    const left = T.t0 + T.dur - game.time;
+    if (left <= FIGHT.warn) coming('land', by, T.go.b, left, 'rocket', landsOnYou(T.go.b, by));
+  }
+  const inReach = (x, y, w) => { for (const i of blastTiles(Math.floor(x), Math.floor(y), CFG.weapons[w], blastR(w, x, y))) if (owner[i] === ME + 1) return countryAt(i); return null; };
+  for (const m of game.missiles) {
+    if (m.done || m.w !== 'nuke' || m.ship != null || shotPlayer(m) === ME) continue;
+    coming('shot', shotPlayer(m), idx(Math.floor(m.x1), Math.floor(m.y1)), m.dur * (1 - m.t), 'nuclear bomb', inReach(m.x1, m.y1, m.w));
+  }
+  for (const m of game.spaceShots || []) {
+    if (m.done || !m.goal || m.player === ME) continue;
+    let left = 0;
+    while (left < 300 && shotDist(m, m.age + left) < m.goal[2]) left++;
+    coming('shot', m.player, idx(m.goal[0], m.goal[1]), left, m.w === 'nuke' ? 'nuclear bomb' : 'missile', inReach(m.goal[0], m.goal[1], m.w));
+  }
+  // one that was on its way and is gone without hitting you: shot down, sent elsewhere, or it took nothing of yours
+  for (const [k, F] of fights) if (F.end && !F.off && !seen.has(k)) { F.off = true; F.dirty = true; if (popNow && popNow.fight === F) popNow.at = now; }
+}
+// each tenth of a second, from the main loop
+function alertsUI() {
+  const now = performance.now();
+  if (now - comingAt > 500) {
+    comingAt = now;
+    if (game.started && !game.over) lookOut(now);
+    for (const [k, F] of fights) {
+      if ((F.dirty || F.end) && F.e) {
+        F.dirty = false; F.e.msg = fightText(F).join('. '); F.e.at = F.at;
+        const row = logOpen && $('loglist').querySelector(`[data-id="${F.e.id}"] .lmt`);
+        if (row) row.textContent = F.e.msg;        // (in place: a rebuilt list would lose a click halfway)
+      }
+      if (now - F.last > FIGHT.over) fights.delete(k);
+    }
+  }
+  stepPops();
 }
 // ---------- tips: a box above the people meter ----------
 // The first-game tips walk a new player through the opening, one step at a time: each waits until the one before it
@@ -1561,7 +1769,6 @@ function closeTip(all) {
   const key = $('tip').dataset.key || '';
   if (all) {
     tipStore.off = true; saveTips();
-    toast(`Tips hidden for this game: a new game starts them again. Bring them back now: ${say('Build menu', 'Menu')} → Tips.`, { good: true });
   } else if (key[0] === 'e' || key[0] === 'v') { tipDone.add(key.slice(1)); saveTips(); }
   else if (key[0] === 'b') { tipSeen.add(key.slice(1)); saveTips(); }
   tips.shown = null; updateTips(); renderTipsButton();
@@ -1576,7 +1783,6 @@ function toggleTips() {
 function restartTips() {
   tipStore.off = false; tipSeen.clear(); tipDone.clear(); tips.cur = null; tips.ev = {}; tips.pushed = false; tips.pushes = 0;
   saveTips(); tips.shown = null; updateTips(); renderTipsButton();
-  toast('Tips start again from the first one');
 }
 // ---------- the tips book: every tip by topic (done, showing now, or still to come), every building you can build, and the on/off switch ----------
 let bookOpen = false;
@@ -1609,8 +1815,21 @@ function renderTipBook() {
   html += `<div class="tt-note" style="margin:10px 0 8px">More buildings join this list as they unlock: see the Tech tree.</div>`;
   $('tb-list').innerHTML = html;
 }
-// fly the camera to a spot on the disk, close enough to see what's happening there
-function flyToSpot([x, y]) {
+// fly the camera to a spot of the map on any world, close enough to see what's happening there
+let lookAway = null;                               // the ship you fly, while the view is away from it at a message's place
+function flyToSpot(at) {
+  watched = null;
+  if (game.flying) flyFree = lookAway = game.flying;
+  if (awayAt(...at)) viewWorldAt(...at); else flyToSpace(at);
+}
+// ...or to your ship or rocket, wherever it is now
+function flyToCraft(f) {
+  if (f.done) return false;
+  if (f === game.flying) { if (flyFree || lookAway) backToShip(); return false; }
+  const w = awayOver(f);
+  if (w) flyToSpot([f.gx, f.gy]); else { watched = null; if (game.flying) flyFree = lookAway = game.flying; flyToSpace([f.x, f.y]); }
+}
+function flyToSpace([x, y]) {
   stopFollow(); camRide = null;
   if (mapStage) { savedView = null; mapStage = 0; }
   flyCam(x, y, Math.max(cam.zoom, CFG.cityZoom * 1.6));
@@ -1635,12 +1854,13 @@ function flyToPlayer(k) {
   }
   const who = k === ME ? 'You' : p.name;
   if (!at) return toast(game.lobby ? `${who} hasn't picked a spot yet.` : `${who} has no land.`);
-  if (awayAt(...at)) viewWorldAt(...at); else flyToSpot(at);
-  toast(b && b.capital ? `${who}: capital, ${capitalName(b)}` : b ? `${who}: ${levelDef(cityLevel(b)).name.toLowerCase()}` : `${who}`);
+  flyToSpot(at);
 }
 function goToLastAlert() {
-  for (let j = eventLog.length - 1; j >= 0; j--) if (eventLog[j].at && eventLog[j].kind === 'alert') return flyToSpot(eventLog[j].at);
-  for (let j = eventLog.length - 1; j >= 0; j--) if (eventLog[j].at) return flyToSpot(eventLog[j].at);
+  for (const news of [true, false]) for (let j = eventLog.length - 1; j >= 0; j--) {
+    const e = eventLog[j];
+    if ((e.at || e.go) && (!news || e.kind === 'alert')) return openMsg(e);
+  }
   toast('Nothing has happened yet that you could fly to.');
 }
 // the Messages tab: a button with a count of new messages (red while one is an alert), and the list it opens
@@ -1656,9 +1876,9 @@ function renderLog() {
   if (!logOpen) return;
   const keepScroll = list.scrollTop;
   list.innerHTML = `<div class="lhead"><b>Messages</b><button class="lmute${muteOpen ? ' on' : ''}" title="Choose which kinds pop up">Pop-ups</button><button class="lx" aria-label="Close">&times;</button></div>`
-    + (muteOpen ? `<div class="lmutes"><div class="lmh">Pop up at the side (all are kept here either way):</div>${Object.entries(MSG_CATS).map(([k, [ic, name]]) =>
+    + (muteOpen ? `<div class="lmutes"><div class="lmh">These may come out of the bubble (all are kept here either way):</div>${Object.entries(MSG_CATS).map(([k, [ic, name]]) =>
       `<button data-mute="${k}" class="${msgMute.has(k) ? 'off' : ''}">${ic} ${name}</button>`).join('')}</div>` : '');
-  if (!eventLog.length) { list.insertAdjacentHTML('beforeend', '<div class="lempty">Nothing yet. Attacks, truces, wars, building news and more show up here.</div>'); return; }
+  if (!eventLog.length) { list.insertAdjacentHTML('beforeend', '<div class="lempty">Nothing yet. Attacks, truces, wars, your trips and more show up here.</div>'); return; }
   for (let j = eventLog.length - 1; j >= 0; j--) {
     const e = eventLog[j], row = document.createElement('div');
     const offer = e.offer != null && game.offers.some(q => q.from === e.offer && q.to === ME);
@@ -1697,11 +1917,12 @@ function onLogClick(ev) {
   }
   if (!e.at && !e.go) return;
   toggleLog(false);                                // out of the way, so you see the place
-  if (e.go) e.go(); else flyToSpot(e.at);
+  openMsg(e);
 }
 function toggleLog(on = !logOpen) {
   if (on && inspected) inspect(null);           // the history closes any open card
   logOpen = on; logUnseen = 0; logHot = false;
+  if (on) for (const e of eventLog) e.seen = true;
   $('loglist').classList.toggle('show', on);
   renderLog();
 }

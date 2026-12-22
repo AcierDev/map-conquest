@@ -35,12 +35,7 @@ function finishSelection(ax, ay, bx, by) {
   }
   const cx = Math.floor((mnx + mxx) / 2), cy = Math.floor((mny + mxy) / 2);
   blueprint = { items: sel.map(b => ({ dx: b.i % W - cx, dy: ((b.i / W) | 0) - cy, type: b.type })) };
-  const skipped = game.buildings.filter(b => inBox(b) && !CFG.buildings[b.type].copyable).length;
-  if (touch) {                                     // phones: the copy starts just beside what was picked
-    blueprint.at = { x: cx + (mxx - mnx) + 2, y: cy };
-    return toast(`Copied ${sel.length} building${sel.length > 1 ? 's' : ''}${skipped ? ` (${skipped} skipped)` : ''}. Drag the copy where you want it, then tap Place`);
-  }
-  toast(`Copied ${sel.length} building${sel.length > 1 ? 's' : ''}${skipped ? ` (${skipped} skipped)` : ''}. Click to place a copy · right-click or Esc to stop`);
+  if (touch) blueprint.at = { x: cx + (mxx - mnx) + 2, y: cy };   // phones: the copy starts just beside what was picked
 }
 
 function clearSelection() { game.selection = []; blueprint = null; selectMode = false; }
@@ -95,7 +90,7 @@ function pasteAt(tx, ty, items) {
   let msg = placed ? `Pasted ${placed} of ${plan.tiles.length}` : 'Nothing pasted';
   if (blocked) msg += ` · ${blocked} blocked (needs your own clear land${items.some(it => it && it.type === 'drill') ? '; ice drills need ice' : ''})`;
   if (short) msg += ` · ran out of ${short}`;
-  toast(msg);
+  if (blocked || short || !placed) toast(msg);
   if (placed) {
     const gained = empireCap() - before;
     if (gained >= 1) floatText(tx + 0.5, ty - 1, `+${Math.round(gained)} capacity`, '#7bd389');
@@ -451,7 +446,7 @@ function clickAt(btn, x, y) {
   if (btn === 2 && game.aiming) { setAiming(false); return; }
   if (blueprint && !game.tool) {                   // holding a copy: a click places it (and keeps it, for another), a right-click lets go
     if (blueprint.at) toast('Drag the copy to move it · Place builds it · Cancel puts it away');   // (phones: a tap never places by mistake)
-    else if (btn === 0) pasteHere(); else if (btn === 2) { clearSelection(); toast('Copy put away'); }
+    else if (btn === 0) pasteHere(); else if (btn === 2) clearSelection();
     return;
   }
   if (btn === 0 && !game.tool && !game.flying) { const ss = spaceShotAt(x, y); if (ss) { if (!camRide || camRide.o !== ss) followShot(ss); return; } }
@@ -463,7 +458,7 @@ function clickAt(btn, x, y) {
       watched = fl.n;
       return toast(`${vName(fl)} lands by itself in ${mmss(fl.trip ? fl.trip.t0 + fl.trip.dur - game.time : 0)}`);
     }
-    if (kindOf(fl) === 'flight') { if (!canPilot(fl)) return toast('That warship belongs to another player'); if (game.flying !== fl) { takeRocket(fl); toast(`Flying ${vName(fl).toLowerCase()}. Space: engine on / off · E / Q: throttle · A / D: turn`); } return; }
+    if (kindOf(fl) === 'flight') { if (!canPilot(fl)) return toast('That warship belongs to another player'); if (game.flying !== fl) takeRocket(fl); return; }
     const [wx, wy] = toWorld(x, y);
     const body = bodyUnder(wx, wy);
     if (body && cam.follow !== body.id) {
@@ -504,7 +499,7 @@ function clickAt(btn, x, y) {
       inspect(null);
       const c = countryAt(t.i);
       if (c && cam.zoom < CFG.cityZoom) flyToCountry(c);
-      else if (c && c.id !== game.active) { game.active = c.id; toast(`Viewing ${c.full}`); }
+      else if (c && c.id !== game.active) game.active = c.id;
     } else { tips.pushed = true; tips.pushes++; act({ t: 'push', x: t.x, y: t.y, pct: game.sendPct }); }
   } else if (btn === 2) {
     if (isSpan(game.tool) && game.bridgeStart != null) game.bridgeStart = null;   // pick another start
@@ -553,7 +548,7 @@ canvas.addEventListener('dblclick', e => {
   const body = bodyUnder(wx, wy);
   if (body) followBody(body.id);
   else if (worldLockable() && overWorld(wx, wy)) lockWorld();
-  else if (cam.follow) { stopFollow(); toast('Let go'); }
+  else if (cam.follow) stopFollow();
 });
 
 const keys = new Set();
@@ -562,7 +557,7 @@ window.addEventListener('keydown', e => {
   // or lock onto a planet on the way. Ctrl+C / Ctrl+V are the copy's own, though, while you hold one (and aren't typing)
   if ((e.ctrlKey || e.metaKey) && !e.altKey && blueprint && !isTyping(e)) {
     const k = e.key.toLowerCase();
-    if (k === 'c') { e.preventDefault(); if (!e.repeat) toast(`Copied ${blueprint.items.length}: click to place`); return; }
+    if (k === 'c') { e.preventDefault(); return; }
     if (k === 'v') { e.preventDefault(); if (!e.repeat) pasteHere(); return; }
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -600,7 +595,7 @@ window.addEventListener('keydown', e => {
   // to far planets by accident): click one in space to follow it.
   if (!e.repeat) for (const w of AWAY) {
     if (w.sheet.key !== k || (k === 'l' && game.flying && game.flying.ship)) continue;   // (flying a warship, L is its laser)
-    if (cam.follow === w.key) { stopFollow(); toast(`Let go of ${w.the}`); } else followBody(w.key);
+    if (cam.follow === w.key) stopFollow(); else followBody(w.key);
   }
   if (k === 'h') goHome();
   if (k === 'tab') { e.preventDefault(); nextCountry(e.shiftKey ? -1 : 1); }
@@ -1309,7 +1304,8 @@ let camRide = null;
 // until you press Back to ship (or C)
 let flyFree = null;
 function backToShip() {
-  flyFree = null;
+  flyFree = null; dropBack();
+  if (lookAway) { lookAway = null; if (cam.follow) { stopFollow(); flightView(game.flying); } }   // (from a message's place on another world)
   if (game.flying && !cam.follow) rideWith(game.flying);   // (the gap closes smoothly: the camera glides back)
 }
 const rideOn = o => o === game.flying || (o.d1 != null && !o.done && (game.spaceShots || []).includes(o));
@@ -1374,7 +1370,6 @@ function followBody(id, { zoom, quiet, keepView } = {}) {
   cam.offX = 0; cam.offY = 30 / cam.zoom;              // nudge it up a little, clear of the bottom panels
   if (!keepView) { savedView = null; mapStage = 0; }
   applyFollow();
-  if (!quiet) toast(TOUCH ? `Locked onto ${e.name}. Tap Cancel to let go.` : (key ? `Locked onto ${e.name}. Press ${key.toUpperCase()} to let go.` : `Locked onto ${e.name}. Double-click empty space to let go.`));
 }
 const followSun = () => followBody('sun');
 
@@ -1384,7 +1379,6 @@ function lockWorld() {
   setCamRot(0);
   const z = fitZoom(); flyCam(DISK.cx, DISK.cy + 36 / z, z);
   savedView = null; mapStage = 1;
-  toast('Locked onto your world.');
 }
 // select a country and fly the camera to fit it
 function flyToCountry(c) {
@@ -1393,13 +1387,12 @@ function flyToCountry(c) {
   const [x0, y0, x1, y1] = c.box;
   if (awayAt(x0, y0)) {                            // a colony on another world: lock the view onto that world, over the colony
     viewWorldAt((x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5);
-    return toast(`${c.full} · ${fmtNum(c.people)} people · ${c.tiles} tiles`);
+    return;
   }
   stopFollow(); camRide = null;                   // (and let go of a station or the map view, so the camera stays on the land)
   if (mapStage) { savedView = null; mapStage = 0; }
   const z = clamp(Math.min(cw / (x1 - x0 + 16), (ch - 230) / (y1 - y0 + 16)), 1.2, 24);
   flyCam((x0 + x1) / 2 + 0.5, (y0 + y1) / 2 + 0.5, z);
-  toast(`${c.full} · ${fmtNum(c.people)} people · ${c.tiles} tiles`);
 }
 // (screen only) the little arrow beside your country's name: a list of all your countries, on Earth and on other worlds.
 // Pick one to make it the one the HUD shows and fly there (onto its world, or back down to Earth)

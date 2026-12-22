@@ -223,7 +223,7 @@ function reachEnd(e) {
   const to = landingNear(e.kind, e.tx, e.ty, pid, 15, [e.x, e.y]), way = to < 0 ? null : findWay(e.kind, e.x, e.y, to, pid);
   if (!way) return stopTrip(e, `${L.why}, and there is no free land close by`);
   setWay(e, to, way);
-  tell(pid, `${L.why} now: your ${e.kind} goes on to the nearest free land.`);
+  tell(pid, `${L.why} now: your ${e.kind} goes on to the nearest free land.`, { list: true });
 }
 // a new destination for one on its way (pick your own land to call it back)
 function rerouteCmd(id, to) {
@@ -234,11 +234,10 @@ function rerouteCmd(id, to) {
   const way = findWay(e.kind, e.x, e.y, to, PID);
   if (!way) return toast(e.kind === 'boat' ? 'No way there by sea' : 'No way there by land');
   setWay(e, to, way);
-  toast(`New destination: your ${e.kind} is there in ${mmss(wayLen(way))}`);
 }
-// enemy land was landed on: whoever holds it hears about it (`had`: how much each side held before)
+// enemy land was landed on: whoever held it hears about it (`lost`: how much each side lost, and in which country)
 function invadedNote(lost, by, kind, x, y) {
-  for (const [pid, n] of lost) tell(pid, `You are being invaded! ${playerName(by)} landed a ${kind} and took ${n} tile${n === 1 ? '' : 's'} of your land.`, { alert: true, urgent: true, cat: 'attack', at: [x, y] });
+  for (const [pid, [n, c]] of lost) attacked(pid, by, 'land', [x, y], c, { tiles: n, what: kind });
 }
 
 // ---------- rockets ----------
@@ -299,10 +298,10 @@ function landGo(f) {
   const b = f.trip.go.b, pid = f.player ?? 0, w = worldOf(b), L = landingAt(b, pid);
   if (!L.how) {
     const to = landingNear('rocket', b % W + 0.5, ((b / W) | 0) + 0.5, pid, 40);
-    if (to >= 0) { tell(pid, `${L.why} now: ${vName(f)} lands on the nearest free land instead.`); return startGo(f, b, to, 4); }
+    if (to >= 0) { tell(pid, `${L.why} now: ${vName(f)} lands on the nearest free land instead.`, { list: true }); return startGo(f, b, to, 4); }
     const back = f.pad != null && owner[f.pad] === pid + 1 ? f.pad : (game.buildings.find(q => q.type === 'settlement' && owner[q.i] === pid + 1) || {}).i;
     if (back == null) return endFlight(f);
-    tell(pid, `${L.why}, and there is no free land close by: ${vName(f)} flies home.`, { alert: true, cat: 'space' });
+    tell(pid, `${L.why}, and there is no free land close by: ${vName(f)} flies home.`, { list: true, cat: 'space' });
     return startGo(f, b, back, rocketSecs(w, worldOf(back)));
   }
   f.trip = null; f.landed = true; f.vx = f.vy = 0;
@@ -316,7 +315,7 @@ function landGo(f) {
 function recallRocket(f) {
   const C = liveCountry(f.home) || myCountries(f.player ?? 0)[0];
   if (C && f.crew) { C.people += f.crew; for (const r in f.kit) C.res[r] += f.kit[r]; }
-  tell(f.player ?? 0, `${vName(f)} is back home. Rockets fly by themselves now: pick a destination on a launch pad's card.`);
+  tell(f.player ?? 0, `${vName(f)} is back home. Rockets fly by themselves now: pick a destination on a launch pad's card.`, { list: true });
   endFlight(f);
 }
 // ---------- a warship on autopilot ----------
@@ -408,7 +407,7 @@ function sendShip(o, to) {
   Object.assign(f, { landed: false, left: true, over: 0, h: 0, vh: 0, engine: false, burning: false, in: 0, orbit: false, trail: [] });
   if (f.las) f.las.on = false;
   if (game.flying === f) game.flying = null;       // (no hands on the controls until it has landed)
-  toast(`${vName(f)} is on its way to ${P.dock ? 'your star dock' : theName(w)}: it lands by itself in ${mmss(P.secs)}`);
+  toast(`${vName(f)} is on its way to ${P.dock ? 'your star dock' : theName(w)}: it lands by itself in ${mmss(P.secs)}`, { list: true });
 }
 // there: it lands as if set down by hand, in the star dock if that is still empty
 function landShip(f) {
@@ -418,7 +417,7 @@ function landShip(f) {
   else { Object.assign(f, { gx: x, gy: y, gvx: 0, gvy: 0, over: w.num }); [f.x, f.y] = gridToWorldAt(w, x, y, placeAt(w, game.time)); }
   watchLanding(f, x, y);
   const k = T.dock && shipDockAt(f);
-  if (T.dock && !(k && k.d <= CFG.warship.dockR)) tell(f.player ?? 0, `The star dock ${vName(f)} was going to is taken or gone: it lands there anyway.`, { alert: true, cat: 'space' });
+  if (T.dock && !(k && k.d <= CFG.warship.dockR)) tell(f.player ?? 0, `The star dock ${vName(f)} was going to is taken or gone: it lands there anyway.`, { list: true, cat: 'space' });
   shipTouch(f, w === HOME ? null : w);
 }
 
@@ -441,7 +440,6 @@ function padJoins(i) {
   game.links.push({ kind: 'rocket', a, b, path: [a, b], t: 0, dir: 1 });
   const n = padsShuttles(a, b).length;
   floatText(i % W + 0.5, ((i / W) | 0) - 1, 'Joined the shuttle route', '#7bd389');
-  toast(`This pad joined the shuttle route ${end === L.a ? 'to' : 'from'} ${F ? F.short : 'your other country'}: ${n} shuttles fly it now`, { good: true, at: tileCenter(i) });
 }
 // every shuttle between the countries of pads a and b, whichever pads they use
 function padsShuttles(a, b) {

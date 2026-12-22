@@ -242,7 +242,7 @@ function stepDocks(c, dt) {
       if (k.built >= 1 - 1e-9) {
         k.built = 1; b.bRate = 0; b.slow = false; b.short = null;
         floatText(b.i % W + 0.5, ((b.i / W) | 0) - 3, `Warship ${k.n} built`, '#ff8a2a', false, c.player);
-        tell(c.player, `Warship ${k.n} is built at ${c.short}'s star dock. It is filling its tank with helium-3.`);
+        tell(c.player, `Warship ${k.n} is built at ${c.short}'s star dock. It is filling its tank with helium-3.`, { list: true });
       }
       continue;
     }
@@ -277,7 +277,7 @@ function startShip(b) {
   game.shipN = (game.shipN || 0) + 1;
   b.ship = { n: game.shipN, built: 0, fuel: 0, hp: 1 };
   b.paused = false;
-  tell(PID, `Warship ${b.ship.n} is going up at the star dock: about ${secs(CFG.warship.build)} on full power, paid as it's built`);
+  tell(PID, `Warship ${b.ship.n} is going up at the star dock: about ${secs(CFG.warship.build)} on full power, paid as it's built`, { list: true });
 }
 // The warship leaves its dock with what's in its tank (on another world's ground, so it starts in that world's frame):
 // to be flown by hand (launchShip), or on autopilot (sendShip, travel.js)
@@ -327,15 +327,14 @@ function shipTouch(f, w) {
   if (k && k.d <= CFG.warship.dockR) {
     k.b.ship = { n: f.sn, built: 1, fuel: f.fuel, hp: f.hp ?? 1, ...(f.inf ? { inf: true } : {}) };
     floatSpace(f.x, f.y - 6, 'DOCKED', '#ffb347');
-    tell(f.player ?? 0, `Warship ${f.sn} is back in its star dock: it refuels there with helium-3.`);
+    tell(f.player ?? 0, `Warship ${f.sn} is back in its star dock: it refuels there with helium-3.`, { list: true });
     return endFlight(f);
   }
   floatSpace(f.x, f.y - 6, w ? `ON ${w.the.toUpperCase()}` : 'LANDED', '#ffb347');
-  tell(f.player ?? 0, `Warship ${f.sn} has landed${w ? ` on ${w.the}` : ''}. Set it down on your empty star dock to refuel. Light the engine to lift off again.`);
+  tell(f.player ?? 0, `Warship ${f.sn} has landed${w ? ` on ${w.the}` : ''}. Set it down on your empty star dock to refuel. Light the engine to lift off again.`, { list: true });
 }
 function toggleDock(b) {
   b.paused = !b.paused;
-  tell(PID, b.paused ? 'Star dock paused: it takes no more goods or helium-3' : 'Star dock resumed');
 }
 
 // ---------- the warship's laser: the Shock Furrow ----------
@@ -361,7 +360,7 @@ const lasKeep = f => tankOf(f) * LZ().reserve;    // helium-3 the laser leaves i
 const LAS_RESERVE = 'Fuel reserve: return to dock';
 const lasReserveMsg = f => `Warship ${f.sn}: helium-3 down to ${Math.round(LZ().reserve * 100)}%. The laser is off: the rest is kept to fly back to the dock.`;
 // the reserve is reached: said once (again only after a refuel above it)
-function lasReserveTell(f) { if (!f.lasRes) { f.lasRes = true; tell(f.player ?? 0, lasReserveMsg(f), { alert: true }); } }
+function lasReserveTell(f) { if (!f.lasRes) { f.lasRes = true; tell(f.player ?? 0, lasReserveMsg(f), { list: true }); } }
 function laserBlock(f) {
   if (f.trip) return 'The laser is off while the warship is on autopilot';
   if (f.hot) return 'The laser is overheated: it fires again once it cools';
@@ -475,7 +474,7 @@ function stepLasers(dt) {
         f.las.on = false;
       } else if (f.heat >= 1) {
         f.hot = true; f.las.on = false;
-        tell(f.player ?? 0, `Warship ${f.sn}'s laser overheated: it shuts off until it cools.`, { alert: true });
+        tell(f.player ?? 0, `Warship ${f.sn}'s laser overheated: it shuts off until it cools.`, { list: true });
       }
       continue;
     }
@@ -507,11 +506,11 @@ function stepLasers(dt) {
       }
       if (f.heat >= 1) {
         f.hot = true; B.on = false;
-        tell(f.player ?? 0, `Warship ${f.sn}'s laser overheated: it shuts off until it cools.`, { alert: true });
+        tell(f.player ?? 0, `Warship ${f.sn}'s laser overheated: it shuts off until it cools.`, { list: true });
       }
     } else if (f.heat) {
       f.heat = Math.max(0, f.heat - dt / L.cool);
-      if (f.hot && f.heat <= L.reset) { f.hot = false; tell(f.player ?? 0, `Warship ${f.sn}'s laser has cooled: ready to fire.`); }
+      if (f.hot && f.heat <= L.reset) { f.hot = false; tell(f.player ?? 0, `Warship ${f.sn}'s laser has cooled: ready to fire.`, { list: true }); }
     }
   }
   if (dead) for (const fn of dead) later(fn);
@@ -529,7 +528,7 @@ function laserHurt(f, g, d, dt, after) {
     g.burnAt = game.time;
     if (game.time - (g.burnMsg ?? -9) > 4 && g.hp > 0) {
       g.burnMsg = game.time;
-      tell(g.player ?? 0, `Warship ${g.sn} is under laser fire from ${by}: hull at ${Math.round(g.hp * 100)}%. Fire back, or get farther away: the beam weakens with distance.`, { alert: true });
+      craftAttacked(g, f.player ?? 0, `laser · hull at ${Math.round(g.hp * 100)}%`);
     }
     if (g.hp > 0) return false;
     // (everyone is told, the two owners too, by shipDies' one message)
@@ -538,7 +537,7 @@ function laserHurt(f, g, d, dt, after) {
   }
   g.lzHp = Math.max(0, (g.lzHp ?? 1) - B.rocket * I * dt);   // a rocket
   if (g.lzHp > 0) {
-    if (game.time - (g.burnMsg ?? -9) > 4) { g.burnMsg = game.time; tell(g.player ?? 0, `${vName(g)} is under laser fire from ${by}.`, { alert: true }); }
+    if (game.time - (g.burnMsg ?? -9) > 4) { g.burnMsg = game.time; craftAttacked(g, f.player ?? 0, 'laser'); }
     return false;
   }
   after(() => {
@@ -546,7 +545,7 @@ function laserHurt(f, g, d, dt, after) {
     endFlight(g);
     game.blasts.push({ x: g.x, y: g.y, t: 0, R: 4, life: 1.1, big: true, air: true, seed: (g.x * 31 + g.y * 17) | 0 });
     floatSpace(g.x, g.y - 5, 'ROCKET DESTROYED', '#ff7a6b');
-    tell(f.player ?? 0, `Your laser destroyed ${lasCraftName(g)}.`);
+    tell(f.player ?? 0, `Your laser destroyed ${lasCraftName(g)}.`, { list: true });
     if ((g.player ?? 0) !== (f.player ?? 0)) tell(g.player ?? 0, `${vName(g)} was destroyed by ${by}'s laser.`, { alert: true });
   });
   return true;
@@ -642,9 +641,9 @@ function flushLaser() {
   game.landDirty = game.bldDirty = true;
   for (const [cx, cy, R] of Z.spots) paintCrater(cx, cy, R);
   for (const who of Z.hit) {
+    if (who.player != null) attacked(who.player, Z.pid, 'laser', [Z.x, Z.y], who);
     if (who.player != null && who.player !== Z.pid && game.time - (who.lasWarn ?? -99) > 15) {
       who.lasWarn = game.time;
-      tell(who.player, `${who.short} is being burned by a warship's laser!`, { alert: true, at: [Z.x, Z.y] });
     }
   }
   const killed = Math.round(Z.before - everyone()) + Z.lost, parts = [];
@@ -654,13 +653,13 @@ function flushLaser() {
   if (parts.length) floatText(Z.x, Z.y - 6, parts.join(' · '), '#ff8a7a', false, [Z.pid, ...new Set(Z.tiles.map(i => owner[i] - 1))]);
 }
 // ---------- the warship hit, and destroyed ----------
-function shipHit(f, w) {
+function shipHit(f, w, by = -1) {                 // (by: the player who fired, for the alert)
   if (f.done) return;
   f.hp = Math.max(0, (f.hp ?? 1) - (CFG.warship.hit.damage[w] ?? CFG.warship.hit.damage.missile));
   f.hitT = game.time;                              // (the flash on its hull: see drawFlights)
   if (f.hp <= 0.001) { f.hp = 0; return later(() => shipDies(f, w === 'nuke' ? 'was caught in a nuclear blast' : 'was hit by a missile')); }
   floatSpace(f.x, f.y - 5, `HULL ${Math.round(f.hp * 100)}%`, '#ff7a6b', f.player ?? 0);
-  tell(f.player ?? 0, `Warship ${f.sn} was hit by a ${CFG.weapons[w].name.toLowerCase()}: hull at ${Math.round(f.hp * 100)}%. ${f.trip ? 'Change its destination' : 'Change orbit'} to dodge the next one.`, { alert: true });
+  craftAttacked(f, by, `hit by a ${CFG.weapons[w].name.toLowerCase()} · hull at ${Math.round(f.hp * 100)}%`);
 }
 // a warship's hitbox (see CFG.warship.hit), and the first point where a shot's stretch this step, from (ax, ay) to
 // (bx, by), comes inside it: measured against the ship as it moved over the same `dt` (the shot's path relative to the
@@ -690,7 +689,7 @@ function shotNearShip(m, ax, ay, bx, by, dt) {
 function nukeShips(m, x, y) {
   const R = Math.max(CFG.warship.hit.nukeBlast, shipHitR('nuke')) + 0.5, hit = shipsInReach(shotPlayer(m)).filter(f => Math.hypot(f.x - x, f.y - y) <= R);
   const was = boomQ; boomQ = [];
-  try { for (const f of hit) shipHit(f, 'nuke'); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
+  try { for (const f of hit) shipHit(f, 'nuke', shotPlayer(m)); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
   return hit;
 }
 // it goes off there: a burst, and the ship takes the hit (a nuke's blast: every warship near enough)
@@ -700,24 +699,24 @@ function shotBurstsOnShip(m, f, x, y) {
   const shooter = shotPlayer(m), wn = CFG.weapons[m.w].name.toLowerCase();
   if (m.w === 'nuke') {
     const hit = nukeShips(m, x, y);
-    if (shooter >= 0) tell(shooter, `Your ${wn} went off by ${hit.length > 1 ? hit.length + ' warships' : 'Warship ' + f.sn}: ${hit.length > 1 ? 'all destroyed' : 'destroyed'}.`);
+    if (shooter >= 0) tell(shooter, `Your ${wn} went off by ${hit.length > 1 ? hit.length + ' warships' : 'Warship ' + f.sn}: ${hit.length > 1 ? 'all destroyed' : 'destroyed'}.`, { list: true });
     return;
   }
   const was = boomQ; boomQ = [];
-  try { shipHit(f, m.w); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
-  if (shooter >= 0) tell(shooter, f.hp > 0 ? `Hit! Your ${wn} struck Warship ${f.sn}: hull at ${Math.round(f.hp * 100)}%.` : `Direct hit! Your ${wn} destroyed Warship ${f.sn}.`);
+  try { shipHit(f, m.w, shotPlayer(m)); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
+  if (shooter >= 0) tell(shooter, f.hp > 0 ? `Hit! Your ${wn} struck Warship ${f.sn}: hull at ${Math.round(f.hp * 100)}%.` : `Direct hit! Your ${wn} destroyed Warship ${f.sn}.`, { list: true });
 }
 // Its reactor goes: over the world (landed or flying low) that's a fusion blast; out in space, or over another world, a flash.
 function shipDies(f, why) {
   if (f.done) return;
   endFlight(f);
   const x = f.x, y = f.y;
+  if ((f.player ?? 0) === ME) asPlayer(SYS, () => toast(`Warship ${f.sn} ${why}: it is lost${f.over === FLY_HOME ? '' : awayOver(f) ? `, over ${awayOver(f).the}` : ', out in space'}`, { alert: true, cat: 'space', at: f.over === FLY_HOME ? [x, y] : awayOver(f) ? [f.gx, f.gy] : null }));
   if (f.over === FLY_HOME) return fusionBlast(x, y, `Warship ${f.sn} ${why}: its reactor went up in a`);
   game.blasts.push({ x, y, t: 0, R: 16, life: 2.2, big: true, air: true, seed: (x * 31 + y * 17) | 0 });
   game.blasts.push({ x, y, t: 0, R: 7, life: 1.2, big: true, air: true, seed: (x * 13 + y * 7) | 0 });
   game.flash = Math.max(game.flash || 0, 0.55);
   floatSpace(x, y - 8, 'WARSHIP DESTROYED', '#ffd36b', f.player ?? 0);
-  if ((f.player ?? 0) === ME) asPlayer(SYS, () => toast(`Warship ${f.sn} ${why}: its reactor flashed out ${awayOver(f) ? `over ${awayOver(f).the}` : 'in space'}.`, { alert: true }));
 }
 // ---------- missiles and nukes at a warship ----------
 // Aimed by clicking (tapping) the ship while aiming a silo. The shot leads it: it flies to where the ship will be when
@@ -770,8 +769,7 @@ function fireAtShip(n, kind) {
   const m = game.missiles[game.missiles.length - 1];
   m.ship = f.n;
   if (dur) m.dur = dur;                            // (an interceptor: there in a few seconds)
-  toast(`${Wp.name} fired at Warship ${f.sn}: it hits${dur ? ` in ${dur.toFixed(1)}s` : ''} if the ship keeps its course`, { at: [p.x, p.y] });
-  tell(f.player ?? 0, `A ${Wp.name.toLowerCase()} is flying at Warship ${f.sn}${dur ? `, there in ${dur.toFixed(1)}s` : ''}! ${f.trip ? 'Change its destination' : 'Burn the engine or turn'} to dodge it.`, { alert: true });
+  craftAttacked(f, PID, `${Wp.name.toLowerCase()}${dur ? ` hits in ${dur.toFixed(1)} s` : ' on its way'}: ${f.trip ? 'change its destination' : 'burn the engine or turn'} to dodge`);
 }
 // A shot at a warship reaching its spot. Over the world, it's an ordinary blast there (and catches the ship if it's
 // still there: see explode). Out in space: a hit if the ship is within reach of the burst, else a miss in empty sky.
@@ -782,18 +780,18 @@ function shotInSpace(m) {
   if (m.w === 'nuke') {                          // a nuke: its blast takes every warship near enough (or it misses)
     const caught = nukeShips(m, m.x1, m.y1), shooter = shotPlayer(m);
     game.blasts.push({ x: m.x1, y: m.y1, t: 0, R: 16, life: 2, big: true, air: true, seed: (m.x1 * 31 + m.y1 * 17) | 0 });
-    if (caught.length) { if (shooter >= 0) tell(shooter, `Your nuclear bomb went off by ${caught.length > 1 ? caught.length + ' warships: all destroyed' : 'Warship ' + caught[0].sn + ': destroyed'}.`); return true; }
+    if (caught.length) { if (shooter >= 0) tell(shooter, `Your nuclear bomb went off by ${caught.length > 1 ? caught.length + ' warships: all destroyed' : 'Warship ' + caught[0].sn + ': destroyed'}.`, { list: true }); return true; }
   }
   if (m.w !== 'nuke') game.blasts.push({ x: m.x1, y: m.y1, t: 0, R: 3, life: 1.1, big: true, air: true, seed: (m.x1 * 31 + m.y1 * 17) | 0 });
   const shooter = shotPlayer(m);
   if (hit) {
     const was = boomQ; boomQ = [];
-    try { shipHit(f, m.w); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
+    try { shipHit(f, m.w, shotPlayer(m)); } finally { const q = boomQ; boomQ = was; for (const fn of q) fn(); }
   } else {
     floatSpace(m.x1, m.y1 - 4, 'MISSED', '#97a3b6');
     const wn = CFG.weapons[m.w].name.toLowerCase(), sn = f ? `Warship ${f.sn}` : 'The warship';
-    if (shooter >= 0) tell(shooter, `Missed! ${sn} dodged your ${wn}.`);
-    if (f && (f.player ?? 0) !== shooter) tell(f.player ?? 0, `Missed! ${sn} dodged the ${wn}.`, { alert: true });
+    if (shooter >= 0) tell(shooter, `Missed! ${sn} dodged your ${wn}.`, { list: true });
+    if (f && (f.player ?? 0) !== shooter) tell(f.player ?? 0, `Missed! ${sn} dodged the ${wn}.`, { list: true });
   }
   return true;
 }
@@ -856,8 +854,6 @@ function toggleLaserView() {
   if (!f || !f.ship || !laserMode) return;
   laserView = laserView === 'earth' ? 'ship' : 'earth';
   frameLaser(f);
-  toast(laserView === 'earth' ? say('View held on Earth: the ground keeps still while you aim · V to ride with the ship', 'View held on Earth: the ground keeps still while you aim')
-    : say('View rides with the ship · V to hold it on Earth', 'View rides with the ship'));
 }
 // where the pilot is pointing, in world tiles (the mouse, or the finger holding the laser)
 const laserScreen = () => (TOUCH && laserAt ? laserAt : [mouse.x, mouse.y]);

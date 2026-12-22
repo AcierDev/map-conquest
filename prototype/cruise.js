@@ -25,7 +25,7 @@ function flightView(f) {
 // true: done. (Let go of the lock, it rides along as anywhere else.)
 function rideOver(f, dt) {
   const w = f && awayOver(f);
-  if (!w || !farWorld(w) || cam.follow !== w.key) return false;
+  if (!w || !farWorld(w) || cam.follow !== w.key || lookAway === f) return false;   // (lookAway: you are at a message's place)
   const k = Math.min(1, dt * 6), [x, y] = spaceToWorld(w, ...shownFlight(f));
   cam.offX += (x - w.gx - cam.offX) * k; cam.offY += (y - w.gy - cam.offY) * k;
   fitLanding(dt);

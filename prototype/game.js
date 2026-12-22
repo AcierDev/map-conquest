@@ -564,7 +564,7 @@ function applyAs(pid, cmd) {
       case 'ferry': {                              // a colony's home pad: supply it (on) or build rockets to fly (off)
         if (!own || b.type !== 'pad' || !shuttleOf(b)) return;
         b.launch = !cmd.on;
-        return toast(cmd.on ? `This pad now supplies ${shuttleNames(b)}: each full tank sends a shuttle up` : `This pad builds rockets for you to fly again; ${shuttleNames(b)} get${/ and /.test(shuttleNames(b)) ? '' : 's'} no supplies until you switch it back`);
+        return;
       }
       case 'shuttle': return own && b.type === 'pad' ? shuttleCmd(b, cmd.to) : undefined;   // which country this pad supplies
       case 'steer': {                              // the keys a player steers their warship with
@@ -681,12 +681,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=469';
+    sc.src = 'arena.js?v=470';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=469';
+    sc.src = 'bot.js?v=470';
     document.body.appendChild(sc);
   }
   if (params.has('smoke')) smokeTuner(+params.get('smoke'));   // ?smoke: a slider for the charcoal plants' smoke length
@@ -695,13 +695,9 @@ function start() {
   window.__game.genMs = Math.round(performance.now() - t0);
   const ld = $('loading');
   if (ld) ld.remove();
-  if (RESUME && !noSave) toast(`Welcome back: game loaded (seed ${SEED}, ${fmtTime(game.time)} played). It autosaves every 10 s; ${say('N starts a new map', 'New map is in the Build menu')}.`);
-  else if (worldSettingsWords(game.settings || {}) && !params.has('join')) toast(`A new map with settings · ${worldSettingsWords(game.settings)}`);
-  else if (!newPlayer) toast(`Map seed ${SEED} · this seed's far planet: ${SEED_PLANET.name}, a ${SEED_PLANET.kind === 'gas' ? 'gas giant' : 'rocky world'}${say(' (click it in space to visit)', '')}`);
 
   if (testShip && ME === 0) {                      // Test flight: you start at its controls
     takeRocket(testShip);
-    toast(`Test flight: Warship ${testShip.sn} is in low orbit over your land, and its helium-3 never runs out. ${say('Space: engine · E / Q: throttle · A / D: turn · L: laser', 'Tap the round Engine button, slide the throttle lever, ◀ ▶ turn')}. The rest of the game goes on as usual.`);
   }
   NET.boot();                                      // a shared world (?host= / ?join=): connect (mp.js)
   if (game.lobby) showLobby();                     // a new game, not started yet: pick where to start
@@ -750,7 +746,7 @@ function start() {
     } finally { game.time = simTime; drawnTime = simTime + lead; lead = 0; drawing = false; }
     hudT += dt;
     // touch buttons first: they read the layout, which is only clean before the HUD writes into the page
-    if (hudT > 0.1) { updateLaunchPad(); if (TOUCH) updateTouchButtons(); else updatePcButtons(); updateHaltButtons(); updateHud(); checkAwaiting(); updateInspect(); truceAskUI(); hudT = 0; }
+    if (hudT > 0.1) { updateLaunchPad(); if (TOUCH) updateTouchButtons(); else updatePcButtons(); updateHaltButtons(); updateHud(); checkAwaiting(); updateInspect(); truceAskUI(); alertsUI(); hudT = 0; }
   }
   // a frame's time is when the browser began it, and the first one may have begun before this, while the world was still
   // loading: then the clock starts there (or time would run backwards, and everything be drawn behind where it is)

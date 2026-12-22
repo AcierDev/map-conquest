@@ -168,7 +168,7 @@ function joinPlayer(pid, { name, col, pick, quiet } = {}, at) {
   if (!c) return;
   if (game.peaks) game.peaks[pid] = c ? c.people : 0;
   if (pid === ME && c) game.active = c.id;
-  if (!quiet) asPlayer(SYS, () => toast(`${game.players[pid].name} joined the world`, { good: true, at: [c.lx, c.ly] }));
+  if (!quiet) asPlayer(SYS, () => toast(`${game.players[pid].name} joined the world`, { list: true, at: [c.lx, c.ly] }));
   return c;
 }
 
@@ -179,8 +179,7 @@ function spawnPlayer(pid, at) {                    // a player who joined taps w
   if (!c) { if (pid === ME) pickFailed(); return; }
   delete p.pick;
   if (game.peaks) game.peaks[pid] = c.people;
-  tell(pid, `Welcome to the shared world! This is your empire: ${c.full}. Grow it your own way.`, { good: true });
-  asPlayer(SYS, () => toast(`${p.name} joined the world`, { good: true, at: [c.lx, c.ly] }));
+  asPlayer(SYS, () => toast(`${p.name} joined the world`, { list: true, at: [c.lx, c.ly] }));
   if (pid === ME) { game.active = c.id; hidePick(); flyCam(c.lx, c.ly, CFG.startZoom); }
   return c;
 }
@@ -314,7 +313,6 @@ function lobbyStart(who) {
     game.peakPop = Math.max(game.peakPop || 0, c.people);
     checkUnlocks(true); renderNewBadges();
     flyCam(c.lx, c.ly, CFG.startZoom);
-    tell(ME, `The game has started! This is your empire: ${c.full}, with a forest and a stone deposit of its own. Grow it your own way.`, { good: true });
   } else if (game.players && game.players[ME] && game.players[ME].pick) showPick('join');
 }
 // the new world as it opens for its host: the start the world was made with goes (everyone picks their own)
@@ -500,7 +498,7 @@ function claim(i, cid, conquer = false) {
   if (!isLand(i)) return false;
   if (owner[i]) {                                  // another player's land: only taken by force
     if (!conquer || owner[i] === game.countries[cid].player + 1) return false;
-    playerLose(i);
+    playerLose(i, game.countries[cid].player);
   }
   const x = i % W, y = (i / W) | 0;
   owner[i] = game.countries[cid].player + 1; livedOn(worldOf(i));
@@ -822,7 +820,7 @@ function eliminate(p, quiet = false) {
       if (owner[k]) paintTerr(k);
     }
   }
-  if (!quiet && p !== ME) asPlayer(SYS, () => toast(`${Cap(playerName(p))} was eliminated: their land is free for the taking${tiles.some(i => building[i] === BLD_CODE.ruin) ? ". Their ruins hold what they had stored: take one and it's your city" : ''}`, { good: true, at }));
+  if (!quiet && p !== ME) asPlayer(SYS, () => toast(`${Cap(playerName(p))} was eliminated: their land is free for the taking${tiles.some(i => building[i] === BLD_CODE.ruin) ? ". Their ruins hold what they had stored: take one and it's your city" : ''}`, { list: true, at }));
   recomputeNetwork();                              // the player's countries have no land left: they're gone (and if it's you, you're out)
   game.landDirty = game.bldDirty = true;
 }
@@ -832,10 +830,10 @@ const freeLand = i => isLand(i) && !owner[i];
 // with whatever is built on it). A tile that held two parts of the country together makes it recount.
 // a Fortress turret that is taken (or let go) is wrecked down to a Gun turret
 function dropFort(i) { const b = building[i] && buildingAt(i); if (b && b.type === 'turret' && turLv(b).stops) b.lvl = 0; }
-let lostAlertAt = -1e9;
 let quietTake = false;                             // settlers landing on enemy land: taken without a fight (no war, no alert)
-function playerLose(i) {
+function playerLose(i, by) {                        // (by: the player taking it)
   const x = i % W, y = (i / W) | 0, c = countryAt(i), who = owner[i];
+  if (who - 1 === ME && game.started && !quietTake) landTaken(i, by, c);
   dropFort(i);
   loseSettlement(i);                               // a city taken: its people are gone, and the winner's move in
   if (building[i]) cutLines(i);                    // the winner keeps the building, but not the loser's supply lines from it
@@ -854,10 +852,6 @@ function playerLose(i) {
   }
   if (!c || !c.tiles || parts > 1 || bridgeEnd[i]) game.netDirty = game.netDirty || 2;   // (a bridge's end: what it joined may part)
   owner[i] = 0; countryOf[i] = -1; game.ownedCount--;
-  if (game.started && !quietTake && who - 1 === ME && performance.now() - lostAlertAt > 20000) {   // (this screen only, and not every tile)
-    lostAlertAt = performance.now();
-    asPlayer(SYS, () => toast(`Another player is pushing into ${c ? c.short : 'your land'}! Push back, or shell them.`, { alert: true, at: [x + 0.5, y + 0.5] }));
-  }
   game.landDirty = true;                           // (housing catches up within 0.3 s, as for land won: see tick)
   if (building[i] || (depositOf[i] >= 0 && collectorNear(i))) game.bldDirty = true;   // what the collectors work only changes on these
 }
@@ -896,7 +890,7 @@ function makeTruce(a, b) {
   aiNote(`Truce: ${sideName(a)} and ${sideName(b)}`, null);
   game.offers = game.offers.filter(o => !(tkey('p' + o.from, 'p' + o.to) === tkey(a, b)));
   // (yours, or between people: not every truce two AI players make)
-  if (heardBy(a, b)) asPlayer(SYS, () => toast(`Truce: ${sideName(a)} and ${sideName(b)} won't attack each other`, { good: true }));
+  if (heardBy(a, b)) asPlayer(SYS, () => toast(`Truce: ${sideName(a)} and ${sideName(b)} won't attack each other`, { good: true, list: ![a, b].includes('p' + ME) }));
 }
 function offerTruce(to) {                          // (as PID)
   const me = 'p' + PID, T = CFG.truce;
@@ -906,7 +900,6 @@ function offerTruce(to) {                          // (as PID)
   const p = +to.slice(1);
   if (game.offers.some(o => o.from === PID && o.to === p)) return;
   game.offers.push({ from: PID, to: p, until: game.time + T.answerSec });
-  toast(`Truce offered to ${playerName(p)}: waiting for their answer`);
 }
 function answerTruce(from, yes) {                  // (as PID, the player the offer went to)
   const o = game.offers.find(q => q.from === from && q.to === PID);
@@ -922,7 +915,7 @@ function breakTruce(to) {                          // (as PID)
   if (typeof to !== 'string' || !inTruce(me, to)) return;
   game.truces = game.truces.filter(k => k !== tkey(me, to));
   game.truceBroken[tkey(me, to)] = me;
-  if (heardBy(me, to)) asPlayer(SYS, () => toast(`${Cap(sideName(me))} broke the truce with ${sideName(to)}`, { alert: true }));
+  if (heardBy(me, to)) asPlayer(SYS, () => toast(`${Cap(sideName(me))} broke the truce with ${sideName(to)}`, { alert: true, list: to !== 'p' + ME }));
   game.pwar[tkey(me, to)] = 1;                     // breaking a truce is war: mortars open fire
 }
 // declare war on another player: both sides' mortars fire at each other from now on (until a truce)
@@ -934,13 +927,13 @@ function declareWar(to) {                          // (as PID)
   if (typeof to !== 'string' || to[0] !== 'p' || to === me || inTruce(me, to) || game.pwar[tkey(me, to)] || !sideAlive(to)) return;
   game.pwar[tkey(me, to)] = 1;
   const them = +to.slice(1), who = PID;
-  if (heardBy(me, to)) asPlayer(SYS, () => toast(`⚔ ${playerName(who)} has declared war on ${playerName(them)}!`, { alert: true }));   // (everyone hears it, but not AI players' wars with each other)
+  if (heardBy(me, to)) asPlayer(SYS, () => toast(`⚔ ${playerName(who)} has declared war on ${them === ME ? 'you' : playerName(them)}!`, { alert: true, list: them !== ME }));   // (everyone hears it, but not AI players' wars with each other)
 }
 // offers nobody answered in time lapse (and truces with a side that's gone are dropped)
 function stepTruces() {
   for (const o of game.offers) if (o.until <= game.time) {
     game.truceCool['p' + o.from + '>p' + o.to] = game.time + CFG.truce.coolSec;
-    asPlayer(o.from, () => toast(`${playerName(o.to)} didn't answer your truce offer`));
+    asPlayer(o.from, () => toast(`${playerName(o.to)} didn't answer your truce offer`, { alert: true }));
   }
   if (game.offers.length) game.offers = game.offers.filter(o => o.until > game.time);
   if (game.truces.length) game.truces = game.truces.filter(k => k.split('|').every(sideAlive));
@@ -984,7 +977,7 @@ function mergeCountry(from, into) {
   for (const r in from.res) into.res[r] += from.res[r];
   from.alive = false; from.mergedInto = into.id; from.people = 0;
   if (game.active === from.id) game.active = into.id;
-  asPlayer(into.player, () => toast(`${from.short} has merged into ${into.full}`));
+  asPlayer(into.player, () => toast(`${from.short} has merged into ${into.full}`, { list: true }));
 }
 
 function recomputeNetwork() {
@@ -1122,7 +1115,6 @@ function haltPushes() {
     p.budget = 0; p.done = true;
   }
   game.pushes = game.pushes.filter(p => !p.done);
-  if (back > 0) toast(`Advance stopped: ${fmtNum(back)} people head back home`);
 }
 const myPushes = () => game.pushes.some(p => !p.done && liveCountry(p.country)?.player === ME);
 
@@ -1192,7 +1184,7 @@ function stepPush(p, dt) {
     if (m.d > minD + band || truceAt(m.i, owner0.player)) continue;
     if (p.foe && rivalAt(m.i, owner0.player) !== p.foe) continue;   // an attack takes the land of the side it was sent at, nobody else's
     const r = p.calm ? calmBlock(m.i, owner0.player) : null;
-    if (r) { if (!p.stopped) { p.stopped = 1; tell(owner0.player, `Your advance stopped at the border of ${sideName(r)}${warWith(r, owner0.player) ? '' : `: you're at peace`}. ${TOUCH ? 'Tap' : 'Click'} their land to ${warWith(r, owner0.player) ? 'push into' : 'attack'} them.`, { at: [m.i % W + 0.5, ((m.i / W) | 0) + 0.5] }); } continue; }
+    if (r) { if (!p.stopped) { p.stopped = 1; tell(owner0.player, `Your advance stopped at the border of ${sideName(r)}${warWith(r, owner0.player) ? '' : `: you're at peace`}. ${TOUCH ? 'Tap' : 'Click'} their land to ${warWith(r, owner0.player) ? 'push into' : 'attack'} them.`, { list: true, at: [m.i % W + 0.5, ((m.i / W) | 0) + 0.5] }); } continue; }
     cands.push({ i: m.i, s: (m.d - minD) / band * 1.2 - m.on * 0.45 + pushRand() });
   }
   cands.sort((a, b) => a.s - b.s);

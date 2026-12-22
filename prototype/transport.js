@@ -620,7 +620,7 @@ function launchVehicle(i, type, C, cost, to) {
   setWay(e, to, way);
   if (way.length > 1) e.a = wayAt(way, 0)[3];
   game.expeditions.push(e);
-  toast(`${Cap(type)} on its way with ${n} people: there in ${mmss(wayLen(way))}`);
+  toast(`${Cap(type)} on its way with ${n} people: there in ${mmss(wayLen(way))}`, { list: true });
 }
 // The playtest bot's expedition: an autopilot trip in a straight line from the border nearest the target.
 function launchExpedition(tx, ty) {
@@ -685,12 +685,12 @@ function arriveAs(e) {
     const x = t % W + dx, y = ((t / W) | 0) + dy;
     if (within(x - cx, y - cy) && !wallStops(idx(x, y), PID)) reached.add(idx(x, y));
   }
-  const lost = new Map();                          // whose land they took, and how much of it
+  const lost = new Map();                          // whose land they took, how much of it, and from which country
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     if (!within(dx, dy)) continue;
     const t = idx(cx + dx, cy + dy);
     if (!reached.has(t)) continue;
-    if (enemyTile(t, PID)) { lost.set(owner[t] - 1, (lost.get(owner[t] - 1) || 0) + 1); quietTake = true; claim(t, col.id, true); quietTake = false; }
+    if (enemyTile(t, PID)) { const L = lost.get(owner[t] - 1) || [0, countryAt(t)]; L[0]++; lost.set(owner[t] - 1, L); quietTake = true; claim(t, col.id, true); quietTake = false; }
     else claim(t, col.id);
   }
   if (e.kind) invadedNote(lost, PID, e.kind, e.tx, e.ty);
@@ -770,8 +770,8 @@ function arriveAs(e) {
     }
   }
   const live = liveCountry(col.id);
-  if (live !== col) { toast(`The settlers joined ${live.full}`); return; }
-  toast(`Founded ${col.full}!${linked ? ` ${type === 'port' ? 'Ships' : type === 'pad' ? 'Shuttle rockets' : 'Trains'} now run supplies home.` : ''}`);
+  if (live !== col) { toast(`The settlers joined ${live.full}`, { list: true }); return; }
+  toast(`Founded ${col.full}!${linked ? ` ${type === 'port' ? 'Ships' : type === 'pad' ? 'Shuttle rockets' : 'Trains'} now run supplies home.` : ''}`, { list: true });
 }
 
 function tracePath(path) {

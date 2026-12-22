@@ -493,7 +493,6 @@ function setBotMood(m) {
   if (!MOODS[m] || botMood() === m) return;
   game.botMood = m;
   if (m === 'peaceful') for (const B of game.bots || []) B.warn = null;
-  asPlayer(SYS, () => toast(`AI players are now ${MOODS[m]}: ${MOOD_TXT[m]}`));
 }
 const behindWall = (B, k) => !!(B.walled && game.time - (B.walled[k] ?? -1e9) < WAR.wallWait);
 const botLandOf = k => myCountries(k).reduce((a, C) => a + C.tiles, 0);

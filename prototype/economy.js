@@ -308,8 +308,8 @@ function razeCity(b, m) {
   floatText(x, y - 2.5, `${name} in ruins`, '#ff7a6b', false, [c && c.player, pid]);
   const dead = died ? `: ${fmtNum(died)} people died` : '';
   const gone = lost.length ? ` ${c.short} lost ${lost.join(', ')} stored there: it lies in the ruins for whoever takes that land.` : '';
-  if (c) tell(c.player, `A ${name} in ${c.full} was destroyed ${how}${dead}.${gone} Its ruins house no one: rebuild them from their card for a new settlement's price, or whoever takes that land gets them as a city, with a share of ${c.short}'s goods`, { alert: true, at: [x, y] });
-  if (pid >= 0 && (!c || pid !== c.player)) tell(pid, `You destroyed a ${name}${c ? ` in ${c.full}` : ''} ${how}${dead}${lost.length ? `. ${lost.join(', ')} of ${c.short}'s lie in its ruins: take the land to carry them off` : ''}`, { good: true, at: [x, y] });
+  if (c) tell(c.player, `A ${name} in ${c.full} was destroyed ${how}${dead}.${gone} You can rebuild it from its card`, { alert: true, at: [x, y] });
+  if (pid >= 0 && (!c || pid !== c.player)) tell(pid, `You destroyed a ${name}${c ? ` in ${c.full}` : ''} ${how}${dead}${lost.length ? `. ${lost.join(', ')} of ${c.short}'s lie in its ruins: take the land to carry them off` : ''}`, { list: true, at: [x, y] });
 }
 // A city destroyed by shells or missiles takes its share of its country's goods with it: the share of the country's
 // housing it had (as if every city were healthy), moved from the country's stock onto the ruins as loot, for whoever
@@ -394,9 +394,9 @@ function takeSpoils(b, h, back, L) {
   if (got.length) floatText(x, y - 1.6, `+ ${got.join(', ')}`, '#f2c14e', false, whose);
   if (h[0] === 'p') {
     const what = back ? `You took the ruins of a ${name}: it's your city now, and your people will move in` : `You took a ${name}`;
-    if (back || got.length) tell(+h.slice(1), `${what}${got.length ? `. You carried off ${got.join(', ')}${from ? ` from ${holderName(from)}` : ''}` : ''}`, { good: true, at: [x, y] });
+    if (back || got.length) tell(+h.slice(1), `${what}${got.length ? `. You carried off ${got.join(', ')}${from ? ` from ${holderName(from)}` : ''}` : ''}`, { list: true, at: [x, y] });
   }
-  if (from && from[0] === 'p' && from !== h && gone.length) tell(+from.slice(1), `${Cap(holderName(h))} took a ${name} of yours, and the ${gone.join(', ')} stored there`, { alert: true, at: [x, y] });
+  if (from && from[0] === 'p' && from !== h && gone.length) tell(+from.slice(1), `${Cap(holderName(h))} took a ${name} of yours, and the ${gone.join(', ')} stored there`, { list: true, at: [x, y] });
 }
 // Rebuild ruins on your own land (the Rebuild button on their card): for a new settlement's price it comes back as a
 // Village, and settlers move in from your other cities, as when you found one. The goods it lost stay in it for whoever
@@ -466,7 +466,7 @@ function upgradeCity(b) {
   floatText(x, y - 2, `Now a ${cityName(b)}: +${fmtNum(step.base)} homes${step.boost > 0 ? `, +${fmtNum(step.boost)} more with power` : ''}`, '#f2c14e');
   if (mw > 0) {                                    // power is a boost: say what more power would add, once
     const spare = c.mw ? Math.max(0, c.mw.max - c.mw.need) : 0;
-    if (spare < mw * 0.99) toast(`${c.short}'s cities can hold more people with power: ${fmtNum(Math.ceil((c.pw.capPow - (c.powCap || 0)) / S.perMW))} MW more fills their power boost. Build ${powerIdea(c)} there`);
+    if (spare < mw * 0.99) toast(`${c.short}'s cities can hold more people with power: ${fmtNum(Math.ceil((c.pw.capPow - (c.powCap || 0)) / S.perMW))} MW more fills their power boost. Build ${powerIdea(c)} there`, { list: true });
   }
 }
 // ---------- people live in cities ----------
@@ -567,9 +567,9 @@ function stepCapitals() {
     b.capital = p + 1;
     const [x, y] = tileCenter(b.i), name = capitalName(b), old = was[p];
     if (!quiet) {
-      if (c) tell(p, `${name} has grown past ${capitalName(c)}: your new capital is this ${cityName(b)}`, { good: true, at: [x, y] });
+      if (c) tell(p, `${name} has grown past ${capitalName(c)}: your new capital is this ${cityName(b)}`, { list: true, at: [x, y] });
       else if (old !== undefined) tell(p, `You lost your capital. ${name}, your biggest city, is your capital now`, { alert: true, at: [x, y] });
-      else tell(p, `${name} is your capital now: your first City, marked with a gold star on the map. Your biggest city always is`, { good: true, at: [x, y] });
+      else tell(p, `${name} is your capital now: your first City, marked with a gold star on the map. Your biggest city always is`, { list: true, at: [x, y] });
     }
     was[p] = b.i;
   }
@@ -912,17 +912,10 @@ function askFor(C, cost, what, at) {
   const goods = short.filter(([r]) => CARGO_RES.includes(r));
   if (!goods.length) return toast(`${C.short} doesn't have enough ${short.length ? short[0][0] : 'resources'}`);
   const lack = goods.map(([r, n]) => `${Math.ceil(n - C.res[r])} ${resWord(r)}`).join(' and ');
-  let soon = Infinity;
-  for (const L of game.links) {
-    if (!L.cargo || liveCountry(L.to) !== C || !goods.some(([r]) => L.cargo[r] >= 1)) continue;
-    const end = L.dir > 0 ? L.path.length - 1 : 0;
-    soon = Math.min(soon, Math.abs(end - L.t) / linkSpeed(L));
-  }
   const linked = game.links.some(L => countryAt(L.a) === C || countryAt(L.b) === C);
   const forWhat = what ? ` for ${aAn(what)}` : '';
   if (!linked) return toast(`${C.short} is short ${lack}${forWhat}, and it has no supply line: ${lineAdvice(C)}`);
   addOrder(C, goods, what ? what[0].toUpperCase() + what.slice(1) : 'Goods');
-  const nth = C.orders.list.find(x => x.what === (what ? what[0].toUpperCase() + what.slice(1) : 'Goods'));
   // its only line is a shuttle whose home pad isn't sending it (switched to Launch, or paused): say how to start it
   const grounded = game.links.filter(L => L.kind === 'rocket' && countryAt(L.b) === C).map(L => buildingAt(L.a)).filter(p => p && p.type === 'pad' && (!ferrying(p) || p.paused));
   const other = game.links.some(L => (countryAt(L.a) === C || countryAt(L.b) === C) && !(L.kind === 'rocket' && countryAt(L.b) === C && grounded.includes(buildingAt(L.a))));
@@ -931,7 +924,6 @@ function askFor(C, cost, what, at) {
     return toast(`${C.short} is short ${lack}${forWhat}, but its supply shuttle is grounded: the launch pad in ${H ? H.short : 'its home country'} is ${grounded[0].paused ? 'paused' : 'set to launch rockets'}. Open that pad and ${grounded[0].paused ? 'press Resume' : 'set its fuel to supplying'}`);
   }
   if (PID === ME) awaiting.set(C.id, { cost: Object.fromEntries(goods), what, at, t: game.time });
-  toast(`Ordered ${goods.map(([r, n]) => `${Math.ceil(n)} ${resWord(r)}`).join(' and ')}${forWhat} in ${C.short}${nth && nth.n > 1 ? ` (${nth.n} on order)` : ''}. ${soon < Infinity ? `On its way: ${secs(soon)}` : `${Cap(carriers(C).map(w => w + 's').join(' and '))} will bring it.`}`, { good: true, at });
 }
 // the orders line under People: what this country has on order, what's still to come, and what's carrying it
 // what brings goods to country C (['train', 'ship']), by its supply lines
@@ -988,7 +980,7 @@ function checkAwaiting() {
     if (!C || C.player !== ME || game.time - w.t > 300) { awaiting.delete(id); continue; }
     if (Object.entries(w.cost).some(([r, n]) => (C.res[r] || 0) < n)) continue;
     awaiting.delete(id);
-    asPlayer(SYS, () => toast(`${C.short} has the goods${w.what ? ` for ${aAn(w.what)}` : ''} now: build it`, { good: true, at: w.at }));
+    asPlayer(SYS, () => toast(`${C.short} has the goods${w.what ? ` for ${aAn(w.what)}` : ''} now: build it`, { list: true, at: w.at }));
   }
 }
 

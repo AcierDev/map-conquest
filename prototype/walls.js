@@ -93,8 +93,8 @@ function removeWall(i, all) {
 // player leaves that foe alone for a while.
 function stoppedByWall(p, C, i) {
   const foe = owner[i] - 1, n = Math.floor(p.budget), at = tileCenter(i), B = (game.bots || []).find(q => q.pid === C.player);
-  tell(C.player, `A wall stopped your advance: ${fmtNum(n)} troops go home. Go round it, or break it with ${CFG.wall.hits} missiles on one spot or a nuke.`, { alert: true, at });
-  tell(foe, `Your wall stopped an advance by ${playerName(C.player)}.`, { good: true, at });
+  tell(C.player, `A wall stopped your advance: ${fmtNum(n)} troops go home. Go round it, or break it with ${CFG.wall.hits} missiles on one spot or a nuke.`, { list: true, at });
+  tell(foe, `Your wall stopped an advance by ${playerName(C.player)}.`, { list: true, at });
   if (B) (B.walled || (B.walled = {}))[foe] = game.time;
 }
 // A missile that lands on a wall (or right beside one) takes one hit off that tile and the wall tiles next to it, so a gap up
