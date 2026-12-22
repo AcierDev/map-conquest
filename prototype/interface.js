@@ -87,6 +87,8 @@ function keepAboveCard(o, top = $('inspect').getBoundingClientRect().top) {   //
 const resWord = r => (r === 'helium' ? 'helium-3' : r);   // a resource as players read it
 const secs = s => s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${Math.ceil(s)}s`;
 const listRes = (o, keys = ['wood', 'stone', 'iron', 'people']) => keys.filter(r => (o[r] || 0) >= 1).map(r => `${Math.floor(o[r])} ${r}`).join(' · ');
+// a big number for the top bar, short enough for its box: 16.9k from `from` up
+const barNum = (n, from = 10000) => n >= from ? (Math.floor(n / 100) / 10).toFixed(1) + 'k' : fmtNum(n);
 // The card: everything there is to know about the thing you clicked, refreshed ten times a second.
 // Each builder fills `rows` and returns [title, icon, subtitle].
 function updateInspect() {
@@ -2042,12 +2044,12 @@ function updateHud() {
   const fromTxt = [...inc.bySrc].map(([s, n]) => `${s.short} (${fmtNum(n)})`).join(', ');
   if (!TOUCH) showOnWay(C);
   for (const r of ['wood', 'stone', 'iron']) {
-    const amount = fmtNum(shownRes(C, r)) + (inc[r] >= 1 && TOUCH ? `<span class="incoming" title="On its way${fromTxt ? ' from ' + fromTxt : ''}">+${fmtNum(inc[r])}</span>`
+    const amount = barNum(shownRes(C, r), 1e5) + (inc[r] >= 1 && TOUCH ? `<span class="incoming" title="On its way${fromTxt ? ' from ' + fromTxt : ''}">+${fmtNum(inc[r])}</span>`
       : askOf(C, r) + orderOf(C, r) >= 1 ? `<span class="incoming" style="color:var(--bad)" title="${C.short} ordered ${Math.ceil(askOf(C, r) + orderOf(C, r))} ${r} from your empire: it comes by your supply lines as soon as a country can spare it">ordered</span>` : '');
     {                                               // every store has a ceiling: show it, and how full it is
       $('val-' + r).style.whiteSpace = 'nowrap';
       const cap = C.store ? C.store[r] : CFG.storage[r].base, f = clamp(C.res[r] / cap, 0, 1);
-      setHudHTML($('val-' + r), amount + `<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${cap >= 10000 ? (cap / 1000).toFixed(1) + 'k' : fmtNum(cap)}</span>
+      setHudHTML($('val-' + r), amount + `<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${barNum(cap)}</span>
         <div title="Storage: grows with the people your settlements can house" style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
         <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : { wood: '#56963f', stone: '#9aa1a8', iron: '#bd7b56' }[r]};border-radius:2px"></div></div>`);
     }
@@ -2063,7 +2065,7 @@ function updateHud() {
     if (show) {
       const cap = storeOf(C, 'helium'), f = cap ? clamp(u / cap, 0, 1) : 0;
       $('val-helium').style.whiteSpace = 'nowrap';
-      setHudHTML($('val-helium'), `${u < 10 ? u.toFixed(2) : fmtNum(u)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(cap)}</span>
+      setHudHTML($('val-helium'), `${u < 10 ? u.toFixed(2) : barNum(u, 1e5)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${barNum(cap)}</span>
         <div title="Helium-3: from glittering deposits on the Moon and other worlds" style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
         <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : '#dfe6f5'};border-radius:2px"></div></div>`);
       const el = $('rate-helium');
@@ -2078,7 +2080,7 @@ function updateHud() {
     if (show) {
       const cap = storeOf(C, 'uranium'), f = cap ? clamp(u / cap, 0, 1) : 0;
       $('val-uranium').style.whiteSpace = 'nowrap';
-      setHudHTML($('val-uranium'), `${u < 10 ? u.toFixed(1) : fmtNum(u)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(cap)}</span>
+      setHudHTML($('val-uranium'), `${u < 10 ? u.toFixed(1) : barNum(u, 1e5)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${barNum(cap)}</span>
         <div title="Uranium: mined from rare dark deposits, burned by nuclear plants" style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
         <div style="height:100%;width:${(f * 100).toFixed(0)}%;background:${f >= 0.999 ? '#f2c14e' : '#9dff7a'};border-radius:2px"></div></div>`);
       const el = $('rate-uranium');
@@ -2099,10 +2101,9 @@ function updateHud() {
   if (pwState) {
     const col = pwState === 'ok' ? '#9dff7a' : pwState === 'warn' ? '#ffa94d' : '#ff6b6b';
     $('val-power').style.whiteSpace = 'nowrap';
-    setHudHTML($('val-power'), `${fmtNum(made)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${fmtNum(want)} MW</span>
+    setHudHTML($('val-power'), `${barNum(made)}<span style="font-size:12px;font-weight:600;opacity:0.65"> / ${barNum(want)} MW</span>
       <div style="height:4px;width:100%;min-width:70px;background:rgba(255,255,255,0.14);border-radius:2px;margin-top:3px">
-      <div style="height:100%;width:${(ok ? 100 : Math.min(99, f * 100)).toFixed(0)}%;background:${col};border-radius:2px;transition:width .4s,background-color .4s"></div></div>
-      <div class="pw-key" style="font-size:9px;font-weight:600;opacity:0.55;letter-spacing:0.04em;margin-top:1px">MADE / NEEDED</div>`);
+      <div style="height:100%;width:${(ok ? 100 : Math.min(99, f * 100)).toFixed(0)}%;background:${col};border-radius:2px;transition:width .4s,background-color .4s"></div></div>`);
   } else setHudHTML($('val-power'), '-');
   if ($('res-power').dataset.pw !== pwState) $('res-power').dataset.pw = pwState;
   {                                                 // phones: the ring round the folded bolt, filled like the bar, with the % while short
