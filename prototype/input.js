@@ -331,7 +331,8 @@ function hoverTile() {
   return inb(x, y) ? { x, y, i: idx(x, y) } : null;
 }
 
-canvas.addEventListener('contextmenu', e => e.preventDefault());
+// no browser menu on a right click anywhere in the game (map, cards, menus); text boxes keep theirs, to copy and paste
+addEventListener('contextmenu', e => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
 // Hold right-click (on a touch screen: keep holding the long press) on one of your buildings to demolish it.
 // A ring fills around it while you hold; let go or move away first and nothing happens.
 const HOLD_MS = 900;
