@@ -587,8 +587,9 @@ function closeDest(back) {
   if (took && canPilot(took)) { Object.assign(cam, { x: b.x, y: b.y, zoom: b.zoom }); takeRocket(took); }
   destUI();
 }
-// could it go to world w now?
-const destOpen = w => dest.kind === 'ship' ? !shipCant(w) : w === HOME || !worldLocked(w, ME, true);
+// could it go to world w now? (the flag in hand: no other world is offered until you have a launch pad, see flowUI)
+const destOpen = w => dest.kind === 'ship' ? !shipCant(w) : (!dest.flow || !!dest.pads) && (w === HOME || !worldLocked(w, ME, true));
+const havePad = () => game.buildings.some(b => b.type === 'pad' && owner[b.i] === ME + 1);
 // the middle of a world (or gas giant) in space, as it is drawn now
 function spaceAt(w) {
   if (w === HOME) return [DISK.cx, DISK.cy];
@@ -976,6 +977,8 @@ function flagLoose() {
 function flagWorld(w, x, y) {
   const why = w !== HOME && worldLocked(w, ME);
   if (why) return toast(why);
+  // (no pad: only a world where you have something already, for the trucks and boats there)
+  if (w !== HOME && !havePad() && !game.buildings.some(b => owner[b.i] === ME + 1 && worldOf(b.i) === w)) return toast(`Build a launch pad first to go to ${theName(w)}`);
   flagLoose();
   destUI();
   destView(w, x, y);
@@ -1153,12 +1156,14 @@ function worldRow(on) {
 function flowUI() {
   for (const id of ['destzoom', 'destsend', 'destback', 'destredo']) $(id).hidden = true;
   document.body.classList.remove('watching');
-  $('destban').hidden = $('destworlds').hidden = false;
-  $('destban-b').hidden = !dest.near;
+  dest.pads = havePad();                           // (none: the worlds stay out of it, only a rocket gets there)
+  $('destban').hidden = false;
+  $('destworlds').hidden = !dest.pads;
+  $('destban-b').hidden = !dest.near || !dest.pads;
   dest.src = ridesFrom('rocket').list.map(b => b.i);
   setHudText($('destban-t'), dest.place ? 'How do you want to get there?' : 'Where do you want to go?');
-  setHudText($('destban-s'), dest.place ? 'Click another spot to move the flag' : say('Click any land to put the flag there. For another world, zoom out or pick it below', 'Tap any land. Other worlds are below'));
-  worldRow(rideWorld());
+  setHudText($('destban-s'), dest.place ? 'Click another spot to move the flag' : !dest.pads ? say('Click any land to put the flag there', 'Tap any land to put the flag there') : say('Click any land to put the flag there. For another world, zoom out or pick it below', 'Tap any land. Other worlds are below'));
+  if (dest.pads) worldRow(rideWorld());
   if (dest.place) { $('desthint').hidden = true; placeUI(); }
 }
 function destUI() {
