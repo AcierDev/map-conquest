@@ -438,7 +438,7 @@ The late-game goal. Goes on any world, Earth too, with nothing else built close 
 <a id="truck"></a>
 ## Truck
 
-Sent from a station, or with the Transport button. Pick where it goes and it finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.
+Press Transport, click where to go and pick the truck, or send it from a station. It finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.
 
 - **Defined in:** `ITEMS.truck` in `prototype/items.js`
 - **Unlocks at:** the start
@@ -455,7 +455,7 @@ Sent from a station, or with the Transport button. Pick where it goes and it fin
 <a id="boat"></a>
 ## Boat
 
-Sent from a port, or with the Transport button. Pick a coast and it finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.
+Press Transport, click a coast and pick the boat, or send it from a port. It finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.
 
 - **Defined in:** `ITEMS.boat` in `prototype/items.js`
 - **Unlocks at:** the start

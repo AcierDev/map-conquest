@@ -2,8 +2,8 @@
 /*
  * Sending trucks, boats and rockets: you pick where they go, and they find their own way there and settle.
  * The first half is the world's (every screen works it out alike): finding the way, moving along it, arriving. The second
- * half is this screen's only: the Transport menu, the flag you pick a destination with, the card for a place you right-clicked
- * (how to get there: truck, boat or rocket), and the dotted line of the way.
+ * half is this screen's only: Transport (first the flag, then a card with how to get there: truck, boat or rocket; a right-click
+ * on land opens that card at once), picking where one vehicle goes, and the dotted line of the way.
  *
  * Commands: { t: 'send', i, type: 'truck' | 'boat', to } from the station or port on tile i to tile `to`,
  * { t: 'reroute', id, to } a truck or boat on its way, { t: 'rocket', i, to } from the launch pad on tile i.
@@ -449,20 +449,20 @@ function padsShuttles(a, b) {
 }
 
 // ======================================================================
-// this screen only: the Transport menu, picking a destination, the dotted way
+// this screen only: Transport, picking a destination, the dotted way
 // ======================================================================
 const RIDES = {
-  truck: { from: 'station', sub: 'Over land and bridges', where: 'a train station' },
-  boat: { from: 'port', sub: 'To any coast', where: 'a harbor' },
-  rocket: { from: 'pad', sub: 'To another world, or across Earth', where: 'a launch pad' }
+  truck: { from: 'station', where: 'a train station' },
+  boat: { from: 'port', where: 'a harbor' },
+  rocket: { from: 'pad', where: 'a launch pad' }
 };
 const FLAG_COL = { found: '#7fe0a0', take: '#ffab5c', join: '#6aa8ff', no: '#99a1af' };
 let dest = null;                                   // choosing a destination: { kind, src: [tiles], id, F, w, spot, shade } (a warship: ship, took)
 let watched = null;                                // the rocket whose flight the view is showing (its number)
 const travelT = () => performance.now() / 1000, calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-// ---------- the Transport menu ----------
-let rideOpen = false;
+// ---------- what could go, and the list of warships ----------
+let rideOpen = false;                              // the list of your warships is open (Transport, then Warship)
 // the world the view is on: the one it's locked onto, else the one in the middle of it, else (out in space) your country's
 function rideWorld() {
   if (WORLD[cam.follow]) return WORLD[cam.follow];
@@ -474,7 +474,8 @@ function rideWorld() {
   return countryWorld(activeCountry());
 }
 // the stations, ports or pads that could send one now, and if none, why not. Trucks and boats stay on their world, so only
-// those on world w count: the one you look at (else picking a destination would take the view off to another one)
+// those on world w count: the one you look at (else picking a destination would take the view off to another one). None can go:
+// `at` is the one nearest to it, whose price the card shows
 function ridesFrom(kind, w = rideWorld()) {
   const type = RIDES[kind].from, mine = game.buildings.filter(b => b.type === type && owner[b.i] === ME + 1);
   const all = kind === 'rocket' ? mine : mine.filter(b => worldOf(b.i) === w);
@@ -485,12 +486,12 @@ function ridesFrom(kind, w = rideWorld()) {
     const fuel = all.filter(b => makesFuel(worldOf(b.i))), list = fuel.filter(b => canFly(b) && crewFor(countryAt(b.i), 'rocket') >= 2);
     if (list.length) return { list };
     const free = fuel.filter(b => !ferrying(b) && !b.paused), best = free.reduce((m, b) => Math.max(m, b.rocket ? b.rocket.fuel : 0), 0);
-    return { list, why: !free.length ? 'Your pads are all supplying colonies. Set one to New rockets on its card' : free.some(canFly) ? 'No free people to crew it' : `Fuelling: ${Math.floor(best / CFG.rocket.tank * 100)}%` };
+    return { list, at: (free.find(b => b.rocket && b.rocket.fuel === best) || all[0]).i, why: !free.length ? 'Your pads are all supplying colonies. Set one to New rockets on its card' : free.some(canFly) ? 'No free people to crew it' : `Fuelling: ${Math.floor(best / CFG.rocket.tank * 100)}%` };
   }
   const crewed = all.filter(b => countryAt(b.i) && crewFor(countryAt(b.i), kind) >= 2), list = crewed.filter(b => !missingFor(costAt(kind, b.i), countryAt(b.i)));
   if (list.length) return { list };
   const C = crewed[0] && countryAt(crewed[0].i);
-  return { list, why: C ? `Not enough ${missingFor(costAt(kind, crewed[0].i), C)} yet` : 'No free people to crew it' };
+  return { list, at: (crewed[0] || all[0]).i, why: C ? `Not enough ${missingFor(costAt(kind, crewed[0].i), C)} yet` : 'No free people to crew it' };
 }
 function toggleRides(force) {
   const on = force === undefined ? !rideOpen : force;
@@ -503,16 +504,12 @@ function toggleRides(force) {
 }
 const ridePic = k => `<span class="rpic ${k}">${k === 'rocket' ? SVG.rocket || SVG.pad : angIcon(k)}</span>`;
 function renderRides() {
-  const w = rideWorld().key;
-  const html = '<h3>Transport</h3><button type="button" class="rx" aria-label="Close">×</button>' + Object.keys(RIDES).map(k => {
-    const { why } = ridesFrom(k), cost = k === 'rocket' ? '' : Object.entries(forWorld(CFG.buildings[k].cost, w)).filter(([, n]) => n > 0).map(([r, n]) => `<em>${SVG[RES_ICON[r]] || ''}${n}</em>`).join('');
-    return `<button type="button" class="ride" data-ride="${k}"${why ? ' data-off="1"' : ''}>${ridePic(k)}<span><b>${CFG.buildings[k] ? CFG.buildings[k].name : 'Rocket'}</b><small class="${why ? 'why' : ''}">${why || RIDES[k].sub}</small>${why || !cost ? '' : `<span class="rcost">${cost}</span>`}</span></button>`;
-  }).join('') + myShips().map(o => {
+  const html = '<h3>Warships</h3><button type="button" class="rx" aria-label="Close">×</button>' + myShips().map(o => {
     const k = shipOf(o), T = o.trip, on = !T && (o.type === 'dock' || o.landed) ? shipFrom(o) : null, he = k.inf ? '' : ` · ${Math.floor(k.fuel)} helium-3`;
     const sub = T ? `On its way to ${theName(WORLD_N[T.to])}: change where it goes` : o.type === 'dock' ? `In its star dock on ${theName(on)}${he}` : on ? `Landed on ${theName(on)}${he}` : `Out flying${he}`;
     const why = shipReady(o) ? '' : 'No helium-3 in its tank yet';
     return `<button type="button" class="ride" data-ride="ship" data-ship="${o.type === 'dock' ? 'd' + o.i : 'f' + o.n}"${why ? ' data-off="1"' : ''}><span class="rpic ship">${shipPic()}</span><span><b>Warship ${o.type === 'dock' ? k.n : o.sn}</b><small class="${why ? 'why' : ''}">${why || sub}</small></span></button>`;
-  }).join('') + `<p>Quicker: ${say('right-click', 'hold your finger on')} the land you want to go to</p>`;
+  }).join('');
   setHudHTML($('rides'), html);
 }
 // your warships that are built: the star docks they are in, then those that are out
@@ -566,8 +563,8 @@ function destFlood(d, from) {
   }
   d.F = new WayFlood(d.kind, d.w, [...d.starts.keys()], ME, true);
 }
-// phones, choosing a world: the green labels name Earth and the Moon, so the grey ones step aside
-const destNames = () => destAir() && !dest.w && (TOUCH || dest.from !== HOME);
+// does a green label name world w now (see drawSpots)? Then its grey one steps aside
+const destNamed = w => !!dest && (dest.flow ? w.r * cam.zoom < FLAG_R : destAir() && !dest.w && (TOUCH || dest.from !== HOME)) && destOpen(w);
 // a rocket or a warship: first the world, then the spot on it
 const destAir = () => !!dest && (dest.kind === 'rocket' || dest.kind === 'ship');
 // the warship being sent: its star dock or itself (null: gone)
@@ -604,6 +601,7 @@ function destSpace() {
   const c = dest.from, rot = cam.rot;
   stopFollow(); setCamRot(0); savedView = null; mapStage = 0;
   dest.near = false; dest.hub = null;
+  if (dest.flow) destUI();
   if (c !== HOME) {
     const open = [HOME, ...AWAY].filter(w => w !== c && destOpen(w)), by = open.filter(w => nearby(w, c));
     return destLook(c, by.length ? by : open, rot);
@@ -654,13 +652,14 @@ function destSpots() {
 }
 function spotName({ ws }) {
   const name = w => w === HOME ? 'Earth' : w.name, g = ws[0].round, ship = destShip();
+  if (ws.length === 1 && !ship && !dest.src.length) return name(ws[0]);   // (no rocket is ready)
   if (ws.length === 1) return `${name(ws[0])} · ${mmss(ship ? shipLeg(ship, ws[0]).secs : Math.min(...dest.src.map(i => rocketSecs(worldOf(i), ws[0]))))}`;
   if (g && g !== HOME && ws.every(w => w.round === g)) return `${g.name}: ${ws.length} moons`;
   return ws.length === 2 ? `${name(ws[0])} and ${name(ws[1])}` : `${name(ws[0])} and ${ws.length - 1} more`;
 }
 // drawn: green rings that ask to be clicked, each with its label where no other label is
 function drawSpots() {
-  const spots = destSpots(), [a, b] = destRoom(), taken = [], earth = toScreenRaw(DISK.cx, DISK.cy)[1];
+  const spots = destSpots().filter(s => !dest.flow || s.r < FLAG_R), [a, b] = destRoom(), taken = [], earth = toScreenRaw(DISK.cx, DISK.cy)[1];
   for (const { x, y, r } of spots) {
     const p = calm.matches ? 0.4 : travelT() * 0.6 % 1;
     for (const u of [p, (p + 0.5) % 1]) { ctx.globalAlpha = 1 - u; ctx.beginPath(); ctx.arc(x, y, r + 5 + u * 22, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = '#7fe0a0'; ctx.stroke(); }
@@ -697,6 +696,10 @@ function destWorld(w, x, y) {
   if (why) return toast(why);
   dest.w = w; dest.spot = dest.tap = null; dest.key = '';
   destUI();
+  destView(w, x, y);
+}
+// the view goes to world w, all of it (x, y: Earth, closer on that spot)
+function destView(w, x, y) {
   const [a, b] = TOUCH ? destRoom() : [0, 0], up = TOUCH ? ch / 2 - (a + b) / 2 : 0;
   if (w === HOME) {
     if (cam.follow) stopFollow();
@@ -836,7 +839,7 @@ function destAgain() {
 }
 // ...and in sight: not under the title or the Send panel, nor off the screen (a boat's flag goes to the coast)
 function destInSight() {
-  const S = dest.spot, [a, b] = destRoom(), [sx, sy] = toScreenRaw(...worldToSpace(dest.w, S.x, S.y));
+  const S = dest.spot, [a, b] = destRoom(), [sx, sy] = toScreen(S.x, S.y);
   const x = clamp(sx, 34, cw - 40), y = clamp(sy, a + 50, Math.max(a + 50, b - 26)), dx = (sx - x) / cam.zoom, dy = (sy - y) / cam.zoom;
   if (!dx && !dy) return;
   if (cam.follow) dest.glide = [dx, dy]; else flyCam(cam.x + dx, cam.y + dy, cam.zoom, Math.hypot(sx - x, sy - y) < Math.max(cw, ch) ? 0.35 : 0);
@@ -859,10 +862,7 @@ function destSet(sx, sy) {
 }
 // a click or tap on the map while picking. (Computers: one click sends it. Phones: a tap puts the flag there, Send sends it.)
 function destClick(btn, sx, sy) {
-  if (dest.place) {                                // the card for a place is open: another place, or (a plain click on a computer) never mind
-    const t = btn === 2 || TOUCH ? hoverTile() : null;
-    return t ? openPlace(t) : closeDest(true);
-  }
+  if (dest.flow || dest.place) return flagClick(sx, sy);
   if (btn === 2) { if (!TOUCH) closeDest(true); return; }
   if (btn !== 0) return;
   if (destAir() && !dest.w) {
@@ -919,10 +919,86 @@ function backHome() {
 }
 
 // ---------- the place first ----------
-// Right-click free or enemy land (phones: hold a finger on it) and a card asks how to get there: truck, boat or rocket, each with
-// its time, who goes and what they take. Then `dest` is that place instead of a vehicle's choice: { place: [x, y], i, w, how,
-// opts, k }. Each of `opts` is one way to go: { kind, why } if it can't, else { kind, d, S } with `d` a `dest` of its own (what
+// Transport puts a flag on the pointer (phones: asks for a tap), to put down on any world. Then a card asks how to get there:
+// truck, boat or rocket, each with its time, who goes, what they take and what it costs. A right-click on free or enemy land
+// (phones: a finger held on it) opens that card at once.
+// While the flag is in hand, `dest` is { flow: true, src: the pads a rocket could leave now, from: the world looked at first, back:
+// the view before it was taken to another world }. Once it's down: { place: [x, y], i, w, how, opts, k }, with `flow` and what goes
+// with it if it began with Transport. Each of `opts` is one way to go: { kind, why } if it can't, else { kind, d, S } with `d` a `dest` of its own (what
 // openDest would make) and S the spot as destJudge gives it, once its way is known (`set`). k: the one picked out.
+const FLAG_R = 70;                                 // a world this small on the screen (its radius, px) is one to go closer to, not to put a flag on
+const camNow = () => ({ x: cam.x, y: cam.y, zoom: cam.zoom, follow: cam.follow, offX: cam.offX, offY: cam.offY });
+function clearHands() {
+  toggleRides(false); setTool(null); if (game.aiming) setAiming(false); clearSelection(); inspect(null);
+  if (menuOpen) toggleBuildMenu(false);
+  if (techOpen) toggleTechTree(false);
+  if (logOpen) toggleLog(false);
+}
+// Transport pressed: the flag, or (pressed again) never mind. The view stays as it is
+function toggleFlag() {
+  if (dest || rideOpen) { toggleRides(false); return closeDest(true); }
+  if (game.over || game.lobby || game.flying || picking) return;
+  clearHands();
+  dest = { flow: true, was: watched, back: null, from: rideWorld(), src: [], w: null, spot: null };
+  watched = null; camRide = null;
+  document.body.classList.add('picking-dest');
+  destUI();
+}
+// what is at a point of the screen: { spot } (worlds far off: see destSpots), { w } (a world too small to put a flag on), or a tile
+// of any world, { x, y, i, w }. null: only space
+function flagAt(sx, sy) {
+  const spot = dest.flow && spotUnder(sx, sy);
+  if (spot) return { spot };
+  const [wx, wy] = toWorldRaw(sx, sy), home = Math.hypot(wx - DISK.cx, wy - DISK.cy) <= DISK.R + 2, a = home ? [wx, wy, HOME] : awaySpot(wx, wy);
+  if (!a) { const b = bodyUnder(wx, wy), w = b && WORLD[b.id]; return w ? { w } : null; }
+  const x = Math.floor(a[0]), y = Math.floor(a[1]), w = a[2];
+  return w.r * cam.zoom < FLAG_R ? { w } : inb(x, y) ? { x, y, i: idx(x, y), w } : null;
+}
+// a click or tap while the flag is in hand, or down (it moves there)
+function flagClick(sx, sy) {
+  const t = flagAt(sx, sy), ws = t && t.spot && t.spot.ws;
+  if (!t) return dest.flow ? toast(`${say('Click', 'Tap')} some land, on any world`) : undefined;
+  if (ws && ws.length > 1) {                       // (a few close together: closer, to tell them apart)
+    const rot = cam.rot;
+    flagLoose(); dest.near = true; destUI();
+    stopFollow(); setCamRot(0); savedView = null; mapStage = 0;
+    return destLook(planetOf(ws[0]), ws, rot);
+  }
+  if (ws || t.i == null) return flagWorld(ws ? ws[0] : t.w, ...(ws && ws[0] === HOME && DISK.R * cam.zoom > 14 && Math.hypot(sx - t.spot.x, sy - t.spot.y) <= t.spot.r ? toWorldRaw(sx, sy) : []));
+  openPlace(t);
+}
+// off to another world: the flag comes back into the hand, and calling it off brings the view back here
+function flagLoose() {
+  const D = dest;
+  dest = { flow: true, was: D.was, back: D.back || camNow(), from: D.from || rideWorld(), src: D.src, w: null, spot: null };
+  document.body.classList.add('picking-dest');
+}
+function flagWorld(w, x, y) {
+  const why = w !== HOME && worldLocked(w, ME);
+  if (why) return toast(why);
+  flagLoose();
+  destUI();
+  destView(w, x, y);
+}
+// what settlers would do on tile i, in words. L: landingAt's answer for it
+function placeWords(i, L) {
+  const w = worldOf(i), them = rivalAt(i, ME);
+  if (L.how === 'found') return `Free land: a new colony${w === HOME ? '' : ` on ${theName(w)}`}`;
+  return L.how === 'take' ? `${sideName(them)}'s land: an invasion` : L.how === 'join' ? 'Your land: the crew joins it' : biome[i] === OCEAN ? 'Water' : L.why;
+}
+// every frame while the flag is in hand: it's at the pointer, with what is there
+function drawFlag() {
+  drawSpots();
+  canvas.style.cursor = 'pointer';
+  const t = !TOUCH && mouse.in && !mouse.dragged ? flagAt(mouse.x, mouse.y) : null, hint = $('desthint'), on = !!t && t.i != null && worldOf(t.i) !== GAP && biome[t.i] !== VOID;
+  if (hint.hidden === on) hint.hidden = !on;
+  if (!on) return;
+  const i = landingAt(t.i, ME).how ? t.i : placeLand(t.i), L = landingAt(i < 0 ? t.i : i, ME), how = L.how || 'no';
+  destFlag(mouse.x, mouse.y, how);
+  hint.className = how;
+  setHudHTML(hint, `<b>${esc(placeWords(i < 0 ? t.i : i, L))}</b><span class="n">${esc(L.how ? 'Click to see how to get there' : biome[t.i] === OCEAN ? 'Pick some land' : L.note || '')}</span>`);
+  hintAt(mouse.x, mouse.y);
+}
 const withDest = (d, f) => { const was = dest; dest = d; try { return f(); } finally { dest = was; } };
 // the land meant by a click on tile i: the tile itself, or the nearest one close by that settlers can go ashore on (the same side's). -1: none
 function placeLand(i) {
@@ -940,10 +1016,10 @@ function placeLand(i) {
 }
 // one way to get to world w. old: the same way as it was worked out for the last place, whose flood still counts
 function placeRide(kind, w, old) {
-  const { list, why } = ridesFrom(kind, w), rocket = kind === 'rocket', shut = rocket && w !== HOME && worldLocked(w, ME);
+  const { list, why, at } = ridesFrom(kind, w), rocket = kind === 'rocket', shut = rocket && w !== HOME && worldLocked(w, ME);
   if (shut) return { kind, why: shut };
   const src = list.filter(b => rocket || worldOf(b.i) === w).map(b => b.i);
-  if (!src.length) return { kind, why: why || `You have no ${RIDES[kind].where.slice(2)} on ${theName(w)}` };
+  if (!src.length) return { kind, at, why: why || `You have no ${RIDES[kind].where.slice(2)} on ${theName(w)}` };
   if (old && old.d && old.d.src.join() === src.join()) return { kind, d: old.d };
   const d = { kind, src, id: null, w, F: null, spot: null };
   if (!rocket) destFlood(d, src.map(i => [i, ...tileCenter(i)]));
@@ -952,23 +1028,17 @@ function placeRide(kind, w, old) {
 // t: the tile clicked (see hoverTile)
 function openPlace(t) {
   if (game.over || game.lobby || game.flying || picking) return;
-  const L = landingAt(t.i, ME), them = rivalAt(t.i, ME);
-  if (L.how === 'join') return closeDest(true);    // (your own land)
-  const i = placeLand(t.i);
+  const L = landingAt(t.i, ME), them = rivalAt(t.i, ME), i = L.how === 'join' ? t.i : placeLand(t.i);   // (your own land: the crew joins it)
   if (i < 0) {
-    if (them && sideAlive(them)) { closeDest(true); return inspect(rivalObj(them)); }   // a truce, or a place nobody can land on
-    if (biome[t.i] === OCEAN) return toast(`${say('Right-click', 'Hold your finger on')} some land to send a truck, boat or rocket there`);
+    if (them && sideAlive(them) && !(dest && dest.flow)) { closeDest(true); return inspect(rivalObj(them)); }   // a truce, or a place nobody can land on
+    if (biome[t.i] === OCEAN) return toast(dest ? `${say('Click', 'Tap')} some land` : `${say('Right-click', 'Hold your finger on')} some land to send a truck, boat or rocket there`);
     return biome[t.i] === VOID || worldOf(t.i) === GAP ? undefined : toast(`${L.why}. ${L.note}`);
   }
-  const w = worldOf(i), was = dest && dest.place ? dest : null;
-  if (!was) {
-    toggleRides(false); if (game.aiming) setAiming(false); clearSelection(); inspect(null);
-    if (menuOpen) toggleBuildMenu(false);
-    if (techOpen) toggleTechTree(false);
-    if (logOpen) toggleLog(false);
-  }
+  const w = worldOf(i), had = dest, was = had && had.place ? had : null;
+  if (was && was.i === i) return;
+  if (!had) clearHands();
   const kinds = Object.keys(RIDES).filter(k => k !== 'boat' || w.sheet.ground.sea);
-  dest = { was: was ? was.was : watched, place: tileCenter(i), i, w, src: [], opts: kinds.map(k => placeRide(k, w, was && was.w === w && was.opts.find(o => o.kind === k))), k: null, still: performance.now() };
+  dest = { flow: !!had && !!had.flow, back: had && (had.back || (had.flow && TOUCH ? camNow() : null)), from: had && had.from, was: had ? had.was : watched, place: tileCenter(i), i, w, src: had ? had.src : [], opts: kinds.map(k => placeRide(k, w, was && was.w === w && was.opts.find(o => o.kind === k))), k: null, still: performance.now() };
   dest.spot = { x: dest.place[0], y: dest.place[1] };
   watched = null; camRide = null;
   if (TOUCH) document.body.classList.add('picking-dest');   // (the card takes the buttons' place)
@@ -1025,30 +1095,39 @@ function placeSend(k) {
   destSend();
 }
 function placeUI() {
-  const D = dest, el = $('destpick'), L = landingAt(D.i, ME), them = rivalAt(D.i, ME), how = L.how || 'no';
-  const title = how === 'found' ? `Free land: a new colony${D.w === HOME ? '' : ` on ${theName(D.w)}`}` : how === 'take' ? `${sideName(them)}'s land: an invasion` : how === 'join' ? 'Your land: the crew joins it' : L.why;
+  const D = dest, el = $('destpick'), L = landingAt(D.i, ME), them = rivalAt(D.i, ME), how = L.how || 'no', title = placeWords(D.i, L);
   const note = how === 'take' ? 'Takes the land there. They will be told' : L.note || 'Choose how to get there';
   D.how = how;
   const rows = D.opts.map(o => {
     const S = o.S, off = !o.d || (o.set && S.how === 'no'), wait = !off && !o.set;
     const far = !off && !wait && Math.hypot(S.x - D.place[0], S.y - D.place[1]) > 6 ? 'Lands on the nearest coast. ' : '', other = !off && !wait && S.how !== how ? S.title + '. ' : '';
     const sub = !o.d ? o.why : off ? S.title : wait ? 'Looking for the way…' : far + other + o.load;
-    return `<button type="button" class="ride${o.kind === D.k ? ' on' : ''}" data-go="${o.kind}"${off ? ' data-off="1"' : ''}>${ridePic(o.kind)}<span><b>${CFG.buildings[o.kind] ? CFG.buildings[o.kind].name : 'Rocket'}</b><small class="${off ? 'why' : ''}">${esc(sub)}</small></span><i>${off || wait ? '' : mmss(S.secs)}</i></button>`;
+    return `<button type="button" class="ride${o.kind === D.k ? ' on' : ''}" data-go="${o.kind}"${off ? ' data-off="1"' : ''}>${ridePic(o.kind)}<span><b>${CFG.buildings[o.kind] ? CFG.buildings[o.kind].name : 'Rocket'}</b><small class="${off ? 'why' : ''}">${esc(sub)}</small>${rideCost(o)}</span><i>${off || wait ? '' : mmss(S.secs)}</i></button>`;
   }).join('');
   const go = !D.k ? '' : TOUCH ? `<button type="button" class="dgo">Send the ${D.k}</button>` : '<p>Point at one to see its way. Click to send it</p>';
   el.className = 'panel ' + how;
   setHudHTML(el, `<div class="dh"><div><b>${esc(title)}</b><small>${esc(note)}</small></div><button type="button" class="dx" aria-label="Close">×</button></div><div class="drows">${rows}</div>${go}${them ? `<button type="button" class="dcard">${esc(sideName(them))}: truce or war</button>` : ''}`);
 }
+// what one way to go costs, for the card: red where you're short of it. A rocket's iron and fuel went into it on its pad
+function rideCost(o) {
+  const i = o.set && o.S.src >= 0 ? o.S.src : o.d ? o.d.src[0] : o.at, b = i != null && buildingAt(i), C = b && countryAt(i);
+  if (!C) return '';
+  const pad = o.kind === 'rocket', R = CFG.rocket, has = pad ? b.rocket || {} : C.res, cost = Object.entries(pad ? { iron: R.iron, fuel: R.tank } : costAt(o.kind, i)).filter(([, n]) => n > 0);
+  if (!cost.length) return '';
+  const chips = cost.map(([r, n]) => `<em${(has[r] || 0) < n - 0.01 ? ' class="no"' : ''}>${SVG[RES_ICON[r]] || ''}${fmtNum(n)} ${r}</em>`).join('');
+  return `<span class="rcost">Costs ${chips}${pad && canFly(b) ? '<span>already on board</span>' : ''}</span>`;
+}
 // the way picked out, its flag, and on a computer the card beside the place
 function drawPlace() {
   placeStep();
+  if (dest.flow && !TOUCH) drawSpots();
   const D = dest, o = D.opts.find(q => q.kind === D.k), S = o && o.set && o.S.how !== 'no' ? o.S : null;
   const at = (x, y) => toScreenRaw(...worldToSpace(D.w, x, y)), [px, py] = at(...D.place);
   if (S) destLine(S);
   destFlag(...(S ? at(S.x, S.y) : [px, py]), S ? S.how : D.how || 'no');
   const el = $('destpick');
   if (TOUCH || el.hidden) return;
-  const w = el.offsetWidth, h = el.offsetHeight, top = Math.max(barH.top, 0) + 8, low = ch - Math.max(barH.bottom, 0) - 8;
+  const w = el.offsetWidth, h = el.offsetHeight, [a, b] = D.flow ? destRoom() : [Math.max(barH.top, 0), ch - Math.max(barH.bottom, 0)], top = a + 8, low = b - 8;
   const x = px + 36 + w > cw - 10 ? px - w - 30 : px + 36, y = clamp(py - h / 2 - 14, top, Math.max(top, low - h));
   el.style.transform = `translate(${Math.round(clamp(x, 8, Math.max(8, cw - w - 8)))}px, ${Math.round(y)}px)`;
 }
@@ -1062,9 +1141,32 @@ function destLoad(S) {
   return n < 2 ? `No free people in ${C.short} to crew it` : `From ${C.short}: ${n} people${kit ? ' · ' + kit : ''}`;
 }
 let destShown = '';
+// the row of worlds at the bottom, with how long a rocket takes there. on: the one picked
+function worldRow(on) {
+  const from = dest.src.map(worldOf);
+  setHudHTML($('destworlds'), [HOME, ...AWAY].map(w => {
+    const why = w !== HOME && worldLocked(w, ME, true);
+    return `<button type="button" data-w="${w.key}" class="${why ? 'lock' : ''}${on === w ? ' on' : ''}"><i>${w.icon}</i><b>${w === HOME ? 'Earth' : w.name}</b><small>${why ? '🔒 ' + why : from.length ? mmss(Math.min(...from.map(a => rocketSecs(a, w)))) : '&nbsp;'}</small></button>`;
+  }).join(''));
+}
+// the flag in hand (or, on a computer, down with its card): the title, the worlds, and the way to your warships
+function flowUI() {
+  for (const id of ['destzoom', 'destsend', 'destback', 'destredo']) $(id).hidden = true;
+  document.body.classList.remove('watching');
+  $('destban').hidden = $('destworlds').hidden = false;
+  $('destban-b').hidden = !dest.near;
+  dest.src = ridesFrom('rocket').list.map(b => b.i);
+  setHudText($('destban-t'), dest.place ? 'How do you want to get there?' : 'Where do you want to go?');
+  setHudText($('destban-s'), dest.place ? 'Click another spot to move the flag' : say('Click any land to put the flag there. For another world, zoom out or pick it below', 'Tap any land. Other worlds are below'));
+  worldRow(rideWorld());
+  if (dest.place) { $('desthint').hidden = true; placeUI(); }
+}
 function destUI() {
   const ban = $('destban'), worlds = $('destworlds'), zoom = $('destzoom'), send = $('destsend'), back = $('destback'), hint = $('desthint');
   $('destpick').hidden = !(dest && dest.place);
+  document.body.classList.toggle('picking-flow', !!dest && !!dest.flow);
+  $('destban-w').hidden = !(dest && dest.flow && myShips().length);
+  if (dest && dest.flow && !(dest.place && TOUCH)) return flowUI();
   if (dest && dest.place) {
     for (const el of [ban, worlds, zoom, send, back, hint, $('destredo')]) el.hidden = true;
     document.body.classList.remove('watching');
@@ -1093,15 +1195,11 @@ function destUI() {
     : k === 'boat' ? `${c} any land: the boat goes to the nearest coast. The flag turns grey where it can't go` : `${c} any bright land. The flag turns grey where a truck can't go`;
   setHudText($('destban-t'), t); setHudText($('destban-s'), s);
   if (r) {
-    const from = dest.src.map(worldOf), all = [HOME, ...AWAY];
-    if (ship) setHudHTML(worlds, all.map(w => {    // (how long, and the helium-3 it takes)
+    if (ship) setHudHTML(worlds, [HOME, ...AWAY].map(w => {    // (how long, and the helium-3 it takes)
       const L = shipLeg(ship, w), no = !!shipCant(w);
       return `<button type="button" data-w="${w.key}" class="${no ? 'lock' : ''}${dest.w === w ? ' on' : ''}"><i>${w.icon}</i><b>${w === HOME ? 'Earth' : w.name}</b><small>${no ? `takes ${Math.ceil(L.need)}<br>helium-3` : `${mmss(L.secs)}<br>${L.short ? 'to a star dock' : shipOf(ship).inf ? '' : `${Math.ceil(L.need)} helium-3`}`}</small></button>`;
     }).join(''));
-    else setHudHTML(worlds, all.map(w => {
-      const why = w !== HOME && worldLocked(w, ME, true), secs = Math.min(...from.map(a => rocketSecs(a, w)));
-      return `<button type="button" data-w="${w.key}" class="${why ? 'lock' : ''}${dest.w === w ? ' on' : ''}"><i>${w.icon}</i><b>${w === HOME ? 'Earth' : w.name}</b><small>${why ? '🔒 ' + why : mmss(secs)}</small></button>`;
-    }).join(''));
+    else worldRow(dest.w);
   }
   if (!S) return;
   const load = destLoad(S);
@@ -1166,6 +1264,7 @@ function drawTravel(z) {
   }
   if (!dest) return;
   if (dest.place) return drawPlace();
+  if (dest.flow) return drawFlag();
   if (dest.F && !dest.F.done) dest.F.run(null, dest.spot && dest.spot.wait ? 24 : 7);   // (a big map: a slice of the flood each frame)
   if (dest.F && dest.F.done && !dest.shade && dest.kind !== 'boat') dest.shade = destShade();
   if (dest.shade) {
@@ -1190,11 +1289,12 @@ function drawTravel(z) {
   const [sx, sy] = toScreenRaw(...worldToSpace(dest.w, S.x, S.y));
   if (S.how !== 'no') destLine(S, ship);
   destFlag(sx, sy, S.how);
-  const hint = $('desthint');
-  if (!TOUCH && !hint.hidden) {
-    const w = hint.offsetWidth, h = hint.offsetHeight, x = sx + 34 + w > cw - 10 ? sx - w - 28 : sx + 34;
-    hint.style.transform = `translate(${Math.round(clamp(x, 8, cw - w - 8))}px, ${Math.round(clamp(sy - h / 2 - 14, 130, ch - h - 80))}px)`;
-  }
+  if (!TOUCH && !$('desthint').hidden) hintAt(sx, sy);
+}
+// (computers) the words beside the flag
+function hintAt(sx, sy) {
+  const hint = $('desthint'), w = hint.offsetWidth, h = hint.offsetHeight, x = sx + 34 + w > cw - 10 ? sx - w - 28 : sx + 34;
+  hint.style.transform = `translate(${Math.round(clamp(x, 8, cw - w - 8))}px, ${Math.round(clamp(sy - h / 2 - 14, 130, ch - h - 80))}px)`;
 }
 // points of the curve of flight T from share p0 to p1 of the way, on the screen, with both worlds standing where they are now
 function goCurve(T, p0, p1) {
@@ -1229,22 +1329,21 @@ function bindTravel() {
     if (e.target.closest('.rx')) return toggleRides(false);
     const b = e.target.closest('[data-ride]');
     if (!b) return;
-    if (b.dataset.ride === 'ship') {
-      const o = myShips().find(q => (q.type === 'dock' ? 'd' + q.i : 'f' + q.n) === b.dataset.ship);
-      if (!o || !shipReady(o)) return toast('That warship has no helium-3 in its tank yet');
-      return o.type === 'dock' ? openDest('ship', o) : openDest('ship', null, o);
-    }
-    if (b.dataset.off) return toast(ridesFrom(b.dataset.ride).why || 'Not yet');
-    openDest(b.dataset.ride);
+    rideShip(myShips().find(q => (q.type === 'dock' ? 'd' + q.i : 'f' + q.n) === b.dataset.ship));
+  });
+  const rideShip = o => !o || !shipReady(o) ? toast('That warship has no helium-3 in its tank yet') : o.type === 'dock' ? openDest('ship', o) : openDest('ship', null, o);
+  $('destban-w').addEventListener('click', () => {   // (one warship: straight to where it goes. More: which one)
+    const all = myShips();
+    if (all.length === 1 && shipReady(all[0])) { closeDest(true); rideShip(all[0]); } else if (all.length) { closeDest(true); toggleRides(true); }
   });
   document.addEventListener('pointerdown', e => {
     if (!rideOpen || e.target.closest('#rides, #tbar')) return;
     toggleRides(false);
     if (TOUCH && e.target === canvas) e.stopPropagation();   // (phones: that tap only closes the menu, it sends no troops)
   }, true);
-  $('destban-b').addEventListener('click', () => { if (!destAir()) return; dest.w = dest.spot = dest.tap = null; dest.key = ''; dest.near = false; destUI(); destSpace(); });
+  $('destban-b').addEventListener('click', () => { if (!destAir() && !dest.flow) return; dest.w = dest.spot = dest.tap = null; dest.key = ''; dest.near = false; destUI(); destSpace(); });
   $('destban-x').addEventListener('click', () => closeDest(true));
-  $('destworlds').addEventListener('click', e => { const b = e.target.closest('[data-w]'); if (b && dest) destWorld(b.dataset.w === HOME.key ? HOME : WORLD[b.dataset.w]); });
+  $('destworlds').addEventListener('click', e => { const b = e.target.closest('[data-w]'); if (b && dest) (dest.flow ? flagWorld : destWorld)(WORLD[b.dataset.w]); });
   $('destsend').addEventListener('click', e => { if (e.target.closest('.dgo')) destSend(); });
   $('destzoom').addEventListener('click', e => { const b = e.target.closest('button'); if (b && dest) destZoom(b.dataset.z === 'in' ? 1.6 : 1 / 1.6); });
   const pick = $('destpick'), rowOf = e => e.target.closest('[data-go]');

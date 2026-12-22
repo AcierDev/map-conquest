@@ -19,7 +19,7 @@
   <meta name="twitter:image" content="https://yclen.github.io/map-conquest/og.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@900&display=swap">
-  <link rel="stylesheet" href="style.css?v=500">
+  <link rel="stylesheet" href="style.css?v=501">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -59,9 +59,9 @@
     <span class="note"></span>
     <div class="row"><button id="launchbtn">Fire</button><button id="launchdone">Done</button></div>
   </div>
-  <!-- the Transport menu, and choosing where a vehicle goes (travel.js) -->
+  <!-- your warships, and choosing where a vehicle goes (travel.js) -->
   <div id="rides" class="panel" hidden></div>
-  <div id="destban" class="panel" hidden><button type="button" id="destban-b" hidden>‹ Worlds</button><div><b id="destban-t"></b><span id="destban-s"></span></div><button type="button" id="destban-x" aria-label="Cancel">×</button></div>
+  <div id="destban" class="panel" hidden><button type="button" id="destban-b" hidden>‹ Worlds</button><div><b id="destban-t"></b><span id="destban-s"></span></div><button type="button" id="destban-w" hidden>Warship</button><button type="button" id="destban-x" aria-label="Cancel">×</button></div>
   <div id="desthint" hidden></div>
   <div id="destworlds" class="panel" hidden></div>
   <div id="destzoom" hidden><button type="button" data-z="in" aria-label="Zoom in">+</button><button type="button" data-z="out" aria-label="Zoom out">−</button></div>
@@ -130,11 +130,11 @@
     <div id="help" class="panel">
       <div class="lbl">CONTROLS</div>
       <div class="help-row"><b>Click</b> near your border: expand (into a nation: conquer) · <b>Click</b> a country: view it (zoomed out: fly to it) · <b>Click</b> anything of yours (building, city, vehicle, train, bridge): its stats</div>
-      <div class="help-row"><b>Right-click</b> any free or enemy land (phones: hold your finger on it) to send a truck, boat or rocket there · or press <b>Transport</b> (or <b>Send</b> on a station, port or launch pad), then click where the truck, boat or rocket should go: it finds its own way · <b>Click</b> it on the way to change its destination</div>
+      <div class="help-row">Press <b>Transport</b>, then click (phones: tap) where you want to go, on any world: a card shows the truck, boat and rocket, with the time, the people and the cost of each. Pick one and it finds its own way · <b>Right-click</b> free or enemy land (phones: hold your finger on it) to open that card at once · or press <b>Send</b> on a station, port or launch pad · <b>Click</b> it on the way to change its destination</div>
       <div class="help-row"><b>Drag</b> a box over solar panels, burners, ice drills or weapons to copy them, then <b>click</b> to place copies (or <b>C</b> / <b>Ctrl+V</b>) · right-click or <b>Esc</b> to stop</div>
       <div class="help-row"><b>E</b> build menu · <b>1–5</b> build bar (Settlement, cabin, camp, then your 2 latest builds) · <b>T</b> tech tree · <b>F</b> aim and fire weapons · <b>K</b> nuclear bomb · <b>Tab</b> next country · <b>Esc</b> cancel · <b>M</b> map / orbit · <b>⌫</b> latest alert · <b>N</b> new map</div>
       <div class="help-row"><b>Scroll</b> zoom · <b>Right-drag</b> or <b>WASD</b> pan · <b>Click</b> any planet, moon or the Sun to lock on</div>
-      <div class="help-row">Warship: <b>Space</b> engine on / off · <b>E / Q</b> throttle up / down · <b>A / D</b> turn · <b>Esc</b> stop flying it (you get a warning 20 s before it arrives) · <b>Click</b> it or press <b>X</b> to fly it again · <b>Send it somewhere</b> (on its star dock, while flying, or under Transport): it flies there and lands by itself</div>
+      <div class="help-row">Warship: <b>Space</b> engine on / off · <b>E / Q</b> throttle up / down · <b>A / D</b> turn · <b>Esc</b> stop flying it (you get a warning 20 s before it arrives) · <b>Click</b> it or press <b>X</b> to fly it again · <b>Send it somewhere</b> (on its star dock, while flying, or press Transport, then <b>Warship</b> at the top): it flies there and lands by itself</div>
       <div class="help-row"><b>L</b> follow the Moon (click any other world in space to follow it) · Aries opens for rockets once you have settled the Moon</div>
       <div class="hover" id="hover-info">&nbsp;</div>
     </div>
@@ -224,30 +224,30 @@
       }
     }, true);
   </script>
-  <script src="world-settings.js?v=500"></script>
-  <script src="world-sheets.js?v=500"></script>
-  <script src="items.js?v=500"></script>
-  <script src="mp.js?v=500"></script>
-  <script src="aiplayer.js?v=500"></script>
-  <script src="config.js?v=500"></script>
-  <script src="pictures.js?v=500"></script>
-  <script src="worlds.js?v=500"></script>
-  <script src="ground.js?v=500"></script>
-  <script src="sky.js?v=500"></script>
-  <script src="countries.js?v=500"></script>
-  <script src="economy.js?v=500"></script>
-  <script src="transport.js?v=500"></script>
-  <script src="weapons.js?v=500"></script>
-  <script src="walls.js?v=500"></script>
-  <script src="flight.js?v=500"></script>
-  <script src="cruise.js?v=500"></script>
-  <script src="travel.js?v=500"></script>
-  <script src="warship.js?v=500"></script>
-  <script src="drawing.js?v=500"></script>
-  <script src="interface.js?v=500"></script>
-  <script src="input.js?v=500"></script>
-  <script src="game.js?v=500"></script>
-  <script src="gamelog.js?v=500"></script>
-  <script src="recorder.js?v=500"></script>
+  <script src="world-settings.js?v=501"></script>
+  <script src="world-sheets.js?v=501"></script>
+  <script src="items.js?v=501"></script>
+  <script src="mp.js?v=501"></script>
+  <script src="aiplayer.js?v=501"></script>
+  <script src="config.js?v=501"></script>
+  <script src="pictures.js?v=501"></script>
+  <script src="worlds.js?v=501"></script>
+  <script src="ground.js?v=501"></script>
+  <script src="sky.js?v=501"></script>
+  <script src="countries.js?v=501"></script>
+  <script src="economy.js?v=501"></script>
+  <script src="transport.js?v=501"></script>
+  <script src="weapons.js?v=501"></script>
+  <script src="walls.js?v=501"></script>
+  <script src="flight.js?v=501"></script>
+  <script src="cruise.js?v=501"></script>
+  <script src="travel.js?v=501"></script>
+  <script src="warship.js?v=501"></script>
+  <script src="drawing.js?v=501"></script>
+  <script src="interface.js?v=501"></script>
+  <script src="input.js?v=501"></script>
+  <script src="game.js?v=501"></script>
+  <script src="gamelog.js?v=501"></script>
+  <script src="recorder.js?v=501"></script>
 </body>
 </html>

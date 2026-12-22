@@ -322,7 +322,7 @@ function drawAway(w, z) {
     gd.addColorStop(0, `rgba(${glow},0.5)`); gd.addColorStop(1, `rgba(${glow},0)`);
     ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(sx, sy, 12, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = w.look.dot; ctx.beginPath(); ctx.arc(sx, sy, Math.max(rr, 3.5), 0, Math.PI * 2); ctx.fill();
-    if (z > 0.006 && !(w.round && w.orbitR * z < 40) && !(destNames() && destOpen(w))) pill(sx, sy + 22, Cap(w.the), { fg: w.look.text, size: 12 });   // (a moon right by its world: its name would sit on that one's)
+    if (z > 0.006 && !(w.round && w.orbitR * z < 40) && !destNamed(w)) pill(sx, sy + 22, Cap(w.the), { fg: w.look.text, size: 12 });   // (a moon right by its world: its name would sit on that one's)
     return;
   }
   // soft glow
@@ -359,7 +359,7 @@ function drawAway(w, z) {
   }
   ctx.restore();
   ctx.imageSmoothingEnabled = true;
-  if (z < 2.5 && !(destNames() && destOpen(w))) pill(sx, sy + Math.max(rr, 4) + 18, Cap(w.the), { fg: w.look.text, size: 12 });
+  if (z < 2.5 && !destNamed(w)) pill(sx, sy + Math.max(rr, 4) + 18, Cap(w.the), { fg: w.look.text, size: 12 });
 }
 // Another world's ground with who holds it already on it: one picture to scale and turn each frame instead of three, which is
 // most of what a big world costs to draw. Only what changed is painted again. `borders`: with their pixels (not up close).
@@ -400,5 +400,5 @@ function drawDiskLabel(z) {
   if (z > 0.15) return;
   const [dx, dy] = toScreen(DISK.cx, DISK.cy);
   if (DISK.R * z < 3) { ctx.fillStyle = '#6fa3d6'; ctx.beginPath(); ctx.arc(dx, dy, 3, 0, Math.PI * 2); ctx.fill(); }
-  if (!destNames()) pill(dx, dy + Math.max(DISK.R * z, 4) + 28, 'Your world', { fg: '#cfe0ff', size: 12 });   // clear of the ring round it
+  if (!destNamed(HOME)) pill(dx, dy + Math.max(DISK.R * z, 4) + 28, 'Your world', { fg: '#cfe0ff', size: 12 });   // clear of the ring round it
 }

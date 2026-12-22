@@ -138,7 +138,7 @@ const ITEMS = {
   // settlers and a starter package, finds its own way to the spot you picked and founds a colony there (see launchVehicle, travel.js).
   truck: {
     name: 'Truck', group: 'Vehicles', vehicle: 'station',
-    desc: 'Sent from a station, or with the Transport button. Pick where it goes and it finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.',
+    desc: 'Press Transport, click where to go and pick the truck, or send it from a station. It finds its own way over land and bridges. It founds a colony there, takes enemy land, or joins your own. A colony gets its own station, with rail back along the road the truck took.',
     unlock: 0, cost: { base: { wood: 20, stone: 10 }, moon: { stone: 10, iron: 20 } },
     pictures: { base: { card: 'truck', far: 'truck', turning: 'truck' }, moon: { card: 'moonTruck', turning: 'crawler' } },
     find: {
@@ -148,7 +148,7 @@ const ITEMS = {
   },
   boat: {
     name: 'Boat', group: 'Vehicles', vehicle: 'port',
-    desc: 'Sent from a port, or with the Transport button. Pick a coast and it finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.',
+    desc: 'Press Transport, click a coast and pick the boat, or send it from a port. It finds its own way there. It founds a colony, takes enemy land, or joins your own. A colony gets its own port, with a shipping lane back along the way the boat sailed.',
     unlock: 0, cost: { base: { wood: 30 } }, cantBuild: { moon: 'No sea' },
     pictures: { base: { card: 'boat', far: 'boat', turning: 'boat' } },
     find: {

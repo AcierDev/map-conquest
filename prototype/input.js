@@ -1085,7 +1085,7 @@ function bindTouchButtons() {
     else if (what === 'next') nextCountry(1);
     else if (what === 'map') toggleMapView();
     else if (what === 'home') goHome();
-    else if (what === 'transport') { if (dest) closeDest(true); else toggleRides(); }
+    else if (what === 'transport') toggleFlag();
     else if (what === 'drive') nextVehicle();
     else if (what === 'cancel') cancelAll(!TOUCH);   // (on PC the same as Esc: the camera stays on the Moon or planet you're locked onto)
     else if (what === 'log') toggleLog();
