@@ -945,7 +945,7 @@ function aiNote(text, at, loud = false) {
   if (loud && !ARENA) asPlayer(SYS, () => toast(text, { at }));
 }
 
-const newPower = () => ({ ammo: {}, burners: 0, charcoals: 0, solar: 0, nukes: 0, fusions: 0, need: 0, rigs: 0, capPow: 0, capReal: 0, workers: 0, drills: 0, pads: 0, padList: [], dockList: [], cities: 0, cityStore: 0, depot: {},
+const newPower = () => ({ ammo: {}, burners: 0, charcoals: 0, solar: 0, nukes: 0, fusions: 0, need: 0, rigs: 0, capPow: 0, capReal: 0, cityMW: 0, workers: 0, drills: 0, pads: 0, padList: [], dockList: [], cities: 0, cityStore: 0, depot: {},
   rigDep: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }, colDep: { forest: 0, stone: 0, iron: 0, uranium: 0, helium: 0 } });
 // people not working a collector: only they can be sent on pushes and expeditions
 const freePeople = c => Math.max(0, c.people - c.pw.workers);

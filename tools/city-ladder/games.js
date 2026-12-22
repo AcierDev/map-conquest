@@ -5,7 +5,9 @@ const { World } = require('../check/world.js');
 const seed = +process.argv[2], mins = +process.argv[3], skill = +(process.argv[4] || 5);
 (async () => {
   const problems = [], w = new World({ url: `?seed=${seed}&ai=12&aiskill=${skill}`, seed, allow: /:hover/ }); await w.start();
-  const out = [], first = {}, t0 = Date.now();
+  // `hold`: per player, minutes its best city waited for power, minutes it did with the goods in hand, the longest wait in one go,
+  // the level it waited at longest, and whether it ever had uranium or a nuclear plant
+  const out = [], first = {}, hold = {}, t0 = Date.now();
   for (let s = 10; s <= mins * 60; s += 10) {
     w.run('for (let k = 0; k < 200; k++) simTick(0.05)');
     const now = w.call(() => {
@@ -15,9 +17,18 @@ const seed = +process.argv[2], mins = +process.argv[3], skill = +(process.argv[4
       for (const k in P) P[k].people = Math.round(P[k].people);
       return Object.values(P);
     });
+    for (const q of w.call(() => {
+      const L = [];
+      for (const c of game.countries) if (c.alive && c.player >= BOT_FIRST && !game.countries.some(o => o.alive && o.player === c.player && o.people > c.people)) {   // (each player's biggest country)
+        let b = null; for (const o of game.buildings) if (o.type === 'settlement' && countryAt(o.i) === c && cityLevel(o) < 16 && (!b || cityLevel(o) > cityLevel(b))) b = o;
+        const st = b && upgradeStep(cityLevel(b), b.i);
+        L.push([c.player, !!(st && st.power), !!(st && st.power && !missingFor(st.cost, c)), b ? cityName(b) : '', (c.prod || {}).uranium > 0, c.pw.nukes, c.pw.charcoals]);
+      }
+      return L;
+    })) { const h = hold[q[0]] || (hold[q[0]] = { wait: 0, held: 0, run: 0, long: 0, at: '', u: 0, nuke: 0, char: 0 }); if (q[1]) { h.wait += 1 / 6; h.run += 1 / 6; if (h.run > h.long) { h.long = h.run; h.at = q[3]; } } else h.run = 0; if (q[2]) h.held += 1 / 6; if (q[4]) h.u = 1; h.nuke = Math.max(h.nuke, q[5]); h.char = Math.max(h.char, q[6]); }
     for (const p of now) for (const n of new Set(p.lv)) (first[n] || (first[n] = {}))[p.p] ??= +(s / 60).toFixed(1);
     if (s % 300 === 0) out.push({ m: s / 60, players: now, bombs: w.call(() => (game.nuked || []).length) });
     problems.push(...w.problems.splice(0));
   }
-  console.log(JSON.stringify({ seed, mins, skill, took: Math.round((Date.now() - t0) / 1000), first, out, problems: [...new Set(problems)].slice(0, 8) })); process.exit();
+  console.log(JSON.stringify({ seed, mins, skill, took: Math.round((Date.now() - t0) / 1000), first, hold, out, problems: [...new Set(problems)].slice(0, 8) })); process.exit();
 })().catch(e => { console.error(String(e.stack).slice(0, 800)); process.exit(1); });

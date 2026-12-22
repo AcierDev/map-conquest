@@ -76,7 +76,7 @@ const ITEMS = {
   // The one housing building: every person lives in one. Its levels, power, zones and storage: CFG.settlement.
   settlement: {
     name: 'Settlement', group: 'Housing', code: 1, color: '#de6d4c',
-    desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: there are 16 levels on Earth, from Village and Township up to Teralopolis and Ecumenopolis. Each level adds more homes for its price than the one before, so one great city beats many small ones. Power adds a boost on top: +20% for a Town, +100% for a City, up to +250% for the biggest. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant\'s power, 24,000 MW.',
+    desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: there are 16 levels on Earth, from Village and Township up to Teralopolis and Ecumenopolis. Each level holds about two thirds more people than the one before, for less a home, so one great city beats many small ones. Small cities run mostly without power; the bigger the city, the more it lives on it. From Metropolis up you need the power first: 90 MW for a Metropolis, 300 for a Megacity, 1,300 for a Megalopolis, 7,500 for an Ecumenopolis of 250,000 people. A city that loses its power keeps its level, but its people leave over a few minutes, down to about a quarter in the biggest. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant\'s power, 24,000 MW.',
     howTo: 'Houses more people. Must be 10 tiles from your other cities.',
     unlock: 0, people: 20,
     cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } },   // no trees on the Moon, so no wood
@@ -190,8 +190,8 @@ const ITEMS = {
     pictures: { base: { card: 'solar', map: 'solar' }, moon: { card: 'moonSolar' } }, size: 1.15,
     find: { draw: ['drawDetail'], rules: ['newPower'] },
   },
-  // The big step up from wood burners: a brick works that bakes wood into charcoal and burns it. 300 MW (a Megacity
-  // needs 256), the work of 37 burners, from up to 6 wood a second: a third less wood for each MW than a burner.
+  // The big step up from wood burners: a brick works that bakes wood into charcoal and burns it. 300 MW (what a
+  // Megacity needs), the work of 37 burners, from up to 6 wood a second: a third less wood for each MW than a burner.
   // It stands 4 tiles across, so nothing else may be built on the 8 tiles round it (see canBuild).
   charcoal: {
     name: 'Charcoal power plant', bar: 'Charcoal plant', short: 'Charcoal', group: 'Energy', code: 23, color: '#6b4535',
@@ -208,11 +208,11 @@ const ITEMS = {
       note: 'The picture is drawn by tools/charcoal_sprite.py. The smoke trail, the soot and the kiln doors\' glow are drawn live; the smoke\'s length is CFG.charcoalSmoke.length (try it live with ?smoke).',
     },
   },
-  // Huge power from a little uranium, but it needs the sea to cool it. 2,400 MW: a Titanopolis needs (31,500 - 9,000) / 19.5
-  // = 1,154 MW to fill, so one plant powers 2 of them with a little to spare (fusion is the step up).
+  // Huge power from a little uranium, but it needs the sea to cool it. 2,400 MW: a Titanopolis needs 2,050,
+  // and an Ecumenopolis 7,500, so four plants (fusion is the step up).
   nuclear: {
     name: 'Nuclear plant', short: 'Nuclear', group: 'Energy', code: 17, color: '#cfd6dc',
-    desc: 'Makes 2,400 MW from uranium, enough to fill 2 Titanopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship\'s laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.',
+    desc: 'Makes 2,400 MW from uranium, enough for a Titanopolis (an Ecumenopolis takes four plants), up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner\'s camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship\'s laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.',
     howTo: 'Huge power from uranium. Goes on the coast. On another world it goes anywhere, a little apart from the next one.',
     unlock: 1500, cost: { base: { iron: 2000, uranium: 100 } }, gen: 2400, coast: true, apart: { moon: 2.6 },   // (the crate is 2 tiles wide and 2.6 high, and the ground turns under it)
     pictures: { base: { card: 'nuclear', far: 'nuclear' }, moon: { card: 'moonNuclear', far: 'moonNuclear' } },
@@ -223,7 +223,7 @@ const ITEMS = {
     },
   },
   // The step up from nuclear. A ring of three lasers holds a little sun burning helium-3, mined on the Moon and other worlds.
-  // 24,000 MW (ten nuclear plants, about 6 Ecumenopolises) from 0.04 helium-3 a second, and it goes anywhere.
+  // 24,000 MW (ten nuclear plants, 3 Ecumenopolises) from 0.04 helium-3 a second, and it goes anywhere.
   // Building one takes 100 helium-3 to light it: about 18 minutes of an extractor on a full nuclear plant's power,
   // so a few solar panels can't start a fusion plant that then powers its own extractor (the Moon's ladder is nuclear first).
   fusion: {

@@ -40,53 +40,56 @@ const CFG = {
   landCap: { grass: 0.5, desert: 0.2, mountain: 0.1, ice: 0.05 },
   // Cities. Every person lives in a city: a country's people are the sum of its cities' people (each settlement
   // keeps its own count, b.pop). A city's level sets how many it houses: `base` homes that need no power, and up to
-  // `housing` with power. The homes past `base` are a power boost that grows with the level (Town +20%, City +100%,
-  // Metropolis +150%, Megacity +200%, the last ones +250%): they fill at `perMW` people per MW (a big city's own `perMW`
-  // is better), the spare power shared out evenly between the country's cities, so low power gives part of the boost.
-  // Losing power never downgrades a city: it just holds its base homes until power comes back.
+  // `housing` with power. The homes past `base` fill with power: all of them on `mw` MW (on the other worlds at `perMW` people
+  // per MW), the spare power shared out evenly between the country's cities. Small cities run mostly without power, the
+  // biggest hold a quarter of their people without it.
+  // Losing power never downgrades a city: the people past its base homes leave over a few minutes (`shrink`).
+  // `powerFrom`: from this level up (7: Metropolis), an upgrade on Earth also needs the power to run the bigger city, spare in
+  // its country (levelPower in economy.js); `fuelSec`: a plant's fuel in stock counts spread over this many seconds.
   // Press Upgrade on a city's card to raise its level.
   // A new city must be at least `spacing` tiles from every other city. Each city protects the land in its `zone`:
   // while it has people, enemies can't claim that land, and pushing into it fights the city's people one for one
   // until none are left. Shells and missiles knock down a city's hit points, which shrinks its housing (down to at
   // least `shellFloor` of it while it stands); at 0% it is destroyed, with everyone in it: see CFG.cityHp.
-  // `levels` are Earth's, `awayLevels` every other world's (levelsAt in economy.js picks). On Earth each upgrade costs less
-  // for each new home than the one before, so putting goods into the biggest city always beats starting another: checked
-  // by tools/city-ladder/ladder.js, which holds the same numbers.
+  // `levels` are Earth's, `awayLevels` every other world's (levelsAt in economy.js picks). Earth's are one smooth curve: each
+  // holds about 66% more people than the one before and costs about 48% more goods, so goods per new home keep falling and
+  // the next upgrade is always the better deal than a second city, its power plants included. Change them together:
+  // `node tools/city-ladder/curve.js` checks them.
   // Each city also stores goods: `store` x the per-city amounts in CFG.storage. `cost`: to upgrade to it, by world (see items.js).
   // People above a country's housing die off slowly (`shrink` = share of the excess per second).
   // `hp`: a city's hit points at that level when healthy. `hits`: how many missiles or mortar shells destroy it when healthy
   // (weapons' perLevel).
   // `capitalLevel`: a nation has a capital (a gold star on the map) only once one of its cities reaches this level on Earth
-  // (5: City), or one with as many homes on another world.
-  settlement: { reach: 12, perMW: 12.5, shrink: 0.01, spacing: 10, shellFloor: 0.1, capitalLevel: 5,
+  // (5: City), or one `like` it on another world.
+  settlement: { reach: 12, perMW: 12.5, powerFrom: 7, fuelSec: 120, shrink: 0.01, spacing: 10, shellFloor: 0.1, capitalLevel: 5,
                 levels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1, hits: 1 },
-                         { name: 'Township', hp: 80, base: 170, housing: 190, zone: 5, store: 1.5, hits: 1, cost: { base: { wood: 40, stone: 40 } } },
-                         { name: 'Town', hp: 100, base: 240, housing: 290, zone: 6, store: 2, hits: 2, cost: { base: { wood: 50, stone: 50 } } },
-                         { name: 'Borough', hp: 130, base: 340, housing: 540, zone: 7, store: 3, hits: 2, cost: { base: { wood: 70, stone: 70 } } },
-                         { name: 'City', hp: 160, base: 480, housing: 960, zone: 8, store: 4, hits: 3, cost: { base: { wood: 70, stone: 90, iron: 20 } } },
-                         { name: 'Grand City', hp: 200, base: 680, housing: 1500, zone: 9, store: 6, hits: 3, perMW: 13, cost: { base: { wood: 85, stone: 115, iron: 40 } } },
-                         { name: 'Metropolis', hp: 240, base: 960, housing: 2400, zone: 10, store: 8, hits: 4, perMW: 13.5, cost: { base: { wood: 110, stone: 140, iron: 70 } } },
-                         { name: 'Supercity', hp: 290, base: 1360, housing: 3700, zone: 11, store: 11, hits: 4, perMW: 14, cost: { base: { wood: 150, stone: 180, iron: 100 } } },
-                         { name: 'Megacity', hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, hits: 5, perMW: 15, cost: { base: { wood: 195, stone: 230, iron: 135 } } },
-                         { name: 'Hypercity', hp: 390, base: 2750, housing: 8800, zone: 13, store: 20, hits: 5, perMW: 16, cost: { base: { wood: 270, stone: 320, iron: 190 } } },
-                         { name: 'Ultracity', hp: 440, base: 4000, housing: 13400, zone: 13, store: 26, hits: 6, perMW: 17, cost: { base: { wood: 380, stone: 440, iron: 270 } } },
-                         { name: 'Megalopolis', hp: 480, base: 5900, housing: 20700, zone: 14, store: 32, hits: 6, perMW: 18, cost: { base: { wood: 540, stone: 625, iron: 385 } } },
-                         { name: 'Titanopolis', hp: 600, base: 9000, housing: 31500, zone: 15, store: 40, hits: 7, perMW: 19.5, cost: { base: { wood: 830, stone: 950, iron: 590 } } },
-                         { name: 'Gigalopolis', hp: 700, base: 14000, housing: 49000, zone: 16, store: 50, hits: 8, perMW: 21, cost: { base: { wood: 1250, stone: 1430, iron: 890 } } },
-                         { name: 'Teralopolis', hp: 850, base: 22500, housing: 79000, zone: 17, store: 64, hits: 9, perMW: 23, cost: { base: { wood: 1990, stone: 2270, iron: 1420 } } },
-                         { name: 'Ecumenopolis', hp: 1000, base: 37500, housing: 131000, zone: 18, store: 80, hits: 10, perMW: 25, cost: { base: { wood: 3280, stone: 3750, iron: 2340 } } }],
+                         { name: 'Township', hp: 80, base: 190, housing: 200, mw: 0.8, zone: 5, store: 1.5, hits: 1, cost: { base: { wood: 40, stone: 40 } } },
+                         { name: 'Town', hp: 100, base: 300, housing: 330, mw: 2.4, zone: 6, store: 2, hits: 2, cost: { base: { wood: 60, stone: 60 } } },
+                         { name: 'Borough', hp: 130, base: 450, housing: 550, mw: 7.8, zone: 7, store: 3, hits: 2, cost: { base: { wood: 85, stone: 85 } } },
+                         { name: 'City', hp: 160, base: 660, housing: 920, mw: 20, zone: 8, store: 4, hits: 3, cost: { base: { wood: 110, stone: 125, iron: 25 } } },
+                         { name: 'Grand City', hp: 200, base: 930, housing: 1530, mw: 45, zone: 9, store: 6, hits: 3, cost: { base: { wood: 150, stone: 170, iron: 55 } } },
+                         { name: 'Metropolis', hp: 240, base: 1290, housing: 2550, mw: 90, zone: 10, store: 8, hits: 4, cost: { base: { wood: 215, stone: 240, iron: 105 } } },
+                         { name: 'Supercity', hp: 290, base: 1800, housing: 4250, mw: 165, zone: 11, store: 11, hits: 4, cost: { base: { wood: 305, stone: 345, iron: 175 } } },
+                         { name: 'Megacity', hp: 340, base: 2550, housing: 7100, mw: 300, zone: 12, store: 16, hits: 5, cost: { base: { wood: 445, stone: 500, iron: 275 } } },
+                         { name: 'Hypercity', hp: 390, base: 3750, housing: 11700, mw: 500, zone: 13, store: 20, hits: 5, cost: { base: { wood: 650, stone: 735, iron: 420 } } },
+                         { name: 'Ultracity', hp: 440, base: 5700, housing: 19500, mw: 820, zone: 13, store: 26, hits: 6, cost: { base: { wood: 950, stone: 1070, iron: 635 } } },
+                         { name: 'Megalopolis', hp: 510, base: 9000, housing: 32500, mw: 1300, zone: 14, store: 32, hits: 6, cost: { base: { wood: 1390, stone: 1580, iron: 955 } } },
+                         { name: 'Titanopolis', hp: 600, base: 14400, housing: 54000, mw: 2050, zone: 15, store: 40, hits: 7, cost: { base: { wood: 2040, stone: 2330, iron: 1420 } } },
+                         { name: 'Gigalopolis', hp: 700, base: 23500, housing: 90000, mw: 3250, zone: 16, store: 50, hits: 8, cost: { base: { wood: 3010, stone: 3430, iron: 2120 } } },
+                         { name: 'Teralopolis', hp: 850, base: 38500, housing: 150000, mw: 4900, zone: 17, store: 64, hits: 9, cost: { base: { wood: 4450, stone: 5050, iron: 3130 } } },
+                         { name: 'Ecumenopolis', hp: 1000, base: 63000, housing: 250000, mw: 7500, zone: 18, store: 80, hits: 10, cost: { base: { wood: 6550, stone: 7450, iron: 4650 } } }],
                 // the other worlds (their names for these are in their sheets: cities.levels)
-                awayLevels: [{ name: 'Village', hp: 60, base: 120, housing: 120, zone: 5, store: 1, hits: 1 },
-                             { name: 'Town', hp: 100, base: 240, housing: 288, zone: 6, store: 2, hits: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } },
-                             { name: 'City', hp: 160, base: 480, housing: 960, zone: 8, store: 4, hits: 3, cost: { base: { stone: 300, iron: 80 } } },
-                             { name: 'Metropolis', hp: 240, base: 960, housing: 2400, zone: 10, store: 8, hits: 4, cost: { base: { stone: 450, iron: 150 } } },
-                             { name: 'Megacity', hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, hits: 5, cost: { base: { stone: 850, iron: 350 } } },
-                             { name: 'Megalopolis', hp: 480, base: 3840, housing: 13440, zone: 14, store: 32, hits: 6, cost: { base: { stone: 1700, iron: 700 } } },
+                awayLevels: [{ name: 'Village', like: 1, hp: 60, base: 120, housing: 120, zone: 5, store: 1, hits: 1 },
+                             { name: 'Town', like: 3, hp: 100, base: 240, housing: 288, zone: 6, store: 2, hits: 2, cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } } },
+                             { name: 'City', like: 5, hp: 160, base: 480, housing: 960, zone: 8, store: 4, hits: 3, cost: { base: { stone: 300, iron: 80 } } },
+                             { name: 'Metropolis', like: 7, hp: 240, base: 960, housing: 2400, zone: 10, store: 8, hits: 4, cost: { base: { stone: 450, iron: 150 } } },
+                             { name: 'Megacity', like: 9, hp: 340, base: 1920, housing: 5760, zone: 12, store: 16, hits: 5, cost: { base: { stone: 850, iron: 350 } } },
+                             { name: 'Megalopolis', like: 10.5, hp: 480, base: 3840, housing: 13440, zone: 14, store: 32, hits: 6, cost: { base: { stone: 1700, iron: 700 } } },
                              // the great city: only on a world whose sheet names one (`topCity`: the Moonopolis), once the empire has reached `peak`
                              // people and owns a fusion plant. Its life support runs on a whole fusion plant: its powered housing
                              // fills at its own `perMW` (39,700 people on 24,000 MW), not the 12.5 a city on Earth gets. Its cost
                              // fits what a Moon Metropolis and one launch pad can store (see storeOf).
-                             { name: 'Great city', top: true, peak: 20000, hp: 800, base: 7680, housing: 40000, zone: 18, store: 64, hits: 7, perMW: 39700 / 24000, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] },
+                             { name: 'Great city', like: 12.5, top: true, peak: 20000, hp: 800, base: 7680, housing: 40000, zone: 18, store: 64, hits: 7, perMW: 39700 / 24000, cost: { base: { stone: 9000, iron: 4000, helium: 100 } } }] },
   startResources: { wood: 100, stone: 100, iron: 0 },   // enough for one more settlement
   // An expedition takes the same share of its country's stockpile as of its people (the send %),
   // and at least this much if home has it: enough for a cabin and a camp.

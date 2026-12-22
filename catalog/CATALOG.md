@@ -48,7 +48,7 @@ A drawn look has no PNG: it is the `SHAPES` entry of that name. Running a sprite
 <a id="settlement"></a>
 ## Settlement
 
-A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: there are 16 levels on Earth, from Village and Township up to Teralopolis and Ecumenopolis. Each level adds more homes for its price than the one before, so one great city beats many small ones. Power adds a boost on top: +20% for a Town, +100% for a City, up to +250% for the biggest. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.
+A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: there are 16 levels on Earth, from Village and Township up to Teralopolis and Ecumenopolis. Each level holds about two thirds more people than the one before, for less a home, so one great city beats many small ones. Small cities run mostly without power; the bigger the city, the more it lives on it. From Metropolis up you need the power first: 90 MW for a Metropolis, 300 for a Megacity, 1,300 for a Megalopolis, 7,500 for an Ecumenopolis of 250,000 people. A city that loses its power keeps its level, but its people leave over a few minutes, down to about a quarter in the biggest. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.
 
 - **Defined in:** `ITEMS.settlement` in `prototype/items.js`
 - **Unlocks at:** the start
@@ -219,7 +219,7 @@ A brick works that bakes wood into charcoal and burns it for 300 MW, enough for 
 <a id="nuclear"></a>
 ## Nuclear plant
 
-Makes 2,400 MW from uranium, enough to fill 2 Titanopolises, up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.
+Makes 2,400 MW from uranium, enough for a Titanopolis (an Ecumenopolis takes four plants), up to 0.05 uranium/s, only as much as your country needs. Must be on the coast: sea water cools it (on other worlds it goes anywhere: radiators shed the heat). Mine uranium with a miner's camp or rig on its glowing green deposits, and ships and trains bring it to the plant. Danger: if it is destroyed (a missile, a nuclear bomb, shelling, a warship's laser) it blows up like a nuclear bomb, and sets off any nuclear or fusion plant or nuclear silo in the blast. Demolishing it yourself is safe.
 
 - **Defined in:** `ITEMS.nuclear` in `prototype/items.js`
 - **Unlocks at:** 1,500 people

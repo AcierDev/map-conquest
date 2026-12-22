@@ -276,10 +276,17 @@ function upgradePanel(b, c) {
     const have = Math.floor(c.res[r] || 0);
     return `<span class="uc ${have >= n ? 'ok' : 'no'}" title="${r === 'helium' ? 'helium-3' : r}">${SVG[RES_ICON[r]] || ''}<b>${fmtNum(n)}</b><i>${r === 'helium' ? 'helium-3' : r}</i></span>`;   // just the price (red: you haven't got it)
   }).join('');
-  const next = `<div class="upg-n">${ic(lvl + 1)}<div><b>${levelName(lvl + 1, b.i)}</b><span>+${fmtNum(step.base)} homes</span>${step.add > step.base ? `<span class="pw">+${fmtNum(step.add)} with full power</span>` : ''}</div></div>`;
+  // (a level that must have its power first: all its homes are lit, so one number says it)
+  const gated = worldOf(b.i) === HOME && lvl + 1 >= S.powerFrom;
+  const next = `<div class="upg-n">${ic(lvl + 1)}<div><b>${levelName(lvl + 1, b.i)}</b><span>+${fmtNum(gated ? step.add : step.base)} homes</span>${gated ? `<span class="pw">uses ${fmtNum(step.mw)} MW more</span>` : step.add > step.base ? `<span class="pw">+${fmtNum(step.add)} with full power</span>` : ''}</div></div>`;
   if (step.lock) return `<div class="upg">
     ${next}
     <div class="upg-maxt">🔒 ${step.lock}</div>
+  </div>`;
+  if (step.power) return `<div class="upg">
+    ${next}
+    <div class="upg-cost">${chips}</div>
+    <button class="upg-go" disabled>${powerLack(step.power)}</button>
   </div>`;
   const label = miss ? `Need ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} more ${miss} · ask your empire` : 'Upgrade';
   return `<div class="upg${miss ? '' : ' ready'}">
@@ -427,7 +434,7 @@ function cardBuilding(b, ui) {
     const unp = unpoweredHousing(lvl, b.i) * hpShare(b), maxPow = poweredHousing(lvl, b.i) * hpShare(b), powered = Math.max(0, cap - unp - (b.garrison || 0));   // (a damaged city: its hit points' share)
     const full = pop >= cap - 0.5, growing = !full && c.growth > 0.005;
     hero('People', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}`, '',
-      underFire(b) ? `<span class="r">Under attack · ${fireLeft(b)}s</span>` : full ? 'Full' : growing ? '<span class="g">Growing</span>' : 'Waiting for people');
+      underFire(b) ? `<span class="r">Under attack · ${fireLeft(b)}s</span>` : pop > cap + 1 ? '<span class="r">Leaving</span>' : full ? 'Full' : growing ? '<span class="g">Growing</span>' : 'Waiting for people');
     raw(popBar(pop, unp, powered, maxPow));
     const more = [], fact = (k, v) => more.push(`<div class="ir"><span>${k}</span><b>${v}</b></div>`);   // (behind Details: good to know, not needed to play)
     // people of the country waiting outside its cities (none had room, or the one that does is under attack and can't
@@ -693,10 +700,11 @@ function compactCard(o) {
     stat('heart', `${b.harm > 0.005 ? hpText(b) : fmtNum(cityMaxHp(b))} HP`, b.harm > 0.005 && cityHp(b) <= 0.5 ? 'r' : '');
     { const left = hitsToFall(b, 'missile', true), all = cityHits(b);   // missiles it can still take
       stat('rocket', `${b.harm > 0.005 ? `${left} of ${all}` : all} missile${(b.harm > 0.005 ? left : all) > 1 ? 's' : ''} to destroy`, left <= 1 && b.harm > 0.005 ? 'r' : ''); }
-    stat('person', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}${full ? ' · full' : growing ? ' ↑' : ''}`, growing ? 'g' : '');
+    stat('person', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}${pop > cap + 1 ? ' ↓' : full ? ' · full' : growing ? ' ↑' : ''}`, pop > cap + 1 ? 'r' : growing ? 'g' : '');
     if (maxPow > 0) { const P = powerState(powered, maxPow); stat('bolt', P.text, P.cls === 'y' ? 'a' : P.cls); }
     const step = mine && upgradeStep(lvl, b.i);
     if (step && step.lock) stat('clock', step.lock, 'd');
+    else if (step && step.power) btn = `<button class="wait" disabled><b>${powerLack(step.power)}</b><span class="cost">${costChips(step.cost, c)}</span></button>`;   // (gray: build power first)
     else if (step) {
       const miss = missingFor(step.cost, c);
       button(miss ? `Ask for ${fmtNum(Math.ceil(step.cost[miss] - (c.res[miss] || 0)))} ${miss}` : `Upgrade to ${levelName(lvl + 1, b.i)}`, 'upgrade', miss ? 'ask' : 'gold', costChips(step.cost, c));
@@ -2125,7 +2133,7 @@ function updateHud() {
     : cam.zoom > fitZoom() * 0.8 ? 'Map' : 'Orbit');
   setHudText($('people-lbl'), alive > 1 ? `PEOPLE · EMPIRE ${fmtNum(game.population)}` : 'PEOPLE');
   setHudText($('val-people'), `${fmtNum(C.people)} / ${fmtNum(C.cap)}`);
-  setHudTitle($('val-people'), `${C.short}'s ${C.pw.cities} ${C.pw.cities === 1 ? 'city houses' : 'cities house'} ${fmtNum(C.capBase)} without power, plus ${fmtNum(powPeople(C))} of up to ${fmtNum(C.pw.capReal)} more on power (${CFG.settlement.perMW} people per spare MW; a great city's life support, on another world, takes far more). Keeps a crew of ${fmtNum(crewOf(C))}: its supply lines bring people when it's short.`);
+  setHudTitle($('val-people'), `${C.short}'s ${C.pw.cities} ${C.pw.cities === 1 ? 'city houses' : 'cities house'} ${fmtNum(C.capBase)} without power, plus ${fmtNum(powPeople(C))} of up to ${fmtNum(C.pw.capReal)} more on power. Keeps a crew of ${fmtNum(crewOf(C))}: its supply lines bring people when it's short.`);
   $('people-fill').style.width = (C.cap ? clamp(C.people / C.cap, 0, 1) * 100 : 0) + '%';
   updateOrders(C);
   setHudHTML($('people-rate'), (inc.people >= 1 ? `<span class="incoming">+${fmtNum(inc.people)} arriving</span> ` : '') + (C.growth > 0 ? `+${C.growth.toFixed(1)} / sec` : C.growth < 0 ? `<span style="color:var(--bad)"><span class="rlbl">Overcrowded: </span>${C.growth.toFixed(1)} / sec</span>` : (C.people > C.cap + 0.5 ? 'Crew on hand' : C.people >= C.cap - 0.5 ? 'Full' : '')) + (C.fireCap > 0 ? ` <span class="rfire" style="color:var(--bad)">Under fire</span>` : ''));

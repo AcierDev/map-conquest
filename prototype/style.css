@@ -860,6 +860,7 @@ body.dead #topbar,body.dead #bottom,body.dead #tbar,body.dead #inspect,body.dead
 :is(#inspect .iact button, #inspect .upg-go, #inspect .ibtn, #truce-ask .ibtn, .tt-go, #launchbtn):is(:active, .hit) {
   transform: translateY(3px); box-shadow: 0 1px 0 var(--sh), 0 2px 4px rgba(0, 0, 0, 0.3); }
 :is(#inspect .iact button, #inspect .ibtn):disabled { opacity: 0.45; filter: grayscale(0.6); transform: none; cursor: default; }
+:is(#inspect .iact button.wait, #inspect .upg-go):disabled { opacity: 1; filter: grayscale(0.7) brightness(0.85); transform: none; cursor: default; }   /* (an upgrade waiting for power: gray, but it can be read) */
 
 /* the Upgrade button: gold slab */
 #inspect .iact button[data-act="upgrade"], #inspect .upg-go[data-act="upgrade"], #inspect .upg.ready .upg-go[data-act="upgrade"] {
@@ -882,8 +883,8 @@ body.dead #topbar,body.dead #bottom,body.dead #tbar,body.dead #inspect,body.dead
 #inspect .iact button[data-act="upgrade"] .cost .no { color: #ffb0a3; }
 #inspect .iact button[data-act="upgrade"] .cost svg { filter: drop-shadow(0 1.5px 0 var(--ol)); }
 /* three goods or more: the price goes on a line of its own under the name */
-#inspect .iact button[data-act="upgrade"]:has(.cost span:nth-child(3)) { height: 62px; flex-wrap: wrap; align-content: center; justify-content: center; gap: 0 10px; }
-#inspect .iact button[data-act="upgrade"]:has(.cost span:nth-child(3)) .cost { width: 100%; margin: 0; justify-content: center; gap: 14px; font-size: 14px; }
+#inspect .iact button:is([data-act="upgrade"], .wait:disabled):has(.cost span:nth-child(3)) { height: 62px; flex-wrap: wrap; align-content: center; justify-content: center; gap: 0 10px; }
+#inspect .iact button:is([data-act="upgrade"], .wait:disabled):has(.cost span:nth-child(3)) .cost { width: 100%; margin: 0; justify-content: center; gap: 14px; font-size: 14px; }
 #inspect .upg-go[data-act="upgrade"], #inspect .upg.ready .upg-go[data-act="upgrade"] { font-size: 15px; letter-spacing: 0.4px; text-shadow: -1.5px -1.5px 0 var(--ol), 0px -1.5px 0 var(--ol), 1.5px -1.5px 0 var(--ol), 1.5px 0px 0 var(--ol), 1.5px 1.5px 0 var(--ol), 0px 1.5px 0 var(--ol), -1.5px 1.5px 0 var(--ol), -1.5px 0px 0 var(--ol), 0 2.5px 0 var(--ol), 0 3px 0 var(--ol); }
 :is(#inspect .iact button, #inspect .upg-go, #inspect .upg.ready .upg-go)[data-act="upgrade"]:is(:active, .hit) {
   transform: translateY(2px); filter: brightness(0.96);

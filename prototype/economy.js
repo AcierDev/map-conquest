@@ -172,8 +172,9 @@ const cityLevel = b => clamp(b.up || 1, 1, levelsAt(b.i).length);
 const levelIn = (L, lvl) => L[clamp(lvl, 1, L.length) - 1];
 const levelDef = (lvl, i = -1) => levelIn(levelsAt(i), lvl);
 const settlementLevel = b => cityLevel(b) - 1;     // index into its world's list of levels
-// how big a city is next to one on any other world (the lists of levels aren't alike): its homes without power
-const cityRank = b => levelDef(cityLevel(b), b.i).base;
+// how big a city is next to one on any other world (the lists of levels aren't alike): its level on Earth, or the Earth
+// level it is `like`
+const cityRank = b => levelDef(cityLevel(b), b.i).like ?? cityLevel(b);
 // 'a City', 'an Ultracity'
 const withA = name => `${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}`;
 // what a level is called: each world can have names of its own (on the Moon: Landing, Outpost, Base ... Moonopolis)
@@ -184,8 +185,9 @@ const unpoweredHousing = (lvl, i) => Math.min(levelDef(lvl, i).housing, levelDef
 const poweredHousing = (lvl, i) => Math.max(0, levelDef(lvl, i).housing - levelDef(lvl, i).base);   // the power boost: only fills with power
 // people a MW powers at this level (a bigger city on Earth wastes less; the Moonopolis's life support takes far more), and the MW
 // its powered housing needs when full
-const levelPerMW = (lvl, i) => levelDef(lvl, i).perMW || CFG.settlement.perMW;
-const levelMW = (lvl, i) => poweredHousing(lvl, i) / levelPerMW(lvl, i);
+// (Earth's levels say their MW, `mw`; the other worlds' their people a MW, `perMW`)
+const levelPerMW = (lvl, i) => { const D = levelDef(lvl, i); return D.mw ? poweredHousing(lvl, i) / D.mw : D.perMW || CFG.settlement.perMW; };
+const levelMW = (lvl, i) => levelDef(lvl, i).mw ?? poweredHousing(lvl, i) / levelPerMW(lvl, i);
 // A country's power for its cities is counted in "Earth people" (MW x settlement.perMW, see capPow), so one share of it
 // lights every city alike; pw.capReal is the real people that powered housing holds. What its cities house on power:
 const powPeople = c => c && c.pw && c.pw.capPow > 0 ? clamp((c.powCap || 0) / c.pw.capPow, 0, 1) * c.pw.capReal : 0;
@@ -198,8 +200,34 @@ function upgradeStep(lvl, i = -1) {
   const a = levelDef(lvl, i), b = levelDef(lvl + 1, i);
   return { add: b.housing - a.housing, base: unpoweredHousing(lvl + 1, i) - unpoweredHousing(lvl, i), boost: poweredHousing(lvl + 1, i),
            pow: poweredHousing(lvl + 1, i) - poweredHousing(lvl, i), mw: levelMW(lvl + 1, i) - levelMW(lvl, i), boostMW: levelMW(lvl + 1, i),
-           cost: forWorld(b.cost, worldAt(i)), lock: levelLock(lvl + 1, i) };
+           cost: forWorld(b.cost, worldAt(i)), lock: levelLock(lvl + 1, i), power: levelPower(lvl + 1, i) };
 }
+// Power before size: on Earth a city goes up to level `lvl` (from CFG.settlement.powerFrom, Metropolis) only when its country
+// can already run it. null: it can (or needn't); else { mw: how much more it takes, fuel: the fuel it is short of instead }.
+// Judged steadily: every machine and every city of the country is counted as if whole, full and running, whatever it draws at
+// this moment, so a dip, a damaged city or two cities eyeing the same power can't slip one through; and a power plant counts
+// for what its fuel can keep up for `fuelSec` seconds (what is coming in, and the stock spread over that time).
+function levelPower(lvl, i) {
+  if (lvl < CFG.settlement.powerFrom || i < 0 || !owner[i] || worldOf(i) !== HOME) return null;
+  const c = countryAt(i);
+  if (!c || !c.pw) return null;
+  const S = steadyPower(c), mw = S.need + levelMW(lvl, i) - levelMW(lvl - 1, i) - S.can;
+  if (mw <= 0.01) return null;
+  return { mw: Math.ceil(mw), fuel: S.max - S.can >= mw ? S.short : null };
+}
+// what a country's power plants can keep up (`can`), could with fuel enough (`max`), and what it all takes (`need`), in MW
+function steadyPower(c) {
+  const P = c.pw, B = CFG.buildings, Q = CFG.power, T = CFG.settlement.fuelSec, flow = r => ((c.prod || {})[r] || 0) + (c.res[r] || 0) / T;
+  const run = (n, type, fuel, per) => Math.min(n * B[type].gen, fuel / per * B[type].gen);
+  const fus = run(P.fusions, 'fusion', flow('helium'), Q.fusionHelium), nuke = run(P.nukes, 'nuclear', flow('uranium'), Q.nukeUranium);
+  const wood = flow('wood'), char = run(P.charcoals, 'charcoal', wood, Q.charcoalWood);
+  const burn = run(P.burners, 'burner', Math.max(0, wood - char / B.charcoal.gen * Q.charcoalWood), Q.burnerWood);
+  const miss = { helium: P.fusions * B.fusion.gen - fus, uranium: P.nukes * B.nuclear.gen - nuke, wood: P.charcoals * B.charcoal.gen + P.burners * B.burner.gen - char - burn };
+  const can = P.solar * B.solar.gen + fus + nuke + char + burn, short = Object.keys(miss).reduce((a, r) => miss[r] > miss[a] ? r : a, 'wood');
+  return { can, max: can + miss.helium + miss.uranium + miss.wood, need: P.need + P.cityMW, short };
+}
+// 'Needs 400 MW more power' (or its plants stand idle for want of fuel)
+const powerLack = p => p.fuel ? `Needs more ${resWord(p.fuel)} for its power plants` : `Needs ${fmtNum(p.mw)} MW more power`;
 // what to build for more power in country C (no burner works where there is no air for a fire)
 const powerIdea = C => forWorld(CFG.buildings.burner.cantBuild, countryWorld(C).key) ? 'solar panels or a nuclear plant' : 'burners or solar';
 // why tile i's city can't go up to level `lvl` yet (null: it can): a level with a `peak` (the Moonopolis) waits for the
@@ -283,7 +311,7 @@ const shellFloor = b => CFG.settlement.shellFloor * settlementCap(b, true);
 function damageCity(b, frac, hit) {
   if ((b.harm || 0) + hit >= 1 - HP_EPS) return -1;
   let died = shellCity(b, frac);
-  const was = hpShare(b), cap = settlementCap(b) - (b.garrison || 0);
+  const was = hpShare(b), cap = Math.max(settlementCap(b), b.pop || 0) - (b.garrison || 0);   // (people still leaving a city that lost its power count as housed)
   b.harm = (b.harm || 0) + hit;
   const now = cap * hpShare(b) / was + (b.garrison || 0);   // (the country's power share holds until the next recompute)
   if ((b.pop || 0) > now) died += hurtCity(b, b.pop - now);
@@ -457,6 +485,7 @@ function upgradeCity(b) {
   const lvl = cityLevel(b), step = upgradeStep(lvl, b.i), S = CFG.settlement;
   if (!step) return toast(`${withA(levelName(lvl, b.i)).replace('a', 'A')} is as big as a city gets`);
   if (step.lock) return toast(step.lock);
+  if (step.power) return toast(`A ${levelName(lvl + 1, b.i)} ${powerLack(step.power).replace('Needs', 'needs')} in ${c.short}`.replace(/^A (?=[AEIOU])/, 'An '));
   // (a price above what the country can store is fine: ordered goods are held for it beyond its storage, see heldOf)
   if (missingFor(step.cost, c)) return askFor(c, step.cost, `${levelName(lvl + 1, b.i)} upgrade`, tileCenter(b.i));   // the rest of the empire ships it in
   for (const [r, n] of Object.entries(step.cost)) c.res[r] -= n;
@@ -483,8 +512,8 @@ function upgradeCity(b) {
 // - people spent or lost from the total come out of every city in proportion to its people;
 // - people added to the total (growth, arrivals, troops coming home) move into the cities with room, except cities
 //   under fire, which don't regrow;
-// - a city holding more than it houses (its power dropped) sends the extra out: they wait in the total, move to a
-//   city with room, or die off slowly like any people over the country's housing.
+// - a city holding more than it houses (its power dropped) sends the extra to a city with room; the rest stay on for now
+//   and leave over a few minutes, as the country's people die back to its housing (CFG.settlement.shrink).
 // Whatever hits one city on its own (shells, troops) comes off that city and the total together (hurtCity).
 function syncCityPop() {
   const by = new Map();
@@ -497,17 +526,18 @@ function syncCityPop() {
     L.push(b);
   }
   for (const [w, L] of by) {
-    let sum = 0;
-    const cap = L.map(b => settlementCap(b));      // (worked out once: nothing below changes it)
-    for (let k = 0; k < L.length; k++) { const b = L[k]; b.pop = Math.min(b.pop || 0, cap[k]); sum += b.pop; }
-    const d = w.people - sum;
+    let sum = 0, extra = 0;
+    const cap = L.map(b => settlementCap(b)), over = [];   // (worked out once: nothing below changes it)
+    for (let k = 0; k < L.length; k++) { const b = L[k], o = over[k] = Math.max(0, (b.pop || 0) - cap[k]); b.pop = (b.pop || 0) - o; sum += b.pop; extra += o; }
+    let d = w.people - sum;
     if (d < -1e-6) {
       const k = Math.max(0, w.people) / sum;
       for (const b of L) b.pop *= k;
     } else if (d > 1e-6) {
       let room = 0;
       for (let j = 0; j < L.length; j++) if (!underFire(L[j])) room += Math.max(0, cap[j] - L[j].pop);
-      if (room > 0) { const k = Math.min(1, d / room); for (let j = 0; j < L.length; j++) if (!underFire(L[j])) L[j].pop += Math.max(0, cap[j] - L[j].pop) * k; }
+      if (room > 0) { const k = Math.min(1, d / room); for (let j = 0; j < L.length; j++) if (!underFire(L[j])) L[j].pop += Math.max(0, cap[j] - L[j].pop) * k; d -= room * k; }
+      if (extra > 0 && d > 1e-6) { const k = Math.min(1, d / extra); for (let j = 0; j < L.length; j++) L[j].pop += over[j] * k; }
     }
   }
 }
@@ -551,7 +581,7 @@ const capitalOf = p => game.buildings.find(b => b.capital === p + 1 && b.type ==
 function stepCapitals() {
   if (!game.started) return;
   const quiet = !game.capAt;                       // (the first step of a game or a loaded save: no messages)
-  const cur = [], best = [], need = levelDef(CFG.settlement.capitalLevel || 1).base;
+  const cur = [], best = [], need = CFG.settlement.capitalLevel || 1;
   for (const b of game.buildings) {
     const o = b.type === 'settlement' ? owner[b.i] : 0;
     if (b.capital && (b.capital !== o || cur[o - 1])) delete b.capital;   // destroyed, taken or let go (or a second one)
@@ -727,6 +757,7 @@ function recomputeBuildings(landOnly) {      // (landOnly: only land changed han
       const lvl = cityLevel(b), k = hpShare(b);    // a damaged city houses, powers and stores only its hit points' share
       c.capBase += unpoweredHousing(lvl, b.i) * k + (b.garrison || 0);   // (a garrison: the ?garrison cheat)
       c.pw.capPow += levelMW(lvl, b.i) * CFG.settlement.perMW * k; c.pw.capReal += poweredHousing(lvl, b.i) * k;   // (power in Earth people: see powPeople)
+      c.pw.cityMW += levelMW(lvl, b.i);            // (all of it, however damaged: see steadyPower)
       c.pw.cities++; c.pw.cityStore += levelDef(lvl, b.i).store * k;
     }
     const dep = forWorld(def.store, worldAt(b.i));   // (a Moon pad: a big depot for the shuttles' loads)

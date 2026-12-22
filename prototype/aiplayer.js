@@ -26,6 +26,7 @@ const BOT = {
   upgrade: [0, 0, 1, 1, 1],           // rigs and power
   cityTop: [12, 14, 16, 16, 16],       // the highest level it raises a city to (12 Megalopolis, 14 Gigalopolis, 16 Ecumenopolis)
   burnWood: 0.6,                      // the share of its wood its charcoal plants may burn while it has a city to raise (every upgrade takes wood)
+  woodGrow: 0.85,                     // ...and while its best city waits only for power
   cityLand: 2000,                     // tiles of its land per city it wants (more cities than that only when they pay)
   reach: 60,                          // how far past its border a push may aim
   names: ['Novice', 'Learner', 'Player', 'Veteran', 'Expert'],
@@ -228,7 +229,24 @@ function botThink(B) {
       const t = free.reduce((a, b) => (mid(a) <= mid(b) ? a : b));
       if (can(t, type)) { cmd({ t: 'build', i: t, type }); break; }   // (one a think: spend, then look again)
     }
-    // 2) power (skill 3+): a burner when short, solar with iron to spare. (City levels: step 4)
+    // its best city that can go up a level at a price that is `ok`: the highest level, then the most people
+    // (`dark`: whether or not there is the power for it, see levelPower)
+    const towns = built(C, 'settlement'), top = Math.min(BOT.cityTop[S], topLevelAt(towns.length ? towns[0].i : -1));
+    const comes = cost => Object.keys(cost).every(r => (C.res[r] || 0) >= cost[r] || (C.prod || {})[r] > 0);   // (none of it coming in: it would wait for ever)
+    const best = (ok, dark) => {
+      let up = null;
+      for (const b of towns) {
+        const lvl = cityLevel(b), step = lvl < top && upgradeStep(lvl, b.i);
+        if (!step || step.lock || (step.power && !dark) || !comes(step.cost) || !ok(step.cost)) continue;
+        if (!up || lvl > up.lvl || (lvl === up.lvl && ((b.pop || 0) > (up.b.pop || 0) || ((b.pop || 0) === (up.b.pop || 0) && b.i < up.b.i)))) up = { b, step, lvl };
+      }
+      return up;
+    };
+    // 2) power. First what its best city waits for (any skill), then (skill 3+) a burner when short, solar with iron to
+    // spare. (City levels: step 4)
+    const goal = best(() => true, true), wait = goal && goal.step.power;
+    const fund = wait ? botPower(B, C, wait, { can, cmd, afford, built, unlocked }) : 0;   // (iron it saves up for a nuclear plant)
+    const spareIron = cost => !fund || !cost.iron || (C.res.iron || 0) - cost.iron >= fund;
     const mw = C.mw || { need: 0, max: 0 };
     if (BOT.upgrade[S]) {
       const dark = C.pw && C.pw.capPow > 0 && poweredShare(C) < 0.95;
@@ -243,12 +261,13 @@ function botThink(B) {
           && wood && plants < 1 + Math.floor(C.people / 8000) && afford(C, CFG.buildings.charcoal.cost.base, 20)) {
         const s = botSpot(C, pid, 'charcoal', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'charcoal' });
       }
-      if (unlocked('solar') && mw.need > mw.max * 0.6 && built(C, 'solar').length < 2 + Math.floor(C.tiles / 1500) && afford(C, CFG.buildings.solar.cost.base, 40)) {
+      if (unlocked('solar') && spareIron(CFG.buildings.solar.cost.base) && mw.need > mw.max * 0.6 && built(C, 'solar').length < 2 + Math.floor(C.tiles / 1500) && afford(C, CFG.buildings.solar.cost.base, 40)) {
         const s = botSpot(C, pid, 'solar', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'solar' });
       }
       if (unlocked('rig') && mw.max - mw.need >= 4 && afford(C, CFG.buildings.rig.cost.base, 30)) {
         const camps = built(C, 'camp');
-        const col = camps.find(b => depositOf[b.i] >= 0 && deposits[depositOf[b.i]].type === 'iron') || camps[0];
+        const on = t => camps.find(b => depositOf[b.i] >= 0 && deposits[depositOf[b.i]].type === t);
+        const col = ((wait || C.pw.nukes) && on('uranium')) || on('iron') || camps[0];
         if (col && can(col.i, 'rig')) cmd({ t: 'build', i: col.i, type: 'rig' });
       }
     }
@@ -257,28 +276,18 @@ function botThink(B) {
     // (at war: two more of each, on the side facing the foe)
     if (BOT.arms[S] && ironIn > 0) {
       const extra = foes.size ? 2 : 0, face = botFoeAt(C, foes);
-      const want = (aiRule('turrets') ? ['turret', 'mortar', 'silo', 'airdef'] : ['mortar', 'silo', 'airdef']).find(t => unlocked(t) && built(C, t).length < Math.min(4, 1 + Math.floor(C.tiles / 600)) + extra && afford(C, CFG.buildings[t].cost.base, (foes.size ? 20 : 50) + save));
+      const want = (aiRule('turrets') ? ['turret', 'mortar', 'silo', 'airdef'] : ['mortar', 'silo', 'airdef']).find(t => unlocked(t) && built(C, t).length < Math.min(4, 1 + Math.floor(C.tiles / 600)) + extra && (foes.size || spareIron(CFG.buildings[t].cost.base)) && afford(C, CFG.buildings[t].cost.base, (foes.size ? 20 : 50) + save));
       if (want) { const s = botEdgeSpot(C, pid, want, BOT.look[S], face); if (s >= 0) cmd({ t: 'build', i: s, type: want }); }
     }
     // 4) homes, as the game's owner builds them: one great city, raised hard and early. Each level gives more homes for its
     // price than the one before and far more than a new village, so everything goes into its best city, as soon as its
     // people fill BOT.pushAt of its homes, up to its skill's top level (BOT.cityTop); then into the next best.
     // A new settlement only while it has fewer cities than its land calls for (one per BOT.cityLand tiles, on land no city
-    // reaches yet) and the ones it has are big: City (level 5) on average. Or when no city can be raised and its people
+    // reaches yet) and the ones it has are big: City (level 5) on average. Or, up to twice as many, when no city can be raised (no iron comes in) and its people
     // need homes. (With none of that, it's boxed in: step 5 pushes.)
-    const towns = built(C, 'settlement'), top = Math.min(BOT.cityTop[S], topLevelAt(towns.length ? towns[0].i : -1));
-    const comes = cost => Object.keys(cost).every(r => (C.res[r] || 0) >= cost[r] || (C.prod || {})[r] > 0);   // (none of it coming in: it would wait for ever)
-    const best = ok => {                           // its best city that can go up a level at a price that is `ok`: the highest level, then the most people
-      let up = null;
-      for (const b of towns) {
-        const lvl = cityLevel(b), step = lvl < top && upgradeStep(lvl, b.i);
-        if (!step || step.lock || !comes(step.cost) || !ok(step.cost)) continue;
-        if (!up || lvl > up.lvl || (lvl === up.lvl && ((b.pop || 0) > (up.b.pop || 0) || ((b.pop || 0) === (up.b.pop || 0) && b.i < up.b.i)))) up = { b, step, lvl };
-      }
-      return up;
-    };
+    // While its best city waits for power, it raises the next best that needn't, but never starts more towns for want of it.
     const nearFull = r => (C.res[r] || 0) >= storeOf(C, r) * 0.9;
-    let up = best(() => true);
+    let up = best(spareIron);
     // (wood and stone both piling up while it waits for iron: a smaller city's upgrade that takes no iron uses them)
     const waste = up && up.step.cost.iron > (C.res.iron || 0) && nearFull('wood') && nearFull('stone');
     if (waste) up = best(cost => !cost.iron) || up;
@@ -287,7 +296,7 @@ function botThink(B) {
       const levels = towns.reduce((a, b) => a + cityLevel(b), 0), few = towns.length < 1 + Math.floor(C.tiles / BOT.cityLand);
       let s = -1;
       if (few && (levels >= 5 * towns.length || waste)) s = botSettleSite(C, pid, BOT.look[S], false);
-      if (s < 0 && !up && C.people >= C.cap * 0.85) s = botSettleSite(C, pid, Math.max(30, BOT.look[S] * 2), true);
+      if (s < 0 && !goal && towns.length < 2 * (1 + Math.floor(C.tiles / BOT.cityLand)) && C.people >= C.cap * 0.85) s = botSettleSite(C, pid, Math.max(30, BOT.look[S] * 2), true);
       if (s >= 0) cmd({ t: 'build', i: s, type: 'settlement' });
     }
     // 5) grow: a push toward the best free deposit in reach (iron first), or just outward
@@ -303,9 +312,35 @@ function botThink(B) {
   // free deposit of it. Iron once wood and stone come in; stone, or wood, as soon as it's clear there is none near
   if (BOT.vehicles[S] && game.time - B.born > 75 && !B.trip && game.time - (B.voyageAt ?? -1e9) > 100 && !game.expeditions.some(e => e.player === pid && !e.done)) {
     const lacks = r => rate(r) <= 0 && game.time - ((B.walk || {})[r] ?? -1e9) > 30;
-    const r = lacks('stone') ? 'stone' : lacks('wood') ? 'wood' : lacks('iron') && rate('wood') >= 2 && rate('stone') >= 1 ? 'iron' : null;
+    const r = lacks('stone') ? 'stone' : lacks('wood') ? 'wood' : lacks('iron') && rate('wood') >= 2 && rate('stone') >= 1 ? 'iron' : game.time - (B.needU ?? -1e9) < 60 && lacks('uranium') ? 'uranium' : null;
     if (r) botVoyage(B, mine, r);
   }
+}
+
+// Country C's best city waits for `lack` (see levelPower): build the power it takes, from what it has. A nuclear plant once it
+// has uranium (mined here, or in a colony that ships it in) and a coast; until then, and for the smaller cities, charcoal as far
+// as its wood goes, and burners for the last few MW. Returns the iron it is saving up for a nuclear plant (0: none).
+function botPower(B, C, lack, { can, cmd, afford, built, unlocked }) {
+  const S = B.skill - 1, P = C.pw, Q = CFG.power, N = CFG.buildings.nuclear, flow = r => (C.prod || {})[r] || 0;
+  const sent = myCountries(B.pid).filter(o => o !== C && botLinked(o)).reduce((a, o) => a + ((o.prod || {}).uranium || 0), 0), uran = flow('uranium') + (botLinked(C) ? sent : 0);
+  if (uran < (P.nukes + 1) * Q.nukeUranium) B.needU = game.time;   // (pushes and trips look for uranium: botWant, step 6)
+  let fund = 0;
+  if (unlocked('nuclear') && lack.mw > 60 && !lack.fuel && uran > (P.nukes + 0.3) * Q.nukeUranium && flow('iron') > 0 && storeOf(C, 'iron') >= N.cost.base.iron) {
+    if (!(B.coast && B.coast.c === C.id && can(B.coast.i, 'nuclear')) && !(B.coast && B.coast.c === C.id && game.time < B.coast.at)) B.coast = { c: C.id, i: botCoast(C, B.pid, 'nuclear'), at: game.time + 30 };
+    if (B.coast.i >= 0) {
+      if (botHas(C, N.cost.base) || (botHas(C, { iron: N.cost.base.iron }) && sent > 0 && botLinked(C) && !C.orders)) { cmd({ t: 'build', i: B.coast.i, type: 'nuclear' }); return 0; }   // (short of uranium only: it orders it from its colony)
+      fund = N.cost.base.iron;
+    }
+  }
+  const burns = P.charcoals * Q.charcoalWood + P.burners * Q.burnerWood, may = flow('wood') * BOT.woodGrow - burns;
+  if (lack.fuel === 'wood') return fund;            // (more fires won't help: more wood will)
+  if (unlocked('charcoal') && lack.mw > 60 && may >= Q.charcoalWood * Math.min(1, lack.mw / CFG.buildings.charcoal.gen)) {
+    const cost = CFG.buildings.charcoal.cost.base;
+    if (afford(C, cost, 20) && (!fund || lack.mw <= 600 || C.res.iron - cost.iron >= fund)) { const s = botSpot(C, B.pid, 'charcoal', Math.max(20, BOT.look[S])); if (s >= 0) cmd({ t: 'build', i: s, type: 'charcoal' }); }
+  } else if (unlocked('burner') && (lack.mw <= 60 || !unlocked('charcoal')) && may >= Q.burnerWood && built(C, 'burner').length < 16 && afford(C, CFG.buildings.burner.cost.base, 20)) {
+    const s = botSpot(C, B.pid, 'burner', BOT.look[S]); if (s >= 0) cmd({ t: 'build', i: s, type: 'burner' });
+  }
+  return fund;
 }
 
 // could any tile of deposit d be country C's? (the deposit's box, kept here and not on the deposit, against the
@@ -382,6 +417,7 @@ function botWant(B, type) {
   const S = B.skill - 1, mine = myCountries(B.pid);
   const rate = r => mine.reduce((a, C) => a + ((C.prod || {})[r] || 0), 0);
   const r = type === 'forest' ? 'wood' : type;
+  if (r === 'uranium' && game.time - (B.needU ?? -1e9) < 60) return rate(r) < 0.1 ? 4 : 1.5;   // (its best city waits for power: a nuclear plant's fuel)
   if (!['wood', 'stone', 'iron'].includes(r)) return 0.3;
   const have = rate(r), basics = rate('wood') > 0 && rate('stone') > 0;
   let w = have <= 0 ? 3 : have < 2 ? 1.5 : 0.6;
@@ -755,15 +791,15 @@ function botSeaRoute(from, type) {
   }
   return null;
 }
-// a free coastal tile of its land for a port
-function botCoast(C, pid) {
+// a free coastal tile of its land for a port (or a nuclear plant)
+function botCoast(C, pid, type = 'port') {
   const r = Math.ceil(Math.sqrt(C.tiles / Math.PI)) + 3, x0 = Math.floor(C.lx), y0 = Math.floor(C.ly);
   let best = -1, bd = Infinity;
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     const x = x0 + dx, y = y0 + dy;
     if (!inb(x, y)) continue;
     const i = idx(x, y), d = dx * dx + dy * dy;
-    if (d < bd && countryAt(i) === C && !building[i] && depositOf[i] < 0 && isCoastal(i) && asPlayer(pid, () => !canBuild(i, 'port'))) { bd = d; best = i; }
+    if (d < bd && countryAt(i) === C && !building[i] && depositOf[i] < 0 && isCoastal(i) && asPlayer(pid, () => !canBuild(i, type))) { bd = d; best = i; }
   }
   return best;
 }
