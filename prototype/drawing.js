@@ -551,49 +551,50 @@ function drawDetail(V, z) {
     paintDeposits(ctx, x0, y0, x1, y1, z, dpr, toScreen);
     ctx.restore();
   } else drawDepositsDetail(x0, y0, x1, y1, z);
-  const near = [];                                 // (the other buildings within the towns' 9-tile margin, in the same order)
+  const near = [], towns = [];                     // (the buildings within the towns' 12-tile margin)
   for (const b of game.buildings) {
     const x = b.i % W, y = (b.i / W) | 0;
     if (x < x0 - 12 || x > x1 + 12 || y < y0 - 12 || y > y1 + 12) continue;   // (a Megalopolis's houses reach 10 tiles out)
-    if (b.type === 'settlement') drawSettlementDetail(b, z * popScale(b));
-    else if (b.type === 'ruin') drawRuinDetail(b, z);
-    else near.push(b);
+    (b.type === 'settlement' || b.type === 'ruin' ? towns : near).push(b);
   }
+  for (const b of backToFront(towns, z)) if (b.type === 'ruin') drawRuinDetail(b, z); else drawSettlementDetail(b, z * popScale(b));
   for (const b of near) if (b.type === 'charcoal') drawCharcoalSoot(b, z);   // (soot under every building)
-  for (const b of near) {
-    const x = b.i % W, y = (b.i / W) | 0;
-    const m = b.type === 'charcoal' ? 3 : 0;         // (a charcoal plant is big: drawn while any of it shows)
-    if (b.type === 'nuclear' || b.type === 'fusion' || x < x0 - m || x > x1 + m || y < y0 - m || y > y1 + m) continue;
-    const k = popScale(b);
-    if (ITEMS[b.type].top) { drawDefence(b, z * k); continue; }
-    if (b.type === 'port' && RAS.portHouse) { drawPort(b, z, k); continue; }
-    if (b.type === 'station' && RAS.stationHouse) { drawRailStation(b, z, k); continue; }
-    if (b.type === 'pad' && RAS.padDeck) continue;   // (drawn with its rocket: see drawRockets)
-    if (b.type === 'dock') continue;               // (drawn with its warship: see drawDocks)
-    drawSprite(skinOf(b.type, b.i, pictureLevel(b)), x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * spriteTiles(b.type));
-  }
-  for (const b of near) {                         // workers out on the tiles, then smoke on top of everything
-    const x = b.i % W, y = (b.i / W) | 0;
-    if (x < x0 - 5 || x > x1 + 5 || y < y0 - 5 || y > y1 + 5) continue;
-    if (CFG.buildings[b.type].on) drawWorkers(b, z);
-  }
-  for (const b of near) {
-    const x = b.i % W, y = (b.i / W) | 0;
+  // then every building with all that moves on it, the ones behind first: whatever stands nearer covers them
+  for (const b of backToFront(near, z)) {
+    const x = b.i % W, y = (b.i / W) | 0, [mx, up, down] = DRAW_ROOM[b.type] || [0, 0, 0];
+    if (x >= x0 - mx && x <= x1 + mx && y >= y0 - up && y <= y1 + down) drawBuilding(b, z, V);
+    if (CFG.buildings[b.type].on && x >= x0 - 5 && x <= x1 + 5 && y >= y0 - 5 && y <= y1 + 5) drawWorkers(b, z);   // workers out on the tiles
     if (x < x0 || x > x1 || y < y0 - 2 || y > y1) continue;
     if (b.type === 'burner') drawBurnerSmoke(b, z * 1.25);
     else if (b.type === 'charcoal') drawCharcoalGlow(b, z);
     else if (DRILL_ANIM[b.type]) drawDrill(b, z);
     else if (b.type === 'extractor') drawKiln(b, z * popScale(b));
   }
-  for (const b of near) {                         // nuclear plants last: big, and their steam goes over everything
-    if (b.type !== 'nuclear' && b.type !== 'fusion') continue;
-    const x = b.i % W, y = (b.i / W) | 0;
-    if (x < x0 - 6 || x > x1 + 6 || y < y0 - 6 || y > y1 + 8) continue;
-    if (b.type === 'fusion') drawFusion(b, z, popScale(b)); else drawNuclear(b, z, popScale(b));
-  }
-  drawRockets(z, x0, y0, x1, y1);
-  drawDocks(z, x0, y0, x1, y1);
 }
+// how many tiles past the edge of the view a building still shows: to the sides, above, below (none: only while its tile does)
+const DRAW_ROOM = { charcoal: [3, 3, 3], nuclear: [6, 6, 8], fusion: [6, 6, 8], pad: [4, 4, 4], dock: [8, 5, 5] };
+// the building itself, in the detail view
+function drawBuilding(b, z, V) {
+  const x = b.i % W, y = (b.i / W) | 0, k = popScale(b);
+  if (b.type === 'nuclear') return drawNuclear(b, z, k);
+  if (b.type === 'fusion') return drawFusion(b, z, k);
+  if (b.type === 'dock') return drawDock(b, z);    // (with its warship)
+  if (b.type === 'pad') {                          // (with its rocket)
+    if (!RAS.padDeck) drawSprite(skinOf(b.type, b.i), x + 0.5, y + 0.5, z * k * spriteTiles(b.type));
+    return drawRockets(z, V.x0, V.y0, V.x1, V.y1, [b]);
+  }
+  if (ITEMS[b.type].top) return drawDefence(b, z * k);
+  if (b.type === 'port' && RAS.portHouse) return drawPort(b, z, k);
+  if (b.type === 'station' && RAS.stationHouse) return drawRailStation(b, z, k);
+  drawSprite(skinOf(b.type, b.i, pictureLevel(b)), x + 0.5, y + 0.5 + (DRILL_ANIM[b.type] ? drillJolt(b, z) : 0), z * k * spriteTiles(b.type));
+}
+// how far down the screen a building stands: the foot of its picture (on screen, as another world's ground turns)
+function standsAt(b, z) {
+  if (b.type === 'nuclear' || b.type === 'fusion') { const G = b.type === 'fusion' ? fusionGeom(b, z) : nukeGeom(b, z); return G.by + 8 * G.p; }
+  return toScreen(...tileCenter(b.i))[1] + z * 0.4 * (b.type === 'pad' ? 4 : b.type === 'settlement' || b.type === 'ruin' ? 1 : spriteTiles(b.type));
+}
+// a list of buildings, those further up the screen first: drawn in this order, a nearer one covers what is behind it
+const backToFront = (list, z) => list.map(b => [standsAt(b, z), b]).sort((p, q) => p[0] - q[0] || p[1].i - q[1].i).map(p => p[1]);
 // ---------- the far layer ----------
 // Zoomed out, the towns are thousands of little houses, and building that picture every frame was most of a
 // frame's work. So it's drawn into an off-screen picture a margin bigger than the screen, together with what else
@@ -650,10 +651,9 @@ function paintFar(g, z, m, on = HOME) {
   const a0 = g.globalAlpha, sIn = zIn(z, CFG.cityZoom, FAR_BAND), hIn = zIn(z, LOD.near);   // (hIn: far out a town, or a station, is a dot; around LOD.near it gives way to its houses, or its picture)
   if (sIn > 0 || hIn > 0) {                        // middle view: each building as its own sprite, shrunk (a square until it loads); stations, ports and pads from further out
     const sq = {}, inA = t => a0 * zNew(MAP_DOTS.has(t) ? hIn : sIn);
-    for (const b of game.buildings) {
-      if (b.type === 'settlement' || worldOf(b.i) !== on || inA(b.type) <= 0) continue;
+    const seen = game.buildings.filter(b => b.type !== 'settlement' && worldOf(b.i) === on && inA(b.type) > 0 && !off(...toScreen(b.i % W, (b.i / W) | 0), z * 4));
+    for (const b of backToFront(seen, z)) {
       const [sx, sy] = toScreen(b.i % W, (b.i / W) | 0);
-      if (off(sx, sy, z * 4)) continue;
       g.globalAlpha = inA(b.type);
       const drawn = farSprite(g, b, z);
       if (drawn) continue;

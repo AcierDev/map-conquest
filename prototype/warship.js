@@ -139,14 +139,6 @@ const shipUnit = (z, f) => Math.max(z * CFG.warship.size, f && !shipFocused(f) &
 // A star dock (detail view): a long gunmetal deck with chasing orange lights down both edges, cradle clamps holding
 // the warship, and a control tower; the warship lies on it, going up from its engines forward while it's built.
 // Under the deck, a bar: the build, then the helium-3 going into its tank.
-function drawDocks(z, x0, y0, x1, y1) {
-  for (const b of game.buildings) {
-    if (b.type !== 'dock') continue;
-    const x = b.i % W, y = (b.i / W) | 0;
-    if (x < x0 - 8 || x > x1 + 8 || y < y0 - 5 || y > y1 + 5) continue;
-    drawDock(b, z);
-  }
-}
 function drawDock(b, z) {
   const S = CFG.warship, [sx, sy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5), t = game.time, k = b.ship, st = shipState(b);
   const u = shipUnit(z), dw = 112 * u, dh = 50 * u, lw = Math.max(1, 1.2 * u);

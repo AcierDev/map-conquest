@@ -1335,10 +1335,9 @@ function togglePad(b) {
 // The launch pad (detail view): its deck, gantry and fuel tanks, the rocket standing on it as big as it flies, and the
 // gantry's two arms holding it (they swing back as it lifts off). A rocket fuelling or ready vents vapour off its side.
 // Under the deck, a bar for the rocket's fuel going in.
-function drawRockets(z, x0, y0, x1, y1) {
+function drawRockets(z, x0, y0, x1, y1, list) {   // list: the pads to draw
   const size = rocketSize(z), u = size / 64;
-  for (const b of game.buildings) {
-    if (b.type !== 'pad') continue;
+  for (const b of list) {
     const x = b.i % W, y = (b.i / W) | 0;
     if (x < x0 - 4 || x > x1 + 4 || y < y0 - 4 || y > y1 + 4) continue;
     const R = CFG.rocket, st = rocketState(b), [sx, sy] = toScreen(x + 0.5, y + 0.5);
