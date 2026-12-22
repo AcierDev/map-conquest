@@ -928,7 +928,45 @@ function drawCharcoalSmoke(z) {
 // the pump house, which pipes sea water in (blue) and warm water back out (orange). The harder it works, the more
 // steam rolls off the towers, the faster the fans spin and the water runs, and the brighter the reactor's band
 // glows. Idle, it stands still and quiet. Drawing only: none of this is saved, and none of it changes the game.
-const NUKE = { W: 112, H: 90, ox: 56, oy: 80, px: 1.5 / 32 };   // body canvas, its ground centre in it, tiles per body pixel
+const NUKE = { W: 172, H: 90, ox: 86, oy: 80, px: 1.5 / 32, dry: 0.64 };   // body canvas, its ground centre in it, tiles per body pixel (dry: that much smaller on a world without a sea, so its pixels are as fine as the houses')
+// the nuclear sign: three blades round a dot, on a yellow disc of radius r. R: paints a box, (cx, cy): its middle pixel
+function nukeSign(R, cx, cy, r, yellow = '#f5c93c', dark = '#23291b') {
+  for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) {
+    const d = Math.hypot(x, y), a = (Math.atan2(y, x) * 180 / Math.PI + 360) % 120;
+    if (d > r + 1.3) continue;
+    R(cx + x, cy + y, 1, 1, d > r + 0.35 || d < r * 0.17 + 0.2 || d > r * 0.4 && d < r * 0.88 && Math.abs(a - 90) < 31 ? dark : yellow);
+  }
+}
+// The steel crate of uranium on the left of the plant (on the side away from the sea), on a strip of concrete of its own. The
+// nuclear sign on its front glows green while the plant works, brighter the harder it does; idle, it is dull. (x, y): the sign's middle
+const CRATE = { x: -67, y: -8, r: 6 };
+function paintNukeCrate(R) {
+  for (let y = -10; y <= 7; y++) R(-83 - (y + 10) * 0.15, y, 40, 1, y >= 5 ? '#454b52' : y === -10 ? '#a3aab1' : '#7c838a');
+  for (let x = -76; x <= -48; x += 9) R(x, 4, 4, 1, '#c9a43a');
+  const l = -80, w = 26, T = -17, B = 2, EDGE = '#2b3038';
+  R(l + 2, B, w + 2, 2, 'rgba(16,20,26,0.35)');
+  for (let k = 0; k <= 5; k++) { R(l + k * 0.7, T - k, w - k * 1.4, 1, EDGE); if (k < 5) R(l + k * 0.7 + 1, T - k, w - k * 1.4 - 2, 1, k === 4 ? '#dfe4e8' : '#aeb7bf'); }   // its lid, at a slant
+  R(l, T, w, B - T, EDGE); R(l + 1, T + 1, w - 2, B - T - 2, '#8d97a1');
+  for (let x = l + 6; x < l + w - 5; x += 3) R(x, T + 3, 1, B - T - 6, '#7a848e');                             // pressed ribs
+  R(l + 1, T + 1, w - 2, 2, '#c3cad1'); R(l + 1, B - 3, w - 2, 2, '#66707a');
+  R(l + 1, T + 1, 3, B - T - 2, '#c3cad1'); R(l + 4, T + 3, 1, B - T - 6, EDGE); R(l + w - 4, T + 1, 3, B - T - 2, '#66707a'); R(l + w - 5, T + 3, 1, B - T - 6, EDGE);
+  for (const x of [l + 2, l + w - 3]) for (const y of [T + 2, B - 3]) R(x, y, 1, 1, EDGE);                      // bolts
+  nukeSign(R, CRATE.x, CRATE.y, CRATE.r, '#1d242a', '#4c5a4a');
+}
+let crateSigns = null;                             // the sign lit: [its blades, its light]
+function crateGlow(a) {
+  if (!crateSigns) {
+    const mk = n => { const c = document.createElement('canvas'); c.width = c.height = n; return [c, c.getContext('2d')]; }, [s, g] = mk(17), [h, q] = mk(48);
+    nukeSign((x, y, w, h, col) => { if (col) { g.fillStyle = col; g.fillRect(x, y, w, h); } }, 8, 8, CRATE.r, '', '#a8ff6a');
+    const L = q.createRadialGradient(24, 24, 2, 24, 24, 24); L.addColorStop(0, 'rgba(140,255,90,0.75)'); L.addColorStop(0.45, 'rgba(120,240,70,0.3)'); L.addColorStop(1, 'rgba(120,240,70,0)');
+    q.fillStyle = L; q.fillRect(0, 0, 48, 48);
+    crateSigns = [s, h];
+  }
+  const a0 = ctx.globalAlpha;
+  ctx.globalAlpha = a0 * a; ctx.drawImage(crateSigns[0], CRATE.x - 8, CRATE.y - 8);
+  ctx.globalAlpha = a0 * a * 0.8; ctx.drawImage(crateSigns[1], CRATE.x - 16.5, CRATE.y - 16.5, 34, 34);
+  ctx.globalAlpha = a0;
+}
 let nukeBody = null;
 function paintNukeBody() {
   const c = document.createElement('canvas'); c.width = NUKE.W; c.height = NUKE.H;
@@ -949,6 +987,7 @@ function paintNukeBody() {
     for (let dy = -ry; dy <= ry; dy++) { const hw = rx * Math.sqrt(Math.max(0, 1 - (dy / (ry + 0.5)) ** 2)); span(cx - hw, cx + hw, cy + dy, col); }
   };
   const SHADOW = 'rgba(16,20,26,0.32)';
+  paintNukeCrate(R);
   // the concrete pad, seen at a slant: a lit back edge, a dark front edge, painted lines
   for (let y = -16; y <= 7; y++) { const hw = 44 + (y + 16) * 0.35; span(-hw, hw, y, y >= 5 ? '#454b52' : y === -16 ? '#a3aab1' : '#7c838a'); }
   for (let x = -40; x <= 36; x += 9) R(x, 2, 4, 1, '#c9a43a');
@@ -986,10 +1025,11 @@ function paintNukeBody() {
 }
 // ---------- the Moon's nuclear plant ----------
 // (Any world without a sea has this one.) No sea to cool it, so it stands anywhere: a giant green crate of uranium with the
-// nuclear sign on its front, half buried in moon dust to block the rays, and an RTG poking out of a hatch in its lid: a metal
+// nuclear sign on its front, its foot sunk in a low bank of dust, and an RTG poking out of a hatch in its lid: a metal
 // can with long fins all round it that shed the heat into space. At work the fins glow, dull red at a trickle up to
-// yellow-hot at full load, and green light leaks from the hatch and the lid; idle, they are cold and pale. Same body canvas
-// and pixel size as the home plant.
+// yellow-hot at full load, and green light leaks from the hatch and the lid; idle, they are cold and pale. It is huge: a door, a
+// ladder and lit windows give its size away, and the dust lies fine and flat round it. The paint has weathered towards the
+// colour of that world. Same body canvas as the home plant, its pixels finer (NUKE.dry).
 const moonNukeBody = {};                           // by world: its dust has that world's tint (`look.dustTint`)
 const moonNukeOf = w => moonNukeBody[w.key] || (moonNukeBody[w.key] = paintMoonNukeBody(w.look.dustTint));
 // The RTG, in body pixels: the can's top and foot, its radius and the fins' reach, seen from the side and a little above.
@@ -1041,13 +1081,15 @@ function paintMoonNukeBody(tint = [1, 1, 1]) {
   const oval = (cx, cy, rx, ry, col) => {
     for (let dy = -ry; dy <= ry; dy++) { const hw = rx * Math.sqrt(Math.max(0, 1 - (dy / (ry + 0.5)) ** 2)); span(cx - hw, cx + hw, cy + dy, col); }
   };
-  const LIT = '#9aa87a', MID = '#738158', SHADE = '#515c3e', EDGE = '#23291b', LID = '#838f66';   // the crate's army green
-  // the ground it stands on: packed moon dust, a lit back edge, a dark front
-  oval(0, 1, 50, 8, '#55514b'); oval(0, -1, 50, 8, '#b3ada2'); oval(0, 0, 49, 7, '#8a857c');
-  for (let k = 0; k < 50; k++) {
-    const a = hash2(k, 1, 7) * 6.28, d = Math.sqrt(hash2(k, 2, 7)) * 0.92;
-    R(Math.cos(a) * d * 50, Math.sin(a) * d * 7, 2, 1, k & 1 ? '#77736c' : '#9d978c');
+  // the crate's army green, sun-bleached, and rubbed with this world's dust
+  const worn = (col, k = 0.62) => { const q = [1, 3, 5].map(j => parseInt(col.slice(j, j + 2), 16)), m = (q[0] + q[1] + q[2]) / 3; return `rgb(${q.map((v, j) => Math.round((v + (m - v) * 0.4) * (1 + (tint[j] - 1) * k)))})`; };
+  const LIT = worn('#a9b292'), MID = worn('#7f8a6a'), SHADE = worn('#59624a'), EDGE = '#262a22', LID = worn('#919c7a');
+  // the ground it stands on: a thin skirt of dust, thinning out into the plain with no edge to it
+  for (let k = 0; k < 900; k++) {
+    const a = hash2(k, 1, 7) * 6.283, d = Math.pow(hash2(k, 2, 7), 0.7), x = Math.cos(a) * d * 54, y = 2 + Math.sin(a) * d * 9;
+    g.globalAlpha = 0.6 * (1 - d) ** 0.8; R(x, y, hash2(k, 3, 7) < 0.3 ? 2 : 1, 1, ['#b3ada2', '#a8a297', '#8a857c'][k % 3]);
   }
+  g.globalAlpha = 1;
   // the crate, from x -29 to 29: its lid seen at a slant, its front of planks in a heavy frame with bolted corners
   const x0 = -29, x1 = 29, top = -28, bot = 6, deep = 10, w = x1 - x0, h = bot - top;
   oval(5, bot, w / 2 + 4, 3, 'rgba(16,20,26,0.32)');
@@ -1089,18 +1131,22 @@ function paintMoonNukeBody(tint = [1, 1, 1]) {
     R(f.c < 0 ? f.x0 - 1 : f.x1, t + 1, 1, b - t - 2, RIM);
     if (!f.c) R(f.x0 - 1, t + 1, 1, b - t - 2, RIM);
   }
-  // the nuclear sign: three blades round a dot, on yellow
-  oval(0, -15, 11, 11, EDGE); oval(0, -15, 10, 10, '#f5c93c');
-  for (let y = -8; y <= 8; y++) for (let x = -8; x <= 8; x++) {
-    const d = Math.hypot(x, y), a = (Math.atan2(y, x) * 180 / Math.PI + 360) % 120;
-    if (d < 1.9 || d > 2.88 && d < 8.3 && Math.abs(a - 90) < 30.5) R(x, y - 15, 1, 1, EDGE);
+  // the nuclear sign, a painted plate
+  nukeSign(R, 0, -14, 6, worn('#e8bf48', 0.35), EDGE);
+  // what gives its size away: a door in a lit frame, a ladder to the lid, rows of small windows
+  R(-22, -2, 5, 7, EDGE); R(-21, -1, 3, 6, '#ffd98a'); R(-21, 1, 3, 4, '#5b5136');
+  for (let y = top - 1; y < 4; y += 2) R(17, y, 3, 1, '#c9ccc8'); R(16, top - 2, 1, 32, EDGE); R(20, top - 2, 1, 32, EDGE);
+  for (const x of [-21, -17, -13, 10, 23]) for (const y of [-19, -13]) if (x < 20 || y > -19) R(x, y, 2, 1, hash2(x, y, 5) < 0.75 ? '#ffd98a' : '#4a4d3c');
+  for (let x = x0 + 9; x < x1 - 8; x += 4) if (Math.abs(x) > 12) R(x, top - 11, 1, 3, EDGE); R(x0 + 8, top - 11, 12, 1, EDGE); R(x1 - 20, top - 11, 12, 1, EDGE);   // a rail along the back of the lid
+  // the dust banked against its foot: low, fine, lit from the left, thinning to nothing at its ends
+  for (let x = -45; x < 45; x++) {
+    const far = Math.abs(x + 2), over = Math.max(0, far - 28) / 16, h = (far < 28 ? 2.5 + 3 * (far / 28) ** 3 : 5.5 * Math.max(0, 1 - over) ** 1.6) + hash2(x, 3, 5) * 1.2;
+    for (let j = 0; j < h; j++) {
+      g.globalAlpha = far < 28 ? 1 : clamp(1.1 - over, 0, 1);
+      R(x, 6 - j, 1, 1, j > h - 1.6 ? '#c9c4ba' : hash2(x, j, 9) < 0.2 ? '#8a857c' : x < 4 ? '#b3ada2' : '#a19b90');
+    }
   }
-  // the moon dust heaped up round its foot
-  for (let x = -46; x < 46; x++) {
-    const far = Math.abs(x), y0 = 7 - Math.round((far > 30 ? 15 * Math.cos((far - 30) / 16 * 1.571) : 7 + 8 * (x / 30) ** 2) + hash2(x >> 1, 3, 5) * 2);
-    R(x, y0, 1, 7 - y0, '#4a4640');
-    for (let y = y0 + 1; y < 6; y++) R(x, y, 1, 1, y < y0 + 3 ? '#d8d4cb' : hash2(x, y - y0 - 1, 9) < 0.16 ? '#86817a' : x < -6 ? '#b3ada2' : x < 20 ? '#a8a297' : '#8f8a80');
-  }
+  g.globalAlpha = 1;
   return c;
 }
 function drawMoonNuclear(b, z, k) {
@@ -1396,7 +1442,7 @@ function nukeLoad(b) {
 const drySide = i => worldOf(i).sheet.ground.sea === false;   // no sea on this world: the plant stands anywhere, and looks it
 function nukeGeom(b, z) {
   if (drySide(b.i)) {
-    const [tx, ty] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5), p = z * NUKE.px;
+    const [tx, ty] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5), p = z * NUKE.px * NUKE.dry;
     return { tx, ty, dx: 0, dy: 1, flip: 1, p, bx: tx, by: ty + 6 * p };
   }
   const S = nukeSeaOf(b), x = b.i % W + 0.5, y = ((b.i / W) | 0) + 0.5;
@@ -1408,8 +1454,9 @@ function nukeGeom(b, z) {
 // is screen point (x, y) on the plant as drawn?
 function onNuke(b, z, x, y) {
   const G = nukeGeom(b, z), p = G.p;
-  if (drySide(b.i)) { const dx = Math.abs(x - G.bx), dy = (y - G.by) / p; return dy < 9 && dy > (dx < 21 * p ? -78 : -39) && dx < 47 * p; }   // (the crate in its heap, and the RTG on top)
-  return Math.abs(x - G.bx) < 48 * p && y > G.by - 62 * p && y < G.by + 8 * p || Math.hypot(x - G.tx, y - G.ty) < Math.max(8, 8 * p);
+  if (drySide(b.i)) { const dx = Math.abs(x - G.bx), dy = (y - G.by) / p; return dy < 9 && dy > (dx < 21 * p ? -78 : -39) && dx < 34 * p; }   // (the crate, and the RTG on top)
+  const u = (x - G.bx) * G.flip / p, v = (y - G.by) / p;   // (in its own pixels: the crate stands on the left)
+  return u > -84 && u < 48 && v > (u < -50 ? -24 : -62) && v < 8 || Math.hypot(x - G.tx, y - G.ty) < Math.max(8, 8 * p);
 }
 function drawNuclear(b, z, k) {
   if (drySide(b.i)) return drawMoonNuclear(b, z, k);
@@ -1423,6 +1470,7 @@ function drawNuclear(b, z, k) {
     ctx.imageSmoothingEnabled = p < 1;
     ctx.save(); ctx.translate(bx, by); ctx.scale(p * flip, p);
     ctx.drawImage(nukeBody, -NUKE.ox, -NUKE.oy);
+    if (on) crateGlow((0.55 + 0.45 * load) * (0.88 + 0.12 * Math.sin(t * 1.6 + v * 6)));   // (a slow, soft breath)
     ctx.imageSmoothingEnabled = smooth;
     // the reactor's band: a cold teal at rest, a bright pulsing glow at work
     if (on) {

@@ -227,7 +227,7 @@ Makes 2,400 MW from uranium, enough to fill 3 Megalopolises, up to 0.05 uranium/
 - **Pictures (tools/moon_town_sprites.py):** Moon: build menu `moonNuclear`
 - **Pictures (tools/world_sprites.py):** Aries: build menu `ariesNuclear` · Vulcan: build menu `vulcanNuclear` · Athena: build menu `athenaNuclear` · Hermes: build menu `hermesNuclear` · Hephaestus: build menu `hephaestusNuclear` · Triton: build menu `tritonNuclear` · Amphitrite: build menu `amphitriteNuclear`
 - **Painted by code:** On the map · Moon: on the map
-- **Drawing:** pictures.js: `drawNuclear`, `paintNukeBody`, `drawMoonNuclear`, `paintMoonNukeBody` · drawing.js: `drawFarIcons`
+- **Drawing:** pictures.js: `drawNuclear`, `paintNukeBody`, `paintNukeCrate`, `crateGlow`, `drawMoonNuclear`, `paintMoonNukeBody` · drawing.js: `drawFarIcons`
 - **Rules:** pictures.js: `nukeLoad` · weapons.js: `meltdown`
 - **Settings:** `CFG.power.nukeUranium`, `WEAPONS.meltdown`, `CFG.supply.nuke`
 - **Note:** On the map it is painted by code, not from a PNG: change the paint functions. Steam, fans and glow are added live.

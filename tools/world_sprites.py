@@ -67,8 +67,13 @@ WORLDS = {  # its dust, the glass of its great city, and the Moon pictures it ha
 }
 
 
+CRATE = {(0xa4, 0xad, 0x93), (0x7d, 0x87, 0x69), (0x59, 0x61, 0x4c)}   # the nuclear plant's worn paint (NUKE_CRATE in moon_town_sprites.py): half that world's dust
+
+
 def recolour(c, dust, glass):
     r, g, b, a = c
+    if (r, g, b) in CRATE and a > 8:
+        return (*(round(p * 0.5 + q * 0.5) for p, q in zip((r, g, b), dust((r * 3 + g * 5 + b * 2) / 10))), a)
     if glass and b - r > 12:
         r, g, b = glass(r, g, b)
     light = (r * 3 + g * 5 + b * 2) / 10

@@ -215,7 +215,7 @@ const ITEMS = {
     unlock: 1500, cost: { base: { iron: 2000, uranium: 100 } }, gen: 2400, coast: true,
     pictures: { base: { card: 'nuclear', far: 'nuclear' }, moon: { card: 'moonNuclear', far: 'moonNuclear' } },
     find: {
-      painted: { base: 'nuclear', moon: 'moonNuclear' }, draw: ['drawNuclear', 'paintNukeBody', 'drawMoonNuclear', 'paintMoonNukeBody', 'drawFarIcons'],
+      painted: { base: 'nuclear', moon: 'moonNuclear' }, draw: ['drawNuclear', 'paintNukeBody', 'paintNukeCrate', 'crateGlow', 'drawMoonNuclear', 'paintMoonNukeBody', 'drawFarIcons'],
       rules: ['nukeLoad', 'meltdown'], settings: ['power.nukeUranium', 'weapons.meltdown', 'supply.nuke'],
       note: 'On the map it is painted by code, not from a PNG: change the paint functions. Steam, fans and glow are added live.',
     },

@@ -298,7 +298,7 @@ function boxGeom(o, z) {
   }
   if (!far) {
     const body = z >= CFG.detailZoom || worldOf(o.i) === HOME;   // (in the middle view a fusion plant is drawn as its body only on Earth: farSprite)
-    if (o.type === 'nuclear') { const G = nukeGeom(o, z); if (drySide(o.i)) return [...toWorld(G.bx, G.by - 34.5 * G.p), 47 * G.p, 43.5 * G.p]; return [...toWorld(G.bx, G.by - 26 * G.p), 51 * G.p, 34 * G.p]; }
+    if (o.type === 'nuclear') { const G = nukeGeom(o, z); if (drySide(o.i)) return [...toWorld(G.bx, G.by - 34.5 * G.p), 36 * G.p, 43.5 * G.p]; return [...toWorld(G.bx - 17 * G.flip * G.p, G.by - 26 * G.p), 68 * G.p, 36 * G.p]; }
     if (o.type === 'fusion' && body) { const G = fusionGeom(o, z); return [...toWorld(G.bx, G.by - 37 * G.p), 56 * G.p, 44 * G.p]; }
     if (o.type === 'station' && z >= CFG.detailZoom && RAS.stationHouse) { const G = stationGeom(o, z, popScale(o)); const [x, y] = toWorld(G.hx - 2 * u, G.hy - G.u * 0.2 + 5 * u); return [x, y, 23 * u, 15 * u]; }
     if (o.type === 'dock' && z >= CFG.detailZoom) { const d = shipUnit(z); return [cx, cy - 4.5 * d / z, 57 * d, 29.5 * d]; }   // its deck, control tower and warship, as drawDock draws them (further out: its picture)

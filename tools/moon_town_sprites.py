@@ -408,6 +408,9 @@ def solar():
     return finish(s, (16, 29, 14))
 
 
+NUKE_CRATE = '#a4ad93', '#7d8769', '#59614c'             # lit, mid, shade
+
+
 def nuclear_icon():
     """No sea to cool it on the Moon: a green crate of uranium half buried in dust, an RTG with long hot fins on top."""
     s = S()
@@ -419,18 +422,18 @@ def nuclear_icon():
         for k, c in enumerate(cols):
             s.rect(x + k, 5, 1, 9, c)
     s.rect(15, 6, 2, 8, '#ffd873')
-    s.rect(3, 13, 26, 13, '#738158'); s.rect(3, 13, 26, 1, '#9aa87a'); s.rect(3, 13, 2, 13, '#9aa87a')   # the crate
-    s.rect(27, 14, 2, 12, '#515c3e'); s.rect(6, 15, 1, 11, '#515c3e'); s.rect(25, 15, 1, 11, '#515c3e')
-    for y, hw in enumerate((5, 6, 7, 7, 7, 7, 7, 7, 7, 7, 6, 5)):                         # the nuclear sign, on yellow
-        s.rect(16 - hw, 13 + y, 2 * hw, 1, edge); s.rect(17 - hw, 13 + y, 2 * hw - 2, 1, '#f5c93c')
+    lit, mid, shade = NUKE_CRATE
+    s.rect(3, 13, 26, 14, mid); s.rect(3, 13, 26, 1, lit); s.rect(3, 13, 2, 14, lit)     # the crate, its paint worn (each world's own dust on it: world_sprites.py)
+    s.rect(27, 14, 2, 13, shade); s.rect(6, 15, 1, 12, shade); s.rect(25, 15, 1, 12, shade)
+    for y, hw in enumerate((5, 6, 7, 7, 7, 7, 7, 7, 7, 7, 6, 5)):                         # the nuclear sign, on faded yellow
+        s.rect(16 - hw, 14 + y, 2 * hw, 1, edge); s.rect(17 - hw, 14 + y, 2 * hw - 2, 1, '#dcb74c')
     for y, row in enumerate(('..X....X..', '.XXX..XXX.', 'XXXX..XXXX', 'XXXX..XXXX', '....XX....', '....XX....', '..........', '....XX....', '...XXXX...', '..XXXXXX..')):
         for x, c in enumerate(row):
             if c == 'X':
-                s.px(11 + x, 14 + y, edge)
-    for x in range(1, 31):                                                          # moon dust heaped round its foot
-        d = abs(x - 15.5)
-        top = 25 - round(3 * (d / 11) ** 3) if d < 11 else 22 + round((d - 11) * 1.1)
-        s.rect(x, top, 1, 27 - top, '#b3ada2' if x < 19 else '#9a958b'); s.px(x, top, '#d8d4cb')
+                s.px(11 + x, 15 + y, edge)
+    for x in range(1, 31):                                                          # fine dust banked low against its foot
+        top = 26 - (x in (3, 4, 5, 26, 27, 28)) + (x < 2 or x > 29)
+        s.rect(x, top, 1, 28 - top, '#b3ada2' if x < 19 else '#9a958b'); s.px(x, top, '#d8d4cb')
     return finish(s, (16, 29, 14))
 
 
