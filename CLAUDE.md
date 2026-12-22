@@ -34,6 +34,7 @@ The home page is `index.html` and `home/`. Ignore `next/`, `conquest/` and the d
 3. **All files share one global scope**, loaded in the order of `prototype/index.html`. Before renaming or removing a name, search every `prototype/*.js` file (`mp.js` included).
 4. **After changing an item or setting**, run `node catalog/build.js` and commit what it writes.
 5. **Don't test unless the owner asks.** For an agreed change: edit, bump, commit, push to `main`. The owner tests on the live site. (`node tools/check.js` exists if asked.)
+6. **Notes and memory are only for the owner's decisions and reasons.** Never save version numbers, what's live or what's fixed: check the code and `git log` instead.
 
 ## The owner
 
