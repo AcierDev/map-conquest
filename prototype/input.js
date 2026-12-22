@@ -498,6 +498,8 @@ window.addEventListener('mouseup', e => {
   clickAt(btn, e.clientX, e.clientY);
 });
 
+// a plain click on anything but the thing whose card is open closes that card, and still does what it does there
+const shutCard = () => { if (inspected) inspect(null); };
 // a click (or a tap: btn 0; a long press: btn 2) at a screen point
 function clickAt(btn, x, y) {
   mouse.x = x; mouse.y = y;
@@ -517,6 +519,7 @@ function clickAt(btn, x, y) {
   if (camRide && !game.flying && pickAt(x, y) !== camRide.o) camRide = null;   // a click anywhere else lets go of a station
   if (btn === 0 && !game.tool) {
     const fl = pickAt(x, y);
+    if (kindOf(fl) === 'flight') shutCard();
     if (kindOf(fl) === 'flight' && (!fl.ship || fl.trip)) {   // a rocket, or a warship on autopilot, flies itself: watch it go (and a button changes where the warship goes)
       if ((fl.player ?? 0) !== ME) return toast(`That ${fl.ship ? 'warship' : 'rocket'} belongs to another player`);
       watched = fl.n;
@@ -528,10 +531,10 @@ function clickAt(btn, x, y) {
     if (body && cam.follow !== body.id) {
       const pb = WORLD[body.id] ? awayBuildingAt(...spaceToWorld(WORLD[body.id], wx, wy)) : null;   // (your building there: its card too, not just the lock)
       followBody(body.id);
-      if (pb) inspect(pb);
+      if (pb) inspect(pb); else shutCard();
       return;
     }
-    if (!body && !onLockedBody(wx, wy) && worldLockable() && overWorld(wx, wy)) { lockWorld(); return; }
+    if (!body && !onLockedBody(wx, wy) && worldLockable() && overWorld(wx, wy)) { shutCard(); lockWorld(); return; }
   }
   // a rival's name on the map (or its shield): its card, to offer a truce or break one
   if ((btn === 0 || btn === 2) && !game.tool && !blueprint && !game.over) {
@@ -544,7 +547,7 @@ function clickAt(btn, x, y) {
   }
   const t = hoverTile();
   let pb = null;
-  if (!t) return;
+  if (!t) return btn === 0 && !game.tool ? shutCard() : undefined;
   if (game.over) { if (ARENA) return; const d = $('died'); if (d) d.classList.remove('min'); else youDied(); return; }
   if (btn === 0) {
     if (isSpan(game.tool)) spanClick(t.i);
@@ -558,10 +561,9 @@ function clickAt(btn, x, y) {
         if (c) game.active = c.id;
       }
     }
-    else if (truceAt(t.i, ME)) toast(`You have a truce with ${sideName(rivalAt(t.i))}: ${say('click', 'tap')} its name to break it first`);   // never an attack
+    else if (shutCard(), truceAt(t.i, ME)) toast(`You have a truce with ${sideName(rivalAt(t.i))}: ${say('click', 'tap')} its name to break it first`);   // never an attack
     else if (owner[t.i] && !isMine(t.i)) { tips.pushed = true; tips.pushes++; act({ t: 'push', x: t.x, y: t.y, pct: game.sendPct }); }   // another player's land: attack it
     else if (owner[t.i]) {                         // clicking inside one of your countries selects it
-      inspect(null);
       const c = countryAt(t.i);
       if (c && cam.zoom < CFG.cityZoom) flyToCountry(c);
       else if (c && c.id !== game.active) game.active = c.id;
