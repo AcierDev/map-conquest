@@ -52,7 +52,7 @@ function launchRocket(b, to) {
   const f = { x, y, vx: M.vx, vy: M.vy, a: Math.atan2(y - M.y, x - M.x), fuel: 0, throttle: 1, engine: false,
     landed: false, left: true, orbit: false, t: 0, trail: [], n: ++rocketCount, over: 0, h: 0, vh: 0, pad: b.i, home: C.id, player: PID };
   b.rocket = null; b.launchAt = game.time;         // (the gantry's arms swing back)
-  f.crew = crewFor(C, 'rocket'); C.people -= f.crew; f.kit = packKit(C);
+  f.crew = crewFor(C, 'rocket'); C.people -= f.crew; f.kit = packKit(C, rocketLoad(to));
   startGo(f, b.i, to, rocketSecs(w, worldOf(to)));
   game.flights.push(f);
   if (PID === ME && watched === 'next') watched = f.n;   // (this screen watches it go)

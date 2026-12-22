@@ -580,16 +580,19 @@ function buildBridge(st, i) {
 const KIT_RES = ['wood', 'stone', 'iron'];      // what an expedition takes along (never uranium)
 // Supplies to get a colony started: the send-% of each stockpile, but at least the basic kit if home has it.
 // `paying` is what the launch itself costs: the kit is worked out from what's left once that's paid.
-function kitFor(C, paying = {}) {
+// (most: no more than this of each)
+function kitFor(C, paying = {}, most = {}) {
   const kit = {};
   for (const r of KIT_RES) {
     const have = Math.max(0, C.res[r] - (paying[r] || 0));
-    kit[r] = Math.floor(Math.min(have, Math.max(CFG.expeditionKit[r] || 0, have * pctNow() / 100)));
+    kit[r] = Math.floor(Math.min(have, most[r] ?? Infinity, Math.max(CFG.expeditionKit[r] || 0, have * pctNow() / 100)));
   }
   return kit;
 }
-function packKit(C) {
-  const kit = kitFor(C);
+// the most a rocket to tile `to` takes along
+const rocketLoad = to => worldOf(to) === HOME ? CFG.rocket.load : { ...CFG.rocket.load, wood: 0 };
+function packKit(C, most) {
+  const kit = kitFor(C, {}, most);
   for (const r of KIT_RES) C.res[r] -= kit[r];
   return kit;
 }

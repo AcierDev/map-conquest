@@ -1137,7 +1137,7 @@ function drawPlace() {
 function destLoad(S) {
   const C = S.how !== 'no' && S.src >= 0 && dest.kind !== 'ship' && dest.id == null && owner[S.src] === ME + 1 ? countryAt(S.src) : null;
   if (!C) return '';
-  const n = crewFor(C, dest.kind), kit = listRes(kitFor(C, dest.kind === 'rocket' ? {} : costAt(dest.kind, S.src)), KIT_RES);
+  const n = crewFor(C, dest.kind), kit = listRes(dest.kind === 'rocket' ? kitFor(C, {}, rocketLoad(S.i)) : kitFor(C, costAt(dest.kind, S.src)), KIT_RES);
   return n < 2 ? `No free people in ${C.short} to crew it` : `From ${C.short}: ${n} people${kit ? ' · ' + kit : ''}`;
 }
 let destShown = '';

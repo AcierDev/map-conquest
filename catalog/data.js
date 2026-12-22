@@ -2068,7 +2068,7 @@ window.CATALOG = {
    "id": "pad",
    "name": "Launch pad",
    "group": "Transport",
-   "about": "Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Send a rocket from its card and pick a spot on Earth or another world: it flies and lands there by itself. A pad built within 8 tiles of one on a shuttle route, at either end, joins that route with one more shuttle.",
+   "about": "Has its own depot (100 stone, 150 iron; on another world 500 stone, 2,500 iron and 150 uranium, room for what the shuttles bring up). Builds a rocket at once, for 100 iron, whenever it has none and you have 120 iron (it keeps 20 back for you); else it waits for the iron. The pad holds the rocket's fuel: the ice drills on its pipe network pump it in, 0.5/s for each drill, so more drills fuel it faster (pads on one network share). Where there is no ice (Vulcan) it builds no rockets: it only takes in shuttles. Send a rocket from its card and pick a spot on Earth or another world: it flies and lands there by itself, with settlers and up to 1,000 stone and 1,000 iron for a new colony. A pad built within 8 tiles of one on a shuttle route, at either end, joins that route with one more shuttle.",
    "facts": [
     [
      "Unlocks at",
@@ -3304,7 +3304,7 @@ window.CATALOG = {
    "settings": [
     {
      "key": "rocket",
-     "value": "{ iron: 100, ironReserve: 20, tank: 400, landV: 5, glide: { h: 6, drag: { base: 0.05 } }, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, sphere: 12, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } }, cruise: { hop: 30, near: 60, above: 40, out: 1.25 } }"
+     "value": "{ iron: 100, ironReserve: 20, tank: 400, load: { wood: 1000, stone: 1000, iron: 1000 }, landV: 5, glide: { h: 6, drag: { base: 0.05 } }, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, sphere: 12, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } }, cruise: { hop: 30, near: 60, above: 40, out: 1.25 } }"
     },
     {
      "key": "vehicles.rocket",
@@ -4424,7 +4424,7 @@ window.CATALOG = {
   },
   {
    "key": "rocket",
-   "value": "{ iron: 100, ironReserve: 20, tank: 400, landV: 5, glide: { h: 6, drag: { base: 0.05 } }, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, sphere: 12, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } }, cruise: { hop: 30, near: 60, above: 40, out: 1.25 } }",
+   "value": "{ iron: 100, ironReserve: 20, tank: 400, load: { wood: 1000, stone: 1000, iron: 1000 }, landV: 5, glide: { h: 6, drag: { base: 0.05 } }, flight: { mu: 1080000, atm: 120, scaleH: 35, drag: 0.008, dry: 1, wet: 3, ve: 300, thrust: 24, turn: 1.8, throttleRate: 0.8, sphere: 12, entryH: 60, entrySink: 0.15, lift: 0.85, sink: 0.6, airBrake: 14, land: { v: 3, vh: 3, close: 2 } }, cruise: { hop: 30, near: 60, above: 40, out: 1.25 } }",
    "about": "Rockets: a launch pad with no rocket builds one at once for `iron`, as soon as the country has that much on top of `ironReserve` (kept back so your mortars keep firing). Then the ice drills on the pad's pipe network pump fuel into its `tank`: drill.fuel a second each on full power, shared by the network's pads filling at once. Fuel is never a country stock: it's only ever in a rocket. With no rocket to fill on its network, a drill waits."
   },
   {

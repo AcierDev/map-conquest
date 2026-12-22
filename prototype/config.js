@@ -130,6 +130,9 @@ const CFG = {
   // `tank`: drill.fuel a second each on full power, shared by the network's pads filling at once. Fuel is never a country
   // stock: it's only ever in a rocket. With no rocket to fill on its network, a drill waits.
   rocket: { iron: 100, ironReserve: 20, tank: 400,
+    // the most it takes along for a new colony, whatever home has (the owner's numbers: a rich home's colony used to start with
+    // thousands). Wood only goes to Earth: nothing on another world uses it. The supply shuttles are apart from this: `vehicles`
+    load: { wood: 1000, stone: 1000, iron: 1000 },
     // Flight, in tiles and seconds. Gravity pulls toward the middle of the disk: mu / r^2 beyond the rim, and weaker
     // toward the middle inside it (as inside a solid ball). A circular orbit just above the air takes about 100 s.
     // The air: full thickness over the disk, thinning out over `atm` tiles past the rim (scale height `scaleH`), none beyond.
