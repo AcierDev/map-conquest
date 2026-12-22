@@ -875,12 +875,12 @@ function shuttleAt(L) {
 }
 function drawShuttle(L, z) {
   const q = shuttleAt(L), [sx, sy] = toScreenRaw(q.x, q.y), size = rocketSize(z) * 0.8;
-  ctx.beginPath();                                 // the route: a faint dashed curve
+  const way = [];                                  // the route: a faint dashed curve
   for (let k = 0; k <= 24; k++) {
-    const e = k / 24, u = 1 - e, [px, py] = toScreenRaw(u * u * q.ax + 2 * u * e * q.cx + e * e * q.bx, u * u * q.ay + 2 * u * e * q.cy + e * e * q.by);
-    k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    const e = k / 24, u = 1 - e;
+    way.push(toScreenRaw(u * u * q.ax + 2 * u * e * q.cx + e * e * q.bx, u * u * q.ay + 2 * u * e * q.cy + e * e * q.by));
   }
-  ctx.setLineDash([4, 7]); ctx.strokeStyle = 'rgba(200,230,255,0.22)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(200,230,255,0.22)'; ctx.lineWidth = 1.2; strokeDashed(way, [4, 7]);
   if (sx < -size * 3 || sy < -size * 3 || sx > cw + size * 3 || sy > ch + size * 3) return;
   const leaving = q.p < 0.18, landing = q.p > 0.82, homeAir = worldOf(q.from) === HOME;
   if (leaving && homeAir && q.p < 0.08 && RFX.dt && !shuttleGrounded(L)) {   // lifting off at home: smoke out of the pad

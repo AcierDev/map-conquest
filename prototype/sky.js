@@ -92,6 +92,31 @@ function orbitRing(cx, cy, r, col, dash = 3) {
   ctx.lineDashOffset = 0; ctx.setLineDash([]);
 }
 
+// The same for a dashed line through the points `pts` of the screen: a way from Earth to Aries is millions of pixels long
+// close up, hundreds of thousands of dashes for every supply shuttle. Strokes only the pieces that cross the screen,
+// each dash where the whole line's would be (`off`: the whole line's dash offset).
+function strokeDashed(pts, dash, off = 0) {
+  const m = 24, x0 = -m, y0 = -m, x1 = cw + m, y1 = ch + m, P = dash.reduce((a, b) => a + b, 0);   // (a margin for the line's width and the screen shake)
+  let len = 0, open = false;                       // len: how far along the whole line this point is
+  const end = () => { if (open) ctx.stroke(); open = false; };
+  ctx.setLineDash(dash);
+  for (let k = 1; k < pts.length; k++) {
+    const [ax, ay] = pts[k - 1], [bx, by] = pts[k], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy);
+    let a = 0, b = 1;                              // the share of this stretch that is on the screen: from a to b
+    for (const [p, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]]) {
+      if (p === 0) { if (q < 0) b = -1; } else if (p < 0) a = Math.max(a, q / p); else b = Math.min(b, q / p);
+    }
+    if (a <= b) {
+      if (!open || a > 0) { end(); ctx.lineDashOffset = (off + len + a * L) % P; ctx.beginPath(); ctx.moveTo(ax + dx * a, ay + dy * a); open = true; }
+      ctx.lineTo(ax + dx * b, ay + dy * b);
+      if (b < 1) end();
+    } else end();
+    len += L;
+  }
+  end();
+  ctx.setLineDash([]); ctx.lineDashOffset = 0;
+}
+
 // ---------- the sun ----------
 const sunCanvas = document.createElement('canvas');
 

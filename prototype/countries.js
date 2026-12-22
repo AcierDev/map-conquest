@@ -701,35 +701,59 @@ function abandonCountry(c) {
 // the books, so without this its town-less piece, down to single tiles touching only at their corners, would stay
 // forever: specks along a coast. A country with no settlement at all is left to abandonCountry, which says so.)
 // Part of the shared sim: it runs every CUT_EVERY seconds of game time (the same steps on every screen, and a saved
-// world cleans itself up on its first check after loading). One pass over the map and a flood from each city:
-// a few milliseconds.
+// world cleans itself up on its first check after loading). It works on whole runs of land, not tile by tile: with all
+// of Earth held, a flood over every tile was a hitch on phones, every time (see landPieces).
 const CUT_EVERY = 2;
+// All owned land as runs: neighbours along a row with one owner, in the map's order. Run k is the tiles from[k] to
+// to[k] - 1; runs of one owner that touch, row to row or over a bridge, are one piece: root(k) is the same for them all.
+// at(i): the run owned tile i is in. town: room for a mark on each piece (all 0).
+let runFrom = new Int32Array(4096), runTo = new Int32Array(4096), runUp = new Int32Array(4096), runTown = new Uint8Array(4096);
+function landPieces() {
+  const words = new Uint32Array(owner.buffer, owner.byteOffset, N >> 2);   // (four tiles at a time where they are all alike)
+  let n = 0, p0 = 0, p1 = 0, last = -2;            // (p0 to p1 - 1: the runs of the row above; last: which row that is)
+  const root = k => { while (runUp[k] !== k) k = runUp[k] = runUp[runUp[k]]; return k; };
+  const join = (a, b) => { a = root(a); b = root(b); if (a < b) runUp[b] = a; else runUp[a] = b; };
+  for (const [a, b] of LIVED) for (let i = a, y = a / W; i < b; y++) {
+    if (last !== y - 1) p0 = p1 = n;
+    const end = i + W, first = n;
+    let q = p0;
+    while (i < end) {
+      const o = owner[i];
+      if (!o) { i++; while (i < end && !(i & 3) && !words[i >> 2]) i += 4; continue; }
+      if (n === runFrom.length) {
+        const more = (l, T) => { const m = new T(n * 2); m.set(l); return m; };
+        runFrom = more(runFrom, Int32Array); runTo = more(runTo, Int32Array); runUp = more(runUp, Int32Array); runTown = new Uint8Array(n * 2);
+      }
+      const from = i, four = o * 0x01010101;
+      for (i++; i < end; ) { if (!(i & 3) && words[i >> 2] === four) i += 4; else if (owner[i] === o) i++; else break; }
+      runFrom[n] = from; runTo[n] = i; runUp[n] = n;
+      while (q < p1 && runTo[q] <= from - W) q++;  // the runs above it that it touches
+      for (let k = q; k < p1 && runFrom[k] < i - W; k++) if (owner[runFrom[k]] === o) join(k, n);
+      n++;
+    }
+    p0 = first; p1 = n; last = y;
+  }
+  const at = i => { let a = 0, b = n - 1; while (a < b) { const m = (a + b + 1) >> 1; if (runFrom[m] <= i) a = m; else b = m - 1; } return a; };
+  for (const br of game.bridges) if (owner[br.s] && owner[br.s] === owner[br.b]) join(at(br.s), at(br.b));
+  runTown.fill(0, 0, n);
+  return { n, from: runFrom, to: runTo, town: runTown, root, at };
+}
 function releaseCutLand(dt) {
   if (!game.started) return 0;
   if (Math.floor(game.time / CUT_EVERY) === Math.floor((game.time - dt) / CUT_EVERY)) return 0;
-  const cutMark = marked;
-  for (const [a, b] of LIVED) cutMark.fill(0, a, b);
-  const stack = netStack, side = i => owner[i], held = new Set();   // (held: countries with a town)
-  let sp = 0;
-  for (const b of game.buildings) if (b.type === 'settlement' && owner[b.i] && !cutMark[b.i]) {
-    cutMark[b.i] = 1; stack[sp++] = b.i;
+  const P = landPieces(), held = new Set();        // (held: countries with a town)
+  for (const b of game.buildings) if (b.type === 'settlement' && owner[b.i]) {
+    P.town[P.root(P.at(b.i))] = 1;
     if (countryOf[b.i] >= 0) held.add(countryOf[b.i]);
   }
-  while (sp) {
-    const i = stack[--sp], x = i % W, a = side(i);
-    let n;
-    if (x > 0 && side(n = i - 1) === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
-    if (x < W - 1 && side(n = i + 1) === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
-    if (i >= W && side(n = i - W) === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
-    if (i < N - W && side(n = i + W) === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }
-    if (bridgeEnd[i]) for (const n of bridgeEndsOf(i)) if (side(n) === a && !cutMark[n]) { cutMark[n] = 1; stack[sp++] = n; }   // over a bridge
-  }
-  const freed = [], forts = fortsNow();
-  for (const [a, b] of LIVED) for (let i = a; i < b; i++) {
-    if (cutMark[i]) continue;
-    if (owner[i] && held.has(countryOf[i]) && !fortHolds(i, forts)) freed.push(i);   // (a player's piece; a country with no town at all: abandonCountry)
+  const freed = [];
+  let forts = null;
+  for (let k = 0; k < P.n; k++) if (!P.town[P.root(k)]) for (let i = P.from[k]; i < P.to[k]; i++) {
+    if (held.has(countryOf[i]) && !fortHolds(i, forts || (forts = fortsNow()))) freed.push(i);   // (a player's piece; a country with no town at all: abandonCountry)
   }
   if (!freed.length) return 0;
+  const cutMark = marked;
+  for (const [a, b] of LIVED) cutMark.fill(0, a, b);
   for (const i of freed) {                         // (the land first: see eliminate)
     owner[i] = 0; countryOf[i] = -1; game.ownedCount--; game.netDirty = true;   // (its country is recounted)
   }
