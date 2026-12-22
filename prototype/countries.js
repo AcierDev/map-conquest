@@ -437,10 +437,11 @@ const layersOf = w => w.layers || (w.layers = { fill: makeLayer(w), border: make
 function clearLayers() {                           // nobody holds anything (before painting a loaded world)
   for (const k in WORLD) for (const L of Object.values(WORLD[k].layers || {})) { L.img.data.fill(0); markDirty(L, 0, 0); markDirty(L, L.c.width - 1, L.c.height - 1); }
 }
+const LAND_TINT = 108;                             // how strongly a player's colour covers their land (of 255): more, and the ground is hard to read
 const COL = {
-  fill: [47, 125, 225, 72], border: [28, 98, 214, 230],
+  fill: [47, 125, 225, 98], border: [28, 98, 214, 230],
 };
-// players' colours (player 0 is the blue above); a player who joins a shared world picks one (game.players[p].col)
+// people's colours, one a seat (player 0 is the blue above). Computer players have their own, none like these: BOT_COL
 const PLAYER_COL = [[47, 125, 225], [226, 74, 74], [54, 186, 96], [236, 190, 48], [170, 92, 224], [240, 136, 40], [32, 196, 196], [230, 96, 180]];
 const playerCol = p => (game.players && game.players[p] && game.players[p].col) || PLAYER_COL[p % PLAYER_COL.length];
 const playerName = p => (game.players && game.players[p] && game.players[p].name) || `Player ${p + 1}`;
@@ -487,7 +488,7 @@ function paintTerr(i, quiet = false) {             // (quiet: only the colours c
     if (!inb(nx, ny) || owner[idx(nx, ny)] !== me) { border = true; break; }
   }
   let fc = COL.fill, bc = COL.border;
-  if (me > 1) { const p = playerCol(me - 1); fc = [p[0], p[1], p[2], 80]; bc = [p[0] * 0.8, p[1] * 0.8, p[2] * 0.8, 235]; }
+  if (me > 1) { const p = playerCol(me - 1); fc = [p[0], p[1], p[2], LAND_TINT]; bc = [p[0] * 0.8, p[1] * 0.8, p[2] * 0.8, 235]; }
   f[o] = fc[0]; f[o + 1] = fc[1]; f[o + 2] = fc[2]; f[o + 3] = fc[3];
   if (border && truceEdge(i, x, y)) bc = [TRUCE_COL[0], TRUCE_COL[1], TRUCE_COL[2], 255];
   if (border) { b[o] = bc[0]; b[o + 1] = bc[1]; b[o + 2] = bc[2]; b[o + 3] = bc[3]; } else b[o + 3] = 0;

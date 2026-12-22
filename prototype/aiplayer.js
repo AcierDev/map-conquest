@@ -34,16 +34,36 @@ const BOT = {
 
 // a new AI player in this world, at a free start of its own. Returns its player id, or -1. AI players don't take
 // any of the 8 seats people join in (mp.js): theirs are player ids BOT_FIRST and up, BOT_MAX of them, each with a
-// colour of its own (the golden angle round the colour wheel, so neighbours in the list never look alike).
+// colour of its own (botCol).
 const BOT_FIRST = 8, BOT_MAX = 100;
-// Past the first 32 the hues come round again, so each further 32 has a strength and brightness of its own: deep,
-// then pale, then vivid.
-const BOT_TONES = [[0.55, 0.42, 0.56], [0.75, 0.32, 0.46], [0.38, 0.6, 0.7], [0.9, 0.5, 0.62]];
-function botCol(k) {
-  const [s, l1, l2] = BOT_TONES[Math.floor(k / 32) % BOT_TONES.length];
-  const h = (k * 137.508 + 20) % 360, l = k % 2 ? l1 : l2;
-  const f = n => { const q = (n + h / 30) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(q - 3, 9 - q, 1)))); };
-  return [f(0), f(8), f(4)];
+// Their colours, best first: picked by tools/player-colors.js to be easy to tell apart, on the map too, and unlike any of
+// the 8 people's colours (PLAYER_COL), whether or not someone sits in that seat.
+const BOT_COL = (
+  '161616 000070 511f3c 5f5211 1f5151 c2c6f4 700000 003870 1400eb b1ff14 f4c2d3 990073 1e5f11 5a358d 8fc7ff 824417 f3b8ff ' +
+  '990033 51301f 357e8d 996600 341f51 00704b d59096 464646 234cc7 00b0eb c72368 547000 ffff14 baa0ee a5341d 9100c2 14ff28 ' +
+  '8fa1ff 005470 8fffec 5f1124 5f115f 8fe3ff aa6d41 5e3dff c200a1 eb4e00 178217 e38fff 8d355a ff988f 002699 eea0cd ff1476 ' +
+  'e1cbeb 6f302a 6755be 4d0099 358d77 007399 72b4ca 6666ff ff8fab ff14ff ff6e3d 3c511f aa417e c25100 85358d 0091c2 c20030 ' +
+  '007070 ca7288 ff668c 14ffff 111e5f 9090d5 99001a 7272ca 35528d 700041 be5578 269900 aa5b41 66a6ff 706700 3dcfff ffb8b8 ' +
+  '009966 702500 cbaee0 aa4152 9d14ff eb0089 c990d5 1f5130 1f3c51 353d8d 009ceb eb1400 ff8fe3 6f4d2a ff66ff')
+  .split(' ').map(h => [0, 2, 4].map(k => parseInt(h.slice(k, k + 2), 16)));
+// how different two colours look, near enough to choose by (whole numbers only, so every screen of a shared world agrees)
+function colApart(a, b) {
+  const r = (a[0] + b[0]) >> 1, x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+  return (((512 + r) * x * x) >> 8) + 4 * y * y + (((767 - r) * z * z) >> 8);
+}
+// The colour for computer player pid, whose first country is C: one nobody has, as unlike its nearest neighbours' as can be.
+// (Only the first few more than the world's number of them are in play: further down the list they look more alike.)
+function botCol(pid, C) {
+  const has = new Set((game.players || []).filter((p, k) => p && k !== pid).map(p => String(p.col)));
+  const near = game.countries.filter(c => c.alive && c.tiles && c.player !== pid)
+    .map(c => ({ c, d: (c.lx - C.lx) ** 2 + (c.ly - C.ly) ** 2 })).sort((a, b) => a.d - b.d || a.c.id - b.c.id).slice(0, 6).map(q => playerCol(q.c.player));
+  const free = BOT_COL.filter(c => !has.has(String(c))), n = Math.max(1, Math.max(aiRule('count'), (game.bots || []).length + 1) + 8 - (BOT_COL.length - free.length));
+  let best = free[0] || BOT_COL[pid % BOT_COL.length], bd = -1;
+  for (const c of free.slice(0, n)) {
+    const d = near.length ? Math.min(...near.map(q => colApart(c, q))) : 0;
+    if (d > bd) { bd = d; best = c; }
+  }
+  return best;
 }
 function addBot(skill = 3, at, quiet) {
   skill = clamp(Math.round(skill), 1, 5);
@@ -53,8 +73,10 @@ function addBot(skill = 3, at, quiet) {
   while (used.has(pid) && pid < BOT_FIRST + BOT_MAX) pid++;
   if (pid >= BOT_FIRST + BOT_MAX) { asPlayer(SYS, () => toast(`This world has its ${BOT_MAX} AI players already`)); return -1; }
   const k = (game.bots || []).length + 1;
-  const c = joinPlayer(pid, { name: `AI ${BOT.names[skill - 1]} ${k}`, col: botCol(pid - BOT_FIRST), quiet }, at);
+  const c = joinPlayer(pid, { name: `AI ${BOT.names[skill - 1]} ${k}`, col: BOT_COL[(pid - BOT_FIRST) % BOT_COL.length], quiet }, at);
   if (!c) { if (game.players && game.players[pid] && !myCountries(pid).length) game.players[pid] = null; return -1; }
+  game.players[pid].col = botCol(pid, c).slice();   // (now that its place is known: unlike its neighbours')
+  for (let y = c.box[1]; y <= c.box[3]; y++) for (let x = c.box[0]; x <= c.box[2]; x++) if (owner[idx(x, y)] === pid + 1) paintTerr(idx(x, y), true);
   (game.bots || (game.bots = [])).push({ pid, skill, born: game.time, next: game.time + simRand() * 2, firstIron: null, iron: 0, stats: {} });
   return pid;
 }
