@@ -919,7 +919,7 @@ const NET = (() => {
     const pane = document.getElementById('mt-players'), n = document.querySelector('#mtabs .mt-n');
     if (n) n.textContent = rows.length;
     if (pane) {
-      const list = rows.map(r => `<div class="mt-p" data-p="${r.k}"><i style="background:${r.col}"></i>${r.name}${r.n ? ` <b class="mp-n">${shortNum(r.n)}</b>` : ''}${r.away ? ' <span>away</span>' : ''}</div>`).join('');
+      const list = rows.map(r => `<div class="mt-p" data-p="${r.k}"><i style="background:${r.col}"></i><u>${r.name}</u>${r.n ? ` <b class="mp-n">${shortNum(r.n)}</b>` : ''}${r.away ? ' <span>away</span>' : ''}</div>`).join('');
       const btns = (S.chat ? '<button id="mt-chat">Chat</button>' : '') + (S.role === 'host' ? '<button id="mt-invite">Invite a friend</button>' : '');
       const ph = aiCtl() + (many ? btns + list : list + btns);   // (the host's AI controls on top; a long list of AI players: the buttons before it)
       if (pane.dataset.html !== ph) {

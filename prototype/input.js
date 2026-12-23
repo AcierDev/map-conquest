@@ -1292,7 +1292,7 @@ function updateTouchButtons() {
   let msgB = -1;
   if (phoneUI()) {                                 // phones: messages sit just above whatever is at the bottom: the bar, the tip, a card
     let y = bottomH ? $('bottom').getBoundingClientRect().top : innerHeight;   // (flying: the bottom bar steps aside)
-    if (!$('tip').hidden) y = Math.min(y, $('tip').getBoundingClientRect().top);
+    if ($('tip').offsetHeight) y = Math.min(y, $('tip').getBoundingClientRect().top);   // (none while aiming or copying)
     if (!$('haltbtn').hidden) y = Math.min(y, $('haltbtn').getBoundingClientRect().top);
     if ($('inspect').classList.contains('open') && !sideUI()) y = Math.min(y, $('inspect').getBoundingClientRect().top);
     const padB = Math.round(innerHeight - y + 10);  // aiming a missile: the Fire button sits above all that, and messages above it
@@ -1309,10 +1309,13 @@ function updateTouchButtons() {
   if (tbarB !== barH.tbar) { barH.tbar = tbarB; document.body.style.setProperty('--tbar-b', tbarB + 'px'); }
   const show = (id, on) => { for (const el of document.querySelectorAll(`[data-act="${id}"]`)) if (el.hidden !== !on) el.hidden = !on; };
   const rm = weaponReach('missile'), rn = weaponReach('nuke'), firing = !!game.aiming && game.aimKind !== 'nuke', nuking = !!game.aiming && game.aimKind === 'nuke';
-  setAimButton('fire', firing || rm.show, !firing && rm.wait);
-  setAimButton('nuke', nuking || rn.show, !nuking && rn.wait);
-  show('drive', !game.flying && !dest && hasVehicle());
-  show('transport', !game.flying && !game.over && !game.lobby && !picking);
+  // (a copy in hand, held sideways: only Place and Cancel, as a low screen has no room for them all)
+  const copying = selectMode || !!(blueprint && blueprint.at), room = !(copying && sideUI());
+  if (document.body.classList.contains('copying') !== copying) document.body.classList.toggle('copying', copying);
+  setAimButton('fire', room && (firing || rm.show), !firing && rm.wait);
+  setAimButton('nuke', room && (nuking || rn.show), !nuking && rn.wait);
+  show('drive', room && !game.flying && !dest && hasVehicle());
+  show('transport', room && !game.flying && !game.over && !game.lobby && !picking);
   document.querySelector('#tbar [data-act="transport"]').classList.toggle('on', rideOpen || !!dest);
   if (rideOpen) renderRides();
   destUI();

@@ -662,6 +662,7 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
   #mt-players .mt-p { flex: 1 1 40%; display: flex; align-items: center; gap: 7px; padding: 8px 10px; border-radius: 9px; background: #1b2231; font-size: 13px; font-weight: 600; min-width: 0; }
   #mt-players .mt-p i { width: 11px; height: 11px; border-radius: 50%; flex: none; }
   #mt-players .mt-p span { opacity: 0.5; font-weight: 400; }
+  #mt-players .mt-p { box-sizing: border-box; } #mt-players .mt-p u { flex: 1; min-width: 0; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* (a name stays on one line) */
   #mtabs { grid-column: 1 / -1; order: 3; display: flex; margin: 0 -6px; border-top: 1px solid #2a3348; }
   #mtabs button { flex: 1; padding: 8px 0 7px; background: none; border: 0; border-top: 2px solid transparent; margin-top: -1px; color: var(--dim); font-weight: 700; font-size: 13px; }
   #mtabs button.on { color: var(--accent); border-top-color: var(--accent); }
@@ -717,6 +718,7 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
   #inspect.open { transform: none; }
   #inspect { background: #141a25; }
   body:has(#inspect.open) #tip { visibility: hidden; }   /* (the card sits where the tip is) */
+  body:is(.copying, :has(#launchpad:not([hidden]))) #tip { display: none; }   /* (aiming, or copying: the map is what you work on) */
   body:has(#inspect.open) #tip.over-card { visibility: visible; }   /* (the demolish tip, about the open card: interface.js lifts it above the card) */
   #inspect .ih { margin-bottom: 6px; }
   #inspect:not(.more):not(.compact) :is(.ichips, .upg-h, .upg-gain, .in) { display: none; }
@@ -1318,7 +1320,6 @@ body.picking-dest :is(#bottom, #tbar, #inspect, #haltbtn, #mt-morepanel, #dpad, 
   #bm-tabs { top: -10px; margin: -2px -14px 10px; } .bm-tab { padding: 8px 5px 7px; }
   .bm-head { margin-bottom: 6px; } .bm-head > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; } .bm-title { font-size: 17px; }
   .bm-catgrid { grid-template-columns: 1fr 1fr; }
-  body:has(#launchpad:not([hidden])) #tip { visibility: hidden; }   /* (aiming: the whole view for the target) */
   #loglist { left: calc(6px + var(--sl)); right: auto; width: min(420px, 60vw); }
   #country-list { max-height: calc(100vh - 50px); }
   /* flying: the ship's card at the left beside the messages, clear of the throttle at the right and the laser's target in the middle */
@@ -1327,6 +1328,7 @@ body.picking-dest :is(#bottom, #tbar, #inspect, #haltbtn, #mt-morepanel, #dpad, 
   #dpad.show.fly { left: calc(10px + var(--sl)); right: calc(10px + var(--sr)); }
   /* choosing where to start (and a new game's waiting phase): at the left, so the map is free beside it */
   #pick, #pick.lobby { top: 8px; left: calc(8px + var(--sl)); transform: none; width: min(320px, 44vw); } #pick .pick-card { max-height: calc(100vh - 16px); overflow-y: auto; box-sizing: border-box; scrollbar-width: none; }
+  #lobby-who { max-height: calc(100vh - 185px); scrollbar-width: thin; }   /* (the names take the height there is) */
   /* Transport's card: its two buttons side by side, so the flag stays in sight over it */
   #destpick { display: flex; flex-wrap: wrap; gap: 6px; } #destpick[hidden] { display: none; } #destpick > * { flex: 1 1 100%; } #destpick > :is(.dgo, .dcard) { flex: 1 1 30%; margin: 0; } #destpick .dgo { flex-grow: 2; } #destpick .ride { margin: 0; }
 }
@@ -1336,6 +1338,7 @@ body.picking-dest :is(#bottom, #tbar, #inspect, #haltbtn, #mt-morepanel, #dpad, 
   #topbar:not(.open) .res.country { flex-basis: 40% !important; }
   .bbtn { padding: 3px 4px; column-gap: 3px; } .bbtn .tile { width: 26px; } .bbtn .tile svg { width: 25px; height: 25px; } .bbtn .sname { font-size: 10px; } .bbtn .cost { font-size: 9.5px; gap: 0 2px; }
   #bottom { grid-template-columns: minmax(0, 1fr) 180px 52px; } #people-rate { width: 56px; }
+  #mt-players :is(.mt-p, button) { flex-basis: 30%; }
   #inspect { width: 286px; } body:has(#inspect.open) #toast { left: calc(300px + var(--sl)); width: 150px; } #dpad.oncard { left: calc(300px + var(--sl)); }
   #inspect .iact button b { font-size: 13px; }
   #destpick .rpic { display: none; } #destpick small { font-size: 11px; line-height: 1.25; } #destpick .rcost { font-size: 11.5px; } #destpick .dh > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; } #destpick .dx { height: 34px; }
