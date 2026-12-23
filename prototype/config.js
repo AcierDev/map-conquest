@@ -348,6 +348,9 @@ const LOD = { towns: { gone: 0.3, full: 0.55 }, marks: { gone: 1.05, full: 1.5 }
 const $ = id => document.getElementById(id);
 // a phone or tablet: fingers and on-screen buttons instead of a mouse and keys
 const TOUCH = window.matchMedia('(pointer: coarse)').matches;
+// the phone's layout: a narrow screen, or a phone held sideways (style.css has the same two sizes)
+const SIDEWAYS = window.matchMedia('(pointer: coarse) and (max-height: 500px) and (min-width: 561px)');
+const sideUI = () => SIDEWAYS.matches, phoneUI = () => innerWidth <= 760 || sideUI();
 const say = (desk, touch) => TOUCH ? touch : desk;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;

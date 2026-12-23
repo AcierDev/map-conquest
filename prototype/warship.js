@@ -822,6 +822,10 @@ function toggleLaser() {
 function laserBox() {
   const top = (parseFloat(getComputedStyle(document.body).getPropertyValue('--top-h')) || 56) + 70;
   const pad = $('dpad'), bot = pad && pad.offsetHeight ? pad.getBoundingClientRect().top - 24 : innerHeight - 320;
+  if (sideUI()) {                                   // (sideways: between the ship's card at the left and the throttle at the right)
+    const h = document.getElementById('flight-hud'), x0 = (h && h.offsetWidth ? h.getBoundingClientRect().right : 0) + (innerWidth > 740 ? 75 : 28);   // (room for its label too)
+    return [x0, top - 40, Math.max(x0 + 60, innerWidth - 120), Math.max(top, innerHeight - 165)];
+  }
   return [24, top, innerWidth - 24, Math.max(top + 40, bot)];
 }
 function clampAim(x, y) {

@@ -1121,7 +1121,7 @@ function bindTouchButtons() {
   $('mt-all').addEventListener('click', () => toggleBuildMenu());
   // phones: the top bar is one row of numbers; a tap opens the full details, another closes them
   $('topbar').addEventListener('click', e => {
-    if (innerWidth > 760 || e.target.closest('.res.country')) return;   // (phones: the country's name flies there instead)
+    if (!phoneUI() || e.target.closest('.res.country')) return;   // (phones: the country's name flies there instead)
     const open = $('topbar').classList.toggle('open');
     $('mt-expand').classList.toggle('on', open);
   });
@@ -1290,11 +1290,11 @@ function updateTouchButtons() {
   // the layout and styles of the whole page.
   const bottomH = $('bottom').offsetHeight, topH = $('topbar').offsetHeight;
   let msgB = -1;
-  if (innerWidth <= 760) {                         // phones: messages sit just above whatever is at the bottom: the bar, the tip, a card
+  if (phoneUI()) {                                 // phones: messages sit just above whatever is at the bottom: the bar, the tip, a card
     let y = bottomH ? $('bottom').getBoundingClientRect().top : innerHeight;   // (flying: the bottom bar steps aside)
     if (!$('tip').hidden) y = Math.min(y, $('tip').getBoundingClientRect().top);
     if (!$('haltbtn').hidden) y = Math.min(y, $('haltbtn').getBoundingClientRect().top);
-    if ($('inspect').classList.contains('open')) y = Math.min(y, $('inspect').getBoundingClientRect().top);
+    if ($('inspect').classList.contains('open') && !sideUI()) y = Math.min(y, $('inspect').getBoundingClientRect().top);
     const padB = Math.round(innerHeight - y + 10);  // aiming a missile: the Fire button sits above all that, and messages above it
     if (padB !== barH.pad) { barH.pad = padB; document.body.style.setProperty('--pad-b', padB + 'px'); }
     if (!$('launchpad').hidden) y = Math.min(y, $('launchpad').getBoundingClientRect().top);

@@ -153,23 +153,25 @@ body:has(#dpad.show) #tip { display: none; }   /* touch: no tip while you steer 
 .cl-where { flex: none; font-size: 17px; line-height: 1; }
 .cl-name { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cl-ppl { flex: none; font-size: 11.5px; color: var(--dim); white-space: nowrap; }
-@media not all and (max-width: 760px) {   /* computers: a long name wraps onto a second line (and is cut at two) */
+@media (min-width: 760.02px) and (min-height: 500.02px), (min-width: 760.02px) and (pointer: fine) {   /* computers: a long name wraps onto a second line (and is cut at two) */
   #topbar #val-country { white-space: normal; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   /* every box is as wide as its numbers, never narrower; only the country's name gives way */
   #topbar .res { flex: none; }
   #topbar .res.country { flex: 0 1 auto; min-width: 140px; }
 }
 /* smaller windows: closer together, and the boxes that matter least go first (helium-3, once there is some, needs room too) */
-@media (min-width: 761px) and (max-width: 1600px) {
+@media (min-width: 761px) and (max-width: 1600px) and (min-height: 500.02px), (min-width: 761px) and (max-width: 1600px) and (pointer: fine) {
   #topbar { padding: 0 10px; gap: 2px; }
   #topbar .res:not(.country) { min-width: 0; padding: 0 10px 0 6px; }
   #topbar .res:has(#val-view), #topbar:has(#res-helium:not([style*="none"])) .res:has(#val-terr) { display: none; }
 }
-@media (min-width: 761px) and (max-width: 1200px) {
+@media (min-width: 761px) and (max-width: 1200px) and (min-height: 500.02px), (min-width: 761px) and (max-width: 1200px) and (pointer: fine) {
   #topbar .res:has(#val-terr), #topbar .res.country .lbl { display: none; }
   #topbar:has(#res-helium:not([style*="none"])) :is(.res:has(#val-time), .res:not(#res-power) .val > span[style]:not(.incoming)) { display: none; }
 }
-@media (min-width: 761px) and (max-width: 1040px) { #topbar .ic, #topbar .res:has(#val-time) { display: none; } }
+@media (min-width: 761px) and (max-width: 1040px) and (min-height: 500.02px), (min-width: 761px) and (max-width: 1040px) and (pointer: fine) { #topbar .ic, #topbar .res:has(#val-time) { display: none; } }
+@media (min-width: 761px) and (max-width: 860px) { #topbar #rate-helium { display: none; } #topbar .res.country { min-width: 116px; } }   /* (an upright tablet with helium-3: power still fits) */
+#inspect:not(.compact) .ihero b { font-size: min(1em, 17px); white-space: nowrap; }
 
 /* ---------- build menu (E) ---------- */
 #buildmenu {
@@ -438,7 +440,7 @@ body:has(#dpad.show) #tip { display: none; }   /* touch: no tip while you steer 
 #msgbtn.hot { border-color: var(--bad); }
 #msgbtn .logn:not(:empty) { position: absolute; top: -8px; right: -9px; margin: 0; min-width: 20px; font-size: 12px; line-height: 20px; border-radius: 10px; }
 body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open: everything is in it) */
-@media not all and (max-width: 760px) { body:has(#inspect.open) #toast { left: 306px; top: 122px; } }   /* (a building's card is open under the bubble: beside it) */
+@media (min-width: 760.02px) and (min-height: 500.02px), (min-width: 760.02px) and (pointer: fine) { body:has(#inspect.open) #toast { left: 306px; top: 122px; } }   /* (a building's card is open under the bubble: beside it) */
 #toast {
   position: fixed; left: 66px; top: 70px; z-index: 9;
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none;
@@ -563,7 +565,7 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
 }
 
 /* ---------- phones ---------- */
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   /* the top bar: wood, stone and iron; the arrow at its end opens the rest (country, power, territory, fuel, uranium, time) */
   /* two lines: your country's name (beside the arrow and menu buttons), then wood, stone and iron as amount / storage */
   #topbar { height: auto; flex-wrap: wrap; gap: 0 2px; padding: env(safe-area-inset-top) 0 5px 6px; cursor: pointer; }
@@ -622,7 +624,7 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
   #tbar { top: calc(var(--top-h, 40px) + 8px); left: auto; right: 6px; transform: none; flex-direction: column; align-items: flex-end; gap: 6px; }
   #tbar button { padding: 9px 14px; font-size: 13px; white-space: nowrap; }
   #tbar [data-act="build"], #tbar [data-act="home"], #tbar [data-act="next"], #tbar [data-act="leave"], #tbar [data-act="chat"], #tbar [data-act="bots"] { display: none; }
-  body:has(#buildmenu.show) :is(#tbar, #msgbtn), body:has(#techtree.show) :is(#tbar, #msgbtn), body:has(#tipbook.show) :is(#tbar, #msgbtn) { display: none; }   /* (the menus close with All or their x) */
+  body:has(#buildmenu.show) :is(#tbar, #msgbtn), body:has(#techtree.show) :is(#tbar, #msgbtn), body:has(#tipbook.show) :is(#tbar, #msgbtn), body:has(#buildmenu.show, #techtree.show, #tipbook.show) #toast { display: none; }   /* (the menus close with All or their x) */
   /* messages: small, at the left under the top bar (clear of the buttons on the right and the bottom sheet); a tap on an
      alert goes to the place */
   #msgbtn { left: 6px; top: calc(var(--top-h, 40px) + 8px); width: 44px; height: 44px; }
@@ -705,6 +707,7 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
   .tt-item { font-size: 12px; }
   .bm-catgrid { grid-template-columns: 1fr; gap: 8px; }
   .bm-card { padding: 10px; }
+  .bm-head { align-items: center; gap: 8px; } #bm-tips, #bm-new { margin: 0; align-self: center; padding: 7px 11px; font-size: 12px; }
   #tooltip { max-width: 70vw; }
   /* the card of what you tapped: a short sheet just above the bottom bar; Details shows the rest */
   #inspect {
@@ -792,7 +795,7 @@ body:has(#loglist.show) #toast { visibility: hidden; }   /* (the history is open
 #launchbtn.off { background: #8a5a5a; border-color: #4a2a2a; box-shadow: 0 5px 0 #4a2a2a, 0 6px 14px rgba(0,0,0,0.4); font-size: 14px; }
 #launchbtn:focus-visible, #launchdone:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #launchdone { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: rgba(12,16,22,0.85); color: #fff; font: 600 14px system-ui, sans-serif; cursor: pointer; }
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   #launchpad { right: 50%; transform: translateX(50%); justify-items: center; bottom: var(--pad-b, calc(var(--bottom-h, 150px) + 16px)); }
   #launchbtn { width: 84px; height: 84px; }
 }
@@ -1126,7 +1129,7 @@ body.picking #bottom,body.picking #tbar,body.picking #inspect,body.picking #mtab
 
 /* the owner's recorder (recorder.js): only on a device that opened the recording link */
 #recmark { position: fixed; left: 14px; top: 122px; z-index: 6; padding: 5px 9px; border: 0; border-radius: 10px; background: rgba(12,16,24,0.6); color: #ff8d80; font: 700 11px/1.2 system-ui, sans-serif; opacity: 0.85; }
-@media (max-width: 760px) { #recmark { top: calc(var(--top-h, 40px) + 60px); left: 6px; min-height: 30px; } }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) { #recmark { top: calc(var(--top-h, 40px) + 60px); left: 6px; min-height: 30px; } }
 
 /* ---------- Transport: the menu, picking a destination, and the way there (travel.js) ---------- */
 :is(#rides, #destban, #desthint, #destworlds, #destzoom, #destsend, #destpick, #destback, #destredo)[hidden] { display: none; }
@@ -1190,7 +1193,7 @@ body.dead :is(#rides, #destban, #destback, #destredo, #destpick) { display: none
 body.picking-dest :is(#bottom, #tbar, #inspect, #haltbtn, #mt-morepanel, #dpad, #launchpad, #tooltip) { display: none !important; }
 @media not all and (pointer: coarse) { body.picking-dest.picking-flow #tbar { display: flex !important; } }   /* (Transport again: never mind) */
 @media (pointer: coarse) { #rides { right: 50%; transform: translateX(50%); top: 116px; } }
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   #rides { left: 6px; right: 6px; top: calc(var(--top-h, 40px) + 8px); width: auto; transform: none; }
   #destban { left: 6px; right: 6px; top: calc(var(--top-h, 40px) + 6px); transform: none; justify-content: space-between; padding-left: 14px; }
   #destban b { font-size: 15px; } #destban span { font-size: 12.5px; }
@@ -1225,7 +1228,7 @@ body.picking-dest :is(#bottom, #tbar, #inspect, #haltbtn, #mt-morepanel, #dpad, 
   #destworlds { scrollbar-width: none; }
 }
 @media (pointer: coarse) and (max-width: 760px) and (min-height: 500px) { #tbar button { min-height: 44px; } }
-@media (pointer: coarse) and (min-width: 761px) { #toast { top: 122px; } body.picking-dest #toast { top: calc(var(--top-h, 56px) + 80px); } }   /* (under the row of buttons, not over it) */
+@media (pointer: coarse) and (min-width: 761px) and (min-height: 501px) { #toast { top: 122px; } body.picking-dest #toast { top: calc(var(--top-h, 56px) + 80px); } }   /* (under the row of buttons, not over it) */
 @media (pointer: coarse) and (max-width: 760px) and (min-height: 501px) {   /* (a warship on its way: its two buttons side by side, clear of the countdown over them) */
   #destback:has(~ #destredo:not([hidden])), #destredo { left: 6px; right: auto; bottom: calc(var(--bottom-h, 130px) + 14px); transform: none; width: calc(50% - 9px); padding: 0 6px; }
   #destredo { left: auto; right: 6px; }
@@ -1248,9 +1251,9 @@ body.picking-dest :is(#bottom, #tbar, #inspect, #haltbtn, #mt-morepanel, #dpad, 
   #destredo { top: calc(44% + 52px); }
   body.picking-dest #toast { top: 66px; left: calc(6px + env(safe-area-inset-left, 0px)); }
 }
-@media (pointer: coarse) and (max-width: 760px) and (max-height: 500px) { #destback, #destredo { right: auto; left: calc(8px + env(safe-area-inset-left, 0px)); } #rides { max-height: calc(100vh - var(--top-h, 40px) - 16px); } }
-/* a phone on its side, or a tablet upright: the people box fits beside the build bar, its meter under the number (it ran off the screen) */
-@media (pointer: coarse) and (min-width: 761px) and (max-width: 990px) {
+@media (pointer: coarse) and (max-height: 500px) { #destback, #destredo { right: auto; left: calc(8px + env(safe-area-inset-left, 0px)); } #rides { max-height: calc(100vh - var(--top-h, 40px) - 16px); } }
+/* a tablet upright: the people box fits beside the build bar, its meter under the number (it ran off the screen) */
+@media (pointer: coarse) and (min-width: 761px) and (max-width: 990px) and (min-height: 501px) {
   #people { min-width: 0; padding: 9px 12px; }
   #people .people-top { flex-wrap: wrap; gap: 4px 8px; }
   #people .bar-wrap { order: 3; flex: 1 0 100%; margin: 4px 0 2px; }
@@ -1258,4 +1261,88 @@ body.picking-dest :is(#bottom, #tbar, #inspect, #haltbtn, #mt-morepanel, #dpad, 
   #people .val.big { font-size: 17px; white-space: nowrap; }
   #people-rate { min-width: 0; flex: 1 1 auto; white-space: nowrap; overflow: hidden; }
   #people #tip { left: auto; width: min(360px, calc(100vw - 32px)); }
+}
+
+/* ---------- a phone held sideways: the phone's own layout, laid out for a low, wide screen (sideUI in config.js) ----------
+   One low row on top (country, wood, stone, iron, power), one at the bottom (people, then the tabs; an open tab's row sits
+   over it), and what you tapped is a card at the left, so the map stays in sight beside it. --sl / --sr: clear of the notch. */
+@media (pointer: coarse) and (max-height: 500px) and (min-width: 561px) {
+  :root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); }
+  #topbar { padding: 0 calc(84px + var(--sr)) 0 calc(6px + var(--sl)); min-height: 38px; align-items: center; }
+  #topbar:not(.open) { flex-wrap: nowrap; gap: 0 6px; }
+  #topbar .res.country { height: 38px; margin-right: 0; }
+  #topbar:not(.open) .res.country { flex: 0 1 34% !important; }
+  #topbar:not(.open) .res.main { flex: 1 1 0; justify-content: center; }
+  #topbar.open { padding-bottom: 5px; } #topbar.open .res:not(.country) { flex: 1 1 18%; }
+  #mt-topbtns { height: 38px; right: var(--sr); }
+  #mt-morepanel.show { right: calc(6px + var(--sr)); }
+
+  #bottom { grid-template-columns: minmax(0, 1fr) 210px 60px; padding: 0 calc(6px + var(--sr)) var(--sb) calc(6px + var(--sl)); border-radius: 0; }
+  #people { grid-column: 1; grid-row: 2; padding: 0 8px 0 4px; }
+  #mtabs { grid-column: 2 / -1; grid-row: 2; margin: 0; border-left: 1px solid #2a3348; }
+  #mtabs button { min-height: 40px; padding: 0; }
+  #bottom:not([data-tab=""]) :is(#people, #mtabs) { border-top: 1px solid #2a3348; }
+  #build { grid-column: 1 / 3; grid-row: 1; padding: 6px 0 !important; }
+  #mt-all { grid-column: 3; grid-row: 1; margin: 6px 0; padding: 0 4px; }
+  .mt-pane { grid-column: 1 / -1; grid-row: 1; padding: 6px 0; }
+  #mt-players { max-height: 40vh; } #bottom[data-tab="players"] #tip { visibility: hidden; } #mt-players .mt-p, #mt-players button, #mt-menu button { flex: 1 1 22%; }
+  /* the build bar: icon at the left, name over price beside it */
+  .bbtn { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr 1fr; column-gap: 5px; align-items: center; min-height: 46px; padding: 3px 6px; }
+  .bbtn .tile { grid-row: 1 / 3; } .bbtn .sname { grid-column: 2; align-self: end; margin: 0; font-size: 11px; line-height: 13px; text-align: left; }
+  .bbtn .cost { grid-column: 2; align-self: start; justify-content: flex-start; flex-wrap: nowrap; margin: 0; font-size: 10.5px; }
+
+  /* the card of what you tapped */
+  #inspect { left: calc(6px + var(--sl)); right: auto; width: min(320px, 44vw); bottom: calc(var(--bottom-h, 40px) + 6px); transform: translateX(-16px);
+    max-height: calc(100% - var(--top-h, 38px) - var(--bottom-h, 40px) - 12px); scrollbar-width: none; }
+  body:has(#inspect.open) #toast { left: calc(min(320px, 44vw) + 14px + var(--sl)); }
+  body:has(#inspect.open) #msgbtn { visibility: hidden; }
+  #dpad.oncard { bottom: calc(var(--bottom-h, 40px) + 8px); left: calc(min(320px, 44vw) + 18px + var(--sl)); }
+
+  #msgbtn { left: calc(6px + var(--sl)); top: calc(var(--top-h, 38px) + 6px); }
+  #toast { left: calc(58px + var(--sl)); top: calc(var(--top-h, 38px) + 6px); width: min(300px, 38vw); }
+  #tooltip { left: calc(58px + var(--sl)) !important; right: auto; max-width: 46vw; }
+  #tbar { top: calc(var(--top-h, 38px) + 6px); right: calc(6px + var(--sr)); gap: 5px; flex-wrap: wrap-reverse; align-content: flex-start;
+    max-height: calc(100% - var(--top-h, 38px) - var(--bottom-h, 40px) - 12px); }
+  #tbar button { min-height: 40px; }
+  #destban { width: max-content; max-width: calc(100vw - 12px); }
+  /* the tip and Stop advance: over the whole bottom bar, not over the build row in it */
+  #tip { left: 0; right: auto; width: min(400px, 60vw); bottom: calc(var(--bottom-h, 40px) + 6px); }
+  #haltbtn { right: auto; left: calc(50vw - 60px); bottom: calc(var(--bottom-h, 40px) + 6px); }
+  body:has(#haltbtn:not([hidden])) #tip { bottom: calc(var(--bottom-h, 40px) + 52px); }
+  /* aiming: Fire at the right, clear of the crosshair in the middle and of the column of buttons */
+  #launchpad { right: calc(118px + var(--sr)); transform: none; justify-items: end; bottom: calc(var(--bottom-h, 40px) + 12px); }
+  #launchbtn { width: 76px; height: 70px; }
+
+  /* the menus: over the whole height between the bars, their cards side by side */
+  #buildmenu, #techtree, #tipbook { top: calc(var(--top-h, 38px) + 5px); width: min(860px, calc(100vw - 12px - var(--sl) - var(--sr))); padding: 10px 14px; max-height: calc(100% - var(--top-h, 38px) - var(--bottom-h, 40px) - 10px); }
+  #bm-tabs { top: -10px; margin: -2px -14px 10px; } .bm-tab { padding: 8px 5px 7px; }
+  .bm-head { margin-bottom: 6px; } .bm-head > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; } .bm-title { font-size: 17px; }
+  .bm-catgrid { grid-template-columns: 1fr 1fr; }
+  body:has(#launchpad:not([hidden])) #tip { visibility: hidden; }   /* (aiming: the whole view for the target) */
+  #loglist { left: calc(6px + var(--sl)); right: auto; width: min(420px, 60vw); }
+  #country-list { max-height: calc(100vh - 50px); }
+  /* flying: the ship's card at the left beside the messages, clear of the throttle at the right and the laser's target in the middle */
+  #flight-hud { left: calc(58px + var(--sl)); right: auto !important; top: calc(var(--top-h, 38px) + 6px) !important; max-width: max(290px, calc(50vw - 74px)); box-sizing: border-box; }
+  body:has(#flight-hud[style*="display: block"]) #toast { left: auto; right: calc(96px + var(--sr)); top: calc(var(--top-h, 38px) + 6px); width: min(280px, calc(50vw - 110px)); }
+  #dpad.show.fly { left: calc(10px + var(--sl)); right: calc(10px + var(--sr)); }
+  /* choosing where to start (and a new game's waiting phase): at the left, so the map is free beside it */
+  #pick, #pick.lobby { top: 8px; left: calc(8px + var(--sl)); transform: none; width: min(320px, 44vw); } #pick .pick-card { max-height: calc(100vh - 16px); overflow-y: auto; box-sizing: border-box; scrollbar-width: none; }
+  /* Transport's card: its two buttons side by side, so the flag stays in sight over it */
+  #destpick { display: flex; flex-wrap: wrap; gap: 6px; } #destpick[hidden] { display: none; } #destpick > * { flex: 1 1 100%; } #destpick > :is(.dgo, .dcard) { flex: 1 1 30%; margin: 0; } #destpick .dgo { flex-grow: 2; } #destpick .ride { margin: 0; }
+}
+/* the smallest phones held sideways: tighter still */
+@media (pointer: coarse) and (max-height: 500px) and (min-width: 561px) and (max-width: 740px) {
+  #topbar:not(.open) .res.main .val > span[style]:not(.incoming) { display: none; }   /* (what it can hold: the arrow opens it) */
+  #topbar:not(.open) .res.country { flex-basis: 40% !important; }
+  .bbtn { padding: 3px 4px; column-gap: 3px; } .bbtn .tile { width: 26px; } .bbtn .tile svg { width: 25px; height: 25px; } .bbtn .sname { font-size: 10px; } .bbtn .cost { font-size: 9.5px; gap: 0 2px; }
+  #bottom { grid-template-columns: minmax(0, 1fr) 180px 52px; } #people-rate { width: 56px; }
+  #inspect { width: 286px; } body:has(#inspect.open) #toast { left: calc(300px + var(--sl)); width: 150px; } #dpad.oncard { left: calc(300px + var(--sl)); }
+  #inspect .iact button b { font-size: 13px; }
+  #destpick .rpic { display: none; } #destpick small { font-size: 11px; line-height: 1.25; } #destpick .rcost { font-size: 11.5px; } #destpick .dh > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; } #destpick .dx { height: 34px; }
+  #destpick { max-height: calc(100vh - 16px); }
+  #tooltip { max-width: 36vw; }
+  body:has(#flight-hud[style*="display: block"]) #toast { top: calc(var(--top-h, 38px) + 118px); }
+}
+@media (pointer: coarse) and (max-height: 345px) and (min-width: 561px) {
+  #dpad.fly .dp-side button { height: 46px; } #dp-lever { zoom: 0.86; }
 }

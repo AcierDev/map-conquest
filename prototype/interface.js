@@ -73,13 +73,18 @@ function inspect(o) {
   inspected = kindOf(o) === 'flight' ? null : o;   // a warship has its own readout while you fly it
   if (inspected && logOpen) toggleLog(false);      // a card and the Messages history never stay open together
   updateInspect();
-  if (inspected && innerWidth <= 760) keepAboveCard(inspected);
+  if (inspected && phoneUI()) keepAboveCard(inspected);
 }
 // phones: the card covers the bottom of the screen; if what you tapped is under it, slide the map up so it shows above the card
 function keepAboveCard(o, top = $('inspect').getBoundingClientRect().top) {   // (top: or above a tip sitting on the card)
   const p = Number.isInteger(o.i) ? [o.i % W + 0.5, ((o.i / W) | 0) + 0.5] : Number.isFinite(o.x) && Number.isFinite(o.y) ? [o.x, o.y] : null;
   if (!p) return;
-  const sy = toScreen(p[0], p[1])[1];
+  const [sx, sy] = toScreen(p[0], p[1]);
+  if (sideUI()) {                                  // (sideways the card is at the left: slide the map right)
+    const r = $('inspect').getBoundingClientRect();
+    if (sx < r.right + 30 && sy > r.top - 30) flyCam(cam.x + (sx - (r.right + cw) / 2) / cam.zoom, cam.y, cam.zoom, 0.35);
+    return;
+  }
   if (sy < top - 30) return;
   const want = ($('topbar').offsetHeight + top) / 2;   // halfway between the top bar and the card
   flyCam(cam.x, cam.y + (sy - want) / cam.zoom, cam.zoom, 0.35);
@@ -120,7 +125,7 @@ function updateInspect() {
   el.querySelector('.it').textContent = title;
   el.querySelector('.isub').textContent = sub;
   // phones: the short card (numbers in a line, one main button); the full card below opens with (i)
-  const cc = innerWidth <= 760 ? compactCard(o) : null;
+  const cc = phoneUI() ? compactCard(o) : null;
   if (el.classList.contains('compact') !== !!cc) el.classList.toggle('compact', !!cc);
   if (cc) {
     const ist = el.querySelector('.istats'), iac = el.querySelector('.iact');
@@ -166,7 +171,7 @@ const rivalObj = s => RIVALS[s] || (RIVALS[s] = { rival: s });
 SVG.truce = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-15 -15 30 30" width="64" height="64"><path d="M0 -11 L9 -7.5 V0 Q8.5 7.5 0 12 Q-8.5 7.5 -9 0 V-7.5 Z" fill="#3fae5a" stroke="#1d5a2c" stroke-width="1.8" stroke-linejoin="round"/><path d="M-4 0.5 L-1 3.8 L4.5 -3" fill="none" stroke="#eafbe9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 SVG.trucebroken = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-15 -15 30 30" width="64" height="64"><defs><clipPath id="tbL"><path d="M-14 -14 H0.5 L-1.5 -6 L1.5 -1 L-1 4 L1 14 H-14 Z"/></clipPath><clipPath id="tbR"><path d="M14 -14 H0.5 L-1.5 -6 L1.5 -1 L-1 4 L1 14 H14 Z"/></clipPath></defs><g transform="translate(-2 0.5) rotate(-8)"><path clip-path="url(#tbL)" d="M0 -11 L9 -7.5 V0 Q8.5 7.5 0 12 Q-8.5 7.5 -9 0 V-7.5 Z" fill="#d9453a" stroke="#6e1a14" stroke-width="1.8" stroke-linejoin="round"/></g><g transform="translate(2 -0.5) rotate(8)"><path clip-path="url(#tbR)" d="M0 -11 L9 -7.5 V0 Q8.5 7.5 0 12 Q-8.5 7.5 -9 0 V-7.5 Z" fill="#d9453a" stroke="#6e1a14" stroke-width="1.8" stroke-linejoin="round"/></g></svg>`;
 function cardRival(o, ui) {
-  const phone = innerWidth <= 760;
+  const phone = phoneUI();
   // phones: one line of numbers and small buttons side by side, instead of a row each and full-width slabs
   let line = null, btns = null, after = null;
   const note = phone ? (t, cls = 'd') => after.push(`<div class="in ${cls}">${t}</div>`) : ui.note;
@@ -1500,7 +1505,7 @@ function tipCoast() {
   tips.spot.coast = { t: now, v };
   return v;
 }
-const tipPhone = () => innerWidth <= 760;
+const tipPhone = () => phoneUI();
 const tipFits = s => !s.phone || TOUCH;            // phone-only tips (how to drag a building out) don't apply with a mouse
 // the opening, in order. info: just read it (closes by itself after a while, no "done!")
 const EARLY = [
@@ -1615,7 +1620,7 @@ function updateTips() {
   box.dataset.key = tip.key; box.dataset.n = tip.start ? tip.n : '';
 }
 // ---------- phones: the opening's "tap here" ring on the map (screen only: it never touches the game) ----------
-const tipTabs = () => innerWidth <= 760;           // phones held upright: the bottom sheet has the Build / Players / Menu tabs
+const tipTabs = () => phoneUI();           // phones held upright: the bottom sheet has the Build / Players / Menu tabs
 const buildTabOpen = () => $('bottom').dataset.tab === 'build';
 // the part of the screen a ring may sit in: under the top bar, above the bottom bar, off the edges, and not under the tip box
 // ([top, bottom, the tip's box]; upright phones: the tip spans the width, so that's simply above it)
@@ -1786,7 +1791,7 @@ function tipGhost() {
 // (a tall card leaves no room for it under the top bar and the messages button: then it waits for a shorter one)
 const tipRoom = () => $('inspect').getBoundingClientRect().top - $('topbar').getBoundingClientRect().bottom > 196;
 function tipOverCard(box, tip) {
-  const card = $('inspect'), on = !!tip && tip.key === 'vdemolish' && innerWidth <= 760 && card.classList.contains('open') && tipRoom();
+  const card = $('inspect'), on = !!tip && tip.key === 'vdemolish' && phoneUI() && card.classList.contains('open') && tipRoom();
   const was = box.classList.contains('over-card');
   if (was !== on) box.classList.toggle('over-card', on);
   if (!on) { if (box.style.bottom) box.style.bottom = ''; return; }
