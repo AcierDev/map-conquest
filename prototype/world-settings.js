@@ -21,14 +21,14 @@ const WORLD_SETTINGS = [
   // runs out (startTestShip in warship.js). For trying out flight. The panel shows this one as tabs at its top.
   { key: 'mode', name: 'Game', def: 0, choices: [[0, 'Normal'], [1, 'Test flight']] },
   { key: 'ai', name: 'AI players', hint: 'How many computer players the new map starts with', min: 0, max: 100, def: 50, phone: 20 },   // (a phone that hosts works out every one of them)
-  { key: 'aiskill', name: 'AI strength', def: 1,
-    choices: [[1, 'Novice'], [2, 'Learner'], [3, 'Player'], [4, 'Veteran'], [5, 'Expert'], [0, 'Mix']] },
+  { key: 'aiskill', name: 'AI strength', def: 0, hint: 'Mix gives new worlds rivals of every strength. Even Novices defend their cities.',
+    choices: [[1, 'Novice', 'Novices defend their towns. Choose Mix to face stronger rivals who upgrade industry, fire missiles and form coalitions.'], [2, 'Learner'], [3, 'Player'], [4, 'Veteran'], [5, 'Expert'], [0, 'Mix', 'A mix of all five strengths. Smaller neighbours can team up after rapid conquests.']] },
   { key: 'aiturret', name: 'AI build gun turrets', def: 0, choices: [[0, 'No'], [1, 'Yes']] },
   // how keen AI players are to start wars with people, how hard they hit and how readily they make peace (AGGRO in aiplayer.js)
   { key: 'aiaggro', name: 'AI aggression', def: 3, choices: [
     [1, 'Peaceful', 'They never start a war with you. Attack them and they fight back, and take any truce you offer.'],
     [2, 'Calm', 'Only Player strength and up attack you, rarely and not before 20 minutes, and they take any truce you offer.'],
-    [3, 'Normal', 'As the normal game: Player strength and up attack you when you look weak, from 10 minutes in. Novices never do.'],
+    [3, 'Normal', 'From 10 minutes in, Player strength and up may attack weak or busy rivals. Taking two cities in ten minutes can unite smaller neighbours against you.'],
     [4, 'Aggressive', 'Every AI, Novices too, attacks you often, from 6 minutes in, pushes harder and makes peace later.'],
     [5, 'Relentless', 'Every AI attacks you whenever it can, from 3 minutes in, with big pushes, and makes peace only when losing.']] },
 ];

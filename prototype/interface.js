@@ -21,13 +21,13 @@ function buildingCard(b) {
         line(full ? 'r' : 'g', full ? `${r}: storage full, nothing coming in` : `+${out[r].toFixed(2)} ${r} / sec`);
         if (full) bad = true;
       }
-      if (c && b.type !== 'rig') {
+      if (c && def.workers) {
         if (c.staff < 0.999) { line('r', `Short of people: working at ${Math.round(c.staff * 100)}%`); bad = true; }
-        else line('d', `${def.workers} of ${c.short}'s people at work here`);
+        else line('d', `${siteWorkers(b)} of ${c.short}'s people at work here`);
       }
-      if (c && b.type === 'rig') {
-        if (satOf(b, c) < 0.999) { line('r', `${lowPowerText(lowPowerOf(b, c) || { have: def.use * satOf(b, c), need: def.use })}: running at ${pctShort(satOf(b, c))}%`); bad = true; }
-        else line('d', `Fully powered · ${def.use} MW`);
+      if (c && POWERED(b.type)) {
+        if (satOf(b, c) < 0.999) { line('r', `${lowPowerText(lowPowerOf(b, c) || { have: machineMW(b) * satOf(b, c), need: machineMW(b) })}: running at ${pctShort(satOf(b, c))}%`); bad = true; }
+        else line('d', `Fully powered · ${machineMW(b)} MW`);
       }
     }
   } else if (b.type === 'burner' && c && c.mw) {
@@ -68,7 +68,9 @@ function woodBurnOf(type, c) {
   return undefined;
 }
 // open (or close, with null) a card
+let cityPage = 'Homes';
 function inspect(o) {
+  if (inspected !== o) cityPage = 'Homes';
   if (o && o.rival && o !== inspected) { o.wasAt = undefined; o.sentAt = 0; o.calmUntil = 0; }   // (a rival's card starts fresh)
   inspected = kindOf(o) === 'flight' ? null : o;   // a warship has its own readout while you fly it
   if (inspected && logOpen) toggleLog(false);      // a card and the Messages history never stay open together
@@ -201,6 +203,12 @@ function cardRivalRows(o, { row, note, button, warn, hero }) {
     if (o.wasAt === false) o.calmUntil = performance.now() + 1500;
     button('Break truce', 'untruce', performance.now() >= (o.calmUntil || 0));
   } else {
+    const threat = (game.bots || []).find(B => B.pid === +s.slice(1))?.warn;
+    if (!war && threat?.k === ME) {
+      const secsLeft = Math.max(0, Math.ceil(threat.at + WAR.warnSec - game.time));
+      warn(`${threat.why === 'coalition' ? 'Coalition attack' : 'Attack'} in ${secsLeft} s`);
+      if (threat.why === 'coalition') note('Your recent conquests united smaller neighbours. A truce takes this rival out of the attack.');
+    }
     const ask = game.offers.find(q => q.from === ME && 'p' + q.to === s), wait = (game.truceCool[me + '>' + s] || 0) - game.time;
     if (ask) warn(`Waiting for ${name} to answer: ${Math.ceil(ask.until - game.time)} s`);
     const sent = !ask && wait <= 0 && performance.now() - (o.sentAt || 0) < 2000;   // pressed, the answer not back yet
@@ -432,6 +440,59 @@ function cardPad(b, c, { row, bar, note, button, raw }) {
   }
   if (makes && mine) button(b.paused ? 'Resume the pad' : 'Pause the pad', 'padpause');
 }
+// One offer for the full card and the phone button, including the cost of running the next shift.
+function industryOffer(b) {
+  if (b.type === 'camp') return { name: 'Mining rig', act: 'makeRig', peak: CFG.buildings.rig.unlock,
+    cost: totalCost('rig', null, b.i), effect: '3× · 4 MW' };
+  const step = industryStep(b);
+  if (!step) return null;
+  const rig = b.type === 'rig', high = step.choice === 'intensive';
+  const next = { type: b.type, industry: step.choice };
+  const name = b.expanded ? (high ? 'Double shift' : 'Single shift') : high ? (rig ? 'Deep drilling' : 'Industrial mill') : (rig ? 'Precision drill' : 'Sawmill');
+  const effect = `${step.yield}× · ${rig ? machineMW(next) + ' MW' : siteWorkers(next) + ' workers'}`;
+  return { ...step, name, act: 'industry-' + step.choice, effect };
+}
+function industryCard(b, c, { row, note, button, warn }) {
+  const offer = industryOffer(b);
+  if (!offer) return;
+  const load = machineMW(b) ? machineMW(b) + ' MW' : siteWorkers(b) + ' workers';
+  row(b.expanded ? (b.industry === 'intensive' ? 'Double shift' : 'Single shift') : 'Current output', `${industryYield(b)}× · ${load}`);
+  if (owner[b.i] !== ME + 1) return;
+  row(offer.name, offer.effect, 'g');
+  if (offer.peak > peakOf(ME) && !isCheater(ME)) return note(`Unlocks at ${fmtNum(offer.peak)} people`);
+  if (b.expanded) note('Switch shifts for free as demand changes.');
+  else note(listRes(offer.cost));
+  if (b.industry === 'efficient' && b.type === 'rig') {
+    const p = steadyPower(c), lack = p.need + CFG.industry.intensive.rigMW - machineMW(b) - p.can;
+    if (lack > 0.01) warn(`Double shift will leave the grid ${fmtMW(lack)} MW short`);
+  }
+  const miss = missingFor(offer.cost, c);
+  button(miss ? `Ask for ${miss}` : b.expanded ? 'Switch to ' + offer.name.toLowerCase() : 'Upgrade to ' + offer.name, offer.act);
+}
+function economyCard(c, ui) {
+  const { raw, row, note } = ui;
+  const fmt = n => n ? n.toFixed(1) : '–';
+  const rows = ['wood', 'stone', 'iron'].map(r => {
+    const net = c.rates[r], used = (c.workCost?.[r] || 0) + (r === 'wood' ? (c.mw.burn || 0) + (c.mw.burnC || 0) : 0);
+    return `<tr><th>${r}</th><td>${fmt(c.prod?.[r])}</td><td>${fmt(used)}</td><td>${fmt((c.settling || 0) * CFG.growthSupplies.cost[r])}</td><td class="${net < 0 ? 'r' : 'g'}">${fmt(net)}</td></tr>`;
+  });
+  raw(`<table class="ledger"><thead><tr><th>/ sec</th><th>Made</th><th>Plant</th><th>Homes</th><th>Net</th></tr></thead><tbody>${rows.join('')}</tbody></table>`);
+  note('Plant includes workshop inputs and fuel. Rates exclude shipments and one-time costs.');
+  if (countryWorld(c) !== HOME) return;
+  if (c.pw.shops || c.kits || c.parts) {
+    row('Field kits', fmtNum(Math.floor((c.kits || 0) * CFG.workshop.troops)) + ' troops');
+    row('Stored parts', (c.parts || 0).toFixed(1));
+  } else note('Build a Workshop at 650 people for tools and field kits.');
+  if (usesGrowthSupplies(c)) growthCard(c, ui);
+  else note('Above 550 homes, fast growth uses wood, stone and iron.');
+}
+function growthCard(c, { row, button, note, warn }) {
+  const G = CFG.growthSupplies;
+  row('Country growth', c.stockpile ? 'Saving supplies' : 'Supplying homes');
+  if (c.growthShort && !c.stockpile) warn(`Low ${c.growthShort} slows growth. Improve production or import more.`);
+  note(`Fast growth keeps ${G.reserve} wood, stone and iron in reserve. Saving supplies keeps ${G.free * 100}% growth for free.`);
+  button(c.stockpile ? 'Use supplies for faster growth' : 'Save supplies for building', 'stockpile');
+}
 // The card of one of your buildings: what it is, the one number that matters, and a warning only when it's stuck.
 function cardBuilding(b, ui) {
   const { row, bar, note, button, hero, warn, raw } = ui;
@@ -460,7 +521,12 @@ function cardBuilding(b, ui) {
       bar(hp, hp > 0.5 ? 'gold' : 'bad');
       const left = hitsToFall(b, 'missile', true);
       row('Missiles to destroy', `${left} more of ${cityHits(b)}`, left > 1 ? '' : 'r');
-      note(`${fmtNum(lost)} homes wrecked. ` + (R > 0 ? `Mends ${+(R * 100).toFixed(1)}% a minute${underFire(b) ? ' once the shelling stops' : ''}` : 'It doesn\'t mend'));
+      note(`${fmtNum(lost)} homes wrecked. ` + (R > 0 ? `Free repairs take ${Math.ceil(b.harm * 60 / R)}s${underFire(b) ? ' once fighting stops' : ''}.` : 'No automatic repairs.'));
+      if (isMine(b.i)) {
+        const cost = cityRepairCost(b), miss = missingFor(cost, c);
+        const label = underFire(b) ? `Repair in ${fireLeft(b)}s` : miss ? `Request ${miss} for repairs` : 'Repair now';
+        button(`${label} · ${listRes(cost, Object.keys(cost))}`, 'repair', !underFire(b));
+      }
     } else fact('Falls to', `${hitsToFall(b, 'missile')} missile${hitsToFall(b, 'missile') > 1 ? 's' : ''}`);   // healthy: how tough it is
     if (maxPow > 0) {                                // from Town up, the homes past the level's base are a power boost
       const need = maxPow / levelPerMW(lvl, b.i), have = powered / levelPerMW(lvl, b.i), P = powerState(powered, maxPow);
@@ -469,19 +535,36 @@ function cardBuilding(b, ui) {
       fact('Homes without power', fmtNum(Math.round(unp)));
     }
     fact('Protects', `${D.zone} tiles around it`);
-    fact('Stores', `${fmtNum(ST.wood.city * D.store * hpShare(b))} wood and stone`);
-    raw(upgradePanel(b, c));
-    raw(`<div class="idet">${more.join('')}</div>`);
+    fact('Defense at current HP', `+${Math.round((cityDefense(b) - 1) * 100)}%`);
+    fact('Attackers stopped', `≈ ${fmtNum(pop * cityDefense(b))}`);
+    fact('Stores', `${fmtNum(ST.wood.city * districtStore(b) * hpShare(b))} wood and stone`);
+    const pages = ['Homes', 'District', 'Economy'];
+    if (isMine(b.i)) {
+      raw(`<div class="citypages">${pages.map(p => `<button data-act="citypage" data-n="${p}" aria-pressed="${p === cityPage}">${p}${p === 'Economy' && c.growthShort ? ' !' : ''}</button>`).join('')}</div>`);
+      if (cityPage === 'Economy') economyCard(c, ui);
+      else if (cityPage === 'District') districtCard(b, c, ui);
+      else {
+        raw(upgradePanel(b, c));
+        if (b.district) row('District', DISTRICTS[b.district].name, 'g');
+        else if (cityRank(b) >= 3) note('Choose a district for production, cargo or defense.');
+        if (c.growthShort) warn('Low ' + c.growthShort + ' slows growth. See Economy.');
+      }
+    } else districtCard(b, c, ui);
+    if (cityPage === 'Homes') raw(`<div class="idet">${more.join('')}</div>`);
     // (your biggest city: see stepCapitals)
     return [levelName(lvl, b.i), settleSprite(b, lvl - 1), b.capital && b.capital === owner[b.i] ? `★ ${capitalName(b)}, ${b.capital === ME + 1 ? 'your capital' : `capital of ${nationOf(b.capital - 1)}`}` : c.full];
   }
   const M = c.mw || { gen: 0, max: 0, need: 0 };
   switch (b.type) {
+    case 'workshop': workshopCard(b, c, ui); powerWarn(); break;
     case 'cabin': case 'camp': case 'rig': case 'extractor': {
       const out = outputOf(b), res = Object.keys(out).filter(r => out[r] > 0);
       if (!DEP_TYPES.some(k => b.work && b.work[k])) { hero('Makes', 'Nothing', 'r'); warn('Nothing in reach to work: it needs a deposit within 4 tiles'); break; }
       hero('Makes', res.length ? res.map(r => `+${out[r].toFixed(2)} ${r} / sec`).join(' · ') : 'Nothing right now', res.length ? 'g' : 'r');
       for (const r of Object.keys(out)) if (isFull(c, r)) warn(`${c.short}'s ${r} storage is full: nothing comes in until it's used`);
+      industryCard(b, c, ui);
+      if (b.districtBoost) row('Industrial center', '+30%', 'g');
+      if (c.tooling && b.work && (b.work.forest || b.work.stone || b.work.iron)) row('Cutting tools', '+' + Math.round(c.tooling * CFG.workshop.bonus * 100) + '%', 'g');
       if (POWERED(b.type)) powerWarn();
       else if (c.staff < 0.999) warn(`${c.short} is short of workers: working at ${Math.round(c.staff * 100)}%`);
       break;
@@ -609,6 +692,12 @@ function cardBuilding(b, ui) {
     note(`Rebuild it as a ${levelName(1, b.i)} for a new settlement's price: ${settlers} settlers move in from your other cities. Upgrade it again from there.`);
     button(miss ? `Need ${fmtNum(Math.ceil(cost[miss] - (c.res[miss] || 0)))} more ${miss} to rebuild it` : `Rebuild as a ${levelName(1, b.i)} (${listRes(cost, Object.keys(cost))})`, 'upgrade');
   }
+  if (def.gen && owner[b.i] === ME + 1) {
+    row('First in a shortage', c.machinesFirst ? 'Other machines' : 'Mining rigs');
+    note('Weapons, drills and factories share power separately from mining rigs. Homes get the remaining power.');
+    if (c.rates.wood < 0 && (M.burn || M.burnC)) warn(`At current demand, wood runs out in ${secs(c.res.wood / -c.rates.wood)}. Add logging or switch to other fuels.`);
+    button(c.machinesFirst ? 'Prioritize mining rigs' : 'Prioritize weapons and other machines', 'grid');
+  }
   if (b.type === 'ruin') return [`Ruins of ${withA(levelName(cityLevel(b), b.i))}`, ruinSprite(b), c.full];   // (it looks like the city it was)
   if (b.type === 'turret') return [turLv(b).name, turretIcon(b, b.lvl || 0), c.full];
   return [def.name, pictureFor(b.type, worldAt(b.i), 'card', SVG), c.full];   // (as it looks on its own world)
@@ -706,12 +795,18 @@ function compactCard(o) {
     const full = pop >= cap - 0.5, growing = !full && c.growth > 0.005;
     if (underFire(b)) stat('warn', `Under attack ${fireLeft(b)}s`, 'r');
     stat('heart', `${b.harm > 0.005 ? hpText(b) : fmtNum(cityMaxHp(b))} HP`, b.harm > 0.005 && cityHp(b) <= 0.5 ? 'r' : '');
+    stat('range', `+${Math.round((cityDefense(b) - 1) * 100)}% defense`);
     { const left = hitsToFall(b, 'missile', true), all = cityHits(b);   // missiles it can still take
       stat('rocket', `${b.harm > 0.005 ? `${left} of ${all}` : all} missile${(b.harm > 0.005 ? left : all) > 1 ? 's' : ''} to destroy`, left <= 1 && b.harm > 0.005 ? 'r' : ''); }
     stat('person', `${fmtNum(pop)} / ${fmtNum(Math.round(cap))}${pop > cap + 1 ? ' ↓' : full ? ' · full' : growing ? ' ↑' : ''}`, pop > cap + 1 ? 'r' : growing ? 'g' : '');
     if (maxPow > 0) { const P = powerState(powered, maxPow); stat('bolt', P.text, P.cls === 'y' ? 'a' : P.cls); }
-    const step = mine && upgradeStep(lvl, b.i);
-    if (step && step.lock) stat('clock', step.lock, 'd');
+    if (mine && c.growthShort) stat('warn', 'Low ' + c.growthShort, 'r');
+    if (mine && cityRank(b) >= 3 && !b.district) stat('range', 'Choose district ⓘ', 'a');
+    const step = mine && (cityPage === 'Homes' || !$('inspect').classList.contains('more')) && upgradeStep(lvl, b.i);
+    if (mine && b.harm > 0.005 && !underFire(b)) {
+      const cost = cityRepairCost(b), miss = missingFor(cost, c);
+      button(miss ? `Ask for ${miss} to repair` : 'Repair now', 'repair', miss ? 'ask' : 'gold', costChips(cost, c));
+    } else if (step && step.lock) stat('clock', step.lock, 'd');
     else if (step && step.power) btn = `<button class="wait" disabled><b>${powerLack(step.power)}</b><span class="cost">${costChips(step.cost, c)}</span></button>`;   // (gray: build power first)
     else if (step) {
       const miss = missingFor(step.cost, c);
@@ -726,12 +821,23 @@ function compactCard(o) {
   } else {
     const def = CFG.buildings[b.type], M = c.mw || { gen: 0, max: 0, need: 0 };
     switch (b.type) {
+      case 'workshop':
+        stat('iron', WORK_ORDERS[workOrder(b)] + ' · ' + (b.speed || 0).toFixed(2) + '/s');
+        stat('person', fmtNum(Math.floor((c.kits || 0) * CFG.workshop.troops)) + ' equipped');
+        if (mine && !$('inspect').classList.contains('more')) button('Change production', 'showorders', '');
+        if (b.stall) stat('warn', b.stall, 'r');
+        break;
       case 'cabin': case 'camp': case 'rig': case 'extractor': {
         if (!DEP_TYPES.some(k => b.work && b.work[k])) { stat('warn', 'No deposit in reach', 'r'); break; }
         const out = outputOf(b), res = Object.keys(out).filter(r => out[r] > 0);
         if (!res.length) stat('warn', 'Idle', 'r');
         for (const r of res) stat(r, `+${out[r].toFixed(2)} / sec`, 'g');
         for (const r of Object.keys(out)) if (isFull(c, r)) stat('warn', `${r} storage full`, 'r');
+        const offer = mine && industryOffer(b);
+        if (offer && (isCheater(ME) || peakOf(ME) >= offer.peak)) {
+          const miss = missingFor(offer.cost, c);
+          button(miss ? `Ask for ${miss}` : `${offer.name} · ${offer.effect}`, offer.act, miss ? 'ask' : 'gold', costChips(offer.cost, c));
+        }
         if (POWERED(b.type)) lowPower();
         else if (c.staff < 0.999) stat('person', `${pct(c.staff)} workers`, 'r');
         break;
@@ -981,6 +1087,15 @@ function buildMenu() {
     if (what === 'truce' && o.rival) { o.sentAt = performance.now(); act({ t: 'truce', to: o.rival }); updateInspect(); }
     else if (what === 'untruce' && o.rival) act({ t: 'untruce', to: o.rival });
     else if (what === 'war' && o.rival) act({ t: 'war', to: o.rival });
+    else if (what === 'repair' && o.type === 'settlement') act({ t: 'repair', i: o.i });
+    else if (what === 'showorders') { $('inspect').classList.add('more'); updateInspect(); }
+    else if (what === 'citypage') { cityPage = btn.dataset.n; updateInspect(); }
+    else if (what === 'district') act({ t: 'district', i: o.i, choice: btn.dataset.n });
+    else if (what === 'order') act({ t: 'order', i: o.i, order: btn.dataset.n });
+    else if (what === 'makeRig' && o.type === 'camp') act({ t: 'build', type: 'rig', i: o.i });
+    else if (what.startsWith('industry-')) act({ t: 'industry', i: o.i, choice: what.slice(9) });
+    else if (what === 'stockpile') act({ t: 'stockpile', i: o.i, on: !countryAt(o.i).stockpile });
+    else if (what === 'grid') act({ t: 'grid', i: o.i, on: !countryAt(o.i).machinesFirst });
     else if (what === 'upgrade' && (o.type === 'settlement' || o.type === 'turret' || o.type === 'ruin')) act({ t: 'upgrade', i: o.i });
     else if ((what === 'ferryon' || what === 'ferryoff') && o.type === 'pad') act({ t: 'ferry', i: o.i, on: what === 'ferryon' });
     else if (what === 'stops') stopsOf = stopsOf === o ? null : o;
@@ -1238,13 +1353,13 @@ function toast(msg, opt) {
   if (fight) fight.e = e;
   if (msgMute.has(e.cat)) return;                  // silenced: only in the list
   popWait.push({ e, fight, first: !!fight || !!opt.urgent, born: now });
-  stepPops();
+  stepNotifications();
 }
 // ---------- the box that comes out of the bubble: one at a time, attacks first ----------
 const POP = { stay: 8000, turn: 4500, old: 30000 };   // ms: out alone; out while others wait; one that waited this long stays in the list
 const popWait = [];
 let popNow = null;
-function stepPops() {
+function stepNotifications() {
   const now = performance.now();
   if (popNow) {
     const p = popNow, held = (p.fight && !p.fight.off && p.fight.end > game.time && p.fight.end < game.time + FIGHT.warn + 2) || (!TOUCH && p.el.matches(':hover'));   // (counting down, or you're pointing at it)
@@ -1455,7 +1570,7 @@ function alertsUI() {
       if (now - F.last > FIGHT.over) fights.delete(k);
     }
   }
-  stepPops();
+  stepNotifications();
 }
 // ---------- tips: a box above the people meter ----------
 // The first-game tips walk a new player through the opening, one step at a time: each waits until the one before it
@@ -1547,6 +1662,14 @@ const EVENT_TIPS = [
     text: () => `A city is full. ${say('Click', 'Tap')} it and press Upgrade to fit more people.`,
     start: () => { tips.levels = myCityLevels(); },
     done: () => { const now = myCityLevels(); return Object.keys(now).some(i => tips.levels[i] && now[i] > tips.levels[i]); } },
+  { id: 'district', icon: 'settlement', info: true, title: 'Specialize your towns', after: 'wood',
+    when: () => myOfType('settlement').some(b => cityRank(b) >= 3 && !b.district),
+    text: () => `Open a Town or larger city${say('', ' and tap ⓘ')}. Choose District for industry, trade or defense. Economy shows what your country spends on growth and power.`,
+    done: e => game.time - e.at > 18 || myOfType('settlement').some(b => b.district) },
+  { id: 'shifts', icon: 'cabin', info: true, title: 'Improve a busy site', after: 'wood',
+    when: () => peakOf(ME) >= CFG.industry.efficient.peak,
+    text: () => 'Select a logging cabin or mining rig to raise output by 50%. At 3,000 people you can add a second shift that uses more workers or power.',
+    done: e => game.time - e.at > 18 || game.buildings.some(b => b.industry && owner[b.i] === ME + 1) },
   // phones (now: shown straight away, ahead of the opening, while it applies)
   { id: 'demolish', icon: 'settlement', info: true, phone: true, now: true, title: 'Demolish a building', after: 'grow',
     when: () => ownCardOpen() && tipRoom(),
@@ -1829,7 +1952,7 @@ function restartTips() {
 }
 // ---------- the tips book: every tip by topic (done, showing now, or still to come), every building you can build, and the on/off switch ----------
 let bookOpen = false;
-const BOOK = [['First minutes', ['grow', 'wood']], ['Building on a phone', ['demolish']], ['War and peace', ['truce']], ['People and storage', ['store', 'upgrade']], ['The sea', ['sea']]];
+const BOOK = [['First minutes', ['grow', 'wood']], ['Building on a phone', ['demolish']], ['War and peace', ['truce']], ['Cities and industry', ['store', 'upgrade', 'district', 'shifts']], ['The sea', ['sea']]];
 function toggleTipBook(force) {
   bookOpen = force === undefined ? !bookOpen : force;
   if (bookOpen) { if (menuOpen) toggleBuildMenu(false); if (techOpen) toggleTechTree(false); $('mt-morepanel')?.classList.remove('show'); renderTipBook(); $('tipbook').scrollTop = 0; }
@@ -1853,6 +1976,10 @@ function renderTipBook() {
       html += row(state, { done: '✓ done', now: 'now', later: 'later' }[state], (s.book && s.book.title) || tipTitle(s), ((s.book && s.book.text) || s.text)());
     }
   }
+  html += '<div class="tb-sec">Campaigns</div>'
+    + row('', '', 'Supply the front', 'On Earth, attacks beyond 12 tiles from a populated city cost more troops. A Workshop turns wood, stone and iron into field kits. Each equips 100 soldiers. Stockpile parts to pack kits four times faster.')
+    + row('', '', 'Break a fortified city', 'Send five missiles to the same wall tile to open a breach. Bombard the city to reduce its defensive advantage. Captured cities need repairs and the retreating crews strip their equipment.')
+    + row('', '', 'Watch your neighbors', 'Holding two recent captures can unite smaller rivals against you. Watch for the warning and offer a truce before they attack.');
   const types = [...new Set([...BOOK_FIRST, ...Object.keys(CFG.buildings)])].filter(t => CFG.buildings[t].howTo && isUnlocked(t, ME));
   html += `<div class="tb-sec">How to build</div>` + types.map(t => row('', '', CFG.buildings[t].name, howTo(t))).join('');
   html += `<div class="tt-note" style="margin:10px 0 8px">More buildings join this list as they unlock: see the Tech tree.</div>`;
@@ -2077,6 +2204,9 @@ function updateHud() {
     }
     const rate = C.rates[r];
     const el = $('rate-' + r);
+    const homes = (C.settling || 0) * (CFG.growthSupplies.cost[r] || 0);
+    const fuel = r === 'wood' ? (C.mw.burn || 0) + (C.mw.burnC || 0) : 0;
+    setHudTitle(el, `+${(C.prod?.[r] || 0).toFixed(2)}/s produced · −${homes.toFixed(2)}/s growth${C.workCost?.[r] ? ' · −' + C.workCost[r].toFixed(2) + '/s workshops' : ''}${fuel ? ' · −' + fuel.toFixed(2) + '/s power' : ''}`);
     setHudText(el, `${rate < 0 ? '' : '+'}${rate.toFixed(1)}/s`);
     el.classList.toggle('zero', rate === 0);
     el.classList.toggle('neg', rate < 0);
@@ -2112,7 +2242,7 @@ function updateHud() {
     }
   }
   flightHud();
-  const M = C.mw, short = M.machines > 0 && C.sat < 0.999;
+  const M = C.mw, short = M.machines > 0 && (C.sat < 0.999 || C.rsat < 0.999);
   const cityShort = C.pw.capPow > 0.5 && poweredShare(C) < 0.995;
   // Shown as "made / needed": what the country can make (fuel allowing) over what its machines and cities' powered
   // housing need, with a bar filled by made ÷ needed (full when nothing needs power): red under half, orange up to
@@ -2152,10 +2282,11 @@ function updateHud() {
   $('people-fill').style.width = (C.cap ? clamp(C.people / C.cap, 0, 1) * 100 : 0) + '%';
   updateOrders(C);
   setHudHTML($('people-rate'), (inc.people >= 1 ? `<span class="incoming">+${fmtNum(inc.people)} arriving</span> ` : '') + (C.growth > 0 ? `+${C.growth.toFixed(1)} / sec` : C.growth < 0 ? `<span style="color:var(--bad)"><span class="rlbl">Overcrowded: </span>${C.growth.toFixed(1)} / sec</span>` : (C.people > C.cap + 0.5 ? 'Crew on hand' : C.people >= C.cap - 0.5 ? 'Full' : '')) + (C.fireCap > 0 ? ` <span class="rfire" style="color:var(--bad)">Under fire</span>` : ''));
-  setHudText($('bar-note'), C.pw.workers
+  const growthNote = usesGrowthSupplies(C) && (C.stockpile ? 'Saving supplies · slower growth' : C.growthShort ? `Low ${C.growthShort} · slower growth` : C.settling ? 'Supplying new homes' : '');
+  setHudText($('bar-note'), growthNote && C.staff >= 0.999 ? growthNote : C.pw.workers
     ? `${fmtNum(Math.min(C.people, C.pw.workers))} at work${C.staff < 0.999 ? ` (need ${C.pw.workers})` : ''} · regrows fastest at half full`
     : 'regrows fastest at half full');
-  $('bar-note').classList.toggle('neg', C.staff < 0.999);
+  $('bar-note').classList.toggle('neg', C.staff < 0.999 || !!C.growthShort);
   document.querySelectorAll('.bbtn .cost span').forEach(el => {
     el.classList.toggle('no', C.res[el.dataset.r] < +el.dataset.n);
   });
@@ -2241,10 +2372,12 @@ function updateHoverTip() {
     if (depositOf[t.i] >= 0) info += ` · ${deposits[depositOf[t.i]].type}`;
     if (building[t.i] === BLD_CODE.settlement) {
       const sb = buildingAt(t.i);
-      info += ` · ${cityName(sb)} · ${fmtNum(sb.pop || 0)} / ${Math.round(settlementCap(sb))} people · protects land within ${zoneOf(sb)} tiles${underFire(sb) ? ` · under attack: not growing for ${fireLeft(sb)}s` : ''}`;
+      if (sb.district) info += ' · ' + DISTRICTS[sb.district].name;
+      info += ` · ${cityName(sb)} · ${fmtNum(sb.pop || 0)} / ${Math.round(settlementCap(sb))} people · stops ≈${fmtNum((sb.pop || 0) * cityDefense(sb))} attackers within ${zoneOf(sb)} tiles${underFire(sb) ? ` · under attack: not growing for ${fireLeft(sb)}s` : ''}`;
     } else if (building[t.i]) {
       const hb = buildingAt(t.i);
       info += ` · ${CFG.buildings[hb.type].name}`;
+      if (strippedOnCapture(hb) && owner[t.i] && !isMine(t.i)) info += ' · crew strips equipment on capture';
       if (CFG.buildings[hb.type].on && hb.work) info += ` · works ${DEP_TYPES.filter(k => hb.work[k]).map(k => `${hb.work[k]} ${k} tiles`).join(', ') || 'nothing in reach'}`;
       const hc = owner[t.i] ? countryAt(t.i) : null;
       if (hb.type === 'drill' && hc) {
@@ -2333,6 +2466,20 @@ function updateHoverTip() {
       placeTip(html, bad, [sx, sy, cam.zoom + 3]);
       return;
     }
+    if (!TOUCH && !mouse.dragged && rivalAt(t.i) && !truceAt(t.i, ME) && worldOf(t.i) === HOME && !pointingAtBody()) {
+      const c = nearestCountryTo(t.x, t.y).country, n = sendFrom(c);
+      if (n > 0) {
+        const load = fieldLoad(c, n), towns = load.supplied < 1 ? game.buildings.filter(b => supplyTown(b, c)) : [];
+        const extra = Math.round(fieldLoss(t.i, towns, load.supplied) * 100);
+        const target = buildingAt(t.i);
+        const detail = target?.type === 'settlement' ? `<div class="d">Defenders stop ≈${fmtNum((target.pop || 0) * cityDefense(target))} troops before supply losses</div>`
+          : target && strippedOnCapture(target) ? '<div class="d">Crews strip equipment on capture</div>' : '';
+        placeTip(`<div class="t">Attack · ${fmtNum(n)} troops</div>
+          <div class="${load.supplied < 1 ? 'd' : 'g'}">Field kits · ${load.kits.toFixed(2)} / ${load.need.toFixed(2)} · ${pctShort(load.supplied)}% supplied</div>
+          <div class="${extra ? 'r' : 'g'}">${extra ? `+${extra}% troop cost here · settle closer or make kits` : 'No supply losses here'}</div>${detail}`, false);
+        return;
+      }
+    }
     tip.style.display = 'none'; return;
   }
   if (TOUCH && !barDrag && !(bdrag && bdrag.moved)) { tip.style.display = 'none'; return; }   // touch: the card shows only while you drag a building out of the bar, or a bridge's far end
@@ -2381,6 +2528,9 @@ function updateHoverTip() {
     html += type === 'station'
       ? `<div class="g">Rail along the road your truck took: ${plan.tiles} tiles to ${plan.homeName}</div>`
       : `<div class="g">Shipping lane along your boat's course: ${plan.tiles} tiles to ${plan.homeName}</div>`;
+  } else if (type === 'workshop') {
+    html += `<div class="d">Uses ${bdef.use} MW · packs up to 1 field kit every 4s. Select the workshop to switch to tools or stockpile parts.</div>`;
+    if (TC && steadyPower(TC).can < steadyPower(TC).need + bdef.use) html += '<div class="r">This workshop would put the grid over capacity</div>';
   } else if (bdef.gen) {
     html += `<div class="g">+${genOn(type, worldOf(t.i))} MW power${TC ? ' for ' + TC.short : ''}</div>`;
     if (type === 'burner') html += `<div class="d">Burns up to ${CFG.power.burnerWood} wood/s, only as much as is needed</div>`;

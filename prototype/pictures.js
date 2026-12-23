@@ -102,6 +102,14 @@ const SHAPES = {
     <rect x="-12" y="-11" width="24" height="22" rx="1" fill="#1d3e78" stroke="#c9d3df" stroke-width="1.2"/>
     <path d="M-4 -11 V11 M4 -11 V11 M-12 -3.7 H12 M-12 3.7 H12" stroke="#6f93cf" stroke-width="1"/>
     <path d="M-11 -10 L-6 -10 L-10 -6 Z" fill="#9fc0f0" opacity="0.7"/>`,
+  workshop: `<path fill="#111c29" opacity=".35" d="M-11 0H14V13H-11Z"/>
+    <g stroke="#352b26" stroke-width="1.2" stroke-linejoin="round">
+    <path fill="#744738" d="M4 3V-12H9V3Z"/><path fill="#dd7942" d="M3-10V-13H10V-10Z"/>
+    <path fill="#b05b38" d="M-12 11V-3L-4-9V-3L4-9V-3L12-6V11Z"/>
+    <path d="M-12-3L-4-9V-3L4-9V-3L12-6" stroke="#ffd083" stroke-width="2" fill="none"/>
+    <path fill="#37424a" d="M-6 11V2H3V11Z"/><path stroke="#98b2b8" d="M-5 4H2M-5 7H2"/>
+    <path fill="#ffda71" d="M-10-2H-6V0H-10ZM-2-2H2V0H-2ZM6-2H10V0H6Z"/>
+    <path fill="#e4a24e" d="M5 4H13V12H5Z"/><path d="M6 5L12 11M6 11L12 5" stroke="#805229"/></g>`,
   cabin: `<rect x="-9" y="-5" width="22" height="18" fill="#000" opacity="0.22"/>
     <path d="M-12 -1 L0 -11 L12 -1 Z" fill="#7a4a2a" stroke="#3e2414" stroke-width="1" stroke-linejoin="round"/>
     <rect x="-10" y="-1" width="20" height="12" fill="#a0683e" stroke="#3e2414" stroke-width="1"/>

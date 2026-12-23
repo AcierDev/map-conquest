@@ -76,7 +76,7 @@ const ITEMS = {
   // The one housing building: every person lives in one. Its levels, power, zones and storage: CFG.settlement.
   settlement: {
     name: 'Settlement', group: 'Housing', code: 1, color: '#de6d4c',
-    desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: there are 16 levels on Earth, from Village and Township up to Teralopolis and Ecumenopolis. Each level holds about two thirds more people than the one before, for less a home, so one great city beats many small ones. Every upgrade needs its power first: one wood burner carries a Village up to a Borough, a Metropolis takes 93 MW, a Megalopolis 1,300 and an Ecumenopolis of 250,000 people 7,500. Bigger cities also use power better: 8 people a MW in a Township, 25 in an Ecumenopolis, so when power is short, one bigger city is the best use of it. A city that loses its power keeps its level, but its people leave over a few minutes, down to about a quarter in the biggest. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant\'s power, 24,000 MW.',
+    desc: 'A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Defenders stop 50% more attackers at full health. Shelling reduces this advantage. After 25 seconds without combat, let repairs happen gradually for free or spend materials to restore the city immediately. Click a city to upgrade it: there are 16 levels on Earth, from Village and Township up to Teralopolis and Ecumenopolis. Each level holds about two thirds more people than the one before, for less a home, so one great city beats many small ones. Every upgrade needs its power first: one wood burner carries a Village up to a Borough, a Metropolis takes 93 MW, a Megalopolis 1,300 and an Ecumenopolis of 250,000 people 7,500. Bigger cities also use power better: 8 people a MW in a Township, 25 in an Ecumenopolis, so when power is short, one bigger city is the best use of it. A city that loses its power keeps its level, but its people leave over a few minutes, down to about a quarter in the biggest. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant\'s power, 24,000 MW.',
     howTo: 'Houses more people. Must be 10 tiles from your other cities.',
     unlock: 0, people: 20,
     cost: { base: { wood: 100, stone: 100 }, moon: { stone: 100, iron: 100 } },   // no trees on the Moon, so no wood
@@ -88,7 +88,7 @@ const ITEMS = {
               ruin: ['moonRuin1', 'moonRuin2', 'moonRuin3', 'moonRuin4', 'moonRuin4', 'moonRuin4', 'moonRuin5'] },   // (the last is the Moonopolis, 64x64)
     },
     find: {
-      draw: ['settleSprite', 'drawSettlementDetail', 'drawMoonopolisLights', 'drawCapitals'], rules: ['upgradeCity', 'upgradeStep', 'settlementCap', 'stepCapitals'],
+      draw: ['settleSprite', 'drawSettlementDetail', 'drawMoonopolisLights', 'drawCapitals'], rules: ['upgradeCity', 'upgradeStep', 'settlementCap', 'stepCapitals', 'fightCity', 'occupyCity', 'repairCity'],
       settings: ['settlement', 'cityHp', 'underFire', 'storage'], levels: 'settlement.levels',
       note: 'These are Earth\'s 16 levels, each with its own picture, taller and wider than the one before, with more houses spread further out (GROWN_CITY). The other worlds have a shorter list of their own: CFG.settlement.awayLevels. The houses around a city are separate skins: see Houses.',
     },
@@ -97,7 +97,7 @@ const ITEMS = {
   // takes its land next gets it back as a living city, with the goods it holds (see takeSpoils).
   ruin: {
     name: 'Ruins', group: 'Ruin', code: 22, color: '#6b625a',
-    desc: 'The ruins of a city shelled to nothing. Nobody lives here and it serves no one. On your own land, press Rebuild on its card: for a new settlement\'s price it comes back as a Village, and settlers move in. Whoever takes this land from you gets it back as a living city, with its share of its old owner\'s goods.',
+    desc: 'The ruins of a city shelled to nothing. Nobody lives here and it serves no one. On your own land, press Rebuild on its card: for a new settlement\'s price it comes back as a Village, and settlers move in. Whoever takes this land from you gets it back at 35% health and salvages a quarter of its goods.',
     unlock: 1e15, cost: { base: {} },
     pictures: { base: { card: 'ruin', map: 'ruin' } }, size: 2.6,
     find: {
@@ -174,7 +174,7 @@ const ITEMS = {
   },
   rig: {
     name: 'Mining rig', group: 'Resources', code: 7, color: '#e0a93a',
-    desc: 'Build it straight on stone, iron or uranium, or click a miner\'s camp to upgrade it: 3x a camp\'s output with no workers, but runs on 4 MW. No power, no output. It mines rock, not trees.',
+    desc: 'Build it straight on stone, iron or uranium, or click a miner\'s camp to upgrade it: 3x a camp\'s output with no workers, but runs on 4 MW. No power, no output. Upgrade it again for precision or deep drilling.',
     howTo: () => `Put it on stone, iron or uranium, or ${say('click', 'tap')} a camp to upgrade it: 3x output, runs on power.`,
     unlock: 500, cost: { base: { stone: 50, iron: 50 } }, use: 4, from: ['camp'],
     on: ['stone', 'iron', 'uranium'], works: 'rock', doing: 'Drilling',
@@ -242,7 +242,7 @@ const ITEMS = {
   // ---------- collectors: a deposit only produces once something works it. Early on that's people ----------
   cabin: {
     name: "Logger's cabin", short: 'Logger', group: 'Resources', code: 9, color: '#a0683e',
-    desc: 'Build it in a forest: it cuts the trees within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. It can\'t go within 4 tiles of another cabin.',
+    desc: 'Build it in a forest: it cuts the trees within 4 tiles of it. Employs 5 of the country\'s people, who can\'t be sent anywhere. It can\'t go within 4 tiles of another cabin. Upgrade it into a sawmill and later an industrial mill.',
     howTo: 'Put it in a forest. Cuts wood within 4 tiles.',
     unlock: 0, cost: { base: { wood: 50, stone: 10 } }, workers: 5,
     on: ['forest'], works: 'trees', doing: 'Chopping', swing: 1.15,
@@ -250,6 +250,15 @@ const ITEMS = {
     cantBuild: { moon: 'No trees' }, refusal: { moon: 'No camps on {world}: build a mining rig on the rock' },
     pictures: { base: { card: 'cabin', map: 'cabin' } },
     find: { draw: ['drawDetail', 'drawWorkers'], rules: ['recomputeHarvest', 'collectorNear'], settings: ['prodPerTile', 'collectorReach'] },
+  },
+  workshop: {
+    name: 'Workshop', group: 'Resources', code: 24, color: '#cb7543',
+    desc: 'Uses 6 MW to turn wood, stone and iron into parts. Pack field kits for long attacks or make cutting tools to raise wood, stone and iron output by up to 35%. Change orders on its card.',
+    howTo: 'Build on your land. Starts packing field kits for attacks. Select it to change production.',
+    unlock: 650, cost: { base: { wood: 120, stone: 80, iron: 50 } }, use: 6,
+    cantBuild: { moon: 'No timber' }, refusal: { moon: 'Workshops need timber on Earth.' },
+    pictures: { base: { card: 'workshop', map: 'workshop' } },
+    find: { draw: ['skinOf'], rules: ['runWorkshops', 'setWorkOrder'], settings: ['workshop'] },
   },
   camp: {
     name: "Miner's camp", short: 'Miner', group: 'Resources', code: 10, color: '#c9a66b',
@@ -289,7 +298,7 @@ const ITEMS = {
   // Not a building on one tile: a line of stone, drawn like a bridge but over your own land (see walls.js). The cost here is one tile's.
   wall: {
     name: 'Wall', group: 'Military', span: true,
-    desc: 'Drag a line across your own land. No other player\'s troops, trucks or bridges get through it, however many come, and mortars don\'t scratch it: only 5 missiles on one spot, or a nuclear bomb, open a gap. Damage doesn\'t mend. Your own troops, trucks, roads and rail go through. Troops walk round an open end, so run it from shore to shore. Rockets fly over it and boats can land behind it. 10 stone for every tile, at most 60 tiles at a time.',
+    desc: 'Drag across your land between two clear spots. Walls bend around buildings. No other player\'s troops, trucks or bridges get through it, however many come, and mortars don\'t scratch it: only 5 missiles on one spot, or a nuclear bomb, open a gap. Damage doesn\'t mend. Your own troops, trucks, roads and rail go through. Troops walk round an open end, so run it from shore to shore. Rockets fly over it and boats can land behind it. 10 stone for every tile, at most 60 tiles at a time.',
     howTo: () => say('Click one end, then the other, or drag. Right-click starts somewhere else.', 'Press on your land and drag. Let go to build it.'),
     unlock: 800, cost: { base: { stone: 10 } },
     pictures: { base: { card: 'wall' } },
@@ -309,7 +318,7 @@ const ITEMS = {
   },
   silo: {
     name: 'Missile silo', short: 'Missile', group: 'Military', code: 11, color: '#6c7480',
-    desc: 'Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and destroys every weapon and building within 3.4 tiles of where it lands (the circle you aim with); a big plant, if the circle touches any part of it. Cities there are damaged: each missile takes one of a city\'s hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, up to 10 for an Ecumenopolis, and it stops growing for a while. A destroyed city\'s share of its country\'s goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.',
+    desc: 'Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and destroys every weapon and building within 3.4 tiles of where it lands (the circle you aim with); a big plant, if the circle touches any part of it. Cities there are damaged: each missile takes one of a city\'s hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, up to 10 for an Ecumenopolis, and it stops growing for a while. Whoever captures the ruins salvages a quarter of the goods stored there. Uses 3 MW; short on power, it reloads slower.',
     howTo: () => `${say('Press F, then click', 'Tap Fire, then tap')} a target to fire a missile.`,
     unlock: 600, cost: { base: { stone: 100, iron: 400 } }, use: 3, weapon: 'missile', aimed: true, copyable: true,
     pictures: { base: { card: 'silo', map: 'silo' }, moon: { card: 'moonSilo' } },

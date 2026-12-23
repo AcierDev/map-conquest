@@ -49,7 +49,7 @@ const CFG = {
   // Bigger cities use power better: 8 people a MW in a Township, rising smoothly to 25 in an Ecumenopolis.
   // Press Upgrade on a city's card to raise its level.
   // A new city must be at least `spacing` tiles from every other city. Each city protects the land in its `zone`:
-  // while it has people, enemies can't claim that land, and pushing into it fights the city's people one for one
+  // while it has people, enemies can't claim that land. A healthy city gives defenders the full cityHp.defense bonus
   // until none are left. Shells and missiles knock down a city's hit points, which shrinks its housing (down to at
   // least `shellFloor` of it while it stands); at 0% it is destroyed, with everyone in it: see CFG.cityHp.
   // `levels` are Earth's, `awayLevels` every other world's (levelsAt in economy.js picks). Earth's are one smooth curve: each
@@ -123,11 +123,20 @@ const CFG = {
 
   // people regrowth:  growth/sec = rate * P * (1 - P/C) + base
   growthRate: 0.06, growthBase: 0.3,
+  // On Earth, new households in larger countries can draw on building supplies to settle faster.
+  growthSupplies: { homes: 550, reserve: 100, free: 0.4, cost: { wood: 0.45, stone: 0.22, iron: 0.1 } },
+  workshop: { troops: 100, max: 100, rate: 0.25, toolRate: 0.1, bonus: 0.35, reserve: 100, cost: { wood: 12, stone: 6, iron: 5 } },
+  industry: {
+    efficient: { peak: 800, yield: 1.5, cost: { wood: 120, stone: 100, iron: 80 } },
+    intensive: { peak: 3000, yield: 2.5, cost: { wood: 320, stone: 300, iron: 250 }, rigMW: 16, crew: 30 },
+  },
 
   // people spent per tile claimed, by biome
   tileCost: { grass: 0.5, desert: 1.5, mountain: 2.5, ice: 2.5 },   // ice is as hard to claim as mountains
   // how fast a push claims land: "work" per second; a tile takes (cost / grass cost) work
   pushWorkPerSec: budget => 4 + 3 * Math.sqrt(budget),
+  // On Earth, beyond the nearest occupied city's supply radius, an unsupported push loses extra troops.
+  fieldSupply: { radius: 12, lossPerTile: 0.03, maxLoss: 1 },
 
   // Collectors harvest the deposit tiles within `collectorReach` of them (their own country's land only). A tile is
   // worked by its nearest collector, so two side by side share the same tiles: more of them on one deposit gives less each.
@@ -142,7 +151,7 @@ const CFG = {
   // small country can save the 2,000 iron of a nuclear plant by the time it unlocks (1,500 people: a City, two Towns
   // and a Village store 1,300 + 100 x 9 = 2,200), while big empires' stores grow little faster than they did.
   storage: { wood: { base: 100, city: 300 }, stone: { base: 100, city: 300 }, iron: { base: 1300, city: 100 }, uranium: { base: 20, city: 20 }, helium: { base: 10, city: 10 } },
-  prodPerTile: { forest: 0.1, stone: 0.12, iron: 0.1, uranium: 0.02, helium: 0.005 },   // stone a bit richer: it's in almost everything   // per owned, connected deposit tile, per second
+  prodPerTile: { forest: 0.075, stone: 0.09, iron: 0.075, uranium: 0.02, helium: 0.005 },   // stone a bit richer: it's in almost everything   // per owned, connected deposit tile, per second
 
   // Everything you can build: one entry each, in items.js
   buildings: ITEMS,
@@ -257,7 +266,8 @@ const CFG = {
   // city hit points: `regrow` = share of full health a city gets back per minute once it's no longer under fire, so a
   // big city mends more hit points a minute than a small one, and any city takes the same time to mend
   // (0 = never: a damaged city stays damaged; 0.2 = 5 minutes from 0% to 100%; 0.1 = 10 minutes)
-  cityHp: { regrow: 0.2 },
+  // defense scales with remaining HP. Occupation caps HP at capture and only salvage of the stock survives.
+  cityHp: { regrow: 0.2, defense: 0.5, capture: 0.35, salvage: 0.25 },
   // air defense: shoots down an incoming shell or missile whose target is within `range` of it, if loaded and paid for
   airDefense: { range: 14, reload: 2, cost: { iron: 4 } },
   // gun turret: fires at the front of an enemy push (any ground it took in its last step, or its marker) within `range`

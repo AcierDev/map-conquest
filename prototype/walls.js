@@ -28,27 +28,82 @@ const wallStops = (i, pid) => wallAt[i] > 0 && owner[i] > 0 && owner[i] !== pid 
 // the same number on every screen that has the same walls (mp.js)
 function wallHash() { let h = 0; for (const i of wallTiles) h = (h + Math.imul(i + 1, 2654435761) + Math.imul(wallAt[i], 40503 + i)) | 0; return h; }
 
-// The wall from tile a to tile c: a straight run, one tile for each step along the longer way. On a slant its tiles touch at
-// the corners only: troops and trucks move sideways or up and down, so nobody slips between them. Water (and anything else that
-// isn't land) on the way is skipped. { tiles, fresh, bad, cost, why }: fresh = the tiles that get a new wall (and are paid
-// for), bad = the ones it can't stand on, why = what's wrong when it can't be built.
-function wallPlan(a, c) {
-  const ax = a % W, ay = (a / W) | 0, dx = c % W - ax, dy = ((c / W) | 0) - ay, n = Math.max(Math.abs(dx), Math.abs(dy)) || 1;
-  const tiles = [], fresh = [], bad = new Set(), docks = game.buildings.filter(b => b.type === 'dock');
-  let why = worldOf(a) !== worldOf(c) ? 'A wall can\'t run between two worlds' : null;
-  for (let k = 0; k <= n && !(why && !k); k++) {
-    const i = idx(ax + Math.round(dx * k / n), ay + Math.round(dy * k / n));
-    if (!isLand(i) || tiles[tiles.length - 1] === i) continue;
-    tiles.push(i);
-    const no = wallBlock(i, docks);
-    if (no) { bad.add(i); why = why || no; } else if (!wallAt[i]) fresh.push(i);
+// Keep the exact dragged line whenever possible. For a blocked stretch of land, search for the shortest
+// detour, preferring tiles close to the drag. Eight neighbours work because troops and trucks only move
+// in four directions. Keep the same water crossings, so a bend can't jump a lake to save stone.
+function wallDetour(a, c, docks) {
+  // Canonical direction makes a drag in reverse choose the same side of a building.
+  if (a > c) return wallDetour(c, a, docks)?.reverse();
+  const ax = a % W, ay = (a / W) | 0, cx = c % W, cy = (c / W) | 0;
+  const n = Math.max(Math.abs(cx - ax), Math.abs(cy - ay)), margin = DOCK_SPAN.w + 2;
+  const open = new MinHeap(), steps = new Map([[a, 0]]), prev = new Map(), closed = new Set();
+  open.push(a, 0);
+  while (open.size) {
+    const i = open.pop();
+    if (i === c) {
+      const path = [c];
+      for (let j = c; j !== a;) path.push(j = prev.get(j));
+      return path.reverse();
+    }
+    if (closed.has(i)) continue;
+    closed.add(i);
+    const d = steps.get(i) + 1;
+    for (const [dx, dy] of DIRS8) {
+      const x = i % W + dx, y = ((i / W) | 0) + dy, j = idx(x, y);
+      if (!inb(x, y) || closed.has(j) || steps.get(j) <= d) continue;
+      const left = Math.max(Math.abs(cx - x), Math.abs(cy - y));
+      const offset = Math.abs((x - ax) * (cy - ay) - (y - ay) * (cx - ax));
+      // Bound the search on every hover, even when a whole border is impassable.
+      if (d + left > n + 2 * margin || offset > n * margin) continue;
+      if (!sameWorld(j, a) || (j !== c && (!isLand(j) || wallBlock(j, docks)))) { closed.add(j); continue; }
+      prev.set(j, i); steps.set(j, d);
+      open.push(j, (d + left) * (n * margin + 1) + offset);
+    }
   }
-  const P = CFG.wall, plan = { tiles, fresh, bad, cost: { stone: P.stone * fresh.length } };
+}
+
+// Shared by hover, touch, AI and command execution. Never build a partial line on failure.
+function wallPlan(a, c) {
+  const docks = game.buildings.filter(b => b.type === 'dock'), bad = new Set();
+  let tiles = [], why = null, routed = false;
+  if (![a, c].every(i => Number.isInteger(i) && i >= 0 && i < N)) why = 'Choose a spot on the map';
+  else if (!sameWorld(a, c)) why = "A wall can't run between two worlds";
+  else if (!isMine(a)) why = 'Start the wall on your own land';
+  if (!why) {
+    const ax = a % W, ay = (a / W) | 0, dx = c % W - ax, dy = ((c / W) | 0) - ay, n = Math.max(Math.abs(dx), Math.abs(dy));
+    let run = [], shore = null;
+    const finish = water => {
+      if (!run.length) return;
+      const blocked = run.filter(i => wallBlock(i, docks));
+      if (blocked.length) {
+        // At a blocked shore the adjoining water tile anchors the bend.
+        const first = shore ?? run[0], last = water ?? run[run.length - 1];
+        const path = run.length <= 2 * CFG.wall.maxLen && !blocked.includes(first) && !blocked.includes(last)
+          && wallDetour(first, last, docks);
+        if (path) { run = path.filter(isLand); routed = true; }
+        else {
+          for (const i of blocked) bad.add(i);
+          why = why || wallBlock(blocked[0], docks);
+        }
+      }
+      for (const i of run) tiles.push(i);
+      run = [];
+    };
+    for (let k = 0; k <= n; k++) {
+      const i = n ? idx(ax + Math.round(dx * k / n), ay + Math.round(dy * k / n)) : a;
+      if (isLand(i)) run.push(i);
+      else { finish(i); shore = i; }
+    }
+    finish();
+  }
+  if (routed) tiles = [...new Set(tiles)];
+  const fresh = tiles.filter(i => !bad.has(i) && !wallAt[i]);
+  const P = CFG.wall, plan = { tiles, fresh, bad, routed, cost: { stone: P.stone * fresh.length } };
   plan.why = why || (!tiles.length ? 'Walls go on land' : !fresh.length ? 'There is already a wall here'
     : fresh.length > P.maxLen ? `Too long: ${fresh.length} tiles (at most ${P.maxLen} at a time)` : null);
   return plan;
 }
-function wallBlock(i, docks) {
+function wallBlock(i, docks = game.buildings.filter(b => b.type === 'dock')) {
   if (!isMine(i)) return 'Walls go on your own land';
   if (building[i]) return 'A building is in the way';
   if (charcoalClear(i, 'wall')) return 'Too close to a charcoal power plant';
@@ -290,7 +345,7 @@ function drawWallGhost(z) {
   const box = (i, color) => { const [sx, sy] = toScreen(i % W, (i / W) | 0), m = z * 0.14; ctx.fillStyle = color; ctx.fillRect(sx + m, sy + m, z - 2 * m, z - 2 * m); };
   if (st != null) drawBridgeStart(st, z);
   if (!t) return;
-  if (st == null) return box(t.i, wallBlock(t.i, []) ? 'rgba(255,90,75,0.75)' : 'rgba(255,255,255,0.72)');
+  if (st == null) return box(t.i, wallBlock(t.i) ? 'rgba(255,90,75,0.75)' : 'rgba(255,255,255,0.72)');
   const p = wallPlan(st, t.i), dear = p.fresh.length > CFG.wall.maxLen || !!missingFor(p.cost, countryAt(st));
   for (const i of p.tiles) box(i, dear || p.bad.has(i) ? 'rgba(255,90,75,0.75)' : wallAt[i] ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.72)');
 }
@@ -306,26 +361,27 @@ function wallClick(i) {
   const st = game.bridgeStart;
   if (st === i) { game.bridgeStart = null; return; }
   if (st == null) {
-    if (!isMine(i)) return toast('Start the wall on your own land');
+    const no = wallBlock(i);
+    if (no) return toast(no);
     game.bridgeStart = i;
     return toast(say('Now click where the wall should end. Right-click to start somewhere else.', wallDrag));
   }
   const p = wallPlan(st, i), C = countryAt(st), miss = !p.why && missingFor(p.cost, C);
   if (p.why || miss) return toast(p.why || `Not enough ${miss}: this wall costs ${fmtNum(p.cost.stone)} stone`);
   act({ t: 'wall', s: st, i });
-  game.bridgeStart = TOUCH ? null : i;             // (the next click carries on from here, round a corner)
+  game.bridgeStart = TOUCH || !isMine(i) ? null : i;             // (the next click carries on from here, round a corner)
 }
 // the tip while the wall tool is out: [html, bad]
 function wallTip(t) {
   const P = CFG.wall, st = game.bridgeStart;
   if (st == null) {
-    const no = wallBlock(t.i, []);
+    const no = wallBlock(t.i);
     return [`<div class="t">Wall: ${say('click one end', 'press and drag')}</div>
       <div class="${no ? 'r' : 'g'}">${no || say('Start here, then click the other end (or drag to it)', 'Start here, then drag to the other end')}</div>
-      <div class="d">${P.stone} stone a tile, at most ${P.maxLen} tiles at a time. Water is skipped, so it can run from shore to shore.</div>`, !!no];
+      <div class="d">${P.stone} stone a tile, at most ${P.maxLen} tiles at a time. Bends around buildings and skips water. Keep both ends clear.</div>`, !!no];
   }
   const p = wallPlan(st, t.i), C = countryAt(st), miss = !p.why && missingFor(p.cost, C), n = p.fresh.length;
-  return [`<div class="t">Wall: ${n} tile${n === 1 ? '' : 's'}</div>
+  return [`<div class="t">Wall: ${n} tile${n === 1 ? '' : 's'}${p.routed ? ' · Detour' : ''}</div>
     <div class="d">Cost: ${fmtNum(p.cost.stone)} stone${C ? `, paid by ${C.short} (has ${fmtNum(C.res.stone)})` : ''}</div>
     ${p.why || miss ? `<div class="r">${p.why || `Not enough ${miss}`}</div>` : `<div class="g">${say('Click to build it', 'Let go to build it')}</div>`}
     <div class="d">${say('Right-click to start somewhere else', 'Slide back to the start to call it off')}</div>`, !!(p.why || miss)];

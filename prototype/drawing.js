@@ -36,12 +36,19 @@ function drawRingFx(z) {
 function drawCityLevels(z) {
   const b = inspected;
   if (!b || b.type !== 'settlement' || !owner[b.i] || z < LOD.near) return;
-  reachRing(b.i, 'rgba(242,193,78,0.85)', z, [6, 6], zoneOf(b));
+  if (cityPage === 'District' && cityRank(b) >= 3 && isMine(b.i)) {
+    reachRing(b.i, '#71e8c1', z, [5, 4], DISTRICTS.industry.reach);
+    for (const site of game.buildings) {
+      if (!CFG.buildings[site.type].on || !districtNear(b, site) || countryAt(site.i) !== countryAt(b.i)) continue;
+      const [x, y] = toScreen(...tileCenter(site.i)), r = Math.max(6, z);
+      cornerBrackets(x - r, y - r, x + r, y + r, '#71e8c1', 1, 2);
+    }
+  } else reachRing(b.i, 'rgba(242,193,78,0.85)', z, [6, 6], zoneOf(b));
   const [sx, sy] = toScreen(b.i % W + 0.5, ((b.i / W) | 0) + 0.5);
   const f = poweredShare(countryAt(b.i)), pow = poweredHousing(cityLevel(b), b.i) > 0;
   const col = !pow || f >= 0.995 ? '#8fd3ff' : f > 0.02 ? '#f2c14e' : '#8a93a3';
   const star = b.capital === owner[b.i] ? 16 : 0;   // (a capital's star stands on its roof: the name goes above it)
-  pill(sx, sy - Math.max(18, z * (2.6 + citySpriteLift(b, settlementLevel(b)) * 2.3)) - star, cityName(b), { fg: col, border: col, size: 11, bold: 800 });
+  pill(sx, sy - Math.max(18, z * (2.6 + citySpriteLift(b, settlementLevel(b)) * 2.3)) - star, cityName(b) + (b.district ? ' · ' + DISTRICTS[b.district].name : ''), { fg: col, border: col, size: 11, bold: 800 });
 }
 // you built something: it pops up out of a puff of dust with a gold ring
 function popIn(i) {

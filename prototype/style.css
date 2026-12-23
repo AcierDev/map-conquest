@@ -1349,3 +1349,16 @@ body.picking-dest :is(#bottom, #tbar, #inspect, #haltbtn, #mt-morepanel, #dpad, 
 @media (pointer: coarse) and (max-height: 345px) and (min-width: 561px) {
   #dpad.fly .dp-side button { height: 46px; } #dp-lever { zoom: 0.86; }
 }
+
+/* City management and workshop orders */
+#inspect .citypages { display:flex; gap:3px; background:#101521; padding:3px; margin:12px 0 8px; border-radius:10px; }
+#inspect .citypages button { flex:1; padding:9px 0; font:700 12px 'Segoe UI',sans-serif; color:var(--dim); border:0; background:none; border-radius:7px; cursor:pointer; }
+#inspect .citypages button:hover { color:white; }
+#inspect .citypages button[aria-pressed=true] { color:var(--accent); background:#303b52; }
+#inspect .ledger { width:100%; text-align:right; font-size:11.5px; margin:8px 0; font-variant-numeric:tabular-nums; }
+#inspect .ledger th { color:var(--dim); font-weight:600; }
+#inspect .ledger th:first-child { text-align:left; text-transform:capitalize; }
+#inspect .ledger td { padding:4px 0; }
+#inspect .ibtn:is([data-act="district"],[data-act="order"],[data-act="grid"],[data-act="stockpile"]) { --f1:#394963; --f2:#2a374c; --sh:#121a29; --txt:#eff5ff; }
+#inspect .ibtn[data-act="district"] small { display:block; font-weight:500; color:#c0d7ec; margin-top:3px; }
+#inspect .ibtn[data-act="order"][data-n="paused"] { color:#ffbfa8; }

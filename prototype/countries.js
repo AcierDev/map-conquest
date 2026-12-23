@@ -494,11 +494,28 @@ function paintTerr(i, quiet = false) {             // (quiet: only the colours c
   if (border) { b[o] = bc[0]; b[o + 1] = bc[1]; b[o + 2] = bc[2]; b[o + 3] = bc[3]; } else b[o + 3] = 0;
 }
 
+const strippedOnCapture = b => !!CFG.buildings[b.type].on || b.type === 'workshop';
 function claim(i, cid, conquer = false) {
   if (!isLand(i)) return false;
+  const previous = owner[i], by = game.countries[cid].player;
   if (owner[i]) {                                  // another player's land: only taken by force
-    if (!conquer || owner[i] === game.countries[cid].player + 1) return false;
-    playerLose(i, game.countries[cid].player);
+    if (!conquer || previous === by + 1) return false;
+    playerLose(i, by);
+  }
+  // A withdrawing crew strips its equipment. A cut-off site (b.lord, saved like ruins) can be
+  // reconnected intact by its own side, even if the land has spent some time unclaimed.
+  if (building[i]) {
+    const b = buildingAt(i);
+    if (b && strippedOnCapture(b)) {
+      const from = previous ? 'p' + (previous - 1) : b.lord;
+      if (from && from !== 'p' + by) {
+        const [x, y] = tileCenter(i), name = CFG.buildings[b.type].name;
+        removeBuilding(i);
+        game.bldDirty = true;
+        floatText(x, y - 1, name + ' stripped', '#ffbd75', false, [by, +from.slice(1)]);
+        tell(by, `${name} stripped by the retreating crew. ${b.type === 'workshop' ? 'Rebuild to produce field kits.' : 'Build on this deposit to work it.'}`, { list: true, at: [x, y] });
+      } else delete b.lord;
+    }
   }
   const x = i % W, y = (i / W) | 0;
   owner[i] = game.countries[cid].player + 1; livedOn(worldOf(i));
@@ -753,6 +770,8 @@ function releaseCutLand(dt) {
   const cutMark = marked;
   for (const [a, b] of LIVED) cutMark.fill(0, a, b);
   for (const i of freed) {                         // (the land first: see eliminate)
+    const b = building[i] && buildingAt(i);
+    if (b && strippedOnCapture(b)) b.lord = holderOf(i);
     owner[i] = 0; countryOf[i] = -1; game.ownedCount--; game.netDirty = true;   // (its country is recounted)
   }
   for (const i of freed) if (building[i]) { cutLines(i); dropFort(i); }   // (its buildings stay, for whoever takes the land)
@@ -974,6 +993,7 @@ const activeCountry = () => {                     // the country the HUD shows: 
 
 function mergeCountry(from, into) {
   into.people += from.people;
+  for (const r of ['kits', 'parts']) into[r] = Math.min(CFG.workshop.max, (into[r] || 0) + (from[r] || 0));
   for (const r in from.res) into.res[r] += from.res[r];
   from.alive = false; from.mergedInto = into.id; from.people = 0;
   if (game.active === from.id) game.active = into.id;
@@ -1076,6 +1096,25 @@ let cmdPct = null;
 const pctNow = () => cmdPct ?? game.sendPct;
 const sendFrom = (C, pct = pctNow()) => Math.floor((C ? freePeople(C) : 0) * pct / 100);
 
+// A push packs its own kits when it leaves. Fractions keep many small attacks as expensive as one big one.
+function fieldLoad(c, troops) {
+  const need = troops / CFG.workshop.troops, kits = Math.min(c.kits || 0, need);
+  return { need, kits, supplied: need ? kits / need : 1 };
+}
+const supplyTown = (b, c) => b.type === 'settlement' && b.pop >= 0.5 && countryAt(b.i) === c;
+// Extra people spent per soldier that fights or claims this tile. Measure to a living settlement,
+// never to the moving border, so relaunching the same push cannot reset its supply distance.
+function fieldLoss(i, towns, supplied) {
+  if (supplied >= 1) return 0;
+  const S = CFG.fieldSupply, x = i % W, y = (i / W) | 0;
+  let d2 = Infinity;
+  for (const b of towns) {
+    d2 = Math.min(d2, (b.i % W - x) ** 2 + (((b.i / W) | 0) - y) ** 2);
+    if (d2 <= S.radius ** 2) return 0;
+  }
+  return Math.min(S.maxLoss, (Math.sqrt(d2) - S.radius) * S.lossPerTile) * (1 - supplied);
+}
+
 function startPush(tx, ty, pct = pctNow()) {
   if (!Number.isInteger(tx) || !Number.isInteger(ty) || !inb(tx, ty)) return;
   const target = idx(tx, ty), b = biome[target];
@@ -1098,7 +1137,15 @@ function startPush(tx, ty, pct = pctNow()) {
   // `foe`: sent onto someone's land. It takes that side's land only: never free land, and never a third side's that
   // lies near the front (it used to take anything in its band, and so started wars with bystanders)
   const foe = rivalAt(target, PID), calm = foe ? undefined : 1;
-  game.pushes.push({ id: pushId++, country: src.id, tx, ty, budget: n, start: n, work: 0, mx: null, my: null, lx, ly, calm, foe: foe || undefined });
+  const p = { id: pushId++, country: src.id, tx, ty, budget: n, start: n, work: 0, mx: null, my: null, lx, ly, calm, foe: foe || undefined };
+  if (foe && worldOf(target) === HOME) {
+    const load = fieldLoad(src, n);
+    src.kits = (src.kits || 0) - load.kits;
+    p.supplied = load.supplied;
+    if (p.supplied < 1) toast(`${pctShort(p.supplied)}% supplied. Attacks cost extra troops beyond ${CFG.fieldSupply.radius} tiles from a populated city. Workshops make field kits.`);
+    else if (TOUCH) toast(`${fmtNum(n)} troops fully supplied · ${load.kits.toFixed(2)} field kits used`);
+  }
+  game.pushes.push(p);
 }
 // the side whose land is tile i, at war with you or not: a calm push stops there (null: no one's, go ahead). (A city's
 // zone only guards its own side's land, so stopping at the land is enough.)
@@ -1221,13 +1268,14 @@ function stepPush(p, dt) {
   }
   const next = leastFirst(cands), tried = [];      // the best of them first, worked out one at a time: a step takes only a few of hundreds
   // the cities whose zone could reach any of them (guardAt looks through these for every tile)
-  const cities = [];
+  const cities = [], towns = [], supplied = p.supplied ?? 1;
   if (cands.length) {
     let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
     for (const c of cands) { const x = c.i % W, y = (c.i / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     const Z = Math.max(...[...CFG.settlement.levels, ...CFG.settlement.awayLevels].map(l => l.zone)) + 1;
     for (const b of game.buildings) {
       if (b.type !== 'settlement') continue;
+      if (supplied < 1 && supplyTown(b, owner0)) towns.push(b);
       const x = b.i % W, y = (b.i / W) | 0;
       if (x >= x0 - Z && x <= x1 + Z && y >= y0 - Z && y <= y1 + Z) cities.push(b);
     }
@@ -1251,14 +1299,15 @@ function stepPush(p, dt) {
       game.pwar[tkey('p' + owner0.player, 'p' + foe)] = 1;
       continue;
     }
-    // inside a city's zone: its people stand in the way, and fall one for one with your troops until none are left
+    // Inside a city's zone, progress and troop losses are charged in attackers, including the city's defense bonus.
     const g = guardAt(c.i, cid + 1, cities);
     if (g) {
       guarded++;
       if (fought.has(g)) continue;
       fought.add(g);
-      const fell = fightCity(g, Math.min(p.budget, p.work), false, liveCountry(p.country)?.player);
-      p.work -= fell; p.budget -= fell;
+      const factor = 1 + fieldLoss(c.i, towns, supplied);
+      const fell = fightCity(g, Math.min(p.budget / factor, p.work), false, owner0.player);
+      p.work -= fell; p.budget = Math.max(0, p.budget - fell * factor);
       p.hit.push(c.i);
       if (owner[c.i] && owner[c.i] !== me1) { p.vs = p.vs || []; if (!p.vs.includes(owner[c.i] - 1)) p.vs.push(owner[c.i] - 1); game.pwar[tkey('p' + owner0.player, 'p' + (owner[c.i] - 1))] = 1; }
       const cx = c.i % W + 0.5, cy = ((c.i / W) | 0) + 0.5;
@@ -1266,7 +1315,8 @@ function stepPush(p, dt) {
       if (p.work < 1 || p.budget < 0.5) break;
       continue;
     }
-    const cost = tileCost(c.i), work = cost / grassCost * ((guns.length && underGuns(c.i, guns)) || 1);
+    const base = tileCost(c.i), work = base / grassCost * ((guns.length && underGuns(c.i, guns)) || 1);
+    const cost = base * (1 + fieldLoss(c.i, towns, supplied));
     if (cost > p.budget) continue;
     if (work > p.work) break;
     p.work -= work; p.budget -= cost;
@@ -1293,7 +1343,10 @@ function stepPush(p, dt) {
   }
   let cheapest = Infinity;
   for (let c; tried.length < 40 && (c = next());) tried.push(c);
-  for (let j = 0; j < Math.min(tried.length, 40); j++) cheapest = Math.min(cheapest, tileCost(tried[j].i));
+  for (let j = 0; j < Math.min(tried.length, 40) && cheapest > p.budget; j++) {
+    const i = tried[j].i;
+    cheapest = Math.min(cheapest, tileCost(i) * (1 + fieldLoss(i, towns, supplied)));
+  }
   if (!cands.length || p.budget < 0.5 || (!guarded && p.budget < Math.max(cheapest, grassCost))) p.done = true;
   if (!cands.length && walled >= 0) stoppedByWall(p, owner0, walled);   // (nowhere else to go: they turn back, and go home)
 }

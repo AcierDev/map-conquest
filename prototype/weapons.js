@@ -818,6 +818,7 @@ function loseSettlement(i) {
   if (b.type === 'ruin') return;                   // (ruins: the winner brings them back, see stepRuins)
   hurtCity(b, b.pop || 0);
   b.pop = 0; b.up = cityLevel(b);                  // it keeps its level
+  occupyCity(b);
 }
 // What one blast sets off (a nuked fusion plant, a warship it destroys) goes off after it, in order: see later().
 let boomQ = null;

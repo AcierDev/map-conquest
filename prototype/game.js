@@ -78,11 +78,10 @@ function tick(dt) {
     if (burn * dt > c.res.wood) { const k = burn ? c.res.wood / (burn * dt) : 0; burn *= k; fromBurn *= k; }
     c.res.wood -= burn * dt;
     const made = solar + fromFus + fromNuke + fromChar + fromBurn;
-    // rigs first: they take their power, and the other machines share what's left (no other machine: c.sat is the
-    // rigs' share, so c.sat < 1 still means some machine is short)
-    const rigNeed = (P.rigs || 0) * (B.rig.use || 0), restNeed = need - rigNeed;
-    c.rsat = rigNeed > 0 ? Math.min(1, made / rigNeed) : 1;
-    c.sat = restNeed > 1e-9 ? clamp((made - rigNeed) / restNeed, 0, 1) : c.rsat;
+    // The grid can protect the mines or the other machines first. Cities take the remainder.
+    const rigNeed = P.rigMW || 0, restNeed = Math.max(0, need - rigNeed);
+    c.rsat = rigNeed > 0 ? clamp((made - (c.machinesFirst ? restNeed : 0)) / rigNeed, 0, 1) : 1;
+    c.sat = restNeed > 1e-9 ? clamp((made - (c.machinesFirst ? 0 : rigNeed)) / restNeed, 0, 1) : c.rsat;
     c.mw = { gen: Math.min(need + cityMW, made), max: solar + burnMax + charMax + nukeMax + fusMax, need: need + cityMW, burn, burnC, burnU, burnHe, nuke: fromNuke, fusion: fromFus,
              machines: need, city: Math.max(0, Math.min(cityMW, made - need)),
              // (for the power bar: what it can make right now, fuel allowing, and what it needs to run every machine
@@ -94,18 +93,21 @@ function tick(dt) {
     for (const r in CFG.storage) c.store[r] = CFG.storage[r].base + CFG.storage[r].city * P.cityStore + (P.depot[r] || 0);
     if (isCheater(c.player)) for (const r in c.store) { c.store[r] = 99999; c.res[r] = 99999; }   // the ?cheat link: never runs out
     c.staff = P.workers > 0 ? Math.min(1, c.people / P.workers) : 1;   // too few people: collectors slow down
+    runWorkshops(c, dt);
     for (const t of DEP_TYPES) {
       const r = DEP_RES[t];
-      const prod = (P.colDep[t] * c.staff + P.rigDep[t] * CFG.power.rigMult * (t === 'helium' ? c.sat : c.rsat)) * CFG.prodPerTile[t];   // (helium: the extractors; the rest: rigs)
+      const prod = (P.colDep[t] * c.staff + P.rigDep[t] * CFG.power.rigMult * (t === 'helium' ? c.sat : c.rsat)) * CFG.prodPerTile[t] * toolYield(c, t);   // (helium: the extractors; the rest: rigs)
       c.res[r] = (c.res[r] || 0) + Math.max(0, Math.min(prod * dt, c.store[r] - (c.res[r] || 0)));   // it only piles up as far as the country can store it
-      c.rates[r] = prod - (r === 'wood' ? burn + burnC : r === 'uranium' ? burnU : r === 'helium' ? burnHe : 0);
+      c.rates[r] = prod - (c.workCost?.[r] || 0) - (r === 'wood' ? burn + burnC : r === 'uranium' ? burnU : r === 'helium' ? burnHe : 0);
       (c.prod || (c.prod = {}))[r] = prod;
     }
     // fuel: ice drills make it as fast as their power allows and pipe it to the launch pads' tanks. No pad, nowhere to put it.
     stepRockets(c, dt);                            // builds the rockets, and the ice drills pump fuel into them
     stepDocks(c, dt);                              // builds warships a slice at a time, and refuels them
+    c.settling = 0; c.growthShort = null;
     if (c.cap > 0 && c.people < c.cap) {
       c.growth = (CFG.growthRate * c.people * (1 - c.people / c.cap) + CFG.growthBase) * growing(c);
+      c.growth = suppliedGrowth(c, c.growth, dt);
       c.people = Math.min(c.cap, c.people + c.growth * dt);
     } else if (c.people > Math.max(c.cap, crewOf(c)) + 0.5) {   // more people than its housing (or crew) holds
       const keep = Math.max(c.cap, crewOf(c));
@@ -305,7 +307,7 @@ function sendLinkCheat() {
 }
 // what a building remembers across a reload besides where it is: its tallies, and a launch pad's rocket and pause
 // (rd: a weapon's reload length, for its reload bar; dmg: damage still mending; lvl: a turret's upgrades; hitAt: when a city was last hit)
-const KEPT = ['shots', 'stops', 'killed', 'rd', 'dmg', 'lvl', 'hitAt', 'rocket', 'paused', 'launch', 'up', 'pop', 'garrison', 'harm', 'ship', 'lord', 'loot', 'lootFrom', 'capital'];
+const KEPT = ['district', 'order', 'industry', 'expanded', 'shots', 'stops', 'killed', 'rd', 'dmg', 'lvl', 'hitAt', 'rocket', 'paused', 'launch', 'up', 'pop', 'garrison', 'harm', 'ship', 'lord', 'loot', 'lootFrom', 'capital'];
 function keptState(b) {
   let out = null;
   for (const k of KEPT) if (b[k]) (out || (out = {}))[k] = k === 'rocket' ? { iron: b.rocket.iron, fuel: b.rocket.fuel } : k === 'ship' ? { ...b.ship } : b[k];
@@ -347,7 +349,7 @@ function saveGame() {
     const data = {
       v: SAVE_V, ladder: CFG.settlement.levels.length, seed: SEED, savedAt: Date.now(), time: game.time, active: game.active, peakPop: game.peakPop,
       sendPct: game.sendPct, unlocked: [...game.unlocked], bars: game.bars, useTick: game.useTick, seenTech: [...game.seenTech],
-      countries: game.countries.map(c => ({ player: c.player, short: c.short, full: c.full, tier: c.tier, world: c.world, ask: c.ask, askCost: c.askCost, askPpl: c.askPpl || 0, used: c.used, orders: c.orders || null, alive: c.alive, mergedInto: c.mergedInto,
+      countries: game.countries.map(c => ({ kits: c.kits, parts: c.parts, stockpile: c.stockpile, machinesFirst: c.machinesFirst, player: c.player, short: c.short, full: c.full, tier: c.tier, world: c.world, ask: c.ask, askCost: c.askCost, askPpl: c.askPpl || 0, used: c.used, orders: c.orders || null, alive: c.alive, mergedInto: c.mergedInto,
         people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
       truces: game.truces, truceCool: game.truceCool, truceBroken: game.truceBroken, pwar: game.pwar,
       buildings: game.buildings.map(b => { const x = keptState(b); return x ? [b.i, b.type, b.ready || 0, x] : [b.i, b.type, b.ready || 0]; }),
@@ -396,6 +398,8 @@ function loadGame(sv) {
   for (const sc of sv.countries) {
     const c = newCountry({ people: sc.people, res: sc.res, player: sc.player || 0 });
     Object.assign(c, { short: sc.short, full: sc.full, tier: sc.tier, world: sc.world, alive: sc.alive, mergedInto: sc.mergedInto });
+    c.kits = sc.kits || 0; c.parts = sc.parts || 0;
+    c.stockpile = !!sc.stockpile; c.machinesFirst = !!sc.machinesFirst;
     if (sc.ask) c.ask = sc.ask;                    // (supply requests and use tallies)
     if (sc.used) c.used = sc.used;
     if (sc.askCost) c.askCost = sc.askCost;
@@ -560,7 +564,13 @@ function applyAs(pid, cmd) {
         : cmd.sp ? (Number.isFinite(+cmd.x) && Number.isFinite(+cmd.y) ? fireIntoSpace(+cmd.x, +cmd.y, cmd.w === 'nuke' ? 'nuke' : 'missile', null) : undefined)
         : fireMissile(cmd.x, cmd.y, cmd.w === 'nuke' ? 'nuke' : 'missile');
       case 'laser': return laserCmd(cmd);
+      case 'repair': return own && b.type === 'settlement' ? repairCity(b) : undefined;
       case 'paste': return pasteAt(cmd.x, cmd.y, cmd.items);
+      case 'order': return own && setWorkOrder(b, cmd.order);
+      case 'district': return own && b.type === 'settlement' && setDistrict(b, cmd.choice);
+      case 'industry': return own && improveIndustry(b, cmd.choice);
+      case 'stockpile': if (own && b.type === 'settlement') countryAt(b.i).stockpile = cmd.on === true; return;
+      case 'grid': if (own && CFG.buildings[b.type].gen) countryAt(b.i).machinesFirst = cmd.on === true; return;
       case 'upgrade': return own && b.type === 'settlement' ? upgradeCity(b) : own && b.type === 'turret' ? upgradeTurret(b) : own && b.type === 'ruin' ? rebuildRuin(b) : undefined;   // (ruins: rebuilt as a Village)
       case 'padpause': return own && b.type === 'pad' ? togglePad(b) : undefined;
       case 'dock': return !own || b.type !== 'dock' ? undefined : cmd.a === 'build' ? startShip(b) : cmd.a === 'pause' ? toggleDock(b) : cmd.a === 'launch' ? launchShip(b) : undefined;
@@ -685,12 +695,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=516';
+    sc.src = 'arena.js?v=517';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=516';
+    sc.src = 'bot.js?v=517';
     document.body.appendChild(sc);
   }
   if (params.has('smoke')) smokeTuner(+params.get('smoke'));   // ?smoke: a slider for the charcoal plants' smoke length

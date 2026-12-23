@@ -11,6 +11,7 @@ A drawn look has no PNG: it is the `SHAPES` entry of that name. Running a sprite
 | [Ruins](#ruin) | `ruin` | Cities |
 | [Mining rig](#rig) | `rig` | Mining |
 | [Logger's cabin](#cabin) | `cabin` | Mining |
+| [Workshop](#workshop) | `workshop` | Mining |
 | [Miner's camp](#camp) | `camp` | Mining |
 | [Ice drill](#drill) | `drill` | Mining |
 | [Helium-3 extractor](#extractor) | `extractor` | Mining |
@@ -48,7 +49,7 @@ A drawn look has no PNG: it is the `SHAPES` entry of that name. Running a sprite
 <a id="settlement"></a>
 ## Settlement
 
-A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Click a city to upgrade it: there are 16 levels on Earth, from Village and Township up to Teralopolis and Ecumenopolis. Each level holds about two thirds more people than the one before, for less a home, so one great city beats many small ones. Every upgrade needs its power first: one wood burner carries a Village up to a Borough, a Metropolis takes 93 MW, a Megalopolis 1,300 and an Ecumenopolis of 250,000 people 7,500. Bigger cities also use power better: 8 people a MW in a Township, 25 in an Ecumenopolis, so when power is short, one bigger city is the best use of it. A city that loses its power keeps its level, but its people leave over a few minutes, down to about a quarter in the biggest. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.
+A new village: 20 settlers move in and it houses 120. It stores goods, and while it has people, enemies cannot take the land within 5 tiles of it without fighting them. Defenders stop 50% more attackers at full health. Shelling reduces this advantage. After 25 seconds without combat, let repairs happen gradually for free or spend materials to restore the city immediately. Click a city to upgrade it: there are 16 levels on Earth, from Village and Township up to Teralopolis and Ecumenopolis. Each level holds about two thirds more people than the one before, for less a home, so one great city beats many small ones. Every upgrade needs its power first: one wood burner carries a Village up to a Borough, a Metropolis takes 93 MW, a Megalopolis 1,300 and an Ecumenopolis of 250,000 people 7,500. Bigger cities also use power better: 8 people a MW in a Township, 25 in an Ecumenopolis, so when power is short, one bigger city is the best use of it. A city that loses its power keeps its level, but its people leave over a few minutes, down to about a quarter in the biggest. Cities need 10 tiles between them. On the Moon a Moon Metropolis can become a Moonopolis (an Ariopolis on Aries, Vulcanopolis on Vulcan): 40,000 people under glass domes, once your empire has reached 20,000 people and the colony has a fusion plant. Its life support takes a whole fusion plant's power, 24,000 MW.
 
 - **Defined in:** `ITEMS.settlement` in `prototype/items.js`
 - **Unlocks at:** the start
@@ -61,7 +62,7 @@ A new village: 20 settlers move in and it houses 120. It stores goods, and while
 - **Pictures (no script makes them):** Moonopolis `moonSettle5`
 - **Pictures (tools/world_sprites.py):** Aries: build menu `ariesSettlement` · Aries Village `ariesSettle1` · Aries Town `ariesSettle2` · Aries City `ariesSettle3` · Ariopolis `ariesSettle5` · Vulcan: build menu `vulcanSettlement` · Vulcan Village `vulcanSettle1` · Vulcan Town `vulcanSettle2` · Vulcan City `vulcanSettle3` · Vulcanopolis `vulcanSettle5` · Athena: build menu `athenaSettlement` · Athena Village `athenaSettle1` · Athena Town `athenaSettle2` · Athena City `athenaSettle3` · Hermes: build menu `hermesSettlement` · Hermes Village `hermesSettle1` · Hermes Town `hermesSettle2` · Hermes City `hermesSettle3` · Hephaestus: build menu `hephaestusSettlement` · Hephaestus Village `hephaestusSettle1` · Hephaestus Town `hephaestusSettle2` · Hephaestus City `hephaestusSettle3` · Triton: build menu `tritonSettlement` · Triton Village `tritonSettle1` · Triton Town `tritonSettle2` · Triton City `tritonSettle3` · Amphitrite: build menu `amphitriteSettlement` · Amphitrite Village `amphitriteSettle1` · Amphitrite Town `amphitriteSettle2` · Amphitrite City `amphitriteSettle3`
 - **Drawing:** pictures.js: `settleSprite`, `drawSettlementDetail`, `drawMoonopolisLights` · drawing.js: `drawCapitals`
-- **Rules:** economy.js: `upgradeCity`, `upgradeStep`, `settlementCap`, `stepCapitals`
+- **Rules:** economy.js: `upgradeCity`, `upgradeStep`, `settlementCap`, `stepCapitals`, `fightCity`, `occupyCity`, `repairCity`
 - **Settings:** `CFG.settlement`, `CFG.cityHp`, `CFG.underFire`, `CFG.storage`
 - **Levels (`CFG.settlement.levels`):** Village → Township → Town → Borough → City → Grand City → Metropolis → Supercity → Megacity → Hypercity → Ultracity → Megalopolis → Titanopolis → Gigalopolis → Teralopolis → Ecumenopolis
 - **Note:** These are Earth's 16 levels, each with its own picture, taller and wider than the one before, with more houses spread further out (GROWN_CITY). The other worlds have a shorter list of their own: CFG.settlement.awayLevels. The houses around a city are separate skins: see Houses.
@@ -69,7 +70,7 @@ A new village: 20 settlers move in and it houses 120. It stores goods, and while
 <a id="ruin"></a>
 ## Ruins
 
-The ruins of a city shelled to nothing. Nobody lives here and it serves no one. On your own land, press Rebuild on its card: for a new settlement's price it comes back as a Village, and settlers move in. Whoever takes this land from you gets it back as a living city, with its share of its old owner's goods.
+The ruins of a city shelled to nothing. Nobody lives here and it serves no one. On your own land, press Rebuild on its card: for a new settlement's price it comes back as a Village, and settlers move in. Whoever takes this land from you gets it back at 35% health and salvages a quarter of its goods.
 
 - **Defined in:** `ITEMS.ruin` in `prototype/items.js`
 - **Drawn looks:** Everywhere `ruin`
@@ -85,7 +86,7 @@ The ruins of a city shelled to nothing. Nobody lives here and it serves no one. 
 <a id="rig"></a>
 ## Mining rig
 
-Build it straight on stone, iron or uranium, or click a miner's camp to upgrade it: 3x a camp's output with no workers, but runs on 4 MW. No power, no output. It mines rock, not trees.
+Build it straight on stone, iron or uranium, or click a miner's camp to upgrade it: 3x a camp's output with no workers, but runs on 4 MW. No power, no output. Upgrade it again for precision or deep drilling.
 
 - **Defined in:** `ITEMS.rig` in `prototype/items.js`
 - **Unlocks at:** 500 people
@@ -103,7 +104,7 @@ Build it straight on stone, iron or uranium, or click a miner's camp to upgrade 
 <a id="cabin"></a>
 ## Logger's cabin
 
-Build it in a forest: it cuts the trees within 4 tiles of it. Employs 5 of the country's people, who can't be sent anywhere. It can't go within 4 tiles of another cabin.
+Build it in a forest: it cuts the trees within 4 tiles of it. Employs 5 of the country's people, who can't be sent anywhere. It can't go within 4 tiles of another cabin. Upgrade it into a sawmill and later an industrial mill.
 
 - **Defined in:** `ITEMS.cabin` in `prototype/items.js`
 - **Unlocks at:** the start
@@ -115,6 +116,21 @@ Build it in a forest: it cuts the trees within 4 tiles of it. Employs 5 of the c
 - **Drawing:** drawing.js: `drawDetail`, `drawWorkers`
 - **Rules:** economy.js: `recomputeHarvest`, `collectorNear`
 - **Settings:** `CFG.prodPerTile`, `CFG.collectorReach`
+
+<a id="workshop"></a>
+## Workshop
+
+Uses 6 MW to turn wood, stone and iron into parts. Pack field kits for long attacks or make cutting tools to raise wood, stone and iron output by up to 35%. Change orders on its card.
+
+- **Defined in:** `ITEMS.workshop` in `prototype/items.js`
+- **Unlocks at:** 650 people
+- **Cost:** 120 wood, 80 stone, 50 iron
+- **On the Moon:** can't be built: no timber
+- **Uses:** 6 MW
+- **Drawn looks:** Everywhere `workshop`
+- **Drawing:** pictures.js: `skinOf`
+- **Rules:** workshop.js: `runWorkshops`, `setWorkOrder`
+- **Settings:** `CFG.workshop`
 
 <a id="camp"></a>
 ## Miner's camp
@@ -353,7 +369,7 @@ Guns down enemy soldiers pushing into your land near it, by itself: half of an a
 <a id="wall"></a>
 ## Wall
 
-Drag a line across your own land. No other player's troops, trucks or bridges get through it, however many come, and mortars don't scratch it: only 5 missiles on one spot, or a nuclear bomb, open a gap. Damage doesn't mend. Your own troops, trucks, roads and rail go through. Troops walk round an open end, so run it from shore to shore. Rockets fly over it and boats can land behind it. 10 stone for every tile, at most 60 tiles at a time.
+Drag across your land between two clear spots. Walls bend around buildings. No other player's troops, trucks or bridges get through it, however many come, and mortars don't scratch it: only 5 missiles on one spot, or a nuclear bomb, open a gap. Damage doesn't mend. Your own troops, trucks, roads and rail go through. Troops walk round an open end, so run it from shore to shore. Rockets fly over it and boats can land behind it. 10 stone for every tile, at most 60 tiles at a time.
 
 - **Defined in:** `ITEMS.wall` in `prototype/items.js`
 - **Unlocks at:** 800 people
@@ -383,7 +399,7 @@ Shoots down shells and missiles aimed at anything within 14 tiles of it. Each in
 <a id="silo"></a>
 ## Missile silo
 
-Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and destroys every weapon and building within 3.4 tiles of where it lands (the circle you aim with); a big plant, if the circle touches any part of it. Cities there are damaged: each missile takes one of a city's hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, up to 10 for an Ecumenopolis, and it stops growing for a while. A destroyed city's share of its country's goods lies in its ruins for whoever takes the land. Uses 3 MW; short on power, it reloads slower.
+Press F, then click a target up to 110 tiles away. Each missile costs 10 wood and 60 iron and destroys every weapon and building within 3.4 tiles of where it lands (the circle you aim with); a big plant, if the circle touches any part of it. Cities there are damaged: each missile takes one of a city's hits, so a Village falls to 1 missile, a Town to 2, a City to 3 and so on, up to 10 for an Ecumenopolis, and it stops growing for a while. Whoever captures the ruins salvages a quarter of the goods stored there. Uses 3 MW; short on power, it reloads slower.
 
 - **Defined in:** `ITEMS.silo` in `prototype/items.js`
 - **Unlocks at:** 600 people
@@ -596,4 +612,4 @@ Small pictures in the top bar, on cards and in prices.
 
 The top-level keys of `CFG`, besides `buildings` (that is `ITEMS`; `weapons` is `WEAPONS`). The comment above each in `config.js` explains it.
 
-`continentScale`, `climateScale`, `iceWall`, `poles`, `waterFraction`, `mountainShare`, `desertShare`, `startPeople`, `startRadius`, `landCap`, `settlement`, `startResources`, `expeditionKit`, `vehicles`, `supply`, `growthRate`, `growthBase`, `tileCost`, `pushWorkPerSec`, `collectorReach`, `roadMax`, `roadLinks`, `truckSpeed`, `storage`, `prodPerTile`, `weapons`, `rocket`, `warship`, `power`, `charcoalSmoke`, `hp`, `underFire`, `cityHp`, `airDefense`, `turret`, `mortarReserve`, `spaceShot`, `bridge`, `wall`, `trainSpeed`, `shipSpeed`, `expeditionSpeed`, `drive`, `outpostRadius`, `settleGap`, `joinReach`, `orderMax`, `routeReach`, `railReach`, `railPerTile`, `sun`, `planets`, `tickHz`, `zoomMin`, `zoomMax`, `startZoom`, `detailZoom`, `cityZoom`
+`continentScale`, `climateScale`, `iceWall`, `poles`, `waterFraction`, `mountainShare`, `desertShare`, `startPeople`, `startRadius`, `landCap`, `settlement`, `startResources`, `expeditionKit`, `vehicles`, `supply`, `growthRate`, `growthBase`, `growthSupplies`, `workshop`, `industry`, `tileCost`, `pushWorkPerSec`, `fieldSupply`, `collectorReach`, `roadMax`, `roadLinks`, `truckSpeed`, `storage`, `prodPerTile`, `weapons`, `rocket`, `warship`, `power`, `charcoalSmoke`, `hp`, `underFire`, `cityHp`, `airDefense`, `turret`, `mortarReserve`, `spaceShot`, `bridge`, `wall`, `trainSpeed`, `shipSpeed`, `expeditionSpeed`, `drive`, `outpostRadius`, `settleGap`, `joinReach`, `orderMax`, `routeReach`, `railReach`, `railPerTile`, `sun`, `planets`, `tickHz`, `zoomMin`, `zoomMax`, `startZoom`, `detailZoom`, `cityZoom`

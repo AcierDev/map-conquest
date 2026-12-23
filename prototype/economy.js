@@ -296,7 +296,7 @@ function lowPowerOf(b, c = countryAt(b.i)) {
     const S = levelPerMW(lvl, b.i);
     return { have: powered / S, need: maxPow / S, f: powered / maxPow };
   }
-  const use = CFG.buildings[b.type]?.use, f = satOf(b, c);
+  const use = machineMW(b), f = satOf(b, c);
   if (b.type === 'drill' && drillIdle(b)) return null;   // (standing still: it draws nothing)
   return use > 0 && f < 0.995 ? { have: use * f, need: use, f } : null;
 }
@@ -328,6 +328,7 @@ const RES_WORD = { wood: 'wood', stone: 'stone', iron: 'iron', uranium: 'uranium
 // a city becomes ruins: everyone left in it dies, and it houses, stores and guards nothing until someone else takes it
 function ruinCity(b) {
   hurtCity(b, b.pop || 0);
+  delete b.district;
   b.type = 'ruin'; building[b.i] = BLD_CODE.ruin;
   b.pop = 0; b.harm = 0; b.garrison = 0; b.hitAt = undefined;
   b.lord = holderOf(b.i);                          // its own holder can't bring it back: only someone who takes the land
@@ -345,7 +346,7 @@ function razeCity(b, m) {
   const dead = died ? `: ${fmtNum(died)} people died` : '';
   const gone = lost.length ? ` ${c.short} lost ${lost.join(', ')} stored there: it lies in the ruins for whoever takes that land.` : '';
   if (c) tell(c.player, `A ${name} in ${c.full} was destroyed ${how}${dead}.${gone} You can rebuild it from its card`, { alert: true, at: [x, y] });
-  if (pid >= 0 && (!c || pid !== c.player)) tell(pid, `You destroyed a ${name}${c ? ` in ${c.full}` : ''} ${how}${dead}${lost.length ? `. ${lost.join(', ')} of ${c.short}'s lie in its ruins: take the land to carry them off` : ''}`, { list: true, at: [x, y] });
+  if (pid >= 0 && (!c || pid !== c.player)) tell(pid, `You destroyed a ${name}${c ? ` in ${c.full}` : ''} ${how}${dead}${lost.length ? `. Capture the ruins to salvage ${CFG.cityHp.salvage * 100}% of ${lost.join(', ')}` : ''}`, { list: true, at: [x, y] });
 }
 // A city destroyed by shells or missiles takes its share of its country's goods with it: the share of the country's
 // housing it had (as if every city were healthy), moved from the country's stock onto the ruins as loot, for whoever
@@ -410,29 +411,44 @@ function stepRuins() {
     if (back || L) takeSpoils(b, h, back, L);
   }
 }
+// Occupation resets the same ceasefire timer as bombardment. No free healing for a badly damaged city.
+function occupyCity(b) {
+  delete b.district;   // the invader must establish a local district of their own
+  b.harm = Math.max(b.harm || 0, 1 - CFG.cityHp.capture);
+  b.hitAt = game.time;
+  b.garrison = 0;
+  game.bldDirty = true;
+}
 function takeSpoils(b, h, back, L) {
   const name = cityName(b), from = b.lootFrom, [x, y] = tileCenter(b.i);
-  if (back) { b.type = 'settlement'; building[b.i] = BLD_CODE.settlement; b.pop = 0; b.harm = 0; delete b.lord; b.bump = game.time; }
+  if (back) { b.type = 'settlement'; building[b.i] = BLD_CODE.settlement; b.pop = 0; occupyCity(b); delete b.lord; b.bump = game.time; }
   const got = [], gone = [];
   if (L) {
     const c = countryAt(b.i);
     for (const r of CARGO_RES) {
       const v = L[r] || 0;
-      if (v < 0.5) continue;
-      gone.push(`${fmtNum(Math.floor(v))} ${RES_WORD[r]}`);
-      if (c) { c.res[r] = (c.res[r] || 0) + v; got.push(`${fmtNum(Math.floor(v))} ${RES_WORD[r]}`); }
+      if (!(v > 0)) continue;
+      // All sources (standing cities, shelled ruins and eliminated countries) store the gross loss.
+      // Only this single payout applies salvage. Preserve fractions of rare resources.
+      if (v >= 1) gone.push(`${fmtNum(Math.floor(v))} ${RES_WORD[r]}`);
+      const kept = v * CFG.cityHp.salvage;
+      if (c) {
+        c.res[r] = (c.res[r] || 0) + kept;
+        if (kept >= 1) got.push(`${fmtNum(Math.floor(kept))} ${RES_WORD[r]}`);
+      }
     }
     delete b.loot; delete b.lootFrom;
   }
   game.bldDirty = true;
   const whose = countryAt(b.i)?.player ?? -1;     // (the one who took it)
-  if (back) floatText(x, y - 2.5, `${name} rebuilt`, '#f2c14e', false, whose);
+  if (whose >= 0 && from && from[0] === 'p' && from !== h) botConquest(whose, +from.slice(1), b.i);
+  floatText(x, y - 2.5, `${name} captured · ${hpPct(b)} HP`, '#f2c14e', false, whose);
   if (got.length) floatText(x, y - 1.6, `+ ${got.join(', ')}`, '#f2c14e', false, whose);
   if (h[0] === 'p') {
-    const what = back ? `You took the ruins of a ${name}: it's your city now, and your people will move in` : `You took a ${name}`;
-    if (back || got.length) tell(+h.slice(1), `${what}${got.length ? `. You carried off ${got.join(', ')}${from ? ` from ${holderName(from)}` : ''}` : ''}`, { list: true, at: [x, y] });
+    const what = `Captured ${back ? 'ruined ' : ''}${name} at ${hpPct(b)} HP. Hold it for ${CFG.underFire}s to start repairs.`;
+    tell(+h.slice(1), `${what}${got.length ? ` Salvaged ${CFG.cityHp.salvage * 100}% (${got.join(', ')})` : ''}`, { list: true, at: [x, y] });
   }
-  if (from && from[0] === 'p' && from !== h && gone.length) tell(+from.slice(1), `${Cap(holderName(h))} took a ${name} of yours, and the ${gone.join(', ')} stored there`, { list: true, at: [x, y] });
+  if (from && from[0] === 'p' && from !== h && gone.length) tell(+from.slice(1), `${Cap(holderName(h))} took your ${name}. You lost the ${gone.join(', ')} stored there`, { list: true, at: [x, y] });
 }
 // Rebuild ruins on your own land (the Rebuild button on their card): for a new settlement's price it comes back as a
 // Village, and settlers move in from your other cities, as when you found one. The goods it lost stay in it for whoever
@@ -455,6 +471,26 @@ function rebuildRuin(b) {
   ringBurst(x, y, zoneOf(b), '#f2c14e');
   recomputeBuildings();
   floatText(x, y - 2, `${cityName(b)} rebuilt`, '#f2c14e');
+}
+// Pay the damaged share of this level's construction recipe to restore housing and defense immediately.
+// Population still needs to grow. Automatic repairs remain free, so waiting saves materials.
+function cityRepairCost(b) {
+  const recipe = levelDef(cityLevel(b), b.i).cost;
+  const cost = recipe ? forWorld(recipe, worldAt(b.i)) : rebuildCost(b);
+  return Object.fromEntries(Object.entries(cost).map(([r, n]) => [r, Math.ceil(n * (b.harm || 0) - 1e-9)]));
+}
+function repairCity(b) {
+  const c = countryAt(b.i);
+  if (!c || b.type !== 'settlement' || !b.harm) return;
+  if (underFire(b)) return toast(`Repairs available after ${fireLeft(b)}s without attacks`);
+  const cost = cityRepairCost(b);
+  if (missingFor(cost, c)) return askFor(c, cost, `${cityName(b)} repairs`, tileCenter(b.i));
+  for (const [r, n] of Object.entries(cost)) c.res[r] -= n;
+  noteSpend(c, cost);
+  b.harm = 0;
+  recomputeBuildings();
+  const [x, y] = tileCenter(b.i);
+  floatText(x, y - 2, `${cityName(b)} repaired`, '#7bd389');
 }
 // once a second of game time: cities no longer under fire get back CFG.cityHp.regrow of their hit points a minute
 function regrowCities(dt) {
@@ -613,10 +649,12 @@ function stepCapitals() {
     was[p] = b.i;
   }
 }
-// troops at a city's zone fight its people one for one: up to k on each side fall. Returns how many fell.
+// Intact streets give defenders cover. Bombardment reduces both the garrison and its advantage.
+const cityDefense = b => 1 + (CFG.cityHp.defense + (b.district === 'fortress' ? DISTRICTS.fortress.defense : 0)) * cityHp(b);
+// k is the attacking force. Display defenders lost, return attackers lost.
 // `mine` = the city is yours (so its losses show in red).
 function fightCity(b, k, mine, atk) {           // (atk: the attacking player, for whose screens the numbers show on)
-  const fell = hurtCity(b, k);
+  const strength = cityDefense(b), fell = hurtCity(b, k / strength);
   if (fell <= 0) return 0;
   b.hitAt = game.time;                             // a city being fought doesn't regrow
   if (game.time - (b.hitFx || -9) > 0.35) b.hitFx = game.time;
@@ -626,7 +664,7 @@ function fightCity(b, k, mine, atk) {           // (atk: the attacking player, f
     floatText(x, y - 1.6, b.pop < 0.5 ? 'Defenders gone: the city can be taken' : `-${Math.round(b.acc)} defenders`, mine ? '#ff7a6b' : '#7bd389', false, [owner[b.i] - 1, atk]);
     b.acc = 0; b.accAt = game.time;
   }
-  return fell;
+  return Math.min(k, fell * strength);
 }
 // hits a building can take (settlements have hit points as a share instead: see damageCity)
 const hpOf = b => b && b.type === 'turret' ? CFG.hp.turret[Math.min(b.lvl || 0, CFG.hp.turret.length - 1)]
@@ -645,6 +683,58 @@ function settlementGain(i) {
     if (isServed(t)) shared++; else { fresh++; gain += landCapAt(t); }
   });
   return { gain, fresh, shared };
+}
+
+// A larger country can draw supplies to fill its homes faster. Never spend goods earmarked
+// for an order, or block recovery after a defeat. The rate shown is what actually left stock.
+const usesGrowthSupplies = c => c.cap > CFG.growthSupplies.homes && countryWorld(c) === HOME;
+function suppliedGrowth(c, rate, dt) {
+  if (!usesGrowthSupplies(c) || !(rate > 0 && dt > 0)) return rate;
+  const G = CFG.growthSupplies, base = rate * G.free;
+  if (c.stockpile) return base;
+  let extra = Math.min(rate - base, (c.cap - c.people) / dt - base);
+  if (extra <= 0) return base;
+  for (const r in G.cost) {
+    const spare = c.res[r] - Math.max(G.reserve, heldOf(c, r), askOf(c, r));
+    const limit = Math.max(0, spare) / (dt * G.cost[r]);
+    if (limit < extra) { extra = limit; c.growthShort = r; }
+  }
+  c.settling = extra;
+  for (const r in G.cost) {
+    const used = extra * G.cost[r];
+    c.res[r] -= used * dt;
+    c.rates[r] -= used;
+  }
+  return base + extra;
+}
+
+// The first improvement is permanent. An expanded site can drop back to a smaller shift for free.
+const industryYield = b => b.industry ? CFG.industry[b.industry].yield : 1;
+const collectorYield = b => industryYield(b) * (b.districtBoost ? DISTRICTS.industry.yield : 1);
+const machineMW = b => b.type === 'workshop' && b.order === 'paused' ? 0 : b.type === 'rig' && b.industry === 'intensive' ? CFG.industry.intensive.rigMW : CFG.buildings[b.type]?.use || 0;
+const siteWorkers = b => b.type === 'cabin' && b.industry === 'intensive' ? CFG.industry.intensive.crew : CFG.buildings[b.type].workers || 0;
+function industryStep(b) {
+  if (b.type !== 'rig' && b.type !== 'cabin') return null;
+  const choice = b.industry === 'efficient' ? 'intensive' : 'efficient', spec = CFG.industry[choice];
+  const cost = b.expanded ? {} : { ...spec.cost };
+  if (!hasCamps(b.i)) delete cost.wood;    // off-world mining uses local materials
+  return { choice, cost, peak: b.expanded ? 0 : spec.peak, yield: spec.yield };
+}
+function improveIndustry(b, choice) {
+  const step = industryStep(b), c = countryAt(b.i);
+  if (!c || !step || step.choice !== choice || (!isCheater(PID) && peakOf(PID) < step.peak)) return false;
+  if (missingFor(step.cost, c)) {
+    askFor(c, step.cost, 'Industry upgrade', tileCenter(b.i));
+    return false;
+  }
+  if (!b.expanded) {
+    for (const r in step.cost) c.res[r] -= step.cost[r];
+    noteSpend(c, step.cost);
+  }
+  b.industry = choice;
+  if (choice === 'intensive') b.expanded = true;
+  recomputeBuildings(!game.bldDirty);
+  return true;
 }
 
 // ---------- collectors: each works the deposit tiles within its reach ----------
@@ -668,7 +758,7 @@ function tallyHarvest() {
     if (!into) continue;
     for (const kind in b.work) {
       const k = b.work[kind];
-      if (k) into[kind] += k;
+      if (k) into[kind] += k * collectorYield(b);
     }
   }
 }
@@ -703,7 +793,7 @@ function recomputeHarvest() {
       else if (d2[j] < d1) { d2b = d1; b.spots[1] = b.spots[0]; d1 = d2[j]; b.spots[0] = t; }
       else if (d2[j] < d2b) { d2b = d2[j]; b.spots[1] = t; }
       b.work[kind]++;
-      into[kind]++;
+      into[kind] += collectorYield(b);
     }
   }
 }
@@ -758,11 +848,18 @@ function recomputeBuildings(landOnly) {      // (landOnly: only land changed han
       c.capBase += unpoweredHousing(lvl, b.i) * k + (b.garrison || 0);   // (a garrison: the ?garrison cheat)
       c.pw.capPow += levelMW(lvl, b.i) * CFG.settlement.perMW * k; c.pw.capReal += poweredHousing(lvl, b.i) * k;   // (power in Earth people: see powPeople)
       c.pw.cityMW += levelMW(lvl, b.i);            // (all of it, however damaged: see steadyPower)
-      c.pw.cities++; c.pw.cityStore += levelDef(lvl, b.i).store * k;
+      c.pw.cities++; c.pw.cityStore += districtStore(b) * k;
+      if (b.district === 'trade') c.pw.tradeHub = true;
+      if (b.district === 'industry') (c.pw.centers ??= []).push(b);
     }
     const dep = forWorld(def.store, worldAt(b.i));   // (a Moon pad: a big depot for the shuttles' loads)
     if (dep) for (const r in dep) c.pw.depot[r] = (c.pw.depot[r] || 0) + dep[r];
-    if (def.use) c.pw.need += def.use;
+    if (b.type === 'workshop') {
+      (c.pw.shops ||= []).push(b);
+      c.pw.loggers ||= 0;
+    }
+    if (b.type === 'cabin') c.pw.loggers = (c.pw.loggers || 0) + 1;
+    if (def.use) c.pw.need += machineMW(b);
     if (b.type === 'burner') c.pw.burners++;
     if (b.type === 'charcoal') c.pw.charcoals++;
     if (b.type === 'solar') c.pw.solar += worldOf(b.i).power.sun;   // (counted in panels of home's sunlight)
@@ -771,11 +868,15 @@ function recomputeBuildings(landOnly) {      // (landOnly: only land changed han
     if (def.aimed) for (const [r, n] of Object.entries(shotCost(CFG.weapons[def.weapon], b.i)))   // a silo: keep a shot's worth in stock
       c.pw.ammo[r] = Math.max(c.pw.ammo[r] || 0, n);
     if (b.type === 'drill') c.pw.drills++;
-    if (b.type === 'rig') c.pw.rigs++;
+    if (b.type === 'rig') { c.pw.rigs++; c.pw.rigMW = (c.pw.rigMW || 0) + machineMW(b); }
     if (b.type === 'pad') { c.pw.pads++; c.pw.padList.push(b); }
     if (b.type === 'dock') c.pw.dockList.push(b);
-    if (def.workers) c.pw.workers += def.workers;
+    if (def.workers) c.pw.workers += siteWorkers(b);
     if (b.type === 'port') c.geo.port++;
+  }
+  for (const site of game.buildings) if (CFG.buildings[site.type].on) {
+    const centers = game.countries[countryOf[site.i]]?.pw.centers;
+    site.districtBoost = !!centers?.some(b => districtNear(b, site));
   }
   if (landOnly && harvList) tallyHarvest(); else recomputeHarvest();
   pipesDirty = true;
@@ -931,7 +1032,7 @@ function loadAt(L, src, dst) {
   if (!src || !dst || src === dst || src.player !== dst.player) return;
   const V = CFG.vehicles[L.kind], cargo = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0, from: src.id };
   const wish = supplyWish(src), need = needBeyond(src, dst);
-  let room = V.cargo;
+  let room = districtCargo(src, V.cargo);
   for (const press of ['first', true, false]) {    // what was ordered first, then goods someone down the line is pressing for, then the rest
     const rs = CARGO_RES.filter(r => press === 'first' ? need.first[r] > 0 : !!need.press[r] === press), want = {}, had = { ...cargo };
     let total = 0;
@@ -1344,7 +1445,7 @@ function outputOf(b) {
   if (!CFG.buildings[b.type].on || !b.work) return null;
   const c = owner[b.i] ? game.countries[countryOf[b.i]] : null, out = {};
   const k = !c ? 1 : POWERED(b.type) ? CFG.power.rigMult * satOf(b, c) : (c.staff ?? 1);
-  for (const t of DEP_TYPES) if (b.work[t]) out[DEP_RES[t]] = b.work[t] * CFG.prodPerTile[t] * k;
+  for (const t of DEP_TYPES) if (b.work[t]) out[DEP_RES[t]] = b.work[t] * toolYield(c, t) * CFG.prodPerTile[t] * k * collectorYield(b);
   return out;
 }
 const isFull = (c, r) => !!(c && c.store && !(c.res[r] < c.store[r] - 0.01));   // no room left for any more of it
