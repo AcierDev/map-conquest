@@ -900,10 +900,10 @@ const linkSpeed = L => L.kind === 'rail' ? CFG.trainSpeed : L.kind === 'sea' ? C
 const cargoSum = o => CARGO_RES.reduce((a, r) => a + (o[r] || 0), 0);   // goods in a load (not people)
 function unloadAt(L, C) {
   if (L.cargo && C) {
-    const O = C.orders;
+    const O = C.orders, from = liveCountry(L.cargo.from ?? -1);
     for (const r of CARGO_RES) C.res[r] = (C.res[r] || 0) + (L.cargo[r] || 0);
     // what lands fills the order first; the usual resupply comes after it (orders come on top of it: see needBeyond)
-    if (O) {
+    if (O && from !== C) {   // a grounded or rerouted shuttle returns its own cargo
       for (const r of CARGO_RES) if (O.left[r] > 0) {
         const d = Math.min(O.left[r], L.cargo[r] || 0);   // (only this load counts)
         O.left[r] -= d;
@@ -912,8 +912,7 @@ function unloadAt(L, C) {
         if (O.left[r] < 0.5) O.left[r] = 0;
       }
     }
-    C.people += L.cargo.people;
-    const from = liveCountry(L.cargo.from ?? -1);
+    C.people += L.cargo.people || 0;
     if (isRocketCountry(C) && from && from !== C && !C.fed && L.cargo.wood + L.cargo.stone + L.cargo.iron > 0) {
       C.fed = true;                                // say so the first time an ice colony gets supplies
     }
@@ -923,17 +922,22 @@ function unloadAt(L, C) {
 const isRocketCountry = C => C.geo.ice > 0 || C.pw.drills > 0 || C.pw.pads > 0;
 // how many people a country keeps on hand: its workers plus a crew to expand with (see CFG.supply)
 const crewOf = C => C.pw.workers + (isRocketCountry(C) ? CFG.supply.iceCrew : CFG.supply.crew) + (C.askPpl || 0);
-// what a country wants in stock: enough to keep building, a reserve once it's established, and for an
-// ice colony the stone and iron for drills, a launch pad and rockets. Never more than it can store.
-// On top of that: what it asked for and couldn't build, what it has been spending on buildings lately, and the iron
-// its launch pads still need for the rockets they're assembling.
-function supplyWish(C) {
+// A minimum is a standing request and also protects stock from exports. A reserve alone
+// never asks for a delivery. A hub fills spare storage last and can still supply its colonies.
+const supplyMinimum = (C, r) => C.supplyPlan?.targets?.[r] || 0;
+const supplyReserve = (C, r) => C.supplyPlan?.reserves?.[r] || 0;
+const supplyTarget = (C, r) => Math.max(supplyMinimum(C, r), C.supplyPlan?.hub ? storeOf(C, r) : 0);
+const exportFloor = (C, r) => Math.max(supplyMinimum(C, r), supplyReserve(C, r));
+// Automatic restocking fits the store unless a building or weapon needs more. Explicit
+// requests can exceed it and can call for goods the world normally never imports.
+function supplyWish(C, includeHub = true) {
   const S = CFG.supply, w = { people: crewOf(C) };
   const never = countryWorld(C).supplies.never;
   for (const r of CARGO_RES) {
-    if (never.includes(r)) { w[r] = Math.min(roomFor(C, r), demandOf(C, r)); continue; }   // (on the Moon, wood) only what it asks for
-    const store = storeOf(C, r);
-    w[r] = Math.min(roomFor(C, r), Math.max(S.base[r], store * S.keep) + (isRocketCountry(C) ? S.ice[r] : 0) + (r === 'uranium' && C.pw.nukes ? S.nuke : 0) + (r === 'helium' && C.pw.fusions ? S.fusion : 0) + (C.pw.ammo[r] || 0) + demandOf(C, r));
+    const base = never.includes(r) ? 0 : Math.max(S.base[r], storeOf(C, r) * S.keep)
+      + (isRocketCountry(C) ? S.ice[r] : 0) + (r === 'uranium' && C.pw.nukes ? S.nuke : 0)
+      + (r === 'helium' && C.pw.fusions ? S.fusion : 0) + (C.pw.ammo[r] || 0);
+    w[r] = Math.max(includeHub ? supplyTarget(C, r) : supplyMinimum(C, r), Math.min(roomFor(C, r), base + demandOf(C, r)));
   }
   return w;
 }
@@ -962,9 +966,24 @@ const pressing = (C, r) => askOf(C, r) >= 1 || orderOf(C, r) >= 1 || usedOf(C, r
 // the least a country keeps when another one is pressing for something: its base stock plus its own demand
 const floorOf = (C, r) => Math.min(roomFor(C, r), CFG.supply.base[r] + demandOf(C, r));
 // what a country can give to another one's order: nearly all it has, less what it ordered of that good itself
-const orderSpare = (C, r) => Math.max(0, C.res[r] - heldOf(C, r) - CFG.supply.orderKeep - orderOf(C, r));
-// what a country can give away: above its wish list, or (to someone pressing for it) above its floor
-const spareOf = (C, r, press, wish = supplyWish(C)) => Math.max(0, C.res[r] - heldOf(C, r) - (press ? floorOf(C, r) : wish[r]));
+const orderKeep = (C, r) => Math.max(exportFloor(C, r), heldOf(C, r) + CFG.supply.orderKeep + orderOf(C, r));
+// Don't ship the very resource we're still ordering. A return trip must not be able
+// to satisfy a request with the same goods sent out on the previous trip.
+const orderSpare = (C, r, inc = 0) => inc < orderOf(C, r) ? 0 : Math.max(0, (C.res[r] || 0) + inc - orderKeep(C, r));
+// Explicit targets describe total stock, including deliveries held for orders. Without a
+// target the existing automatic supply rule restocks the usable amount on top of those orders.
+function spareOf(C, r, press, wish = supplyWish(C, false), inc = 0) {
+  if (orderOf(C, r) > 0) return 0;
+  const keep = press ? floorOf(C, r) : wish[r], held = heldOf(C, r);
+  const floor = supplyTarget(C, r) ? Math.max(keep, held) : keep + held;
+  return Math.max(0, (C.res[r] || 0) + inc - Math.max(exportFloor(C, r), floor));
+}
+function supplyGap(C, r, wish, inc) {
+  const left = Math.max(0, orderOf(C, r) - inc);
+  const stock = (C.res[r] || 0) + inc;
+  if (supplyTarget(C, r)) return Math.max(left, Math.ceil(wish - stock - 1e-6));
+  return left + Math.max(0, wish - (stock - heldOf(C, r) - Math.min(inc, orderOf(C, r))));
+}
 // spending on buildings: it wants that much back in stock, and it no longer needs what it had asked for
 function noteSpend(C, cost) {
   if (!C.used) C.used = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
@@ -1000,29 +1019,42 @@ function needBeyond(src, dst) {
     const A = countryAt(L.a), B = countryAt(L.b);
     if (A && B && A !== B && A.player === B.player) { link(A, B); link(B, A); }   // (a captured end carries nothing across)
   }
-  const seen = new Set([src, dst]), q = [dst], need = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0 }, press = {}, ordered = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 };
+  const seen = new Set([src, dst]), q = [dst], need = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0 }, press = {};
   // `first`: what was ordered and isn't on its way yet, counting what the countries in between can pass on (`via`)
   // `inward`: the empire's biggest country, its home, lies that way
   const home = game.countries.reduce((a, c) => (c.alive && c.player === dst.player && (!a || c.people > a.people) ? c : a), null);
   const first = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0 }, via = new Map([[dst, {}]]);
+  const hub = {}, surplus = {};
   for (let h = 0; h < q.length; h++) {
-    const C = q[h], w = supplyWish(C), inc = incomingTo(C);
-    // (an order is wanted on top: the goods still to come, plus whatever the stock is short of its wish list. It's
-    // counted apart, so a country further down the line holding more than it wants can't cancel it out)
+    const C = q[h], w = supplyWish(C, false), inc = incomingTo(C);
+    // Only exportable stock offsets downstream demand. Count the hub's extra capacity
+    // separately so it cannot take priority over ordinary replenishment anywhere on the route.
     for (const r of CARGO_RES) {
-      const o = orderOf(C, r), has = (C.res[r] || 0) - heldOf(C, r);
+      const o = orderOf(C, r), gap = supplyGap(C, r, w[r], inc[r]);
       if (o > 0) first[r] += Math.max(0, o - inc[r] - (via.get(C)[r] || 0));
-      if (o > 0) ordered[r] += Math.max(0, Math.max(0, w[r] - has) + o - inc[r]);
-      else need[r] += w[r] - has - inc[r];
+      const spare = o > 0 ? 0 : spareOf(C, r, false, w, inc[r]);
+      need[r] += gap - spare;
+      if (C.supplyPlan?.hub) {
+        const extra = supplyTarget(C, r) - (C.res[r] || 0) - inc[r] - gap;
+        if (extra > 0) hub[r] = extra + spare;
+      }
       if (pressing(C, r)) press[r] = true;
     }
     need.people += w.people - C.people - inc.people;   // a country with more than its crew passes the rest on
     for (const n of adj.get(C) || []) if (!seen.has(n)) {
       seen.add(n); q.push(n);
-      via.set(n, Object.fromEntries(CARGO_RES.map(r => [r, (via.get(C)[r] || 0) + orderSpare(C, r) + inc[r]])));
+      // Only the incoming stock the relay could actually re-export can satisfy a later order.
+      via.set(n, Object.fromEntries(CARGO_RES.map(r => [r, (via.get(C)[r] || 0)
+        + orderSpare(C, r, inc[r])])));
     }
   }
-  for (const r in need) need[r] = Math.max(0, need[r]) + (ordered[r] || 0);
+  for (const r of CARGO_RES) {
+    surplus[r] = Math.max(0, -need[r]);
+    need[r] = Math.max(first[r], need[r]);
+    if (hub[r]) hub[r] = Math.max(0, hub[r] - surplus[r]);
+  }
+  need.people = Math.max(0, need.people);
+  need.hub = hub; need.surplus = surplus;
   need.first = first; need.inward = seen.has(home) && src !== home;
   need.press = press;                              // goods someone down the line is pressing for
   return need;
@@ -1031,14 +1063,21 @@ function loadAt(L, src, dst) {
   L.cargo = null; L.to = -1;
   if (!src || !dst || src === dst || src.player !== dst.player) return;
   const V = CFG.vehicles[L.kind], cargo = { wood: 0, stone: 0, iron: 0, uranium: 0, helium: 0, people: 0, from: src.id };
-  const wish = supplyWish(src), need = needBeyond(src, dst);
+  const wish = supplyWish(src, false), need = needBeyond(src, dst);
   let room = districtCargo(src, V.cargo);
-  for (const press of ['first', true, false]) {    // what was ordered first, then goods someone down the line is pressing for, then the rest
-    const rs = CARGO_RES.filter(r => press === 'first' ? need.first[r] > 0 : !!need.press[r] === press), want = {}, had = { ...cargo };
+  // Orders, pressing needs, normal restocking, then the hub. On a return trip avoid
+  // sending a relay's stock back to the hub while it is needed farther down the line.
+  for (const press of ['first', true, false, 'hub']) {
+    if (room < 1) break;
+    const rs = CARGO_RES.filter(r => press === 'first' ? need.first[r] > 0 : press === 'hub' ? need.hub[r] > 0 : !!need.press[r] === press);
+    if (!rs.length) continue;
+    const want = {}, had = { ...cargo }, branch = press === 'hub' && needBeyond(dst, src).surplus;
     let total = 0;
     // (a pressed good's need is rounded up to whole units: 99.3 of 100 still needs the 100th unit brought)
     for (const r of rs) {
-      want[r] = press === 'first' ? Math.min(Math.ceil(need.first[r] - 1e-6), need.inward ? Math.min(orderSpare(src, r), spareOf(src, r, true)) : orderSpare(src, r))   // (one colony never empties itself for another across home: the goods would go round and round)
+      if (press === 'hub') {
+        want[r] = Math.max(0, Math.min(need.hub[r], branch[r] - had[r], spareOf(src, r, false, wish) - had[r]));
+      } else want[r] = press === 'first' ? Math.min(Math.ceil(need.first[r] - 1e-6), need.inward ? Math.min(orderSpare(src, r), spareOf(src, r, true)) : orderSpare(src, r))   // (one colony never empties itself for another across home: the goods would go round and round)
         : Math.max(0, Math.min(press ? Math.ceil(need[r] - 1e-6) : need[r], spareOf(src, r, press, wish)) - had[r]);   // (less what's aboard for the order)
       total += want[r];
     }
@@ -1076,7 +1115,7 @@ function incomingTo(C) {
 // what T is short of right now: its wish list less what it holds and what's on its way
 function shortOf(T) {
   const w = supplyWish(T), inc = incomingTo(T), s = {};
-  for (const r of CARGO_RES) { const o = orderOf(T, r), has = T.res[r] - heldOf(T, r); s[r] = Math.max(0, (o > 0 ? Math.max(0, w[r] - has) + o : w[r] - has) - inc[r]); }
+  for (const r of CARGO_RES) s[r] = supplyGap(T, r, w[r], inc[r]);
   return s;
 }
 // A build failed for lack of goods: the country asks for them, and its supply lines bring what's asked first.
@@ -1136,10 +1175,11 @@ function orderHold(C, O) {
   const out = [];
   for (const r of CARGO_RES.filter(r => O.left[r] > 0)) {
     let best = null;
+    if (q.some(X => X !== C && Math.max(spareOf(X, r, true), orderSpare(X, r)) >= 1)) continue;
     for (const X of q) if (X !== C && (!best || X.res[r] > best.res[r])) best = X;
     if (!best) { out.push(`no supply line reaches a country with ${resWord(r)}`); continue; }
-    if (Math.max(spareOf(best, r, true), orderSpare(best, r)) >= 1) continue;   // there's some to spare: it comes with the next trip
-    const keep = Math.ceil(CFG.supply.orderKeep + orderOf(best, r));
+    if (orderOf(best, r) > 0) { out.push(`${esc(best.short)} is also waiting for ${resWord(r)}`); continue; }
+    const keep = Math.ceil(orderKeep(best, r));
     out.push(best.res[r] < 1 ? `none of your linked countries has ${resWord(r)}` : `no ${resWord(r)} to spare in ${esc(best.short)} (has ${fmtNum(Math.floor(best.res[r]))}, keeps ${fmtNum(keep)})`);
   }
   return out.length ? out.join('; ') : '';
@@ -1166,14 +1206,16 @@ function updateOrders(C) {
   const el = $('orders'), O = C && C.player === ME && C.orders;
   if (el.hidden !== !O) el.hidden = !O;
   if (!O) return;
-  const enough = awaiting.has(C.id) && awaiting.get(C.id).ready;
+  const manual = O.list.some(x => x.what === 'Manual shipment');
+  const pending = CARGO_RES.some(r => O.left[r] > 0);
+  const enough = !manual && awaiting.has(C.id) && awaiting.get(C.id).ready;
   const way = enough ? 'enough is here: build it now' : orderWhen(C, O), wait = way ? '' : orderHold(C, O);
   setHudHTML(el, `<span class="o-what"><b>Ordered:</b> ${O.list.map(x => `${x.n > 1 ? x.n + '× ' : ''}${esc(x.what)}`).join(', ')}</span>`
-    + (CARGO_RES.some(r => O.left[r] > 0)
+    + (pending
       ? ` <span class="o-left">(still to come: ${CARGO_RES.filter(r => O.left[r] > 0).map(r => `${fmtNum(Math.ceil(O.left[r]))} ${resWord(r)}`).join(', ')})</span>`
         + ` <span class="o-way">${way || wait || `waiting for a ${carriers(C).join(' or ') || 'supply line'}`}</span>`
-      : ` <span class="o-way">everything has arrived: build it (it's kept for you till then)</span>`)
-    + `<button class="o-x" title="Cancel these orders (goods already on the way still arrive)">×</button>`);
+      : ` <span class="o-way">${manual ? 'Delivered. Use the goods here or press × to release them for export.' : "Everything has arrived. Build it when you're ready."}</span>`)
+    + `<button class="o-x" title="${pending ? 'Cancel these orders and release held goods. Shipments already on the way still arrive.' : 'Release all held goods for export'}">×</button>`);
 }
 // a requested build's goods are all in: say so (gives up after 5 minutes, or if the country is lost)
 function checkAwaiting() {

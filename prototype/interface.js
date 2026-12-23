@@ -681,6 +681,7 @@ function cardBuilding(b, ui) {
     }
     default: break;
   }
+  if (['station', 'port', 'pad'].includes(b.type) && isMine(b.i)) button('Manage supplies', 'supplies');
   if (b.dmg > 0.01) {
     const H = hitsLeft(b);
     warn(`Damaged: ${H.left} of ${H.of} ${H.what} left before it falls. It mends by itself.`);
@@ -1088,6 +1089,7 @@ function buildMenu() {
     else if (what === 'untruce' && o.rival) act({ t: 'untruce', to: o.rival });
     else if (what === 'war' && o.rival) act({ t: 'war', to: o.rival });
     else if (what === 'repair' && o.type === 'settlement') act({ t: 'repair', i: o.i });
+    else if (what === 'supplies' && isMine(o.i)) { closeCard(); return openSupplyPanel(countryAt(o.i)); }
     else if (what === 'showorders') { $('inspect').classList.add('more'); updateInspect(); }
     else if (what === 'citypage') { cityPage = btn.dataset.n; updateInspect(); }
     else if (what === 'district') act({ t: 'district', i: o.i, choice: btn.dataset.n });
@@ -2151,6 +2153,11 @@ function showOnWay(C) {
       text = `${kinds.size === 1 ? WAY_ICON[list[0].kind] : '📦'} +${fmtNum(n)} on the way`;
       tip = list.map(s => `${fmtNum(s.n)} ${r} from ${s.from ? s.from.short : 'another country'} by ${WAY_BY[s.kind] || 'ship'}, about ${wayEta(s.eta)}`).join('\n');
     }
+    if (!list && C.supplyPlan?.targets[r] > C.res[r]) {
+      const target = C.supplyPlan.targets[r];
+      text = '↑ ' + fmtNum(target) + ' target';
+      tip = `Waiting for ${fmtNum(Math.ceil(target - C.res[r]))} ${resWord(r)} to reach the stock target in ${C.short}. Open Supply to adjust it.`;
+    }
     const key = text + '|' + tip;
     if (wayShown[r] === key) continue;
     wayShown[r] = key;
@@ -2281,6 +2288,7 @@ function updateHud() {
   setHudTitle($('val-people'), `${C.short}'s ${C.pw.cities} ${C.pw.cities === 1 ? 'city houses' : 'cities house'} ${fmtNum(C.capBase)} without power, plus ${fmtNum(powPeople(C))} of up to ${fmtNum(C.pw.capReal)} more on power. Keeps a crew of ${fmtNum(crewOf(C))}: its supply lines bring people when it's short.`);
   $('people-fill').style.width = (C.cap ? clamp(C.people / C.cap, 0, 1) * 100 : 0) + '%';
   updateOrders(C);
+  supplyPanelTick(C);
   setHudHTML($('people-rate'), (inc.people >= 1 ? `<span class="incoming">+${fmtNum(inc.people)} arriving</span> ` : '') + (C.growth > 0 ? `+${C.growth.toFixed(1)} / sec` : C.growth < 0 ? `<span style="color:var(--bad)"><span class="rlbl">Overcrowded: </span>${C.growth.toFixed(1)} / sec</span>` : (C.people > C.cap + 0.5 ? 'Crew on hand' : C.people >= C.cap - 0.5 ? 'Full' : '')) + (C.fireCap > 0 ? ` <span class="rfire" style="color:var(--bad)">Under fire</span>` : ''));
   const growthNote = usesGrowthSupplies(C) && (C.stockpile ? 'Saving supplies · slower growth' : C.growthShort ? `Low ${C.growthShort} · slower growth` : C.settling ? 'Supplying new homes' : '');
   setHudText($('bar-note'), growthNote && C.staff >= 0.999 ? growthNote : C.pw.workers

@@ -345,7 +345,12 @@ const NET = (() => {
     const word = w => { h = Math.imul(h ^ w, 16777619); };
     const num = x => { f64[0] = +x || 0; word(f32[0]); word(f32[1]); };
     num(game.time); num(game.rs); num(game.buildings.length); word(wallHash());
-    for (const c of game.countries) { num(c.alive ? 1 : 0); num(c.people); num(c.tiles); for (const r in c.res) num(c.res[r]); }
+    for (const c of game.countries) { num(c.alive ? 1 : 0); num(c.people); num(c.tiles); for (const r in c.res) num(c.res[r]);
+      if (c.supplyPlan) {
+        word(c.id); word(c.supplyPlan.hub ? 1 : 0);
+        for (const r of CARGO_RES) { word(c.supplyPlan.targets[r] || 0); word(c.supplyPlan.reserves[r] || 0); }
+      }
+    }
     num((game.truces || []).length); num((game.offers || []).length);   // truces and open offers
     for (const e of game.expeditions) { num(e.x); num(e.y); num(e.n); }
     for (const p of game.pushes) { num(p.budget); num(p.work); }

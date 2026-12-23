@@ -925,8 +925,8 @@ const cargoList = (c, first = []) => ['wood', 'stone', 'iron', 'uranium', 'heliu
   .sort((a, b) => first.includes(b[0]) - first.includes(a[0]) || (a[0] === 'people') - (b[0] === 'people') || b[1] - a[1]);
 function orderGoods(L) {
   const C = L.cargo && liveCountry(L.to);
-  if (!C || C.player !== ME || !C.orders) return [];
-  return CARGO_RES.filter(r => (L.cargo[r] || 0) >= 1 && C.orders.left[r] > 0);
+  if (!C || C.player !== ME || !(C.orders || C.supplyPlan)) return [];
+  return CARGO_RES.filter(r => (L.cargo[r] || 0) >= 1 && (orderOf(C, r) > 0 || C.supplyPlan?.targets[r] > C.res[r]));
 }
 // Screen-only: every loaded train and ship wears a badge that says what it carries and how much: an icon and a number for
 // each good (at most three, "+" for more), with a gold rim when it brings something you ordered. Badges that would overlap

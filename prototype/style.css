@@ -1362,3 +1362,79 @@ body.picking-dest :is(#bottom, #tbar, #inspect, #haltbtn, #mt-morepanel, #dpad, 
 #inspect .ibtn:is([data-act="district"],[data-act="order"],[data-act="grid"],[data-act="stockpile"]) { --f1:#394963; --f2:#2a374c; --sh:#121a29; --txt:#eff5ff; }
 #inspect .ibtn[data-act="district"] small { display:block; font-weight:500; color:#c0d7ec; margin-top:3px; }
 #inspect .ibtn[data-act="order"][data-n="paused"] { color:#ffbfa8; }
+
+/* Country supply planner. The header and Apply stay accessible when the list scrolls. */
+#supplybtn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; font-size: 12px; font-weight: 700;
+  border-radius: 8px; background: #26354b; color: #c3e4ff; border: 1px solid #455e7e; cursor: pointer; }
+#supplybtn:hover, #supplybtn.planned { color: var(--accent); border-color: #cf9f41; }
+#supply-panel { color-scheme: dark; color: var(--text); background: var(--hud); padding: 0; border: 1px solid #42516a;
+  border-radius: 16px; width: min(780px, 96vw); max-width: none; max-height: none; font-size: 13px; line-height: 1.4;
+  box-shadow: 0 16px 72px #0009; font-variant-numeric: tabular-nums; }
+#supply-panel::backdrop { background: rgba(3, 7, 16, 0.54); }
+#supply-form { display: flex; flex-direction: column; max-height: 94vh; max-height: 94dvh; }
+#supply-panel header, #supply-panel footer, .sp-tools, #supply-outstanding:not([hidden]), .sp-hub, .sp-stock {
+  display: flex; gap: 10px; align-items: center; }
+#supply-panel header, #supply-panel footer { flex: none; padding: 14px 20px; background: var(--panel); }
+#supply-panel header { border-bottom: 1px solid var(--line); }
+#supply-panel footer { border-top: 1px solid var(--line); }
+#supply-panel h2 { margin: 0 10px 0 0; font-size: 20px; }
+#supply-panel button, #supply-panel select, #supply-panel input { border: 1px solid #394961; border-radius: 8px;
+  font: inherit; color: var(--text); font-weight: 600; background: #253147; padding: 7px 11px; cursor: pointer; }
+#supply-panel button:hover, #supply-panel select:hover { border-color: var(--accent); }
+#supply-panel :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#supply-country { flex: 1; min-width: 0; max-width: 370px; text-overflow: ellipsis; }
+#supply-panel #supply-close { margin-left: auto; color: var(--dim); font-size: 23px; padding: 0; width: 36px; height: 36px; }
+.sp-body { padding: 16px 20px; overflow-y: auto; overscroll-behavior: contain; }
+#supply-route { color: var(--good); font-size: 13px; }
+#supply-route.offline { color: #efc57b; }
+.sp-tools { margin: 14px 0; flex-wrap: wrap; gap: 6px; }
+.sp-tools strong { margin-right: 6px; }
+#supply-panel .sp-tools button { font-size: 12px; padding: 7px 9px; }
+#supply-auto { margin-left: auto; }
+.sp-grid { display: grid; grid-template-columns: 1.75fr 0.9fr 0.9fr repeat(3, 1fr); gap: 10px; align-items: center; text-align: center; }
+.sp-columns { color: #a4b4cc; padding-bottom: 6px; font-size: 12px; font-weight: 600; }
+.sp-columns span:first-child, .sp-stock { text-align: left; }
+.sp-good { padding: 8px 0; border-top: 1px solid var(--line); }
+.sp-stock small, .sp-hub small { display: block; color: #abbad0; font-size: 12px; }
+.sp-in { color: #8ed9a6; }
+.sp-order { color: #8cccff; }
+.sp-good label small, .sp-in small, .sp-order small { display: none; }
+#supply-panel input[type="number"] { width: 100%; text-align: center; min-width: 0; background: #101622;
+  cursor: text; user-select: text; -webkit-user-select: text; appearance: textfield; -moz-appearance: textfield; padding: 8px 4px; }
+#supply-panel input::placeholder { color: #8897b1; font-weight: 400; }
+#supply-panel input::-webkit-inner-spin-button, #supply-panel input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+#supply-help, #supply-limit, #supply-outstanding { color: #abbad0; font-size: 12px; }
+#supply-help { margin: 8px 0 14px; }
+#supply-help b { color: var(--text); }
+.sp-hub { cursor: pointer; padding: 10px 12px; border-radius: 10px; background: #202c40; }
+#supply-hub { width: 19px; height: 19px; accent-color: var(--accent); margin: 0 2px 0 0; flex: none; }
+#supply-outstanding { margin-top: 12px; justify-content: space-between; flex-wrap: wrap; }
+#supply-panel #supply-clear { color: #ffab9e; }
+#supply-limit { margin-right: auto; }
+#supply-panel #supply-apply { color: #251904; background: linear-gradient(#ffdf85, #f2b53a); border-color: #ffdb83;
+  box-shadow: 0 3px 0 #a8701c; padding-inline: 26px; font-weight: 800; }
+@media (pointer: coarse) {
+  #supplybtn { padding: 7px; min-height: 34px; gap: 4px; }
+  #supply-panel select, #supply-panel input[type="number"] { font-size: 16px; }
+  #supply-panel button { min-height: 38px; }
+}
+@media (max-width: 655px) {
+  #supply-panel { width: 98vw; border-radius: 12px; }
+  #supply-panel header, #supply-panel footer, .sp-body { padding: 10px 12px; }
+  #supply-panel h2 { font-size: 17px; margin: 0; }
+  #supply-panel header, #supply-panel footer { gap: 6px; }
+  #supply-panel #supply-apply { padding-inline: 17px; }
+  .sp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .sp-columns { display: none; }
+  .sp-stock { gap: 4px; }
+  .sp-stock .ic { width: 18px; height: 18px; }
+  .sp-stock small { font-size: 11px; }
+  .sp-good label small, .sp-in small, .sp-order small { display: block; color: #a4b4cc; margin-bottom: 2px; font-size: 11px; }
+  .sp-tools { gap: 4px; margin: 10px 0; }
+  .sp-tools strong { width: 100%; }
+  #supply-panel .sp-tools button { padding: 6px; flex: 1 1 auto; font-size: 11px; }
+}
+@media (max-height: 500px) {
+  #supply-panel header, #supply-panel footer { padding-block: 5px; }
+  #supply-form { max-height: 98dvh; }
+}

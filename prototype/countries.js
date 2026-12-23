@@ -995,6 +995,31 @@ function mergeCountry(from, into) {
   into.people += from.people;
   for (const r of ['kits', 'parts']) into[r] = Math.min(CFG.workshop.max, (into[r] || 0) + (from[r] || 0));
   for (const r in from.res) into.res[r] += from.res[r];
+  // Joining two stockpiles keeps the stricter minimum and any outstanding deliveries.
+  if (from.supplyPlan) {
+    const plan = into.supplyPlan ||= { targets: {}, reserves: {}, hub: false };
+    for (const k of ['targets', 'reserves']) for (const r of CARGO_RES) {
+      if (from.supplyPlan[k][r] > (plan[k][r] || 0)) plan[k][r] = from.supplyPlan[k][r];
+    }
+    if (from.supplyPlan.hub) plan.hub = true;
+    delete from.supplyPlan;
+  }
+  if (from.orders) {
+    if (!into.orders) into.orders = from.orders;
+    else {
+      const O = into.orders;
+      O.hold ||= {};
+      for (const r of CARGO_RES) {
+        O.left[r] = Math.min(CFG.orderMax, orderOf(into, r) + orderOf(from, r));
+        O.hold[r] = (O.hold[r] || 0) + heldOf(from, r);
+      }
+      for (const entry of from.orders.list) {
+        const prev = O.list.find(e => e.what === entry.what);
+        if (prev) prev.n += entry.n; else O.list.push(entry);
+      }
+    }
+    from.orders = null;
+  }
   from.alive = false; from.mergedInto = into.id; from.people = 0;
   if (game.active === from.id) game.active = into.id;
   asPlayer(into.player, () => toast(`${from.short} has merged into ${into.full}`, { list: true }));

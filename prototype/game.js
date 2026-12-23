@@ -187,7 +187,7 @@ function tick(dt) {
       for (const r of CARGO_RES) { if (A) A.res[r] += L.out.a[r] || 0; if (B) B.res[r] += L.out.b[r] || 0; }
       L.out = null;
     }
-    if (L.cargo === undefined) loadAt(L, L.dir > 0 ? A : B, L.dir > 0 ? B : A);   // a new link loads at its first stop
+    if (L.cargo === undefined && !shuttleGrounded(L)) loadAt(L, L.dir > 0 ? A : B, L.dir > 0 ? B : A);   // a new link loads at its first stop
     if (L.kind === 'rocket' && L.t <= 0 && L.dir > 0) {   // a shuttle at its home pad leaves only on a full tank of that pad's fuel
       const p = buildingAt(L.a), go = p && p.type === 'pad' && ferrying(p) && !p.paused && p.rocket && p.rocket.fuel >= CFG.rocket.tank - 1e-6
         // (a pad that founded two colonies has a shuttle for each: the one that left longest ago has the tank, or the first would always be back for it)
@@ -201,7 +201,12 @@ function tick(dt) {
     L.t += speed * dt * L.dir;
     const end = L.path.length - 1;
     if (L.t >= end) { L.t = end; L.dir = -1; unloadAt(L, B); loadAt(L, B, A); }
-    else if (L.t <= 0) { L.t = 0; L.dir = 1; unloadAt(L, A); if (L.next != null) turnShuttle(L); loadAt(L, A, countryAt(L.b)); }
+    else if (L.t <= 0) {
+      L.t = 0; L.dir = 1; unloadAt(L, A); if (L.next != null) turnShuttle(L);
+      // A shuttle loads at launch, after the pad has fuel. Until then the stock
+      // is available at home and shouldn't appear as incoming at the colony.
+      if (L.kind !== 'rocket') loadAt(L, A, countryAt(L.b));
+    }
   }
   stepDemand(dt);
   for (const f of game.flights) stepFlight(f, dt);
@@ -349,7 +354,7 @@ function saveGame() {
     const data = {
       v: SAVE_V, ladder: CFG.settlement.levels.length, seed: SEED, savedAt: Date.now(), time: game.time, active: game.active, peakPop: game.peakPop,
       sendPct: game.sendPct, unlocked: [...game.unlocked], bars: game.bars, useTick: game.useTick, seenTech: [...game.seenTech],
-      countries: game.countries.map(c => ({ kits: c.kits, parts: c.parts, stockpile: c.stockpile, machinesFirst: c.machinesFirst, player: c.player, short: c.short, full: c.full, tier: c.tier, world: c.world, ask: c.ask, askCost: c.askCost, askPpl: c.askPpl || 0, used: c.used, orders: c.orders || null, alive: c.alive, mergedInto: c.mergedInto,
+      countries: game.countries.map(c => ({ kits: c.kits, parts: c.parts, stockpile: c.stockpile, machinesFirst: c.machinesFirst, player: c.player, short: c.short, full: c.full, tier: c.tier, world: c.world, ask: c.ask, askCost: c.askCost, askPpl: c.askPpl || 0, used: c.used, orders: c.orders || null, supplyPlan: c.supplyPlan, alive: c.alive, mergedInto: c.mergedInto,
         people: c.people + back[c.id].people, res: { wood: c.res.wood + back[c.id].wood, stone: c.res.stone + back[c.id].stone, iron: c.res.iron + back[c.id].iron, uranium: (c.res.uranium || 0) + back[c.id].uranium, helium: (c.res.helium || 0) + back[c.id].helium } })),
       truces: game.truces, truceCool: game.truceCool, truceBroken: game.truceBroken, pwar: game.pwar,
       buildings: game.buildings.map(b => { const x = keptState(b); return x ? [b.i, b.type, b.ready || 0, x] : [b.i, b.type, b.ready || 0]; }),
@@ -405,6 +410,7 @@ function loadGame(sv) {
     if (sc.askCost) c.askCost = sc.askCost;
     if (sc.askPpl) c.askPpl = sc.askPpl;
     if (sc.orders) c.orders = sc.orders;
+    if (sc.supplyPlan) c.supplyPlan = { targets: supplyAmounts(sc.supplyPlan.targets), reserves: supplyAmounts(sc.supplyPlan.reserves), hub: sc.supplyPlan.hub === true };
   }
   game.truces = Array.isArray(sv.truces) ? sv.truces : []; game.truceCool = sv.truceCool || {}; game.truceBroken = sv.truceBroken || {}; game.pwar = sv.pwar || {}; game.offers = [];
   let i = 0;
@@ -523,7 +529,7 @@ function newGame() {
 // Checks that a player's own screen can't be trusted with (is that city, pad or station theirs?) live here.
 //   build {i, type} · bridge {s, i} · wall {s, i} · unwall {i, all} · push {x, y, pct} · halt {} (stop your advances) · fire {x, y} · paste {x, y, items} · upgrade {i}
 //   send {i, type, to} (truck or boat) · rocket {i, to} · reroute {id, to} · shipgo {i or id, to} (a warship, by its star dock or its number) · shuttle {i, to} (pad, the pad it supplies)
-//   supply {i, n} (n = null: stop) · expand {n} (station number) · demolish {i}
+//   supply {id, targets, reserves, hub, request} · clearOrders {c} · expand {n} (station number) · demolish {i}
 //   truce {to} · truceAns {from, yes} · untruce {to} (to: 'p' + player id) · addbot {skill} (host)
 //   lobbypick {x, y} (a new game, waiting to start: where to start) · lobbystart {who} (host: start it; who: the players still here)
 // ======================================================================
@@ -531,6 +537,41 @@ function newGame() {
 // shared world every screen runs the same command on the same world, so it goes wrong at the same point on all of them.
 function guarded(fn) { try { return fn(); } catch (err) { reportError(err); } }
 const aTile = v => v == null || (Number.isInteger(v) && v >= 0 && v < N);
+// Only copy cargo amounts. Never keep a reference to a packet in the simulation
+// (a host may still have the same packet queued for delivery to other screens).
+function supplyAmounts(values) {
+  const result = {};
+  for (const r of CARGO_RES) {
+    const n = values?.[r];
+    if (Number.isSafeInteger(n) && n > 0) result[r] = Math.min(n, CFG.orderMax);
+  }
+  return result;
+}
+function applySupplyPlan(cmd) {
+  const C = Number.isInteger(cmd.id) && game.countries[cmd.id];
+  if (!C || !C.alive || C.player !== PID) return;
+  const old = C.supplyPlan;
+  const targets = supplyAmounts(cmd.targets ?? old?.targets);
+  const reserves = supplyAmounts(cmd.reserves ?? old?.reserves);
+  const hub = (cmd.hub ?? old?.hub) === true;
+  if (hub) for (const other of myCountries(PID)) {
+    if (other === C || !other.supplyPlan?.hub) continue;
+    other.supplyPlan.hub = false;
+    if (!cargoSum(other.supplyPlan.targets) && !cargoSum(other.supplyPlan.reserves)) delete other.supplyPlan;
+  }
+  if (hub || Object.keys(targets).length || Object.keys(reserves).length) C.supplyPlan = { targets, reserves, hub };
+  else delete C.supplyPlan;
+  // A request adds units, even with a full warehouse. Cargo already en route
+  // counts towards delivery. The same order queue handles failed builds.
+  const request = supplyAmounts(cmd.request);
+  const goods = Object.entries(request)
+    .map(([r, n]) => [r, Math.min(n, CFG.orderMax - orderOf(C, r))]).filter(([, n]) => n > 0);
+  if (goods.length) addOrder(C, goods, 'Manual shipment');
+  if (PID !== ME) return;
+  const message = goods.length ? 'Ordered ' + goods.map(([r, n]) => fmtNum(n) + ' ' + resWord(r)).join(', ')
+    : cargoSum(request) ? 'Order limit reached' : C.supplyPlan ? 'Supply settings saved' : 'Automatic supply restored';
+  toast(C.short + ' · ' + message, { good: true, cat: 'trade' });
+}
 function applyCommand(pid, cmd) {
   if (!cmd || typeof cmd !== 'object' || !aTile(cmd.i) || !aTile(cmd.s)) return;   // (from another screen it can be anything)
   if (NET.on) planCache = { key: null, val: null };   // (a hover cache: every screen plans from scratch)
@@ -553,6 +594,7 @@ function applyAs(pid, cmd) {
         const f = game.flights.find(q => q.n === cmd.id && q.ship && !q.done && (q.player ?? 0) === PID);
         return f ? sendShip(f, cmd.to) : toast('That warship is gone');
       }
+      case 'supply': return applySupplyPlan(cmd);
       case 'clearOrders': { const C = liveCountry(cmd.c); if (C && C.player === PID) C.orders = null; return; }
       case 'bridge': return buildBridge(cmd.s, cmd.i);
       case 'wall': return buildWall(cmd.s, cmd.i);
@@ -695,12 +737,12 @@ function start() {
   if (ARENA) {                                     // ?arena: the AI test world (prototype/arena.js)
     noSave = true;
     const sc = document.createElement('script');
-    sc.src = 'arena.js?v=517';
+    sc.src = 'arena.js?v=518';
     document.body.appendChild(sc);
   }
   if (params.has('bot')) {                         // ?bot: a simple AI plays your side (prototype/bot.js), for playtesting
     const sc = document.createElement('script');
-    sc.src = 'bot.js?v=517';
+    sc.src = 'bot.js?v=518';
     document.body.appendChild(sc);
   }
   if (params.has('smoke')) smokeTuner(+params.get('smoke'));   // ?smoke: a slider for the charcoal plants' smoke length

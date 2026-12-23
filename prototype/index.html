@@ -19,7 +19,7 @@
   <meta name="twitter:image" content="https://acierdev.github.io/map-conquest/og.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@900&display=swap">
-  <link rel="stylesheet" href="style.css?v=517">
+  <link rel="stylesheet" href="style.css?v=518">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -116,6 +116,7 @@
           <div class="bar-note" id="bar-note">regrows fastest at half full</div>
         </div>
         <div class="rate" id="people-rate"></div>
+        <button id="supplybtn" type="button" title="Manage supplies and shipments" aria-haspopup="dialog" aria-controls="supply-panel"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.5 12 2l10 4.5V18l-10 4-10-4ZM2 6.5 12 11l10-4.5M12 11v11M7 4.2l10 4.5v5"/></svg>Supply</button>
         <button id="haltbtn" title="Stop your advance: the people not used up yet go back home" hidden>Stop advance</button>
       </div>
       <div id="orders" hidden></div>
@@ -195,6 +196,41 @@
   <div id="mt-topbtns"><button id="mt-expand" aria-label="More resources"><svg viewBox="0 0 14 9" width="14" height="9"><path d="M1.5 1.5l5.5 5.5 5.5-5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="mt-more" aria-label="More options"><span></span><span></span><span></span></button></div>
   <div id="mt-morepanel" class="panel"><button data-act="home">Home</button><button data-act="tech">Tech tree</button><button data-act="tips">Tips</button></div>
 
+  <dialog id="supply-panel" aria-labelledby="supply-title">
+    <form id="supply-form">
+      <header>
+        <h2 id="supply-title">Supply</h2>
+        <select id="supply-country" aria-label="Country and world"></select>
+        <button id="supply-close" type="button" aria-label="Close supply panel">×</button>
+      </header>
+      <div class="sp-body">
+        <div id="supply-route"></div>
+        <div class="sp-tools">
+          <strong>Set targets</strong>
+          <button type="button" id="supply-half">50% storage</button>
+          <button type="button" id="supply-full">Full storage</button>
+          <button type="button" id="supply-auto">Reset to auto</button>
+        </div>
+        <div class="sp-grid sp-columns"><span>Stock / capacity</span><span>Incoming</span><span>Ordered</span><span>Target</span><span>Reserve</span><span>Order once</span></div>
+        <div id="supply-goods"></div>
+        <p id="supply-help"><b>Target</b> brings in goods to maintain a minimum, even above capacity.
+          <b>Reserve</b> protects stock from export without ordering more.
+          <b>Order once</b> requests extra units. Leave blank for automatic supply.</p>
+        <label class="sp-hub"><input id="supply-hub" type="checkbox"><span><b>Make this the empire’s supply hub</b>
+          <small id="supply-hub-note"></small></span></label>
+        <div id="supply-outstanding" hidden>
+          <span id="supply-holds"></span>
+          <button type="button" id="supply-clear">Cancel orders &amp; release stock</button>
+        </div>
+      </div>
+      <footer>
+        <span id="supply-limit"></span>
+        <button id="supply-cancel" type="button">Cancel</button>
+        <button id="supply-apply" type="submit">Apply</button>
+      </footer>
+    </form>
+  </dialog>
+
   <!-- The game's files, in the order they need each other: each one may use, while it loads, only what is above it.
        Raise every ?v= at once with: node tools/bump.js -->
   <script>
@@ -224,32 +260,33 @@
       }
     }, true);
   </script>
-  <script src="world-settings.js?v=517"></script>
-  <script src="world-sheets.js?v=517"></script>
-  <script src="items.js?v=517"></script>
-  <script src="mp.js?v=517"></script>
-  <script src="aiplayer.js?v=517"></script>
-  <script src="config.js?v=517"></script>
-  <script src="pictures.js?v=517"></script>
-  <script src="worlds.js?v=517"></script>
-  <script src="ground.js?v=517"></script>
-  <script src="sky.js?v=517"></script>
-  <script src="countries.js?v=517"></script>
-  <script src="economy.js?v=517"></script>
-  <script src="districts.js?v=517"></script>
-  <script src="workshop.js?v=517"></script>
-  <script src="transport.js?v=517"></script>
-  <script src="weapons.js?v=517"></script>
-  <script src="walls.js?v=517"></script>
-  <script src="flight.js?v=517"></script>
-  <script src="cruise.js?v=517"></script>
-  <script src="travel.js?v=517"></script>
-  <script src="warship.js?v=517"></script>
-  <script src="drawing.js?v=517"></script>
-  <script src="interface.js?v=517"></script>
-  <script src="input.js?v=517"></script>
-  <script src="game.js?v=517"></script>
-  <script src="gamelog.js?v=517"></script>
-  <script src="recorder.js?v=517"></script>
+  <script src="world-settings.js?v=518"></script>
+  <script src="world-sheets.js?v=518"></script>
+  <script src="items.js?v=518"></script>
+  <script src="mp.js?v=518"></script>
+  <script src="supply-panel.js?v=518"></script>
+  <script src="aiplayer.js?v=518"></script>
+  <script src="config.js?v=518"></script>
+  <script src="pictures.js?v=518"></script>
+  <script src="worlds.js?v=518"></script>
+  <script src="ground.js?v=518"></script>
+  <script src="sky.js?v=518"></script>
+  <script src="countries.js?v=518"></script>
+  <script src="economy.js?v=518"></script>
+  <script src="districts.js?v=518"></script>
+  <script src="workshop.js?v=518"></script>
+  <script src="transport.js?v=518"></script>
+  <script src="weapons.js?v=518"></script>
+  <script src="walls.js?v=518"></script>
+  <script src="flight.js?v=518"></script>
+  <script src="cruise.js?v=518"></script>
+  <script src="travel.js?v=518"></script>
+  <script src="warship.js?v=518"></script>
+  <script src="drawing.js?v=518"></script>
+  <script src="interface.js?v=518"></script>
+  <script src="input.js?v=518"></script>
+  <script src="game.js?v=518"></script>
+  <script src="gamelog.js?v=518"></script>
+  <script src="recorder.js?v=518"></script>
 </body>
 </html>
